@@ -1,0 +1,26 @@
+# .NET build output
+bin/
+obj/
+*.user
+*.suo
+.vs/
+.vscode/
+.idea/
+*.swp
+
+# Packages and artifacts
+*.nupkg
+artifacts/
+publish/
+*.zip
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Secrets and local config
+.env
+*.pfx
+*.p12
+*.key
+appsettings.Development.json
