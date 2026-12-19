@@ -1,0 +1,205 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Runtime.Serialization.Json;
+using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.Persistence;
+using MediaBrowser.Controller.Net;
+using MediaBrowser.Model.Services;
+using RightBack.Core.Bridge;
+using RightBack.Core.Lineup;
+using RightBack.Core.Models;
+using RightBack.Core.Snapshots;
+
+namespace RightBack.Emby.Api
+{
+    [Route("/RightBack/Export/FieldStation42", "GET", Summary = "Export saved break marks for FieldStation42")]
+    [Authenticated]
+    public class GetRightBackFs42Export : IReturn<Fs42BreakManifest>
+    {
+        [ApiMember(Name = "WriteFile", Description = "Also write <plugin data>/exports/fs42-breaks.json", DataType = "bool", ParameterType = "query")]
+        public bool? WriteFile { get; set; }
+
+        [ApiMember(Name = "PathFrom", Description = "Emby path prefix to replace, e.g. /media/", DataType = "string", ParameterType = "query")]
+        public string PathFrom { get; set; }
+
+        [ApiMember(Name = "PathTo", Description = "Replacement prefix on the FieldStation42 host, e.g. /mnt/Data/Media/", DataType = "string", ParameterType = "query")]
+        public string PathTo { get; set; }
+    }
+
+    [Route("/RightBack/Lineup", "GET", Summary = "Resolve a local TV channel lineup from a ZIP code or DMA")]
+    [Authenticated]
+    public class GetRightBackLineup : IReturn<ChannelLineup>
+    {
+        public string Zip { get; set; }
+
+        public int? Dma { get; set; }
+
+        [ApiMember(Name = "Channels", Description = "Comma-separated reserved channel numbers to avoid", DataType = "string", ParameterType = "query")]
+        public string Channels { get; set; }
+    }
+
+    public class ExportAndLineupService : IService, IRequiresRequest
+    {
+        private readonly ILibraryManager _libraryManager;
+        private readonly IItemRepository _itemRepository;
+
+        public IRequest Request { get; set; }
+
+        public ExportAndLineupService(ILibraryManager libraryManager, IItemRepository itemRepository)
+        {
+            _libraryManager = libraryManager;
+            _itemRepository = itemRepository;
+        }
+
+        public object Get(GetRightBackFs42Export request)
+        {
+            var plugin = Plugin.Instance ?? throw new InvalidOperationException("Plugin is not loaded.");
+            var store = new FileChapterSnapshotStore(plugin.SnapshotDirectoryResolved);
+            var mappings = new List<PathPrefixMapping>();
+            if (!string.IsNullOrEmpty(request.PathFrom))
+            {
+                mappings.Add(new PathPrefixMapping(request.PathFrom, request.PathTo ?? string.Empty));
+            }
+
+            var label = string.IsNullOrWhiteSpace(plugin.Configuration.BreakChapterLabel) ? "WBRB Break" : plugin.Configuration.BreakChapterLabel.Trim();
+            var chapters = new EmbyChapterStore(_itemRepository, _libraryManager);
+            var manifest = new Fs42ManifestBuilder(store).Build(LookupItem, mappings, id => BreakChapters(chapters, id, label), label);
+
+            plugin.DebugLog.Info("export", "FieldStation42 export: snapshot dir " + store.DirectoryPath + ", snapshot files " + manifest.SnapshotFileCount
+                + ", entries " + manifest.Entries.Count + ", skipped " + manifest.Skipped.Count
+                + (manifest.Skipped.Count > 0 ? " [" + string.Join("; ", manifest.Skipped) + "]" : string.Empty));
+
+            if (request.WriteFile ?? false)
+            {
+                var dir = Path.Combine(plugin.DataFolderPath, "exports");
+                Directory.CreateDirectory(dir);
+                var path = Path.Combine(dir, "fs42-breaks.json");
+                var temp = path + ".tmp";
+                using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
+                {
+                    new DataContractJsonSerializer(typeof(Fs42BreakManifest)).WriteObject(stream, manifest);
+                }
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                }
+                File.Move(temp, path);
+                plugin.DebugLog.Info("export", "Wrote FieldStation42 manifest: " + path + " (" + manifest.Entries.Count + " entries)");
+            }
+            else
+            {
+                plugin.DebugLog.Info("export", "FieldStation42 manifest built: " + manifest.Entries.Count + " entries, " + manifest.Skipped.Count + " skipped");
+            }
+            return manifest;
+        }
+
+        private Fs42ItemInfo LookupItem(string itemId)
+        {
+            var item = FindItem(itemId);
+            if (item == null)
+            {
+                return null;
+            }
+            var path = item.Path;
+            return new Fs42ItemInfo
+            {
+                MediaPath = path,
+                Title = item.Name,
+                DurationSeconds = Math.Round((item.RunTimeTicks ?? 0) / (double)ChapterEntry.TicksPerSecond, 3)
+            };
+        }
+
+        private BaseItem FindItem(string itemId)
+        {
+            if (string.IsNullOrWhiteSpace(itemId))
+            {
+                return null;
+            }
+            itemId = itemId.Trim();
+            long id;
+            Guid guid;
+            if (itemId.Length < 32 && long.TryParse(itemId, NumberStyles.Integer, CultureInfo.InvariantCulture, out id))
+            {
+                return _libraryManager.GetItemById(id);
+            }
+            if (Guid.TryParse(itemId, out guid))
+            {
+                return _libraryManager.GetItemById(guid);
+            }
+            return null;
+        }
+
+        /// <summary>Current chapter positions (seconds) on the item that are plugin break marks.</summary>
+        private static IList<double> BreakChapters(EmbyChapterStore chapters, string itemId, string label)
+        {
+            var result = new List<double>();
+            var list = chapters.GetChapters(itemId);
+            if (list == null)
+            {
+                return result;
+            }
+            foreach (var c in list)
+            {
+                if (c != null && !string.IsNullOrEmpty(c.Name) && c.Name.TrimStart().StartsWith(label, StringComparison.OrdinalIgnoreCase))
+                {
+                    result.Add(c.StartSeconds);
+                }
+            }
+            return result;
+        }
+
+        public object Get(GetRightBackLineup request)
+        {
+            var plugin = Plugin.Instance ?? throw new InvalidOperationException("Plugin is not loaded.");
+            var config = plugin.Configuration;
+
+            var table = ZipToDmaTable.CreateStarter();
+            if (!string.IsNullOrWhiteSpace(config.ZipDmaTablePath))
+            {
+                try
+                {
+                    if (File.Exists(config.ZipDmaTablePath))
+                    {
+                        int rows = table.LoadFile(config.ZipDmaTablePath);
+                        plugin.DebugLog.Info("lineup", "Loaded " + rows + " ZIP rows from " + config.ZipDmaTablePath);
+                    }
+                    else
+                    {
+                        plugin.DebugLog.Warn("lineup", "ZIP-DMA table not found: " + config.ZipDmaTablePath);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    plugin.DebugLog.Error("lineup", ex);
+                }
+            }
+
+            var zip = string.IsNullOrWhiteSpace(request.Zip) ? config.DefaultZipCode : request.Zip;
+            int? dma = request.Dma;
+            if (!dma.HasValue && !string.IsNullOrWhiteSpace(config.DefaultDmaOverride))
+            {
+                int parsed;
+                if (int.TryParse(config.DefaultDmaOverride.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out parsed))
+                {
+                    dma = parsed;
+                }
+            }
+
+            var reserved = new List<string>();
+            if (!string.IsNullOrWhiteSpace(request.Channels))
+            {
+                foreach (var part in request.Channels.Split(','))
+                {
+                    reserved.Add(part.Trim());
+                }
+            }
+
+            var lineup = new LineupResolver(table).Resolve(zip, dma, reserved);
+            plugin.DebugLog.Info("lineup", "Lineup zip=" + (zip ?? "-") + " dma=" + (lineup.DmaCode?.ToString(CultureInfo.InvariantCulture) ?? "-") + " stations=" + lineup.Stations.Count);
+            return lineup;
+        }
+    }
+}

@@ -24,3 +24,17 @@ Thumbs.db
 *.p12
 *.key
 appsettings.Development.json
+
+# Release package (built DLLs for deployment)
+release-pkg/
+*.dll
+*.pdb
+
+# Emby server logs, crash dumps and local scratch files
+crash-*.txt
+embyserver*.txt
+log-*.txt
+*-ps.txt
+*.log
+*.bak
+__pycache__/
