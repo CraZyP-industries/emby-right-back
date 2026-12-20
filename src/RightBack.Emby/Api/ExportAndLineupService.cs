@@ -45,7 +45,7 @@ namespace RightBack.Emby.Api
     public class ExportAndLineupService : IService, IRequiresRequest
     {
         /// <summary>Shared ZIP/DMA table cache, keyed by (path, last write time UTC).</summary>
-        private static readonly ZipToDmaTableCache ZipTableCache = new ZipToDmaTableCache();
+        private static readonly ZipToDmaTableCache ZipTableCache = MarketLineupHelper.ZipTableCache;
 
         private readonly ILibraryManager _libraryManager;
         private readonly IItemRepository _itemRepository;

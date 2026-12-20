@@ -121,15 +121,9 @@ namespace RightBack.Emby.Api
 
         internal static List<string> ActiveNumbers(PluginConfiguration config)
         {
-            var numbers = new List<string>();
-            foreach (var c in VirtualChannelStore.Parse(config.LiveTvChannelsJson))
-            {
-                if (c.Enabled && !string.IsNullOrWhiteSpace(c.Number))
-                {
-                    numbers.Add(c.Number.Trim());
-                }
-            }
-            return numbers;
+            // v1.2: every enabled WBRB virtual channel (locals 1-99, 101/102, cable presets 201-214 or the user's own numbers,
+            // custom channels) plus disabled cable channels, so no FAST/IPTV proxy channel can ever land on one of them.
+            return VirtualChannelNumbering.ActiveNumbers(VirtualChannelStore.Parse(config.LiveTvChannelsJson));
         }
 
         public object Get(GetRightBackM3uProxyCatalog request)

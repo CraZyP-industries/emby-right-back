@@ -77,6 +77,10 @@ namespace RightBack.Emby.Api
         public string HlsPath { get; set; }
         /// <summary>Absolute URL of the same playlist, without any api_key.</summary>
         public string HlsUrl { get; set; }
+        /// <summary>Relative path of the CRT / analog NTSC stream (720x480, 4:3, 29.97 fps, ?profile=crt) of a WBRB virtual channel. Null for other channels.</summary>
+        public string CrtStreamPath { get; set; }
+        /// <summary>Absolute URL of the same CRT stream, without any api_key.</summary>
+        public string CrtStreamUrl { get; set; }
         public string TvgId { get; set; }
         public string Health { get; set; }
         public bool IsLocal { get; set; }
@@ -240,7 +244,10 @@ namespace RightBack.Emby.Api
                     IsWbrbVirtual = true,
                     HasEpg = true,
                     ChannelId = c.Id,
-                    HlsPath = LiveTvHls.BuildPlaylistPath(c.Id)
+                    Tier = c.EffectiveTier,
+                    IsLocal = c.EffectiveTier == "local",
+                    HlsPath = LiveTvHls.BuildPlaylistPath(c.Id),
+                    CrtStreamPath = LiveTvFfmpegArgs.BuildStreamPath(c.Id, LiveTvStreamProfile.CrtNtsc)
                 });
 
                 try
@@ -482,6 +489,8 @@ namespace RightBack.Emby.Api
                     StreamUrl = ch.StreamUrl,
                     HlsPath = ch.HlsPath,
                     HlsUrl = string.IsNullOrEmpty(ch.HlsPath) ? null : lineupBaseUrl + ch.HlsPath,
+                    CrtStreamPath = ch.CrtStreamPath,
+                    CrtStreamUrl = string.IsNullOrEmpty(ch.CrtStreamPath) ? null : lineupBaseUrl + ch.CrtStreamPath,
                     TvgId = ch.TvgId,
                     Health = ch.Health,
                     IsLocal = ch.IsLocal,

@@ -90,6 +90,128 @@ define(['loading'], function (loading) {
         return ids.join(',');
     }
 
+    var cableState = { presets: [] };
+
+    function cableUrl(page) {
+        var mode = page.querySelector('#selCableNumberingMode').value || 'digital';
+        var zip = (page.querySelector('#txtDefaultZipCode').value || '').trim();
+        var dma = (page.querySelector('#txtDefaultDmaOverride').value || '').trim();
+        var q = 'mode=' + encodeURIComponent(mode);
+        if (zip) q += '&zip=' + encodeURIComponent(zip);
+        else if (dma) q += '&dma=' + encodeURIComponent(dma);
+        return ApiClient.getUrl('RightBack/LiveTv/CablePresets?' + q);
+    }
+
+    function renderCablePresets(page, resp) {
+        var container = page.querySelector('#cablePresetList');
+        if (!container) return;
+        container.innerHTML = '';
+        cableState.presets = (resp && (resp.Presets || resp.presets)) || [];
+        var market = resp && (resp.MarketName || resp.marketName);
+        var locals = (resp && (resp.MarketLocalNumbers || resp.marketLocalNumbers)) || [];
+        var info = page.querySelector('#cableMarketInfo');
+        if (info) {
+            info.textContent = market
+                ? ('Home market: ' + market + '. Local channels avoided: ' + (locals.length ? locals.join(', ') : 'none') + '.')
+                : 'No home market found. Enter a ZIP code or DMA above (Local lineup settings) to make the numbers market-aware.';
+        }
+        cableState.presets.forEach(function (p) {
+            var id = p.Id || p.id;
+            var enabled = !!(p.Enabled || p.enabled);
+            var current = p.CurrentNumber || p.currentNumber;
+            var suggested = p.SuggestedNumber || p.suggestedNumber || '';
+            var wrap = document.createElement('div');
+            wrap.className = 'checkboxContainer checkboxContainer-withDescription';
+            wrap.style.display = 'flex';
+            wrap.style.alignItems = 'center';
+            wrap.style.gap = '12px';
+
+            var label = document.createElement('label');
+            var cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.setAttribute('is', 'emby-checkbox');
+            cb.className = 'wbrbCablePresetCheckbox';
+            cb.setAttribute('data-preset-id', id);
+            cb.checked = enabled;
+            var span = document.createElement('span');
+            span.textContent = (p.Name || p.name || id);
+            label.appendChild(cb);
+            label.appendChild(span);
+            wrap.appendChild(label);
+
+            var num = document.createElement('input');
+            num.type = 'text';
+            num.className = 'wbrbCablePresetNumber';
+            num.setAttribute('data-preset-id', id);
+            num.setAttribute('data-suggested', suggested);
+            num.setAttribute('aria-label', 'Channel number for ' + (p.Name || id));
+            num.style.width = '5em';
+            num.value = (enabled && current) ? current : suggested;
+            wrap.appendChild(num);
+
+            var desc = document.createElement('div');
+            desc.className = 'fieldDescription';
+            var note = (p.Note || p.note) ? (' ' + (p.Note || p.note)) : '';
+            desc.textContent = (p.Description || p.description || '') + note;
+            wrap.appendChild(desc);
+            container.appendChild(wrap);
+        });
+    }
+
+    function loadCablePresets(page) {
+        if (!(ApiClient.getJSON && ApiClient.getUrl)) return;
+        ApiClient.getJSON(cableUrl(page)).then(function (resp) {
+            renderCablePresets(page, resp);
+        }).catch(function () {
+            var info = page.querySelector('#cableMarketInfo');
+            if (info) info.textContent = 'Could not load the cable presets (admin login required).';
+        });
+    }
+
+    function applyCablePresets(page) {
+        var ids = [];
+        var custom = {};
+        var boxes = page.querySelectorAll('.wbrbCablePresetCheckbox');
+        for (var i = 0; i < boxes.length; i++) {
+            var id = boxes[i].getAttribute('data-preset-id');
+            if (!boxes[i].checked || !id) continue;
+            ids.push(id);
+            var input = page.querySelector('.wbrbCablePresetNumber[data-preset-id="' + id + '"]');
+            var typed = input ? String(input.value || '').trim() : '';
+            if (typed) custom[id] = typed;
+        }
+        var zip = (page.querySelector('#txtDefaultZipCode').value || '').trim();
+        var dma = (page.querySelector('#txtDefaultDmaOverride').value || '').trim();
+        var body = {
+            Mode: page.querySelector('#selCableNumberingMode').value || 'digital',
+            PresetIds: ids,
+            CustomNumbers: custom,
+            RemoveUnselected: true,
+            FallbackToAllWhenEmpty: page.querySelector('#chkCableFallbackToAll').checked
+        };
+        if (zip) body.Zip = zip;
+        else if (dma && !isNaN(parseInt(dma, 10))) body.Dma = parseInt(dma, 10);
+        var status = page.querySelector('#cableApplyStatus');
+        loading.show();
+        ApiClient.ajax({
+            type: 'POST',
+            url: ApiClient.getUrl('RightBack/LiveTv/CablePresets/Apply'),
+            data: JSON.stringify(body),
+            contentType: 'application/json',
+            dataType: 'json'
+        }).then(function (resp) {
+            loading.hide();
+            page.querySelector('#txtLiveTvChannelsJson').value = resp.LiveTvChannelsJson || '';
+            var msg = 'Saved. Added ' + (resp.AddedIds || []).length + ', updated ' + (resp.UpdatedIds || []).length + ', removed ' + (resp.RemovedIds || []).length + '.';
+            if ((resp.Notes || []).length) msg += ' ' + resp.Notes.join(' ');
+            if (status) status.textContent = msg;
+            loadCablePresets(page);
+        }).catch(function () {
+            loading.hide();
+            if (status) status.textContent = 'Could not apply the cable presets.';
+        });
+    }
+
     function load(page, config) {
         page.querySelector('#chkDryRunPreviewOnly').checked = !!config.DryRunPreviewOnly;
         page.querySelector('#chkEnableDebugEndpoints').checked = !!config.EnableDebugEndpoints;
@@ -135,6 +257,7 @@ define(['loading'], function (loading) {
         page.querySelector('#lblClientHealth').textContent = base + '/RightBack/Client/Health';
 
         renderCatalog(page, fallbackCatalog, config.EnabledCatalogSourceIds || '');
+        loadCablePresets(page);
         if (ApiClient.getJSON && ApiClient.getUrl) {
             ApiClient.getJSON(ApiClient.getUrl('RightBack/LiveTv/Proxy/Catalog')).then(function (resp) {
                 var list = (resp && (resp.Catalog || resp.catalog)) || null;
@@ -164,6 +287,19 @@ define(['loading'], function (loading) {
                     Dashboard.alert('Could not load settings.');
                 }
             });
+        });
+
+        view.querySelector('#selCableNumberingMode').addEventListener('change', function () {
+            loadCablePresets(view);
+        });
+        view.querySelector('#txtDefaultZipCode').addEventListener('change', function () {
+            loadCablePresets(view);
+        });
+        view.querySelector('#txtDefaultDmaOverride').addEventListener('change', function () {
+            loadCablePresets(view);
+        });
+        view.querySelector('#btnApplyCablePresets').addEventListener('click', function () {
+            applyCablePresets(view);
         });
 
         view.querySelector('.rightBackConfigForm').addEventListener('submit', function (e) {

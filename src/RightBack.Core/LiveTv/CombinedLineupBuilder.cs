@@ -27,6 +27,9 @@ namespace RightBack.Core.LiveTv
 
         /// <summary>Relative path of the native WBRB HLS playlist. Set only for WBRB virtual channels.</summary>
         public string HlsPath { get; set; }
+
+        /// <summary>Relative path of the CRT / analog NTSC stream (?profile=crt). Set only for WBRB virtual channels.</summary>
+        public string CrtStreamPath { get; set; }
     }
 
     public sealed class CombinedSourceInput
@@ -121,14 +124,20 @@ namespace RightBack.Core.LiveTv
                         copy.Health = StreamHealthStatus.Online.ToString();
                     }
                     int major;
+                    bool hasTier = !string.IsNullOrWhiteSpace(copy.Tier);
                     if (TryParseMajor(copy.Number, out major))
                     {
-                        if (major >= 1 && major < 100)
+                        // An explicit tier wins: a cable channel on dial slot 33 is not a local. Without a tier, 1-99 means local.
+                        if (hasTier ? string.Equals(copy.Tier.Trim(), "local", StringComparison.OrdinalIgnoreCase) : (major >= 1 && major < 100))
                         {
                             copy.IsLocal = true;
                         }
                         usedMajors.Add(major);
                         reservedMajors.Add(major);
+                    }
+                    else if (hasTier && string.Equals(copy.Tier.Trim(), "local", StringComparison.OrdinalIgnoreCase))
+                    {
+                        copy.IsLocal = true;
                     }
                     if (!string.IsNullOrWhiteSpace(copy.Number))
                     {
@@ -136,7 +145,7 @@ namespace RightBack.Core.LiveTv
                     }
                     if (string.IsNullOrWhiteSpace(copy.Tier))
                     {
-                        copy.Tier = copy.IsLocal ? "local" : "wbrb";
+                        copy.Tier = copy.IsLocal ? "local" : "custom";
                     }
                     copy.HasEpg = true;
                     if (string.IsNullOrWhiteSpace(copy.HlsPath))
@@ -145,6 +154,14 @@ namespace RightBack.Core.LiveTv
                         if (!string.IsNullOrWhiteSpace(hlsId))
                         {
                             copy.HlsPath = LiveTvHls.BuildPlaylistPath(hlsId);
+                        }
+                    }
+                    if (string.IsNullOrWhiteSpace(copy.CrtStreamPath))
+                    {
+                        var crtId = !string.IsNullOrWhiteSpace(copy.ChannelId) ? copy.ChannelId : ChannelIdFromTvgId(copy.TvgId);
+                        if (!string.IsNullOrWhiteSpace(crtId))
+                        {
+                            copy.CrtStreamPath = LiveTvFfmpegArgs.BuildStreamPath(crtId, LiveTvStreamProfile.CrtNtsc);
                         }
                     }
                     result.Channels.Add(copy);
@@ -394,7 +411,8 @@ namespace RightBack.Core.LiveTv
                 IsWbrbVirtual = c.IsWbrbVirtual,
                 HasEpg = c.HasEpg,
                 ChannelId = c.ChannelId,
-                HlsPath = c.HlsPath
+                HlsPath = c.HlsPath,
+                CrtStreamPath = c.CrtStreamPath
             };
         }
 

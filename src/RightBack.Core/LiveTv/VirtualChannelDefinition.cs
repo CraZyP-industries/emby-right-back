@@ -52,6 +52,30 @@ namespace RightBack.Core.LiveTv
         [DataMember(Name = "includeLibraryIds", Order = 7, EmitDefaultValue = false)]
         public List<string> IncludeLibraryIds { get; set; }
 
+        /// <summary>
+        /// Optional genre filter (case-insensitive). When not empty, only items (or, for episodes, series) with
+        /// at least one of these genres are scheduled. Added in v1.2; older JSON without it still loads.
+        /// </summary>
+        [DataMember(Name = "includeGenres", Order = 10, EmitDefaultValue = false)]
+        public List<string> IncludeGenres { get; set; }
+
+        /// <summary>Optional tag filter (case-insensitive), same rules as <see cref="IncludeGenres"/>.</summary>
+        [DataMember(Name = "includeTags", Order = 11, EmitDefaultValue = false)]
+        public List<string> IncludeTags { get; set; }
+
+        /// <summary>Optional studio / network filter (case-insensitive), same rules as <see cref="IncludeGenres"/>.</summary>
+        [DataMember(Name = "includeStudios", Order = 12, EmitDefaultValue = false)]
+        public List<string> IncludeStudios { get; set; }
+
+        /// <summary>
+        /// What to do when a genre / tag / studio filter matches nothing in the library.
+        /// false (default for hand-made channels): strict, the channel has no programming and shows "Nothing scheduled".
+        /// true (set on the cable presets): play the unfiltered library content instead, so a small library still gets a
+        /// playable channel. The trade-off: with a small library, "MTV" may then show non-music shows. Turn it off for strict channels.
+        /// </summary>
+        [DataMember(Name = "fallbackToAllWhenEmpty", Order = 13, EmitDefaultValue = false)]
+        public bool FallbackToAllWhenEmpty { get; set; }
+
         private bool _enabled = true;
         private bool _enabledSet;
 
@@ -60,6 +84,24 @@ namespace RightBack.Core.LiveTv
         {
             get { return _enabledSet ? _enabled : true; }
             set { _enabled = value; _enabledSet = true; }
+        }
+
+        /// <summary>
+        /// "local", "cable" or "custom". Uses <see cref="Tier"/> when it is one of those, otherwise numbers 1-99 are
+        /// "local" and everything else is "custom".
+        /// </summary>
+        public string EffectiveTier
+        {
+            get
+            {
+                var t = (Tier ?? string.Empty).Trim().ToLowerInvariant();
+                if (t == "local" || t == "cable" || t == "custom")
+                {
+                    return t;
+                }
+                int major;
+                return VirtualChannelNumbering.TryParseMajor(Number, out major) && major >= 1 && major < 100 ? "local" : "custom";
+            }
         }
 
         public int? DecadeValue => FillerPathParser.ParseDecadeQuery(Decade);
