@@ -194,5 +194,31 @@ namespace RightBack.Emby
 
         /// <summary>Optional full path to ffprobe. Blank means auto-detect next to ffmpeg, then /bin/ffprobe, then ffprobe on PATH.</summary>
         public string FfprobePath { get; set; } = string.Empty;
+    
+        // ---- Virtual Live TV channels (v1.2) ----
+
+        /// <summary>Enables the virtual Live TV endpoints (channels, M3U, XMLTV guide, streams). Default true.</summary>
+        public bool EnableLiveTvChannels { get; set; } = true;
+
+        private int _liveTvMaxConcurrentStreams = 2;
+
+        /// <summary>Maximum simultaneous Live TV streams. Clamped to 1-8.</summary>
+        public int LiveTvMaxConcurrentStreams
+        {
+            get { return _liveTvMaxConcurrentStreams; }
+            set { _liveTvMaxConcurrentStreams = Math.Max(1, Math.Min(8, value)); }
+        }
+
+        private int _liveTvDefaultBreakSeconds = 90;
+
+        /// <summary>Default commercial break length on virtual channels, in seconds. Clamped to 15-300.</summary>
+        public int LiveTvDefaultBreakSeconds
+        {
+            get { return _liveTvDefaultBreakSeconds; }
+            set { _liveTvDefaultBreakSeconds = Math.Max(15, Math.Min(300, value)); }
+        }
+
+        /// <summary>Optional JSON array of virtual channel definitions. Blank uses the defaults (101 Classic TV, 102 Movie Night).</summary>
+        public string LiveTvChannelsJson { get; set; } = string.Empty;
     }
 }

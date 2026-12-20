@@ -302,6 +302,21 @@ namespace RightBack.Emby.Encoding
             return info;
         }
 
+        /// <summary>Sets HasFastStart for MP4 files on disk (fast header walk). Returns true when it was checked.</summary>
+        internal static bool CheckFastStart(string path, MediaProbeInfo probe)
+        {
+            if (probe == null || !probe.FileExists || probe.FileSizeBytes == 0 || string.IsNullOrEmpty(path))
+            {
+                return false;
+            }
+            if (!path.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase) && !path.EndsWith(".m4v", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+            probe.HasFastStart = Mp4FastStartChecker.CheckFile(path).HasFastStart;
+            return true;
+        }
+
         /// <summary>Audits one clip. Uses ffprobe when Emby has no metadata and allowFfprobe is true.</summary>
         public async Task<KeyValuePair<FillerAuditResult, MediaProbeInfo>> AuditAsync(FillerCompatItem clip, FillerEncodingProfile profile, bool allowFfprobe, CancellationToken ct)
         {
@@ -310,6 +325,10 @@ namespace RightBack.Emby.Encoding
             if (audit.Status == FillerAuditStatus.Unprobed && allowFfprobe && probe.FileExists && probe.FileSizeBytes != 0)
             {
                 probe = await _ffprobe.ProbeAsync(clip.Path, ProbeTimeout, ct).ConfigureAwait(false);
+                audit = FillerFormatAuditor.Audit(probe, profile, clip.ItemId);
+            }
+            if (CheckFastStart(clip.Path, probe))
+            {
                 audit = FillerFormatAuditor.Audit(probe, profile, clip.ItemId);
             }
             return new KeyValuePair<FillerAuditResult, MediaProbeInfo>(audit, probe);
@@ -553,6 +572,10 @@ namespace RightBack.Emby.Encoding
                 {
                     tempProbe.Path = "temp.notmp4";
                 }
+            }
+            if (tempProbe != null && exists && size > 0)
+            {
+                tempProbe.HasFastStart = Mp4FastStartChecker.CheckFile(paths.TempPath).HasFastStart;
             }
             var verdict = FillerConvertVerifier.Verify(exists, size, tempProbe, probe);
             if (!verdict.Ok)

@@ -63,6 +63,10 @@ namespace RightBack.Core.Encoding
             {
                 return FillerConvertVerification.Fail("Temp audio is " + (temp.AudioCodec ?? "unknown") + ", not AAC.");
             }
+            if (temp.HasFastStart == false)
+            {
+                return FillerConvertVerification.Fail("Temp MP4 is missing +faststart (moov after mdat).");
+            }
             if (temp.DurationSeconds <= 0)
             {
                 return FillerConvertVerification.Fail("Temp duration is not positive.");

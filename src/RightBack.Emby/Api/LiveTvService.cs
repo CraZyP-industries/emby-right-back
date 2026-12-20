@@ -1,0 +1,297 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Threading;
+using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.MediaEncoding;
+using MediaBrowser.Controller.Net;
+using MediaBrowser.Controller.Persistence;
+using MediaBrowser.Model.Services;
+using RightBack.Core.LiveTv;
+using RightBack.Emby.Detection;
+using RightBack.Emby.LiveTv;
+
+namespace RightBack.Emby.Api
+{
+    [Route("/RightBack/LiveTv/Channels", "GET", Summary = "List virtual Live TV channels and what is on now")]
+    [Authenticated]
+    public class GetRightBackLiveTvChannels : IReturn<LiveTvChannelsResponse>
+    {
+    }
+
+    [Route("/RightBack/LiveTv/channels.m3u", "GET", Summary = "M3U playlist of virtual Live TV channels")]
+    [Authenticated]
+    public class GetRightBackLiveTvM3u
+    {
+        /// <summary>Set true to add the caller's api_key to stream URLs (only when the tuner cannot send headers).</summary>
+        public bool? IncludeToken { get; set; }
+    }
+
+    [Route("/RightBack/LiveTv/guide.xml", "GET", Summary = "XMLTV guide for the next 24 hours")]
+    [Authenticated]
+    public class GetRightBackLiveTvGuide
+    {
+    }
+
+    [Route("/RightBack/LiveTv/stream/{ChannelId}", "GET", Summary = "Live MPEG-TS stream of a virtual channel")]
+    [Authenticated]
+    public class GetRightBackLiveTvStream
+    {
+        public string ChannelId { get; set; }
+    }
+
+    public sealed class LiveTvNowPlaying
+    {
+        public string Title { get; set; }
+        public string SeriesName { get; set; }
+        public DateTime StartUtc { get; set; }
+        public DateTime EndUtc { get; set; }
+        public string CurrentSegmentKind { get; set; }
+    }
+
+    public sealed class LiveTvChannelDto
+    {
+        public string Id { get; set; }
+        public string Number { get; set; }
+        public string Name { get; set; }
+        public string ContentType { get; set; }
+        public string StationAlias { get; set; }
+        public string Decade { get; set; }
+        public int BreakTargetSeconds { get; set; }
+        public string StreamPath { get; set; }
+        public int ProgramCount { get; set; }
+        public LiveTvNowPlaying NowPlaying { get; set; }
+        public LiveTvNowPlaying Next { get; set; }
+    }
+
+    public sealed class LiveTvChannelsResponse
+    {
+        public bool Enabled { get; set; }
+        public List<LiveTvChannelDto> Channels { get; set; } = new List<LiveTvChannelDto>();
+        public string M3uPath { get; set; } = "/RightBack/LiveTv/channels.m3u";
+        public string GuidePath { get; set; } = "/RightBack/LiveTv/guide.xml";
+    }
+
+    public class LiveTvService : IService, IRequiresRequest
+    {
+        private static readonly object StreamCountSync = new object();
+        private static int _activeStreams;
+
+        private readonly ILibraryManager _libraryManager;
+        private readonly IItemRepository _itemRepository;
+        private readonly IMediaEncoder _mediaEncoder;
+
+        public IRequest Request { get; set; }
+
+        public LiveTvService(ILibraryManager libraryManager, IItemRepository itemRepository, IMediaEncoder mediaEncoder)
+        {
+            _libraryManager = libraryManager;
+            _itemRepository = itemRepository;
+            _mediaEncoder = mediaEncoder;
+        }
+
+        private static PluginConfiguration Config => Plugin.Instance?.Configuration ?? new PluginConfiguration();
+
+        private object Disabled()
+        {
+            return new StreamingHttpResult("{\"error\":\"Live TV channels are disabled.\"}", "application/json", 404);
+        }
+
+        private string BaseUrl()
+        {
+            try
+            {
+                var url = Request?.AbsoluteUri;
+                if (!string.IsNullOrEmpty(url))
+                {
+                    var uri = new Uri(url);
+                    var path = uri.AbsolutePath ?? string.Empty;
+                    int idx = path.IndexOf("/RightBack/", StringComparison.OrdinalIgnoreCase);
+                    var prefix = idx >= 0 ? path.Substring(0, idx) : string.Empty;
+                    return uri.Scheme + "://" + uri.Authority + prefix;
+                }
+            }
+            catch (Exception)
+            {
+            }
+            return string.Empty;
+        }
+
+        public object Get(GetRightBackLiveTvChannels request)
+        {
+            var config = Config;
+            var response = new LiveTvChannelsResponse { Enabled = config.EnableLiveTvChannels };
+            if (!config.EnableLiveTvChannels)
+            {
+                return response;
+            }
+            var source = new LiveTvScheduleSource(_libraryManager, _itemRepository);
+            var scheduler = source.CreateScheduler();
+            var now = DateTime.UtcNow;
+            foreach (var c in LiveTvScheduleSource.Channels(config))
+            {
+                if (!c.Enabled) continue;
+                var dto = new LiveTvChannelDto
+                {
+                    Id = c.Id,
+                    Number = c.Number,
+                    Name = c.Name,
+                    ContentType = c.ContentType,
+                    StationAlias = c.StationAlias,
+                    Decade = c.Decade,
+                    BreakTargetSeconds = c.BreakTargetSeconds,
+                    StreamPath = "/RightBack/LiveTv/stream/" + c.Id
+                };
+                try
+                {
+                    var items = source.LoadContent(c, config);
+                    dto.ProgramCount = items.Count;
+                    var schedule = scheduler.BuildSchedule(c, items, now, now.AddHours(6));
+                    int idx = schedule.FindIndex(p => p.StartUtc <= now && now < p.EndUtc);
+                    if (idx >= 0)
+                    {
+                        dto.NowPlaying = ToNow(schedule[idx], scheduler, c, items, now);
+                        if (idx + 1 < schedule.Count) dto.Next = ToNow(schedule[idx + 1], null, null, null, now);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Instance?.DebugLog.Warn("livetv", "Channel listing failed for " + c.Id + ": " + ex.Message);
+                }
+                response.Channels.Add(dto);
+            }
+            return response;
+        }
+
+        private static LiveTvNowPlaying ToNow(BroadcastProgram p, VirtualChannelScheduler scheduler, VirtualChannelDefinition c, List<LiveTvContentItem> items, DateTime now)
+        {
+            var n = new LiveTvNowPlaying
+            {
+                Title = string.IsNullOrEmpty(p.SeriesName) ? p.Title : p.SeriesName + " - " + (p.EpisodeTitle ?? p.Title),
+                SeriesName = p.SeriesName,
+                StartUtc = p.StartUtc,
+                EndUtc = p.EndUtc
+            };
+            if (scheduler != null)
+            {
+                var plan = scheduler.GetCurrentPlaybackPlan(c, items, now);
+                n.CurrentSegmentKind = plan.CurrentSegment?.Kind.ToString();
+            }
+            return n;
+        }
+
+        public object Get(GetRightBackLiveTvM3u request)
+        {
+            var config = Config;
+            if (!config.EnableLiveTvChannels)
+            {
+                return Disabled();
+            }
+            string token = null;
+            if (request.IncludeToken == true)
+            {
+                token = Request?.QueryString?["api_key"];
+            }
+            var m3u = M3uPlaylistBuilder.Build(LiveTvScheduleSource.Channels(config), BaseUrl(), token, request.IncludeToken == true);
+            return new StreamingHttpResult(m3u, "audio/x-mpegurl");
+        }
+
+        public object Get(GetRightBackLiveTvGuide request)
+        {
+            var config = Config;
+            if (!config.EnableLiveTvChannels)
+            {
+                return Disabled();
+            }
+            var source = new LiveTvScheduleSource(_libraryManager, _itemRepository);
+            var scheduler = source.CreateScheduler();
+            var channels = LiveTvScheduleSource.Channels(config);
+            var now = DateTime.UtcNow;
+            var map = new Dictionary<string, List<BroadcastProgram>>(StringComparer.Ordinal);
+            foreach (var c in channels)
+            {
+                if (!c.Enabled) continue;
+                try
+                {
+                    map[c.Id] = scheduler.BuildSchedule(c, source.LoadContent(c, config), now, now.AddHours(24));
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Instance?.DebugLog.Warn("livetv", "Guide failed for " + c.Id + ": " + ex.Message);
+                    map[c.Id] = new List<BroadcastProgram>();
+                }
+            }
+            return new StreamingHttpResult(XmltvGuideBuilder.Build(channels, map), "application/xml");
+        }
+
+        public object Get(GetRightBackLiveTvStream request)
+        {
+            var config = Config;
+            if (!config.EnableLiveTvChannels)
+            {
+                return Disabled();
+            }
+            VirtualChannelDefinition channel = null;
+            foreach (var c in LiveTvScheduleSource.Channels(config))
+            {
+                if (c.Enabled && string.Equals(c.Id, request.ChannelId?.Trim(), StringComparison.OrdinalIgnoreCase))
+                {
+                    channel = c;
+                    break;
+                }
+            }
+            if (channel == null)
+            {
+                return new StreamingHttpResult("{\"error\":\"Unknown channel.\"}", "application/json", 404);
+            }
+
+            int max = Math.Max(1, config.LiveTvMaxConcurrentStreams);
+            lock (StreamCountSync)
+            {
+                if (_activeStreams >= max)
+                {
+                    Plugin.Instance?.DebugLog.Warn("livetv", "Live stream refused: " + _activeStreams + " of " + max + " streams active");
+                    return new StreamingHttpResult("{\"error\":\"Too many live streams.\"}", "application/json", 503);
+                }
+                _activeStreams++;
+            }
+            bool released = false;
+            Action release = () =>
+            {
+                lock (StreamCountSync)
+                {
+                    if (!released)
+                    {
+                        released = true;
+                        _activeStreams--;
+                    }
+                }
+            };
+
+            try
+            {
+                var source = new LiveTvScheduleSource(_libraryManager, _itemRepository);
+                var scheduler = source.CreateScheduler();
+                var plan = scheduler.GetCurrentPlaybackPlan(channel, source.LoadContent(channel, config), DateTime.UtcNow, 6 * 3600);
+                if (plan.CurrentSegment == null || plan.Queue.Count == 0)
+                {
+                    release();
+                    return new StreamingHttpResult("{\"error\":\"Nothing scheduled on this channel.\"}", "application/json", 404);
+                }
+                var ffmpeg = new EmbyFfmpegProber(_mediaEncoder, null, config.FfmpegPath, Plugin.Instance?.DebugLog).ResolveFfmpegPath();
+                var token = Request?.CancellationToken ?? CancellationToken.None;
+                Plugin.Instance?.DebugLog.Info("livetv", "Live stream started on " + channel.Id + " at " + plan.SeekSeconds.ToString("0.###", CultureInfo.InvariantCulture) + "s into " + plan.CurrentSegment.Kind);
+                var stream = new LiveTvMpegTsStream(plan, ffmpeg, token, release, Plugin.Instance?.DebugLog);
+                return new StreamingHttpResult(stream, "video/mp2t", 200, flushEachChunk: true);
+            }
+            catch (Exception ex)
+            {
+                release();
+                Plugin.Instance?.DebugLog.Error("livetv", ex);
+                throw;
+            }
+        }
+    }
+}

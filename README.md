@@ -61,10 +61,32 @@
 - The converter shares the break scan lock, so it never runs while a break scan is running. After files change, the filler index is refreshed; Emby's next library scan picks up renamed `.mp4` files.
 - Per-item outcomes: `Skipped`, `DryRunPlanned`, `ConvertedAndReplaced`, `Quarantined`, `FailedKeptOriginal`. Results are written to the debug log.
 
+### MP4 `+faststart` check (v1.2)
+- `Mp4FastStartChecker` in `RightBack.Core/Encoding` reads only the top-level MP4 box headers to see whether the `moov` box comes before `mdat`. It handles 64-bit box sizes and boxes that run to the end of the file, and it stops safely on truncated or malformed files.
+- During filler audit and convert, MP4 clips are checked this way. An MP4 that is otherwise fine but has `moov` after `mdat` is marked `NeedsRemux` with reason `missing_faststart`, and the converter stream-copies it with `-movflags +faststart` (no quality loss).
+- Before a converted file replaces the original, the verifier also rejects a temp MP4 that is missing `+faststart`.
+
+### Emby Live TV virtual channels (v1.2)
+- Virtual channels play library episodes and movies with the saved `WBRB Break` marks turned into commercial breaks filled from the Filler library.
+- Default channels: `101 WBRB Classic TV` (episodes) and `102 WBRB Movie Night` (movies). Override them with the `LiveTvChannelsJson` setting (a JSON array with `id`, `number`, `name`, `contentType`, `stationAlias`, `decade`, `breakTargetSeconds`, `enabled`).
+- The schedule is deterministic: each UTC day has its own program order, seeded by channel and date, so the M3U, guide and stream requests agree and the schedule does not jump.
+- Endpoints (any logged-in user, or `?api_key=`):
+  - `GET /RightBack/LiveTv/Channels`: channels and what is on now.
+  - `GET /RightBack/LiveTv/channels.m3u`: M3U playlist for Emby's M3U tuner. Stream URLs do not include a key unless `IncludeToken=true` is passed.
+  - `GET /RightBack/LiveTv/guide.xml`: XMLTV guide for the next 24 hours.
+  - `GET /RightBack/LiveTv/stream/{channelId}`: live MPEG-TS stream. Tuning in mid-show starts at the right point on the live clock.
+- Streaming runs one ffmpeg per segment at real-time pace (`-re`), normalizes to H.264 + AAC stereo 48 kHz MPEG-TS, and moves on to the next slice, break or show. ffmpeg is stopped when the client disconnects. Simultaneous streams are capped by `LiveTvMaxConcurrentStreams` (default 2).
+- Settings: `EnableLiveTvChannels` (default true), `LiveTvMaxConcurrentStreams` (1-8), `LiveTvDefaultBreakSeconds` (15-300), `LiveTvChannelsJson`.
+- Quick setup in Emby:
+  1. Dashboard > Live TV > add a **Tuner** of type **M3U**, URL `http://<emby-host>:8096/RightBack/LiveTv/channels.m3u?api_key=<your Emby API key>`.
+  2. Add a **TV Guide** provider of type **XMLTV**, URL `http://<emby-host>:8096/RightBack/LiveTv/guide.xml?api_key=<your Emby API key>`.
+  3. Refresh the guide, then open Live TV in the Emby app.
+- CLI: `livetv-channels`, `livetv-m3u`, `livetv-guide`.
+
 ### Remote CLI
 `tools/rightback-remote.py` (Python 3, standard library only) calls the plugin over HTTP. It reads `EMBY_URL` and `EMBY_API_KEY` from the environment, or takes `--url` and `--api-key`.
 
-Subcommands: `status`, `logs`, `chapters`, `scan`, `undo`, `repair`, `config`, `filler`, `break`, `search`, `lineup`, `export-fs42`, `filler-audit`, `filler-convert`.
+Subcommands: `status`, `logs`, `chapters`, `scan`, `undo`, `repair`, `config`, `filler`, `break`, `search`, `lineup`, `export-fs42`, `filler-audit`, `filler-convert`, `livetv-channels`, `livetv-m3u`, `livetv-guide`.
 
 - `filler-audit [--profile P] [--probe-unprobed] [--max-probe N] [--limit N]` shows the audit.
 - `filler-convert [--item-id ID] [--profile P] [--max N] [--apply] [--quarantine]` is a dry run unless `--apply` is passed.
@@ -92,9 +114,9 @@ The test suite has 263 xUnit tests in `tests/RightBack.Core.Tests`.
 
 ## Roadmap
 
-- **Emby Live TV virtual channels (M3U / HLS):** Stitch episode segments and filler clips on the fly into virtual Live TV channels so you can watch shows with commercials directly inside the stock Emby app guide.
-- **Filler format compatibility (done in v1.1, opt-in):** Audit, overnight low-priority converter, verification before replace, and quarantine are available through `/RightBack/Filler/Audit`, `/RightBack/Filler/Convert`, and the `filler-audit` / `filler-convert` CLI commands. Next: check `+faststart` (moov atom position) during the audit.
-- **Jellyfin v2:** Add a thin Jellyfin plugin host on top of the existing host-free `RightBack.Core`.
+- **Emby Live TV virtual channels (done in v1.2):** M3U tuner playlist, XMLTV guide and live MPEG-TS streams that play shows with commercial breaks at the saved `WBRB Break` marks.
+- **Filler format compatibility (done in v1.1, opt-in):** Audit, overnight low-priority converter, verification before replace, and quarantine are available through `/RightBack/Filler/Audit`, `/RightBack/Filler/Convert`, and the `filler-audit` / `filler-convert` CLI commands. The `+faststart` (moov atom position) check was added in v1.2.
+- **Jellyfin v2 (next major milestone):** Add a thin Jellyfin plugin host on top of the existing host-free `RightBack.Core`.
 
 ## License
 

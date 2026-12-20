@@ -1,4 +1,4 @@
-<div id="rightBackConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox" data-controller="__plugin/rightbackconfig.js">
+<div id="rightBackConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox,emby-select,emby-textarea" data-controller="__plugin/rightbackconfig.js">
     <div data-role="content">
         <div class="content-primary">
             <form class="rightBackConfigForm">
@@ -121,6 +121,29 @@
                 <div class="inputContainer">
                     <input is="emby-input" type="text" id="txtFfprobePath" label="ffprobe path (blank = auto-detect)" />
                 </div>
+
+                <h3>Virtual Live TV channels</h3>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableLiveTvChannels" />
+                        <span>Enable virtual Live TV channels</span>
+                    </label>
+                    <div class="fieldDescription">On by default. Serves the M3U playlist, XMLTV guide and live MPEG-TS streams.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtLiveTvMaxConcurrentStreams" label="Maximum simultaneous Live TV streams (1-8)" min="1" max="8" />
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtLiveTvDefaultBreakSeconds" label="Default Live TV break length (15-300 seconds)" min="15" max="300" />
+                </div>
+
+                <div class="inputContainer">
+                    <textarea is="emby-textarea" id="txtLiveTvChannelsJson" label="Channels JSON (blank = defaults: 101 WBRB Classic TV, 102 WBRB Movie Night)" rows="4"></textarea>
+                </div>
+
+                <div class="fieldDescription">Emby Live TV setup: add an M3U tuner with playlist URL <span id="lblLiveTvM3u"></span> and an XMLTV guide with URL <span id="lblLiveTvGuide"></span>. Add your Emby API key as ?api_key=YOUR_KEY if the tuner cannot send login headers.</div>
 
                 <button is="emby-button" type="submit" class="raised button-submit block">
                     <span>Save</span>

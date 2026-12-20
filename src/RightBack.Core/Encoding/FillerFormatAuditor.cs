@@ -56,6 +56,9 @@ namespace RightBack.Core.Encoding
 
         public double DurationSeconds { get; set; }
 
+        /// <summary>MP4 faststart: true = moov before mdat, false = mdat before moov, null = not checked/unknown.</summary>
+        public bool? HasFastStart { get; set; }
+
         /// <summary>Where the metadata came from: "emby" or "ffprobe".</summary>
         public string Source { get; set; }
     }
@@ -290,6 +293,12 @@ namespace RightBack.Core.Encoding
                 r.Status = FillerAuditStatus.Unprobed;
                 r.Reasons.Clear();
                 r.Reasons.Add("Pixel format unknown; probe with ffprobe.");
+                return r;
+            }
+            if (streamsOk && mp4 && probe.HasFastStart == false)
+            {
+                r.Status = FillerAuditStatus.NeedsRemux;
+                r.Reasons.Add("missing_faststart: moov box is after mdat; stream-copy remux with +faststart.");
                 return r;
             }
             if (streamsOk && mp4)

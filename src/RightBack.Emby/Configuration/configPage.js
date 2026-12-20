@@ -25,6 +25,13 @@ define(['loading'], function (loading) {
         page.querySelector('#txtFillerConvertHour').value = config.FillerConvertHour;
         page.querySelector('#txtFillerQuarantineFolder').value = config.FillerQuarantineFolder || '';
         page.querySelector('#txtFfprobePath').value = config.FfprobePath || '';
+        page.querySelector('#chkEnableLiveTvChannels').checked = config.EnableLiveTvChannels !== false;
+        page.querySelector('#txtLiveTvMaxConcurrentStreams').value = config.LiveTvMaxConcurrentStreams;
+        page.querySelector('#txtLiveTvDefaultBreakSeconds').value = config.LiveTvDefaultBreakSeconds;
+        page.querySelector('#txtLiveTvChannelsJson').value = config.LiveTvChannelsJson || '';
+        var base = ApiClient.getUrl ? ApiClient.getUrl('') : '';
+        page.querySelector('#lblLiveTvM3u').textContent = base + '/RightBack/LiveTv/channels.m3u';
+        page.querySelector('#lblLiveTvGuide').textContent = base + '/RightBack/LiveTv/guide.xml';
     }
 
     function num(page, id, fallback) {
@@ -74,6 +81,10 @@ define(['loading'], function (loading) {
                 config.FillerConvertHour = Math.max(0, Math.min(23, Math.round(num(page, '#txtFillerConvertHour', config.FillerConvertHour))));
                 config.FillerQuarantineFolder = page.querySelector('#txtFillerQuarantineFolder').value;
                 config.FfprobePath = page.querySelector('#txtFfprobePath').value;
+                config.EnableLiveTvChannels = page.querySelector('#chkEnableLiveTvChannels').checked;
+                config.LiveTvMaxConcurrentStreams = Math.max(1, Math.min(8, Math.round(num(page, '#txtLiveTvMaxConcurrentStreams', config.LiveTvMaxConcurrentStreams))));
+                config.LiveTvDefaultBreakSeconds = Math.max(15, Math.min(300, Math.round(num(page, '#txtLiveTvDefaultBreakSeconds', config.LiveTvDefaultBreakSeconds))));
+                config.LiveTvChannelsJson = page.querySelector('#txtLiveTvChannelsJson').value;
                 return ApiClient.updatePluginConfiguration(pluginId, config);
             }).then(function () {
                 loading.hide();
