@@ -87,6 +87,10 @@ def bool_arg(value):
     raise argparse.ArgumentTypeError("expected true or false")
 
 
+def cmd_capabilities(args):
+    show(call(args, "GET", "/RightBack/Capabilities"))
+
+
 def cmd_status(args):
     show(call(args, "GET", "/RightBack/Debug/Status"))
 
@@ -222,6 +226,9 @@ def build_parser():
     parser.add_argument("--url", help="Emby base URL, e.g. http://emby-host:8096 (default: EMBY_URL)")
     parser.add_argument("--api-key", help="Emby admin API key (default: EMBY_API_KEY). Prefer the environment variable.")
     sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("capabilities", help="Show plugin capabilities (any logged-in user)")
+    p.set_defaults(func=cmd_capabilities)
 
     p = sub.add_parser("status", help="Show plugin status")
     p.set_defaults(func=cmd_status)
