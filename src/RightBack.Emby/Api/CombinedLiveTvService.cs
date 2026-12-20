@@ -1,0 +1,610 @@
+using System;
+using System.Collections.Generic;
+using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.Net;
+using MediaBrowser.Controller.Persistence;
+using MediaBrowser.Model.Services;
+using RightBack.Core.LiveTv;
+using RightBack.Emby.LiveTv;
+
+namespace RightBack.Emby.Api
+{
+    [Route("/RightBack/LiveTv/Combined/channels.m3u", "GET", Summary = "Unified M3U playlist combining WBRB virtual channels and enabled FAST/IPTV sources")]
+    [Authenticated]
+    public class GetRightBackCombinedM3u
+    {
+        public string Sources { get; set; }
+        public bool? Dedupe { get; set; }
+        public bool? HideOffline { get; set; }
+        public int? MaxChannels { get; set; }
+    }
+
+    [Route("/RightBack/LiveTv/Combined/guide.xmltv", "GET", Summary = "Merged XMLTV guide for WBRB virtual channels and enabled FAST/IPTV sources")]
+    [Authenticated]
+    public class GetRightBackCombinedGuide
+    {
+        public string Sources { get; set; }
+        public int? Hours { get; set; }
+    }
+
+    [Route("/RightBack/Client/Lineup", "GET", Summary = "Fast JSON channel lineup with health and current/next program for native Apple TV and mobile clients")]
+    [Authenticated]
+    public class GetRightBackClientLineup
+    {
+        public string Sources { get; set; }
+        public bool? Dedupe { get; set; }
+        public bool? HideOffline { get; set; }
+        public int? MaxChannels { get; set; }
+    }
+
+    [Route("/RightBack/Client/TopShelf", "GET", Summary = "Lightweight Top Shelf JSON payload of local and featured live channels with current program progress")]
+    [Authenticated]
+    public class GetRightBackClientTopShelf
+    {
+        public int? Limit { get; set; }
+    }
+
+    [Route("/RightBack/Client/Health", "GET", Summary = "Stream health summary per source and optional per-stream details")]
+    [Authenticated]
+    public class GetRightBackClientHealth
+    {
+        public string Source { get; set; }
+        public bool? OnlyOffline { get; set; }
+    }
+
+    public sealed class ClientProgramDto
+    {
+        public string Title { get; set; }
+        public string SubTitle { get; set; }
+        public string Description { get; set; }
+        public DateTime StartUtc { get; set; }
+        public DateTime EndUtc { get; set; }
+        public string IconUrl { get; set; }
+        public double ProgressPercent { get; set; }
+    }
+
+    public sealed class ClientChannelDto
+    {
+        public string Number { get; set; }
+        public string Name { get; set; }
+        public string Group { get; set; }
+        public string Tier { get; set; }
+        public string SourceId { get; set; }
+        public string SourceName { get; set; }
+        public string LogoUrl { get; set; }
+        public string StreamUrl { get; set; }
+        public string TvgId { get; set; }
+        public string Health { get; set; }
+        public bool IsLocal { get; set; }
+        public bool IsWbrbVirtual { get; set; }
+        public ClientProgramDto CurrentProgram { get; set; }
+        public ClientProgramDto NextProgram { get; set; }
+    }
+
+    public sealed class ClientLineupResponse
+    {
+        public DateTime GeneratedUtc { get; set; }
+        public int TotalChannels { get; set; }
+        public int VirtualChannels { get; set; }
+        public int ProxyChannels { get; set; }
+        public int DuplicatesRemoved { get; set; }
+        public int OfflineExcluded { get; set; }
+        public bool TruncatedByMaxChannels { get; set; }
+        public List<ClientChannelDto> Channels { get; set; } = new List<ClientChannelDto>();
+    }
+
+    public sealed class ClientTopShelfItemDto
+    {
+        public string ChannelNumber { get; set; }
+        public string ChannelName { get; set; }
+        public string SourceId { get; set; }
+        public bool IsLocal { get; set; }
+        public bool IsWbrbVirtual { get; set; }
+        public string LogoUrl { get; set; }
+        public string StreamUrl { get; set; }
+        public string ProgramTitle { get; set; }
+        public string ProgramSubTitle { get; set; }
+        public string ProgramDescription { get; set; }
+        public DateTime? StartUtc { get; set; }
+        public DateTime? EndUtc { get; set; }
+        public double ProgressPercent { get; set; }
+        public string ArtworkUrl { get; set; }
+        public string DeepLink { get; set; }
+    }
+
+    public sealed class ClientTopShelfResponse
+    {
+        public DateTime GeneratedUtc { get; set; }
+        public List<ClientTopShelfItemDto> Items { get; set; } = new List<ClientTopShelfItemDto>();
+    }
+
+    public sealed class ClientHealthSourceDto
+    {
+        public string SourceId { get; set; }
+        public int Total { get; set; }
+        public int Online { get; set; }
+        public int Offline { get; set; }
+        public int Unknown { get; set; }
+        public DateTime? LastCheckedUtc { get; set; }
+    }
+
+    public sealed class ClientHealthStreamDto
+    {
+        public string SourceId { get; set; }
+        public string ChannelName { get; set; }
+        public string StreamUrl { get; set; }
+        public string Status { get; set; }
+        public int ConsecutiveFailures { get; set; }
+        public DateTime? LastCheckedUtc { get; set; }
+        public DateTime? LastOnlineUtc { get; set; }
+        public int LastStatusCode { get; set; }
+        public string LastError { get; set; }
+    }
+
+    public sealed class ClientHealthResponse
+    {
+        public DateTime GeneratedUtc { get; set; }
+        public bool PeriodicCheckEnabled { get; set; }
+        public bool AutoHideOfflineStreams { get; set; }
+        public int FailureThreshold { get; set; }
+        public DateTime? LastRunUtc { get; set; }
+        public string LastRunSummary { get; set; }
+        public List<ClientHealthSourceDto> Sources { get; set; } = new List<ClientHealthSourceDto>();
+        public List<ClientHealthStreamDto> Streams { get; set; }
+    }
+
+    /// <summary>
+    /// Serves unified M3U, merged XMLTV, and fast native client JSON endpoints (/RightBack/Client/*)
+    /// for Apple TV and mobile clients.
+    /// </summary>
+    public class CombinedLiveTvService : IService, IRequiresRequest
+    {
+        private readonly ILibraryManager _libraryManager;
+        private readonly IItemRepository _itemRepository;
+
+        public IRequest Request { get; set; }
+
+        public CombinedLiveTvService(ILibraryManager libraryManager, IItemRepository itemRepository)
+        {
+            _libraryManager = libraryManager;
+            _itemRepository = itemRepository;
+        }
+
+        private static PluginConfiguration Config => Plugin.Instance?.Configuration ?? new PluginConfiguration();
+
+        private string BaseUrl()
+        {
+            try
+            {
+                var url = Request?.AbsoluteUri;
+                if (!string.IsNullOrEmpty(url))
+                {
+                    var uri = new Uri(url);
+                    var path = uri.AbsolutePath ?? string.Empty;
+                    int idx = path.IndexOf("/RightBack/", StringComparison.OrdinalIgnoreCase);
+                    var prefix = idx >= 0 ? path.Substring(0, idx) : string.Empty;
+                    return uri.Scheme + "://" + uri.Authority + prefix;
+                }
+            }
+            catch (Exception)
+            {
+            }
+            return string.Empty;
+        }
+
+        private static HashSet<string> ParseSourceFilter(string sourcesParam)
+        {
+            if (string.IsNullOrWhiteSpace(sourcesParam)) return null;
+            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var part in sourcesParam.Split(new[] { ',', ';', ' ' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var slug = VirtualChannelStore.Slug(part);
+                if (!string.IsNullOrEmpty(slug)) set.Add(slug);
+            }
+            return set.Count > 0 ? set : null;
+        }
+
+        private List<CombinedChannel> BuildVirtualChannels(PluginConfiguration config, out Dictionary<string, XmltvChannelNowNext> virtualNowNext)
+        {
+            virtualNowNext = new Dictionary<string, XmltvChannelNowNext>(StringComparer.OrdinalIgnoreCase);
+            var list = new List<CombinedChannel>();
+            if (!config.EnableLiveTvChannels)
+            {
+                return list;
+            }
+
+            string baseUrl = BaseUrl();
+            var scheduleSource = new LiveTvScheduleSource(_libraryManager, _itemRepository);
+            var scheduler = scheduleSource.CreateScheduler();
+            var now = DateTime.UtcNow;
+
+            foreach (var c in LiveTvScheduleSource.Channels(config))
+            {
+                if (!c.Enabled) continue;
+                string tvgId = "rightback." + c.Id;
+                string streamUrl = baseUrl + "/RightBack/LiveTv/stream/" + c.Id;
+                list.Add(new CombinedChannel
+                {
+                    Number = c.Number,
+                    Name = c.Name,
+                    Group = "We'll Be Right Back",
+                    SourceId = "wbrb",
+                    SourceName = "We'll Be Right Back",
+                    TvgId = tvgId,
+                    StreamUrl = streamUrl,
+                    Health = StreamHealthStatus.Online.ToString(),
+                    IsWbrbVirtual = true,
+                    HasEpg = true
+                });
+
+                try
+                {
+                    var items = scheduleSource.LoadContent(c, config);
+                    var schedule = scheduler.BuildSchedule(c, items, now, now.AddHours(6));
+                    int idx = schedule.FindIndex(p => p.StartUtc <= now && now < p.EndUtc);
+                    if (idx >= 0)
+                    {
+                        var cur = schedule[idx];
+                        var nn = new XmltvChannelNowNext
+                        {
+                            Current = ToSnippet(cur, now),
+                            Next = idx + 1 < schedule.Count ? ToSnippet(schedule[idx + 1], now) : null
+                        };
+                        virtualNowNext[tvgId] = nn;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Instance?.DebugLog.Warn("combined-livetv", "Virtual schedule failed for " + c.Id + ": " + ex.Message);
+                }
+            }
+            return list;
+        }
+
+        private static XmltvProgramSnippet ToSnippet(BroadcastProgram p, DateTime now)
+        {
+            double totalSec = (p.EndUtc - p.StartUtc).TotalSeconds;
+            double progress = totalSec > 0 && now > p.StartUtc
+                ? Math.Max(0, Math.Min(100, (now - p.StartUtc).TotalSeconds * 100.0 / totalSec))
+                : 0;
+            bool isEp = !string.IsNullOrEmpty(p.SeriesName);
+            return new XmltvProgramSnippet
+            {
+                Title = isEp ? p.SeriesName : p.Title,
+                SubTitle = isEp ? (p.EpisodeTitle ?? p.Title) : null,
+                Description = p.Overview,
+                StartUtc = p.StartUtc,
+                EndUtc = p.EndUtc,
+                ProgressPercent = Math.Round(progress, 1)
+            };
+        }
+
+        private CombinedLineupResult BuildCombinedLineup(
+            PluginConfiguration config,
+            string sourcesParam,
+            bool? dedupeOverride,
+            bool? hideOfflineOverride,
+            int? maxChannelsOverride,
+            out Dictionary<string, XmltvChannelNowNext> virtualNowNext,
+            out List<M3uProxySource> includedProxySources)
+        {
+            var filter = ParseSourceFilter(sourcesParam);
+            var activeNumbers = M3uProxyService.ActiveNumbers(config);
+            var tracker = Plugin.Instance?.GetStreamHealthTracker();
+            var virtualChannels = BuildVirtualChannels(config, out virtualNowNext);
+
+            var proxyInputs = new List<CombinedSourceInput>();
+            includedProxySources = new List<M3uProxySource>();
+
+            foreach (var eff in FastIptvCatalog.ResolveEffectiveSources(config.M3uProxySourcesJson, config.EnabledCatalogSourceIds))
+            {
+                var src = eff.Source;
+                if (src == null || !src.Enabled) continue;
+                if (filter != null && !filter.Contains(src.Id)) continue;
+
+                bool cached;
+                string error;
+                string rawM3u = M3uProxyService.FetchUpstreamCached(src, out cached, out error);
+                if (rawM3u == null) continue;
+
+                var rewritten = M3uProxyRewriter.Rewrite(rawM3u, src, activeNumbers);
+                proxyInputs.Add(new CombinedSourceInput
+                {
+                    Source = src,
+                    RewrittenM3u = rewritten.RewrittenM3u
+                });
+                includedProxySources.Add(src);
+            }
+
+            var options = new CombinedLineupOptions
+            {
+                Deduplicate = dedupeOverride.HasValue ? dedupeOverride.Value : config.EnableCombinedChannelDeduplication,
+                HideOffline = hideOfflineOverride.HasValue ? hideOfflineOverride.Value : config.AutoHideOfflineStreams,
+                MaxChannels = maxChannelsOverride.HasValue && maxChannelsOverride.Value > 0 ? maxChannelsOverride.Value : 0,
+                SourceFilter = filter,
+                IncludeWbrbVirtual = true
+            };
+
+            return CombinedLineupBuilder.Build(virtualChannels, proxyInputs, tracker, options);
+        }
+
+        public object Get(GetRightBackCombinedM3u request)
+        {
+            var config = Config;
+            Dictionary<string, XmltvChannelNowNext> virtualNowNext;
+            List<M3uProxySource> includedSources;
+            var lineup = BuildCombinedLineup(
+                config,
+                request.Sources,
+                request.Dedupe,
+                request.HideOffline,
+                request.MaxChannels,
+                out virtualNowNext,
+                out includedSources);
+
+            string m3u = CombinedLineupBuilder.BuildM3u(lineup.Channels);
+            return new StreamingHttpResult(m3u, "audio/x-mpegurl; charset=utf-8");
+        }
+
+        public object Get(GetRightBackCombinedGuide request)
+        {
+            var config = Config;
+            var filter = ParseSourceFilter(request.Sources);
+            int hours = request.Hours.HasValue ? Math.Max(1, Math.Min(72, request.Hours.Value)) : 24;
+            var xmlSources = new List<XmltvSourceInput>();
+
+            // 1. WBRB virtual channels XMLTV first.
+            if (config.EnableLiveTvChannels)
+            {
+                try
+                {
+                    var scheduleSource = new LiveTvScheduleSource(_libraryManager, _itemRepository);
+                    var scheduler = scheduleSource.CreateScheduler();
+                    var channels = LiveTvScheduleSource.Channels(config);
+                    var now = DateTime.UtcNow;
+                    var map = new Dictionary<string, List<BroadcastProgram>>(StringComparer.Ordinal);
+                    foreach (var c in channels)
+                    {
+                        if (!c.Enabled) continue;
+                        try
+                        {
+                            map[c.Id] = scheduler.BuildSchedule(c, scheduleSource.LoadContent(c, config), now, now.AddHours(hours));
+                        }
+                        catch (Exception)
+                        {
+                            map[c.Id] = new List<BroadcastProgram>();
+                        }
+                    }
+                    xmlSources.Add(new XmltvSourceInput
+                    {
+                        SourceId = "wbrb",
+                        XmlContent = XmltvGuideBuilder.Build(channels, map)
+                    });
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Instance?.DebugLog.Warn("combined-xmltv", "WBRB guide build failed: " + ex.Message);
+                }
+            }
+
+            // 2. Upstream XMLTV guides (deduplicating shared EPG URLs like epg.kanya.io).
+            var fetchedUrls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var eff in FastIptvCatalog.ResolveEffectiveSources(config.M3uProxySourcesJson, config.EnabledCatalogSourceIds))
+            {
+                var src = eff.Source;
+                if (src == null || !src.Enabled || !src.HasSafeEpgUrl) continue;
+                if (filter != null && !filter.Contains(src.Id)) continue;
+                if (!fetchedUrls.Add(src.EpgUrl.Trim())) continue;
+
+                bool cached;
+                string error;
+                string xml = M3uProxyService.FetchXmltvCached(src.EpgUrl, out cached, out error);
+                if (!string.IsNullOrWhiteSpace(xml))
+                {
+                    xmlSources.Add(new XmltvSourceInput
+                    {
+                        SourceId = src.Id,
+                        XmlContent = xml
+                    });
+                }
+            }
+
+            var merged = XmltvMerger.Merge(xmlSources);
+            return new StreamingHttpResult(merged.MergedXml, "application/xml; charset=utf-8");
+        }
+
+        public object Get(GetRightBackClientLineup request)
+        {
+            var config = Config;
+            var now = DateTime.UtcNow;
+            Dictionary<string, XmltvChannelNowNext> virtualNowNext;
+            List<M3uProxySource> includedSources;
+            var lineup = BuildCombinedLineup(
+                config,
+                request.Sources,
+                request.Dedupe,
+                request.HideOffline,
+                request.MaxChannels,
+                out virtualNowNext,
+                out includedSources);
+
+            // Attach cached Now/Next EPG without blocking on uncached EPG downloads.
+            var epgNowNext = new Dictionary<string, XmltvChannelNowNext>(virtualNowNext, StringComparer.OrdinalIgnoreCase);
+            var seenEpgUrls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var src in includedSources)
+            {
+                if (!src.HasSafeEpgUrl || !seenEpgUrls.Add(src.EpgUrl.Trim())) continue;
+                string cachedXml = M3uProxyService.GetCachedXmltvIfPresent(src.EpgUrl);
+                if (string.IsNullOrWhiteSpace(cachedXml)) continue;
+                foreach (var kvp in XmltvMerger.ExtractNowNext(cachedXml, now))
+                {
+                    if (!epgNowNext.ContainsKey(kvp.Key))
+                    {
+                        epgNowNext[kvp.Key] = kvp.Value;
+                    }
+                }
+            }
+
+            var response = new ClientLineupResponse
+            {
+                GeneratedUtc = now,
+                TotalChannels = lineup.Channels.Count,
+                VirtualChannels = lineup.TotalVirtualChannels,
+                ProxyChannels = lineup.TotalProxyChannels,
+                DuplicatesRemoved = lineup.DuplicatesRemoved,
+                OfflineExcluded = lineup.OfflineExcluded,
+                TruncatedByMaxChannels = lineup.TruncatedByMaxChannels
+            };
+
+            foreach (var ch in lineup.Channels)
+            {
+                XmltvChannelNowNext nn = null;
+                if (!string.IsNullOrWhiteSpace(ch.TvgId))
+                {
+                    epgNowNext.TryGetValue(ch.TvgId, out nn);
+                }
+                response.Channels.Add(new ClientChannelDto
+                {
+                    Number = ch.Number,
+                    Name = ch.Name,
+                    Group = ch.Group,
+                    Tier = ch.Tier,
+                    SourceId = ch.SourceId,
+                    SourceName = ch.SourceName,
+                    LogoUrl = ch.LogoUrl,
+                    StreamUrl = ch.StreamUrl,
+                    TvgId = ch.TvgId,
+                    Health = ch.Health,
+                    IsLocal = ch.IsLocal,
+                    IsWbrbVirtual = ch.IsWbrbVirtual,
+                    CurrentProgram = ToProgramDto(nn?.Current),
+                    NextProgram = ToProgramDto(nn?.Next)
+                });
+            }
+
+            return response;
+        }
+
+        public object Get(GetRightBackClientTopShelf request)
+        {
+            var config = Config;
+            var now = DateTime.UtcNow;
+            int limit = request.Limit.HasValue ? Math.Max(1, Math.Min(30, request.Limit.Value)) : 12;
+
+            Dictionary<string, XmltvChannelNowNext> virtualNowNext;
+            List<M3uProxySource> includedSources;
+            var lineup = BuildCombinedLineup(
+                config,
+                null,
+                true,
+                true,
+                limit * 3,
+                out virtualNowNext,
+                out includedSources);
+
+            var response = new ClientTopShelfResponse { GeneratedUtc = now };
+            foreach (var ch in lineup.Channels)
+            {
+                if (response.Items.Count >= limit) break;
+                XmltvChannelNowNext nn = null;
+                if (!string.IsNullOrWhiteSpace(ch.TvgId))
+                {
+                    virtualNowNext.TryGetValue(ch.TvgId, out nn);
+                }
+                var cur = nn?.Current;
+                response.Items.Add(new ClientTopShelfItemDto
+                {
+                    ChannelNumber = ch.Number,
+                    ChannelName = ch.Name,
+                    SourceId = ch.SourceId,
+                    IsLocal = ch.IsLocal,
+                    IsWbrbVirtual = ch.IsWbrbVirtual,
+                    LogoUrl = ch.LogoUrl,
+                    StreamUrl = ch.StreamUrl,
+                    ProgramTitle = cur?.Title ?? ch.Name,
+                    ProgramSubTitle = cur?.SubTitle,
+                    ProgramDescription = cur?.Description,
+                    StartUtc = cur?.StartUtc,
+                    EndUtc = cur?.EndUtc,
+                    ProgressPercent = cur?.ProgressPercent ?? 0,
+                    ArtworkUrl = !string.IsNullOrWhiteSpace(cur?.IconUrl) ? cur.IconUrl : ch.LogoUrl,
+                    DeepLink = "wbrb://channel/" + Uri.EscapeDataString(ch.Number ?? string.Empty)
+                });
+            }
+
+            return response;
+        }
+
+        public object Get(GetRightBackClientHealth request)
+        {
+            var plugin = Plugin.Instance;
+            var config = Config;
+            var tracker = plugin?.GetStreamHealthTracker() ?? new StreamHealthTracker();
+
+            var response = new ClientHealthResponse
+            {
+                GeneratedUtc = DateTime.UtcNow,
+                PeriodicCheckEnabled = config.EnablePeriodicStreamHealthCheck,
+                AutoHideOfflineStreams = config.AutoHideOfflineStreams,
+                FailureThreshold = config.StreamHealthFailureThreshold,
+                LastRunUtc = plugin?.LastStreamHealthUtc,
+                LastRunSummary = plugin?.LastStreamHealthSummary
+            };
+
+            foreach (var s in tracker.GetAllSummaries())
+            {
+                if (!string.IsNullOrWhiteSpace(request.Source)
+                    && !string.Equals(s.SourceId, request.Source.Trim(), StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+                response.Sources.Add(new ClientHealthSourceDto
+                {
+                    SourceId = s.SourceId,
+                    Total = s.Total,
+                    Online = s.Online,
+                    Offline = s.Offline,
+                    Unknown = s.Unknown,
+                    LastCheckedUtc = s.LastCheckedUtc
+                });
+            }
+
+            if (!string.IsNullOrWhiteSpace(request.Source) || request.OnlyOffline == true)
+            {
+                response.Streams = new List<ClientHealthStreamDto>();
+                foreach (var rec in tracker.GetRecords(request.Source, request.OnlyOffline == true))
+                {
+                    response.Streams.Add(new ClientHealthStreamDto
+                    {
+                        SourceId = rec.SourceId,
+                        ChannelName = rec.ChannelName,
+                        StreamUrl = M3uProxySourceStore.MaskUrl(rec.StreamUrl),
+                        Status = rec.Status.ToString(),
+                        ConsecutiveFailures = rec.ConsecutiveFailures,
+                        LastCheckedUtc = rec.LastCheckedUtc,
+                        LastOnlineUtc = rec.LastOnlineUtc,
+                        LastStatusCode = rec.LastStatusCode,
+                        LastError = rec.LastError
+                    });
+                }
+            }
+
+            return response;
+        }
+
+        private static ClientProgramDto ToProgramDto(XmltvProgramSnippet s)
+        {
+            if (s == null) return null;
+            return new ClientProgramDto
+            {
+                Title = s.Title,
+                SubTitle = s.SubTitle,
+                Description = s.Description,
+                StartUtc = s.StartUtc,
+                EndUtc = s.EndUtc,
+                IconUrl = s.IconUrl,
+                ProgressPercent = s.ProgressPercent
+            };
+        }
+    }
+}

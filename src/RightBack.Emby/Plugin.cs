@@ -73,6 +73,48 @@ namespace RightBack.Emby
         /// <summary>Summary of the last filler audit/convert run.</summary>
         public string LastFillerConvertSummary { get; set; }
 
+        public static readonly SemaphoreSlim StreamHealthLock = new SemaphoreSlim(1, 1);
+
+        /// <summary>Summary of the last periodic stream health verification run.</summary>
+        public string LastStreamHealthSummary { get; set; }
+
+        public DateTime? LastStreamHealthUtc { get; set; }
+
+        private readonly object _streamHealthSync = new object();
+        private RightBack.Core.LiveTv.StreamHealthTracker _streamHealthTracker;
+        private string _streamHealthPath;
+
+        /// <summary>Shared persisted stream health tracker (&lt;plugin data folder&gt;/stream-health.json).</summary>
+        public RightBack.Core.LiveTv.StreamHealthTracker GetStreamHealthTracker()
+        {
+            var path = RightBack.Core.LiveTv.StreamHealthStore.DefaultFilePath(DataFolderPath ?? string.Empty);
+            lock (_streamHealthSync)
+            {
+                if (_streamHealthTracker == null || !string.Equals(_streamHealthPath, path, StringComparison.Ordinal))
+                {
+                    _streamHealthTracker = RightBack.Core.LiveTv.StreamHealthStore.Load(path);
+                    _streamHealthPath = path;
+                }
+                return _streamHealthTracker;
+            }
+        }
+
+        /// <summary>Persists the current stream health tracker state to disk.</summary>
+        public void SaveStreamHealthTracker()
+        {
+            RightBack.Core.LiveTv.StreamHealthTracker tracker;
+            string path;
+            lock (_streamHealthSync)
+            {
+                tracker = _streamHealthTracker;
+                path = _streamHealthPath;
+            }
+            if (tracker != null && !string.IsNullOrWhiteSpace(path))
+            {
+                RightBack.Core.LiveTv.StreamHealthStore.Save(path, tracker);
+            }
+        }
+
         private readonly object _snapshotStoreSync = new object();
         private RightBack.Core.Snapshots.FileChapterSnapshotStore _snapshotStore;
         private string _snapshotStoreDir;

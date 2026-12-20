@@ -20,7 +20,19 @@ namespace RightBack.Core.LiveTv
         public int ShiftedChannels { get; set; }
         public int UnnumberedAssigned { get; set; }
         public int ReservedCount { get; set; }
+        public int OfflineExcludedCount { get; set; }
         public List<M3uRenumberedEntry> RenumberedEntries { get; set; } = new List<M3uRenumberedEntry>();
+    }
+
+    public sealed class M3uParsedEntry
+    {
+        public string Name { get; set; }
+        public string Number { get; set; }
+        public string TvgId { get; set; }
+        public string TvgName { get; set; }
+        public string TvgLogo { get; set; }
+        public string GroupTitle { get; set; }
+        public string StreamUrl { get; set; }
     }
 
     /// <summary>
@@ -46,7 +58,76 @@ namespace RightBack.Core.LiveTv
             public string Raw;
         }
 
+        private static readonly Regex GenericAttr = new Regex(
+            "(?<![\\w-])(?<key>[a-zA-Z0-9_-]+)\\s*=\\s*(?:\"(?<v>[^\"]*)\"|'(?<v>[^']*)'|(?<v>[^\\s,]+))",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        /// <summary>Parses all #EXTINF channel entries and their following stream URLs from an M3U playlist.</summary>
+        public static List<M3uParsedEntry> ParseEntries(string m3uContent)
+        {
+            var list = new List<M3uParsedEntry>();
+            if (string.IsNullOrEmpty(m3uContent))
+            {
+                return list;
+            }
+            var lines = SplitLines(m3uContent);
+            for (int i = 0; i < lines.Count; i++)
+            {
+                string trimmed = lines[i].Trim();
+                if (!trimmed.StartsWith("#EXTINF", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+                int urlIdx = FindStreamUrlIndex(lines, i);
+                if (urlIdx < 0)
+                {
+                    continue;
+                }
+                string head = AttributePart(trimmed);
+                var entry = new M3uParsedEntry
+                {
+                    Name = DisplayName(lines, i) ?? string.Empty,
+                    StreamUrl = lines[urlIdx].Trim()
+                };
+                var p = ParseNumber(lines[i]);
+                if (p.HasNumber)
+                {
+                    entry.Number = p.Raw;
+                }
+                foreach (Match m in GenericAttr.Matches(head))
+                {
+                    string k = m.Groups["key"].Value;
+                    string v = m.Groups["v"].Value.Trim();
+                    if (string.Equals(k, "tvg-id", StringComparison.OrdinalIgnoreCase)) entry.TvgId = v;
+                    else if (string.Equals(k, "tvg-name", StringComparison.OrdinalIgnoreCase)) entry.TvgName = v;
+                    else if (string.Equals(k, "tvg-logo", StringComparison.OrdinalIgnoreCase)) entry.TvgLogo = v;
+                    else if (string.Equals(k, "group-title", StringComparison.OrdinalIgnoreCase)) entry.GroupTitle = v;
+                }
+                list.Add(entry);
+                i = urlIdx;
+            }
+            return list;
+        }
+
+        private static int FindStreamUrlIndex(List<string> lines, int extinfIndex)
+        {
+            for (int j = extinfIndex + 1; j < lines.Count; j++)
+            {
+                string t = lines[j].Trim();
+                if (t.Length == 0) continue;
+                if (t.StartsWith("#EXTINF", StringComparison.OrdinalIgnoreCase)) return -1;
+                if (t.StartsWith("#", StringComparison.Ordinal)) continue;
+                return j;
+            }
+            return -1;
+        }
+
         public static M3uProxyRewriteResult Rewrite(string m3uContent, M3uProxySource source, IEnumerable<string> activeVirtualChannelNumbers)
+        {
+            return Rewrite(m3uContent, source, activeVirtualChannelNumbers, null);
+        }
+
+        public static M3uProxyRewriteResult Rewrite(string m3uContent, M3uProxySource source, IEnumerable<string> activeVirtualChannelNumbers, Func<string, bool> isStreamOffline)
         {
             source = source ?? new M3uProxySource();
             var result = new M3uProxyRewriteResult();
@@ -176,10 +257,32 @@ namespace RightBack.Core.LiveTv
                 }
             }
 
-            var sb = new StringBuilder(content.Length + 64);
-            foreach (var l in lines)
+            HashSet<int> excludedLines = null;
+            if (isStreamOffline != null)
             {
-                sb.Append(l);
+                excludedLines = new HashSet<int>();
+                foreach (var i in entries)
+                {
+                    int urlIdx = FindStreamUrlIndex(lines, i);
+                    if (urlIdx >= 0 && isStreamOffline(lines[urlIdx].Trim()))
+                    {
+                        for (int k = i; k <= urlIdx; k++)
+                        {
+                            excludedLines.Add(k);
+                        }
+                        result.OfflineExcludedCount++;
+                    }
+                }
+            }
+
+            var sb = new StringBuilder(content.Length + 64);
+            for (int idx = 0; idx < lines.Count; idx++)
+            {
+                if (excludedLines != null && excludedLines.Contains(idx))
+                {
+                    continue;
+                }
+                sb.Append(lines[idx]);
             }
             result.RewrittenM3u = sb.ToString();
             return result;

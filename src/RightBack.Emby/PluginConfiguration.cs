@@ -223,5 +223,50 @@ namespace RightBack.Emby
 
         /// <summary>Optional JSON array of M3U renumbering proxy sources. Blank means no proxy sources.</summary>
         public string M3uProxySourcesJson { get; set; } = string.Empty;
+
+        // ---- Curated FAST/IPTV Catalog, Stream Health & Combined Client API (v1.1) ----
+
+        /// <summary>
+        /// Comma-separated list (or JSON array) of curated FAST/IPTV catalog source IDs opted into by the user.
+        /// Blank by default on fresh installs so users choose only the sources they want.
+        /// Custom M3uProxySourcesJson entries always take precedence over catalog defaults for the same ID.
+        /// </summary>
+        public string EnabledCatalogSourceIds { get; set; } = string.Empty;
+
+        /// <summary>Enables the periodic stream health verification scheduled task. Default true.</summary>
+        public bool EnablePeriodicStreamHealthCheck { get; set; } = true;
+
+        private int _streamHealthCheckIntervalHours = 6;
+
+        /// <summary>Interval in hours between periodic stream health checks. Default 6, clamped to 1-168.</summary>
+        public int StreamHealthCheckIntervalHours
+        {
+            get { return _streamHealthCheckIntervalHours; }
+            set { _streamHealthCheckIntervalHours = Math.Max(1, Math.Min(168, value)); }
+        }
+
+        private int _streamHealthFailureThreshold = 2;
+
+        /// <summary>Consecutive failed probes required before a stream is marked Offline. Default 2, clamped to 1-10.</summary>
+        public int StreamHealthFailureThreshold
+        {
+            get { return _streamHealthFailureThreshold; }
+            set { _streamHealthFailureThreshold = Math.Max(1, Math.Min(10, value)); }
+        }
+
+        /// <summary>When enabled, streams marked Offline are automatically excluded from /Proxy/m3u and /Combined/channels.m3u.</summary>
+        public bool AutoHideOfflineStreams { get; set; }
+
+        private int _streamHealthMaxConcurrency = 4;
+
+        /// <summary>Maximum concurrent HTTP probes during stream health checks. Default 4, clamped to 1-16.</summary>
+        public int StreamHealthMaxConcurrency
+        {
+            get { return _streamHealthMaxConcurrency; }
+            set { _streamHealthMaxConcurrency = Math.Max(1, Math.Min(16, value)); }
+        }
+
+        /// <summary>When enabled, the combined lineup deduplicates FAST channels with matching names across sources.</summary>
+        public bool EnableCombinedChannelDeduplication { get; set; }
     }
 }

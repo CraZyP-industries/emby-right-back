@@ -16,11 +16,18 @@ namespace RightBack.Emby.Api
     {
     }
 
+    [Route("/RightBack/LiveTv/Proxy/Catalog", "GET", Summary = "List curated free legal US FAST/IPTV catalog with enabled status")]
+    [Authenticated]
+    public class GetRightBackM3uProxyCatalog
+    {
+    }
+
     [Route("/RightBack/LiveTv/Proxy/m3u", "GET", Summary = "Renumbered copy of an upstream M3U playlist")]
     [Authenticated]
     public class GetRightBackM3uProxyM3u
     {
         public string Source { get; set; }
+        public bool? HideOffline { get; set; }
     }
 
     [Route("/RightBack/LiveTv/Proxy/Preview", "GET", Summary = "Preview M3U proxy renumbering (admin)")]
@@ -28,6 +35,7 @@ namespace RightBack.Emby.Api
     public class GetRightBackM3uProxyPreview
     {
         public string Source { get; set; }
+        public bool? HideOffline { get; set; }
     }
 
     public sealed class M3uProxySourceDto
@@ -35,12 +43,15 @@ namespace RightBack.Emby.Api
         public string Id { get; set; }
         public string Name { get; set; }
         public string SourceUrl { get; set; }
+        public string EpgUrl { get; set; }
         public string ReservePreset { get; set; }
         public int MinChannelNumber { get; set; }
         public int Offset { get; set; }
         public bool ShiftAll { get; set; }
         public List<string> ReservedNumbers { get; set; }
         public bool Enabled { get; set; }
+        public bool FromCatalog { get; set; }
+        public bool HasCustomOverride { get; set; }
         public string ProxyPath { get; set; }
     }
 
@@ -50,6 +61,31 @@ namespace RightBack.Emby.Api
         public List<string> ActiveVirtualChannelNumbers { get; set; } = new List<string>();
     }
 
+    public sealed class FastIptvCatalogItemDto
+    {
+        public string Id { get; set; }
+        public string Name { get; set; }
+        public string Description { get; set; }
+        public string Caveat { get; set; }
+        public string ReservePreset { get; set; }
+        public int Offset { get; set; }
+        public string ChannelBand { get; set; }
+        public bool ShiftAll { get; set; }
+        public string SourceUrl { get; set; }
+        public string EpgUrl { get; set; }
+        public bool EnabledInCatalog { get; set; }
+        public bool HasCustomOverride { get; set; }
+        public bool EffectivelyEnabled { get; set; }
+        public string ProxyPath { get; set; }
+    }
+
+    public sealed class FastIptvCatalogResponse
+    {
+        public int TotalSources { get; set; }
+        public int EnabledCount { get; set; }
+        public List<FastIptvCatalogItemDto> Catalog { get; set; } = new List<FastIptvCatalogItemDto>();
+    }
+
     public sealed class M3uProxyPreviewResponse
     {
         public string Source { get; set; }
@@ -57,12 +93,13 @@ namespace RightBack.Emby.Api
         public int ShiftedChannels { get; set; }
         public int UnnumberedAssigned { get; set; }
         public int ReservedCount { get; set; }
+        public int OfflineExcludedCount { get; set; }
         public bool ServedFromCache { get; set; }
         public List<M3uRenumberedEntry> Mappings { get; set; } = new List<M3uRenumberedEntry>();
         public string Error { get; set; }
     }
 
-    /// <summary>Fetches upstream M3U playlists and serves renumbered copies that keep reserved channel numbers free.</summary>
+    /// <summary>Fetches upstream M3U playlists and XMLTV guides, serving renumbered copies that keep reserved channel numbers free.</summary>
     public class M3uProxyService : IService
     {
         private sealed class CacheEntry
@@ -74,12 +111,15 @@ namespace RightBack.Emby.Api
 
         private static readonly object CacheSync = new object();
         private static readonly Dictionary<string, CacheEntry> Cache = new Dictionary<string, CacheEntry>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, CacheEntry> XmltvCache = new Dictionary<string, CacheEntry>(StringComparer.OrdinalIgnoreCase);
         private static readonly TimeSpan FreshFor = TimeSpan.FromMinutes(5);
+        private static readonly TimeSpan XmltvFreshFor = TimeSpan.FromMinutes(15);
         private const int MaxBytes = 50 * 1024 * 1024;
+        private const int MaxXmltvBytes = 100 * 1024 * 1024;
 
         private static PluginConfiguration Config => Plugin.Instance?.Configuration ?? new PluginConfiguration();
 
-        private static List<string> ActiveNumbers(PluginConfiguration config)
+        internal static List<string> ActiveNumbers(PluginConfiguration config)
         {
             var numbers = new List<string>();
             foreach (var c in VirtualChannelStore.Parse(config.LiveTvChannelsJson))
@@ -92,23 +132,68 @@ namespace RightBack.Emby.Api
             return numbers;
         }
 
+        public object Get(GetRightBackM3uProxyCatalog request)
+        {
+            var config = Config;
+            var enabledCatalogIds = FastIptvCatalog.ParseEnabledIds(config.EnabledCatalogSourceIds);
+            var customById = new Dictionary<string, M3uProxySource>(StringComparer.OrdinalIgnoreCase);
+            foreach (var c in M3uProxySourceStore.Parse(config.M3uProxySourcesJson))
+            {
+                customById[c.Id] = c;
+            }
+
+            var response = new FastIptvCatalogResponse();
+            foreach (var entry in FastIptvCatalog.All)
+            {
+                M3uProxySource custom;
+                bool hasCustom = customById.TryGetValue(entry.Id, out custom);
+                bool inCatalog = enabledCatalogIds.Contains(entry.Id);
+                bool effectiveEnabled = hasCustom ? custom.Enabled : inCatalog;
+                if (effectiveEnabled) response.EnabledCount++;
+
+                response.Catalog.Add(new FastIptvCatalogItemDto
+                {
+                    Id = entry.Id,
+                    Name = entry.Name,
+                    Description = entry.Description,
+                    Caveat = entry.Caveat,
+                    ReservePreset = entry.ReservePreset,
+                    Offset = hasCustom ? custom.Offset : entry.Offset,
+                    ChannelBand = (hasCustom ? custom.Offset : entry.Offset) + "+",
+                    ShiftAll = hasCustom ? custom.ShiftAll : entry.ShiftAll,
+                    SourceUrl = M3uProxySourceStore.MaskUrl(hasCustom ? custom.SourceUrl : entry.SourceUrl),
+                    EpgUrl = M3uProxySourceStore.MaskUrl(hasCustom && !string.IsNullOrWhiteSpace(custom.EpgUrl) ? custom.EpgUrl : entry.EpgUrl),
+                    EnabledInCatalog = inCatalog,
+                    HasCustomOverride = hasCustom,
+                    EffectivelyEnabled = effectiveEnabled,
+                    ProxyPath = "/RightBack/LiveTv/Proxy/m3u?source=" + Uri.EscapeDataString(entry.Id)
+                });
+            }
+            response.TotalSources = response.Catalog.Count;
+            return response;
+        }
+
         public object Get(GetRightBackM3uProxySources request)
         {
             var config = Config;
             var response = new M3uProxySourcesResponse { ActiveVirtualChannelNumbers = ActiveNumbers(config) };
-            foreach (var s in M3uProxySourceStore.Parse(config.M3uProxySourcesJson))
+            foreach (var eff in FastIptvCatalog.ResolveEffectiveSources(config.M3uProxySourcesJson, config.EnabledCatalogSourceIds))
             {
+                var s = eff.Source;
                 response.Sources.Add(new M3uProxySourceDto
                 {
                     Id = s.Id,
                     Name = s.Name,
                     SourceUrl = M3uProxySourceStore.MaskUrl(s.SourceUrl),
+                    EpgUrl = M3uProxySourceStore.MaskUrl(s.EpgUrl),
                     ReservePreset = string.IsNullOrWhiteSpace(s.ReservePreset) ? "broadcast" : s.ReservePreset,
                     MinChannelNumber = s.EffectiveMinChannelNumber,
                     Offset = s.Offset,
                     ShiftAll = s.ShiftAll,
                     ReservedNumbers = s.ReservedNumbers,
                     Enabled = s.Enabled,
+                    FromCatalog = eff.FromCatalog,
+                    HasCustomOverride = eff.HasCustomOverride,
                     ProxyPath = "/RightBack/LiveTv/Proxy/m3u?source=" + Uri.EscapeDataString(s.Id)
                 });
             }
@@ -122,7 +207,7 @@ namespace RightBack.Emby.Api
             bool cached;
             string error;
             int status;
-            if (!TryGetRewritten(request.Source, out source, out content, out cached, out error, out status))
+            if (!TryGetRewritten(request.Source, request.HideOffline, out source, out content, out cached, out error, out status))
             {
                 return new StreamingHttpResult("{\"error\":\"" + error + "\"}", "application/json", status);
             }
@@ -137,14 +222,22 @@ namespace RightBack.Emby.Api
             string error;
             int status;
             var response = new M3uProxyPreviewResponse { Source = request.Source };
-            if (!TryGetRewritten(request.Source, out source, out content, out cached, out error, out status, response))
+            if (!TryGetRewritten(request.Source, request.HideOffline, out source, out content, out cached, out error, out status, response))
             {
                 response.Error = error;
             }
             return response;
         }
 
-        private static bool TryGetRewritten(string id, out M3uProxySource source, out string rewritten, out bool cached, out string error, out int status, M3uProxyPreviewResponse preview = null)
+        private static bool TryGetRewritten(
+            string id,
+            bool? hideOfflineOverride,
+            out M3uProxySource source,
+            out string rewritten,
+            out bool cached,
+            out string error,
+            out int status,
+            M3uProxyPreviewResponse preview = null)
         {
             source = null;
             rewritten = null;
@@ -158,11 +251,11 @@ namespace RightBack.Emby.Api
                 status = 400;
                 return false;
             }
-            foreach (var s in M3uProxySourceStore.Parse(config.M3uProxySourcesJson))
+            foreach (var eff in FastIptvCatalog.ResolveEffectiveSources(config.M3uProxySourcesJson, config.EnabledCatalogSourceIds))
             {
-                if (string.Equals(s.Id, id.Trim(), StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(eff.Source.Id, id.Trim(), StringComparison.OrdinalIgnoreCase))
                 {
-                    source = s;
+                    source = eff.Source;
                     break;
                 }
             }
@@ -172,14 +265,22 @@ namespace RightBack.Emby.Api
                 status = 404;
                 return false;
             }
-            string upstream = GetUpstream(source, out cached, out error);
+            string upstream = FetchUpstreamCached(source, out cached, out error);
             if (upstream == null)
             {
                 status = 502;
                 return false;
             }
             var active = ActiveNumbers(config);
-            var result = M3uProxyRewriter.Rewrite(upstream, source, active);
+            bool hideOffline = hideOfflineOverride.HasValue ? hideOfflineOverride.Value : config.AutoHideOfflineStreams;
+            Func<string, bool> offlineFilter = null;
+            if (hideOffline && Plugin.Instance != null)
+            {
+                var tracker = Plugin.Instance.GetStreamHealthTracker();
+                offlineFilter = url => tracker.IsOffline(url);
+            }
+
+            var result = M3uProxyRewriter.Rewrite(upstream, source, active, offlineFilter);
             rewritten = result.RewrittenM3u;
             if (preview != null)
             {
@@ -187,6 +288,7 @@ namespace RightBack.Emby.Api
                 preview.ShiftedChannels = result.ShiftedChannels;
                 preview.UnnumberedAssigned = result.UnnumberedAssigned;
                 preview.ReservedCount = result.ReservedCount;
+                preview.OfflineExcludedCount = result.OfflineExcludedCount;
                 preview.ServedFromCache = cached;
                 for (int i = 0; i < result.RenumberedEntries.Count && i < 25; i++)
                 {
@@ -196,8 +298,8 @@ namespace RightBack.Emby.Api
             return true;
         }
 
-        /// <summary>Returns upstream text, using a 5-minute cache and falling back to the last good copy on failure.</summary>
-        private static string GetUpstream(M3uProxySource source, out bool cached, out string error)
+        /// <summary>Returns upstream M3U text, using a 5-minute cache and falling back to the last good copy on failure.</summary>
+        internal static string FetchUpstreamCached(M3uProxySource source, out bool cached, out string error)
         {
             cached = false;
             error = null;
@@ -213,7 +315,7 @@ namespace RightBack.Emby.Api
             }
             try
             {
-                string text = Download(source.SourceUrl);
+                string text = DownloadText(source.SourceUrl, MaxBytes, 30000);
                 if (string.IsNullOrWhiteSpace(text) || text.IndexOf("#EXTINF", StringComparison.OrdinalIgnoreCase) < 0)
                 {
                     throw new InvalidDataException("Upstream response is not an M3U playlist.");
@@ -237,42 +339,88 @@ namespace RightBack.Emby.Api
             }
         }
 
-        private static string Download(string url)
+        /// <summary>Returns upstream XMLTV text (decompressing .xml.gz automatically), using a 15-minute cache.</summary>
+        internal static string FetchXmltvCached(string epgUrl, out bool cached, out string error)
+        {
+            cached = false;
+            error = null;
+            if (!M3uProxySource.IsSafeHttpUrl(epgUrl))
+            {
+                error = "Invalid EPG URL.";
+                return null;
+            }
+            string key = epgUrl.Trim();
+            CacheEntry entry;
+            lock (CacheSync)
+            {
+                XmltvCache.TryGetValue(key, out entry);
+            }
+            if (entry != null && DateTime.UtcNow - entry.FetchedUtc < XmltvFreshFor)
+            {
+                cached = true;
+                return entry.Content;
+            }
+            try
+            {
+                string xml = DownloadText(key, MaxXmltvBytes, 20000);
+                if (string.IsNullOrWhiteSpace(xml) || xml.IndexOf("<tv", StringComparison.OrdinalIgnoreCase) < 0)
+                {
+                    throw new InvalidDataException("Upstream response is not valid XMLTV.");
+                }
+                lock (CacheSync)
+                {
+                    XmltvCache[key] = new CacheEntry { Url = key, Content = xml, FetchedUtc = DateTime.UtcNow };
+                }
+                return xml;
+            }
+            catch (Exception ex)
+            {
+                Plugin.Instance?.DebugLog.Warn("xmltv-proxy", "EPG fetch failed for " + M3uProxySourceStore.MaskUrl(key) + ": " + ex.Message);
+                if (entry != null)
+                {
+                    cached = true;
+                    return entry.Content;
+                }
+                error = ex.Message;
+                return null;
+            }
+        }
+
+        /// <summary>Returns already-cached XMLTV text without triggering a blocking network download.</summary>
+        internal static string GetCachedXmltvIfPresent(string epgUrl)
+        {
+            if (string.IsNullOrWhiteSpace(epgUrl)) return null;
+            lock (CacheSync)
+            {
+                CacheEntry entry;
+                return XmltvCache.TryGetValue(epgUrl.Trim(), out entry) ? entry.Content : null;
+            }
+        }
+
+        private static string DownloadText(string url, int maxBytes, int timeoutMs)
         {
             var request = (HttpWebRequest)WebRequest.Create(url);
             request.Method = "GET";
-            request.Timeout = 30000;
-            request.ReadWriteTimeout = 30000;
+            request.Timeout = timeoutMs;
+            request.ReadWriteTimeout = timeoutMs;
             request.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
-            request.UserAgent = "RightBack-M3U-Proxy";
+            request.UserAgent = "RightBack-M3U-Proxy/1.1";
             request.AllowAutoRedirect = true;
             using (var response = (HttpWebResponse)request.GetResponse())
             using (var stream = response.GetResponseStream())
             using (var ms = new MemoryStream())
             {
-                Stream input = stream;
-                // Some servers send gzip without the handler decompressing it.
                 var buffer = new byte[81920];
                 int n;
-                while (input != null && (n = input.Read(buffer, 0, buffer.Length)) > 0)
+                while (stream != null && (n = stream.Read(buffer, 0, buffer.Length)) > 0)
                 {
                     ms.Write(buffer, 0, n);
-                    if (ms.Length > MaxBytes)
+                    if (ms.Length > maxBytes)
                     {
-                        throw new InvalidDataException("Upstream playlist is too large.");
+                        throw new InvalidDataException("Upstream response exceeds maximum allowed size.");
                     }
                 }
-                var bytes = ms.ToArray();
-                if (bytes.Length > 2 && bytes[0] == 0x1f && bytes[1] == 0x8b)
-                {
-                    using (var gz = new GZipStream(new MemoryStream(bytes), CompressionMode.Decompress))
-                    using (var outMs = new MemoryStream())
-                    {
-                        gz.CopyTo(outMs);
-                        bytes = outMs.ToArray();
-                    }
-                }
-                return System.Text.Encoding.UTF8.GetString(bytes).TrimStart('\uFEFF');
+                return XmltvMerger.DecompressIfGzipped(ms.ToArray()).TrimStart('\uFEFF');
             }
         }
     }

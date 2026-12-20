@@ -150,6 +150,58 @@
 
                 <div class="fieldDescription">Emby Live TV setup: add an M3U tuner with playlist URL <span id="lblLiveTvM3u"></span> and an XMLTV guide with URL <span id="lblLiveTvGuide"></span>. Add your Emby API key as ?api_key=YOUR_KEY if the tuner cannot send login headers.</div>
 
+                <h3>Curated FAST / IPTV Catalog (opt-in)</h3>
+                <div class="fieldDescription">Pick any free legal US FAST/IPTV sources to serve through the renumbering proxy (channels 1-99 stay reserved for locals). Nothing is enabled on fresh installs, and custom JSON entries above always take precedence for the same ID.</div>
+                <div id="catalogSourceList" style="margin: 12px 0;"></div>
+
+                <h3>Periodic Stream Health Verification</h3>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnablePeriodicStreamHealthCheck" />
+                        <span>Enable periodic stream health check</span>
+                    </label>
+                    <div class="fieldDescription">Runs a low-priority background check on enabled proxy streams to detect offline feeds and restore recovered channels automatically.</div>
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkAutoHideOfflineStreams" />
+                        <span>Auto-hide offline streams in proxied &amp; combined M3U feeds</span>
+                    </label>
+                    <div class="fieldDescription">When enabled, streams marked Offline are excluded from /Proxy/m3u and /Combined/channels.m3u until they recover.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtStreamHealthCheckIntervalHours" label="Health check interval (1-168 hours)" min="1" max="168" />
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtStreamHealthFailureThreshold" label="Consecutive failures before marking offline (1-10)" min="1" max="10" />
+                    <div class="fieldDescription">Default 2 so brief network hiccups do not hide working channels.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtStreamHealthMaxConcurrency" label="Max concurrent stream probes (1-16)" min="1" max="16" />
+                </div>
+
+                <h3>Combined Feed &amp; Apple TV Client API</h3>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableCombinedChannelDeduplication" />
+                        <span>Deduplicate overlapping FAST channels in the combined feed</span>
+                    </label>
+                    <div class="fieldDescription">Opt-in: merges duplicate FAST channels across sources by picking the healthiest online stream with guide data (never drops WBRB virtual/local channels).</div>
+                </div>
+
+                <div class="fieldDescription" style="margin-bottom: 14px;">
+                    <strong>Combined &amp; Client endpoints:</strong><br />
+                    Combined M3U: <code id="lblCombinedM3u"></code><br />
+                    Merged XMLTV: <code id="lblCombinedGuide"></code><br />
+                    Client Lineup JSON: <code id="lblClientLineup"></code><br />
+                    Apple TV Top Shelf JSON: <code id="lblClientTopShelf"></code><br />
+                    Stream Health JSON: <code id="lblClientHealth"></code>
+                </div>
+
                 <button is="emby-button" type="submit" class="raised button-submit block">
                     <span>Save</span>
                 </button>
