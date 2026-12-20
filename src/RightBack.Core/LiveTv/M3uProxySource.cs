@@ -87,16 +87,28 @@ namespace RightBack.Core.LiveTv
             }
         }
 
+        /// <summary>Optional upstream http:// or https:// XMLTV guide URL (.xml or .xml.gz).</summary>
+        [DataMember(Name = "epgUrl", Order = 9, EmitDefaultValue = false)]
+        public string EpgUrl { get; set; }
+
         /// <summary>True when the URL is an absolute http or https URL.</summary>
         public bool HasSafeUrl
         {
-            get
-            {
-                Uri uri;
-                return !string.IsNullOrWhiteSpace(SourceUrl)
-                    && Uri.TryCreate(SourceUrl.Trim(), UriKind.Absolute, out uri)
-                    && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
-            }
+            get { return IsSafeHttpUrl(SourceUrl); }
+        }
+
+        /// <summary>True when EpgUrl is an absolute http or https URL.</summary>
+        public bool HasSafeEpgUrl
+        {
+            get { return IsSafeHttpUrl(EpgUrl); }
+        }
+
+        public static bool IsSafeHttpUrl(string url)
+        {
+            Uri uri;
+            return !string.IsNullOrWhiteSpace(url)
+                && Uri.TryCreate(url.Trim(), UriKind.Absolute, out uri)
+                && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
         }
     }
 

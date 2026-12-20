@@ -83,6 +83,18 @@
   3. Refresh the guide, then open Live TV in the Emby app.
 - CLI: `livetv-channels`, `livetv-m3u`, `livetv-guide`.
 
+### Curated FAST/IPTV Catalog, Stream Health Verification & Native Client API (v1.1)
+- **User-selectable FAST/IPTV catalog:** Ships a curated catalog of 12 verified free legal US FAST/IPTV sources (`pluto`, `plex`, `xumo`, `tubi`, `tcl`, `localnow`, `pbs`, `lg`, `vizio`, `stirr`, `firetv`, `airy`) with non-overlapping channel bands (`5000+` through `29000+`), `broadcast` reservation (`1-99` protected for local channels), and matching XMLTV guide URLs. Disabled by default on fresh installs so users opt in via Settings (`EnabledCatalogSourceIds`); custom `M3uProxySourcesJson` entries always take precedence for the same ID.
+  - `GET /RightBack/LiveTv/Proxy/Catalog`: full catalog with enabled/override status and caveats.
+  - `GET /RightBack/LiveTv/Proxy/Sources`: effective proxy sources (custom + enabled catalog).
+- **Periodic stream health verifier:** Low-priority Emby scheduled task ("We'll Be Right Back: Stream Health Check", default every 6 hours) probes enabled proxy streams with lightweight HEAD/prefix-GET checks, tracks consecutive failures (default threshold `2` so brief blips don't drop channels), persists state to `<plugin data>/stream-health.json`, auto-hides offline streams when `AutoHideOfflineStreams` is enabled (or `?hideOffline=true`), and automatically restores channels when they come back online.
+- **Combined M3U, merged XMLTV & Apple TV / mobile client JSON API:**
+  - `GET /RightBack/LiveTv/Combined/channels.m3u`: unified M3U combining WBRB virtual channels and enabled proxy sources (supports `?sources=`, `?dedupe=true|false`, `?hideOffline=true|false`, `?maxChannels=750`).
+  - `GET /RightBack/LiveTv/Combined/guide.xmltv`: resilient merged XMLTV guide (gzip-aware `.xml.gz` support with per-source error isolation).
+  - `GET /RightBack/Client/Lineup`: fast JSON lineup with health status, `isLocal`/`isWbrbVirtual` flags, and cached current/next program data.
+  - `GET /RightBack/Client/TopShelf`: lightweight JSON payload of local and featured live channels with current program title, progress, artwork, and deep links for Apple TV Top Shelf.
+  - `GET /RightBack/Client/Health`: per-source stream health summary and optional `?source=<id>&onlyOffline=true` stream details.
+
 ### Capabilities
 - `GET /RightBack/Capabilities` is available to any logged-in Emby user (not admin-only).
 - It returns the plugin name, ID, version, API version, chapter prefix, feature flags (including whether debug endpoints are enabled), endpoint paths, and the cached filler clip count (0 if the index has not been built yet).
@@ -116,7 +128,7 @@ dotnet build -c Release
 dotnet test
 ```
 
-The test suite has 263 xUnit tests in `tests/RightBack.Core.Tests`.
+The test suite has 381 xUnit tests in `tests/RightBack.Core.Tests`.
 
 ## Roadmap
 
