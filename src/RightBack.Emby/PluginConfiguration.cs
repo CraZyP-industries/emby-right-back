@@ -220,5 +220,8 @@ namespace RightBack.Emby
 
         /// <summary>Optional JSON array of virtual channel definitions. Blank uses the defaults (101 Classic TV, 102 Movie Night).</summary>
         public string LiveTvChannelsJson { get; set; } = string.Empty;
+
+        /// <summary>Optional JSON array of M3U renumbering proxy sources. Blank means no proxy sources.</summary>
+        public string M3uProxySourcesJson { get; set; } = string.Empty;
     }
 }

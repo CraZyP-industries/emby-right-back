@@ -24,6 +24,10 @@ namespace RightBack.Core.Lineup
             t.Add("10001", 501, "New York, NY");
             t.Add("10118", 501, "New York, NY");
             t.Add("11201", 501, "New York, NY");
+            // Hudson Valley / Dutchess County (Wappingers Falls, Hopewell Junction, Poughkeepsie).
+            t.Add("12590", 501, "New York, NY");
+            t.Add("12533", 501, "New York, NY");
+            t.Add("12601", 501, "New York, NY");
             t.Add("90001", 803, "Los Angeles, CA");
             t.Add("90028", 803, "Los Angeles, CA");
             t.Add("60601", 602, "Chicago, IL");

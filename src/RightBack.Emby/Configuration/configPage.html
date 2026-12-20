@@ -143,6 +143,11 @@
                     <textarea is="emby-textarea" id="txtLiveTvChannelsJson" label="Channels JSON (blank = defaults: 101 WBRB Classic TV, 102 WBRB Movie Night)" rows="4"></textarea>
                 </div>
 
+                <div class="inputContainer">
+                    <textarea is="emby-textarea" id="txtM3uProxySourcesJson" label="M3U proxy sources JSON (blank = none)" rows="4"></textarea>
+                    <div class="fieldDescription">Each source: {"id":"pluto","name":"Pluto TV","sourceUrl":"https://...","reservePreset":"broadcast","offset":5000}. Use the proxy URL /RightBack/LiveTv/Proxy/m3u?source=pluto as the Emby tuner URL so low IPTV channel numbers move out of the reserved range.</div>
+                </div>
+
                 <div class="fieldDescription">Emby Live TV setup: add an M3U tuner with playlist URL <span id="lblLiveTvM3u"></span> and an XMLTV guide with URL <span id="lblLiveTvGuide"></span>. Add your Emby API key as ?api_key=YOUR_KEY if the tuner cannot send login headers.</div>
 
                 <button is="emby-button" type="submit" class="raised button-submit block">
