@@ -27,7 +27,10 @@ namespace RightBack.Core.Chapters
         Repaired = 2,
         NoSnapshot = 3,
         NothingToRepair = 4,
-        AlreadyUpToDate = 5
+        AlreadyUpToDate = 5,
+
+        /// <summary>Undo/Repair skipped: the item's path or duration no longer matches the snapshot.</summary>
+        IdentityMismatch = 6
     }
 
     public sealed class ChapterWriteResult
@@ -195,6 +198,51 @@ namespace RightBack.Core.Chapters
 
         public ChapterMergePlanner Planner => _planner;
 
+        /// <summary>Optional lookup of the live item's media path and duration (snapshot identity check).</summary>
+        public Func<string, ChapterItemIdentity> IdentityProvider { get; set; }
+
+        /// <summary>Optional warning sink, e.g. the plugin debug log.</summary>
+        public Action<string, string, string> Warn { get; set; }
+
+        /// <summary>
+        /// When true, Undo and Repair proceed even if the live item's path or duration no longer
+        /// matches what the snapshot recorded.
+        /// </summary>
+        public bool ForceIdentityMismatch { get; set; }
+
+        private ChapterItemIdentity LiveIdentity(string itemId)
+        {
+            if (IdentityProvider == null)
+            {
+                return null;
+            }
+            try
+            {
+                return IdentityProvider(itemId);
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>Returns true when the action must stop because the snapshot belongs to different media.</summary>
+        private bool IdentityBlocks(string itemId, ChapterSnapshot snapshot, string action)
+        {
+            var mismatch = ChapterItemIdentity.DescribeMismatch(snapshot, LiveIdentity(itemId));
+            if (mismatch == null)
+            {
+                return false;
+            }
+            if (ForceIdentityMismatch)
+            {
+                Warn?.Invoke(action, "Item identity differs from snapshot (" + mismatch + "), continuing because force was requested", itemId);
+                return false;
+            }
+            Warn?.Invoke(action, "Skipped " + action + ": item identity differs from snapshot (" + mismatch + "). The item ID may now belong to a different file. Pass force=true to override.", itemId);
+            return true;
+        }
+
         public Task<ChapterWriteResult> ApplyAsync(string itemId, IReadOnlyList<BreakMark> marks, CancellationToken cancellationToken = default(CancellationToken))
         {
             return Task.FromResult(Apply(itemId, marks, cancellationToken));
@@ -236,6 +284,11 @@ namespace RightBack.Core.Chapters
             cancellationToken.ThrowIfCancellationRequested();
             _chapters.SaveChapters(itemId, merged);
             _snapshots.SaveAppliedMarks(itemId, applied, undone: false);
+            var identity = LiveIdentity(itemId);
+            if (identity != null)
+            {
+                _snapshots.SaveItemIdentity(itemId, identity.MediaPath, identity.DurationSeconds);
+            }
 
             return new ChapterWriteResult { Outcome = ChapterWriteOutcome.Applied, Chapters = merged, SnapshotCreated = created };
         }
@@ -247,6 +300,11 @@ namespace RightBack.Core.Chapters
             if (snapshot == null)
             {
                 return new ChapterWriteResult { Outcome = ChapterWriteOutcome.NoSnapshot };
+            }
+
+            if (IdentityBlocks(itemId, snapshot, "undo"))
+            {
+                return new ChapterWriteResult { Outcome = ChapterWriteOutcome.IdentityMismatch };
             }
 
             var original = new List<ChapterEntry>();
@@ -270,6 +328,11 @@ namespace RightBack.Core.Chapters
             if (snapshot.Undone || snapshot.AppliedBreakMarks.Count == 0)
             {
                 return new ChapterWriteResult { Outcome = ChapterWriteOutcome.NothingToRepair };
+            }
+
+            if (IdentityBlocks(itemId, snapshot, "repair"))
+            {
+                return new ChapterWriteResult { Outcome = ChapterWriteOutcome.IdentityMismatch };
             }
 
             var current = _chapters.GetChapters(itemId) ?? new List<ChapterEntry>();
@@ -297,7 +360,7 @@ namespace RightBack.Core.Chapters
             lb.Sort((x, y) => x.StartPositionTicks.CompareTo(y.StartPositionTicks));
             for (int i = 0; i < la.Count; i++)
             {
-                if (!la[i].SameAs(lb[i]))
+                if (!la[i].SameMeaningAs(lb[i]))
                 {
                     return false;
                 }

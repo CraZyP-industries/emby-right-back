@@ -1,4 +1,4 @@
-define(['loading', 'dialogHelper'], function (loading, dialogHelper) {
+define(['loading'], function (loading) {
     'use strict';
 
     var pluginId = 'b7d484d4-4e2a-45b2-af81-be8376a07cee';
@@ -32,6 +32,11 @@ define(['loading', 'dialogHelper'], function (loading, dialogHelper) {
                 page.rightBackConfig = config;
                 load(page, config);
                 loading.hide();
+            }).catch(function () {
+                loading.hide();
+                if (window.Dashboard && Dashboard.alert) {
+                    Dashboard.alert('Could not load settings.');
+                }
             });
         });
 
@@ -56,14 +61,14 @@ define(['loading', 'dialogHelper'], function (loading, dialogHelper) {
                 return ApiClient.updatePluginConfiguration(pluginId, config);
             }).then(function () {
                 loading.hide();
-                if (dialogHelper && dialogHelper.close) {
-                    // stay on page
-                }
                 if (window.Dashboard && Dashboard.alert) {
                     Dashboard.alert('Settings saved.');
                 }
-            }, function () {
+            }).catch(function () {
                 loading.hide();
+                if (window.Dashboard && Dashboard.alert) {
+                    Dashboard.alert('Could not save settings.');
+                }
             });
             return false;
         });

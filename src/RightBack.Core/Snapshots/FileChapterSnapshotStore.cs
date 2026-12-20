@@ -142,6 +142,27 @@ namespace RightBack.Core.Snapshots
             }
         }
 
+        public void SaveItemIdentity(string itemId, string mediaPath, double? durationSeconds)
+        {
+            lock (_sync)
+            {
+                var snapshot = Load(itemId);
+                if (snapshot == null)
+                {
+                    return;
+                }
+                if (!string.IsNullOrEmpty(mediaPath))
+                {
+                    snapshot.MediaPath = mediaPath;
+                }
+                if (durationSeconds.HasValue && durationSeconds.Value > 0)
+                {
+                    snapshot.DurationSeconds = durationSeconds;
+                }
+                WriteAtomic(GetFilePath(itemId), snapshot);
+            }
+        }
+
         public IReadOnlyList<string> ListItemIds()
         {
             var ids = new List<string>();

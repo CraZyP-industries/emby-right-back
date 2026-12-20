@@ -15,6 +15,7 @@ using RightBack.Core.Snapshots;
 
 namespace RightBack.Emby.Api
 {
+
     [Route("/RightBack/Export/FieldStation42", "GET", Summary = "Export saved break marks for FieldStation42")]
     [Authenticated(Roles = "Admin")]
     public class GetRightBackFs42Export : IReturn<Fs42BreakManifest>
@@ -43,6 +44,9 @@ namespace RightBack.Emby.Api
 
     public class ExportAndLineupService : IService, IRequiresRequest
     {
+        /// <summary>Shared ZIP/DMA table cache, keyed by (path, last write time UTC).</summary>
+        private static readonly ZipToDmaTableCache ZipTableCache = new ZipToDmaTableCache();
+
         private readonly ILibraryManager _libraryManager;
         private readonly IItemRepository _itemRepository;
 
@@ -156,24 +160,22 @@ namespace RightBack.Emby.Api
             var plugin = Plugin.Instance ?? throw new InvalidOperationException("Plugin is not loaded.");
             var config = plugin.Configuration;
 
-            var table = ZipToDmaTable.CreateStarter();
-            if (!string.IsNullOrWhiteSpace(config.ZipDmaTablePath))
+            bool reloaded, fileMissing;
+            Exception loadError;
+            var table = ZipTableCache.Get(config.ZipDmaTablePath, out reloaded, out fileMissing, out loadError);
+            if (reloaded)
             {
-                try
+                if (loadError != null)
                 {
-                    if (File.Exists(config.ZipDmaTablePath))
-                    {
-                        int rows = table.LoadFile(config.ZipDmaTablePath);
-                        plugin.DebugLog.Info("lineup", "Loaded " + rows + " ZIP rows from " + config.ZipDmaTablePath);
-                    }
-                    else
-                    {
-                        plugin.DebugLog.Warn("lineup", "ZIP-DMA table not found: " + config.ZipDmaTablePath);
-                    }
+                    plugin.DebugLog.Error("lineup", loadError);
                 }
-                catch (Exception ex)
+                else if (fileMissing)
                 {
-                    plugin.DebugLog.Error("lineup", ex);
+                    plugin.DebugLog.Warn("lineup", "ZIP-DMA table not found: " + config.ZipDmaTablePath);
+                }
+                else if (!string.IsNullOrWhiteSpace(config.ZipDmaTablePath))
+                {
+                    plugin.DebugLog.Info("lineup", "Loaded " + ZipTableCache.LastFileRows + " ZIP rows from " + config.ZipDmaTablePath);
                 }
             }
 

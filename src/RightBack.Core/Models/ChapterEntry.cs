@@ -76,7 +76,23 @@ namespace RightBack.Core.Models
             };
         }
 
-        /// <summary>True when every stored field matches.</summary>
+        /// <summary>
+        /// True when the semantic fields match: start time, name and marker kind.
+        /// Ignores ChapterIndex, ImageTag, ImagePath and ImageDateModified, which Emby fills in
+        /// (and can change) on stored chapters, so Repair stays idempotent on live Emby.
+        /// </summary>
+        public bool SameMeaningAs(ChapterEntry other)
+        {
+            if (other == null)
+            {
+                return false;
+            }
+            return StartPositionTicks == other.StartPositionTicks
+                && string.Equals(Name, other.Name, StringComparison.Ordinal)
+                && MarkerKind == other.MarkerKind;
+        }
+
+        /// <summary>True when every stored field matches, including image and index fields.</summary>
         public bool SameAs(ChapterEntry other)
         {
             if (other == null)

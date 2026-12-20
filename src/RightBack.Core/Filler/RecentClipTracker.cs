@@ -16,6 +16,16 @@ namespace RightBack.Core.Filler
 
         void MarkServed(IEnumerable<string> itemIds);
 
+        /// <summary>
+        /// Atomically checks the cooldown and marks the clip served under one lock.
+        /// Returns true when the clip was not on cooldown (and is now marked served),
+        /// false when it was already on cooldown (it is still re-marked as served).
+        /// </summary>
+        bool TryReserve(string itemId);
+
+        /// <summary>Updates the cooldown only when it differs from the current value. Returns true when changed.</summary>
+        bool SetCooldownIfChanged(TimeSpan cooldown);
+
         void Prune();
 
         void Clear();
@@ -93,6 +103,39 @@ namespace RightBack.Core.Filler
                     }
                 }
                 PruneLocked();
+            }
+        }
+
+        public bool TryReserve(string itemId)
+        {
+            if (string.IsNullOrEmpty(itemId))
+            {
+                return true;
+            }
+            lock (_sync)
+            {
+                PruneLocked();
+                DateTimeOffset t;
+                bool cooling = _cooldown > TimeSpan.Zero && _served.TryGetValue(itemId, out t);
+                _served[itemId] = _clock();
+                return !cooling;
+            }
+        }
+
+        public bool SetCooldownIfChanged(TimeSpan cooldown)
+        {
+            if (cooldown < TimeSpan.Zero)
+            {
+                cooldown = TimeSpan.Zero;
+            }
+            lock (_sync)
+            {
+                if (_cooldown == cooldown)
+                {
+                    return false;
+                }
+                _cooldown = cooldown;
+                return true;
             }
         }
 

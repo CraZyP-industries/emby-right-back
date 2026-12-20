@@ -149,7 +149,13 @@ namespace RightBack.Core.Detection
                 }
 
                 MovieBreak mb;
-                if (bestIndex >= 0)
+                int sceneIndex = -1;
+                // A weak candidate (for example a silence-only cue at 0.30) must not outrank a scene cut (0.35).
+                if (bestIndex >= 0 && bestScore + 1e-9 < SceneCutConfidence)
+                {
+                    sceneIndex = FindSceneCut(sceneCuts, usedSceneCuts, target, window, intro, durationSeconds - outro, result);
+                }
+                if (bestIndex >= 0 && sceneIndex < 0)
                 {
                     usedCandidates.Add(bestIndex);
                     mb = new MovieBreak
@@ -161,7 +167,7 @@ namespace RightBack.Core.Detection
                 }
                 else
                 {
-                    int sceneIndex = FindSceneCut(sceneCuts, usedSceneCuts, target, window, intro, durationSeconds - outro, result);
+                    sceneIndex = FindSceneCut(sceneCuts, usedSceneCuts, target, window, intro, durationSeconds - outro, result);
                     if (sceneIndex >= 0)
                     {
                         usedSceneCuts.Add(sceneIndex);
@@ -194,7 +200,36 @@ namespace RightBack.Core.Detection
                         break;
                     }
                 }
-                if (!tooClose)
+                if (tooClose)
+                {
+                    // The snap pulled this break too close to an earlier one. Fall back to the exact
+                    // target time when that keeps the minimum spacing, instead of dropping the slot.
+                    var fallback = new MovieBreak
+                    {
+                        StartPositionTicks = (long)Math.Round(target * ChapterEntry.TicksPerSecond),
+                        Confidence = 0,
+                        Reason = MovieBreak.FallbackReason,
+                        TargetSeconds = target
+                    };
+                    bool fallbackOk = mb.Reason != MovieBreak.FallbackReason
+                        && target >= intro && target <= durationSeconds - outro;
+                    if (fallbackOk)
+                    {
+                        foreach (var r in result)
+                        {
+                            if (Math.Abs(r.StartSeconds - target) < _options.MinSpacingSeconds)
+                            {
+                                fallbackOk = false;
+                                break;
+                            }
+                        }
+                    }
+                    if (fallbackOk)
+                    {
+                        result.Add(fallback);
+                    }
+                }
+                else
                 {
                     result.Add(mb);
                 }

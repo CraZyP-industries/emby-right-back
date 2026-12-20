@@ -17,6 +17,7 @@ namespace RightBack.Core.Diagnostics
         public const long DefaultMaxFileBytes = 2L * 1024 * 1024;
 
         private readonly object _sync = new object();
+        private readonly object _fileSync = new object();
         private readonly DebugLogEntry[] _buffer;
         private readonly Func<DateTime> _utcNow;
         private readonly Func<string> _filePathProvider;
@@ -92,6 +93,16 @@ namespace RightBack.Core.Diagnostics
                 ItemId = itemId
             };
 
+            // Resolve the path before taking the buffer lock (the provider may touch the file system).
+            string filePath = null;
+            try
+            {
+                filePath = FilePath;
+            }
+            catch (Exception)
+            {
+            }
+
             lock (_sync)
             {
                 int index = (_start + _count) % _buffer.Length;
@@ -105,7 +116,22 @@ namespace RightBack.Core.Diagnostics
                     _buffer[index] = entry;
                     _count++;
                 }
-                AppendToFile(entry);
+            }
+
+            // Format and write outside the buffer lock so readers (GetRecent) never wait on disk I/O.
+            // File writes are serialized by their own lock; transient I/O errors are swallowed.
+            if (filePath != null)
+            {
+                string line;
+                try
+                {
+                    line = Format(entry) + Environment.NewLine;
+                }
+                catch (Exception)
+                {
+                    return;
+                }
+                AppendToFile(filePath, line);
             }
         }
 
@@ -190,41 +216,47 @@ namespace RightBack.Core.Diagnostics
             return sb.ToString();
         }
 
-        private void AppendToFile(DebugLogEntry entry)
+        private void AppendToFile(string filePath, string line)
         {
-            if (FilePath == null)
+            lock (_fileSync)
             {
-                return;
-            }
-            try
-            {
-                var dir = Path.GetDirectoryName(FilePath);
-                if (!string.IsNullOrEmpty(dir))
+                try
                 {
-                    Directory.CreateDirectory(dir);
+                    var dir = Path.GetDirectoryName(filePath);
+                    if (!string.IsNullOrEmpty(dir))
+                    {
+                        Directory.CreateDirectory(dir);
+                    }
+                    RotateIfNeeded(filePath);
+                    File.AppendAllText(filePath, line, new UTF8Encoding(false));
                 }
-                RotateIfNeeded();
-                File.AppendAllText(FilePath, Format(entry) + Environment.NewLine, new UTF8Encoding(false));
-            }
-            catch (Exception)
-            {
-                // Never let logging break plugin work.
+                catch (Exception)
+                {
+                    // Never let logging break plugin work.
+                }
             }
         }
 
-        private void RotateIfNeeded()
+        private void RotateIfNeeded(string filePath)
         {
-            var info = new FileInfo(FilePath);
-            if (!info.Exists || info.Length < MaxFileBytes)
+            try
             {
-                return;
+                var info = new FileInfo(filePath);
+                if (!info.Exists || info.Length < MaxFileBytes)
+                {
+                    return;
+                }
+                var rotated = filePath + ".1";
+                if (File.Exists(rotated))
+                {
+                    File.Delete(rotated);
+                }
+                File.Move(filePath, rotated);
             }
-            var rotated = RotatedFilePath;
-            if (File.Exists(rotated))
+            catch (Exception)
             {
-                File.Delete(rotated);
+                // Rotation failed (file locked, etc.); keep appending to the current file.
             }
-            File.Move(FilePath, rotated);
         }
     }
 }

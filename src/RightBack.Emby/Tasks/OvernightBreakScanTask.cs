@@ -44,10 +44,15 @@ namespace RightBack.Emby.Tasks
 
         public string Key => "RightBackOvernightBreakScan";
 
-        public string Description => "Finds commercial-break points one item at a time. In preview mode it only writes a report.";
+        public string Description => "Finds commercial-break points one item at a time. In preview mode it only writes a report. The schedule is set here on first registration; change it later in Scheduled Tasks.";
 
         public string Category => "We'll Be Right Back";
 
+        /// <summary>
+        /// Default schedule: daily at OvernightScanHour (clamped to 0-23). Emby reads these triggers only
+        /// when the task is first registered. Changing OvernightScanHour later does not move an
+        /// already-registered task; change the time in Dashboard > Scheduled Tasks instead.
+        /// </summary>
         public IEnumerable<TaskTriggerInfo> GetDefaultTriggers()
         {
             var hour = Plugin.Instance?.Configuration?.OvernightScanHour ?? 3;
@@ -102,7 +107,11 @@ namespace RightBack.Emby.Tasks
                 }
             };
             var planner = new ChapterMergePlanner(writeOptions);
-            var coordinator = new ChapterWriteCoordinator(chapterStore, snapshots, planner);
+            var coordinator = new ChapterWriteCoordinator(chapterStore, snapshots, planner)
+            {
+                IdentityProvider = id => Api.DebugService.IdentityOf(_libraryManager, id),
+                Warn = (category, message, id) => log.Warn(category, message, id)
+            };
 
             var detection = new BreakDetectionOptions
             {
@@ -201,7 +210,9 @@ namespace RightBack.Emby.Tasks
                             var repair = coordinator.Repair(itemId, cancellationToken);
                             entry.Action = repair.Outcome == ChapterWriteOutcome.Repaired
                                 ? "Repaired saved break marks"
-                                : "Skipped: already has saved break marks";
+                                : repair.Outcome == ChapterWriteOutcome.IdentityMismatch
+                                    ? "Skipped: item path or duration no longer matches its snapshot"
+                                    : "Skipped: already has saved break marks";
                         }
                         else
                         {
@@ -293,7 +304,13 @@ namespace RightBack.Emby.Tasks
             ledger.Save(ledgerPath);
 
             report.FinishedUtc = DateTime.UtcNow;
-            var path = report.Write(Path.Combine(dataFolder, "reports"));
+            var reportsFolder = Path.Combine(dataFolder, "reports");
+            var path = report.Write(reportsFolder);
+            int pruned = RightBack.Core.Diagnostics.ScanReportPruner.Prune(reportsFolder, RightBack.Core.Diagnostics.ScanReportPruner.DefaultKeep);
+            if (pruned > 0)
+            {
+                log.Info("scan", "Pruned " + pruned + " old report file(s); keeping the last " + RightBack.Core.Diagnostics.ScanReportPruner.DefaultKeep + " reports");
+            }
             _logger.Info("We'll Be Right Back: scan finished. Report: " + path);
             plugin.LastScanUtc = report.FinishedUtc;
             plugin.LastScanSummary = "Overnight scan: " + report.Items.Count + " item(s) listed, " + analyzed + " analyzed, mode "

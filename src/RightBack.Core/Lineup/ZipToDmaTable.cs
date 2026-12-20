@@ -54,7 +54,11 @@ namespace RightBack.Core.Lineup
                 market = new DmaMarket(dmaCode, dmaName);
                 _byDma[dmaCode] = market;
             }
-            _byZip[zip] = market;
+            // Duplicate ZIPs: keep the first entry instead of letting a later row win.
+            if (!_byZip.ContainsKey(zip))
+            {
+                _byZip[zip] = market;
+            }
         }
 
         public void NameDma(int dmaCode, string name)
@@ -90,7 +94,8 @@ namespace RightBack.Core.Lineup
             {
                 s = s.Substring(0, dash);
             }
-            if (s.Length == 0 || s.Length > 5)
+            // Short or malformed ZIPs are rejected instead of being zero-padded into a different ZIP.
+            if (s.Length != 5)
             {
                 return null;
             }

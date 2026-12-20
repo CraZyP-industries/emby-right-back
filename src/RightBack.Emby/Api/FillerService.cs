@@ -124,6 +124,34 @@ namespace RightBack.Emby.Api
 
         public IRequest Request { get; set; }
 
+        /// <summary>Optional; injected by the host. Used to tell admin callers from regular users.</summary>
+        public IAuthorizationContext AuthorizationContext { get; set; }
+
+        /// <summary>
+        /// True for admin users and for API keys (no user attached), which are admin-level.
+        /// If the caller cannot be determined, treat it as non-admin (forced refresh is then rate-limited).
+        /// </summary>
+        private bool IsAdminRequest()
+        {
+            try
+            {
+                var auth = AuthorizationContext?.GetAuthorizationInfo(Request);
+                if (auth == null)
+                {
+                    return false;
+                }
+                if (auth.User == null)
+                {
+                    return true;
+                }
+                return auth.User.Policy != null && auth.User.Policy.IsAdministrator;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
         public FillerService(ILibraryManager libraryManager)
         {
             _libraryManager = libraryManager;
@@ -132,7 +160,7 @@ namespace RightBack.Emby.Api
         public object Get(GetFillerClips request)
         {
             var svc = EmbyFillerIndexService.Instance;
-            var index = svc.GetIndex(_libraryManager, request.Refresh ?? false);
+            var index = svc.GetIndex(_libraryManager, request.Refresh ?? false, IsAdminRequest());
             var config = Plugin.Instance?.Configuration ?? new PluginConfiguration();
 
             var clips = index.Query(new FillerQuery
@@ -167,7 +195,7 @@ namespace RightBack.Emby.Api
         public object Get(GetFillerBreak request)
         {
             var svc = EmbyFillerIndexService.Instance;
-            var index = svc.GetIndex(_libraryManager, request.Refresh ?? false);
+            var index = svc.GetIndex(_libraryManager, request.Refresh ?? false, IsAdminRequest());
             var config = Plugin.Instance?.Configuration ?? new PluginConfiguration();
             int seconds = request.Seconds.HasValue && request.Seconds.Value > 0
                 ? request.Seconds.Value
@@ -177,7 +205,8 @@ namespace RightBack.Emby.Api
             if (Plugin.Instance != null)
             {
                 tracker = Plugin.Instance.RecentClips;
-                tracker.Cooldown = TimeSpan.FromMinutes(Math.Max(0, config.CommercialCooldownMinutes));
+                // Only touch the shared tracker when the configured cooldown actually changed.
+                tracker.SetCooldownIfChanged(TimeSpan.FromMinutes(Math.Max(0, config.CommercialCooldownMinutes)));
             }
             var plan = new BreakPlanner(index, null, config.DefaultBreakSeconds, tracker).Build(new BreakRequest
             {

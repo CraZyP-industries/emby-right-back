@@ -465,8 +465,14 @@ def main(argv=None):
             conn.execute("PRAGMA wal_checkpoint(FULL)")
         except sqlite3.Error:
             pass
-        shutil.copy2(args.db, backup)
-    except OSError as ex:
+        # SQLite online backup: a consistent copy even if FieldStation42 writes (or has a WAL) at the same time.
+        dst = sqlite3.connect(backup)
+        try:
+            conn.backup(dst)
+        finally:
+            dst.close()
+        shutil.copystat(args.db, backup)
+    except (OSError, sqlite3.Error) as ex:
         log("ERROR: could not create backup %s: %s. Nothing was written." % (backup, ex))
         conn.close()
         return 4

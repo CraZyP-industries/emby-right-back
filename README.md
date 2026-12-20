@@ -40,9 +40,10 @@
 ### FieldStation42 bridge
 - `GET /RightBack/Export/FieldStation42` exports saved break marks as JSON. Optional `pathFrom` / `pathTo` remap Emby paths to FieldStation42 paths, and `writeFile=true` saves the file on the server.
 - `tools/fs42-sync.py` (Python 3, standard library only) writes those breaks into the `chapter_points` table of `runtime/fs42_fluid.db`, in FieldStation42's own chapter segment format.
-- It is a dry run by default. `--apply` makes a timestamped `.bak` copy of the database before writing. Media files are never touched.
+- It is a dry run by default. `--apply` makes a timestamped `.bak` copy (using SQLite's online backup, so the copy is consistent even if FieldStation42 is writing) of the database before writing. Media files are never touched.
 
 ### Filler encoder planner (no upscaling)
+- `RightBack.Core/Encoding` contains the no-upscale filler encoder planner library. It is unit-tested and ready for v1.1 CLI/endpoint wiring. This release has no encoder CLI or endpoint yet, and the plugin does not re-encode files.
 - Plans filler clip encodes for profiles `Fs42CrtSd`, `NostalgexHd720`, `NostalgexHd1080`, and `DirectEmby`.
 - Output is never larger than the source. A 4:3 SD clip stays at its native size instead of being upscaled to HD.
 - Clips that already fit the profile and use H.264 + AAC are stream-copied. `DirectEmby` never re-encodes.
