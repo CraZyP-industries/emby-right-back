@@ -109,6 +109,24 @@ namespace RightBack.Core.LiveTv
             return list;
         }
 
+        private static M3uParsedEntry BuildParsedEntry(List<string> lines, int extinfIndex, int urlIdx)
+        {
+            var entry = new M3uParsedEntry
+            {
+                Name = DisplayName(lines, extinfIndex) ?? string.Empty,
+                StreamUrl = lines[urlIdx].Trim()
+            };
+            string head = AttributePart(lines[extinfIndex].Trim());
+            foreach (Match m in GenericAttr.Matches(head))
+            {
+                string k = m.Groups["key"].Value;
+                string v = m.Groups["v"].Value.Trim();
+                if (string.Equals(k, "tvg-id", StringComparison.OrdinalIgnoreCase)) entry.TvgId = v;
+                else if (string.Equals(k, "tvg-name", StringComparison.OrdinalIgnoreCase)) entry.TvgName = v;
+            }
+            return entry;
+        }
+
         private static int FindStreamUrlIndex(List<string> lines, int extinfIndex)
         {
             for (int j = extinfIndex + 1; j < lines.Count; j++)
@@ -124,10 +142,29 @@ namespace RightBack.Core.LiveTv
 
         public static M3uProxyRewriteResult Rewrite(string m3uContent, M3uProxySource source, IEnumerable<string> activeVirtualChannelNumbers)
         {
-            return Rewrite(m3uContent, source, activeVirtualChannelNumbers, null);
+            return RewriteCore(m3uContent, source, activeVirtualChannelNumbers, null, null);
+        }
+
+        /// <summary>
+        /// Rewrites and optionally drops offline streams, deciding per channel entry so health can be looked up
+        /// by the stable sourceId + tvg-id/name key (v1.1.2) instead of the raw (possibly token-rotated) URL.
+        /// </summary>
+        public static M3uProxyRewriteResult Rewrite(string m3uContent, M3uProxySource source, IEnumerable<string> activeVirtualChannelNumbers, Func<M3uParsedEntry, bool> isEntryOffline)
+        {
+            M3uProxySource src = source;
+            if (isEntryOffline == null)
+            {
+                return RewriteCore(m3uContent, src, activeVirtualChannelNumbers, null, null);
+            }
+            return RewriteCore(m3uContent, src, activeVirtualChannelNumbers, null, isEntryOffline);
         }
 
         public static M3uProxyRewriteResult Rewrite(string m3uContent, M3uProxySource source, IEnumerable<string> activeVirtualChannelNumbers, Func<string, bool> isStreamOffline)
+        {
+            return RewriteCore(m3uContent, source, activeVirtualChannelNumbers, isStreamOffline, null);
+        }
+
+        private static M3uProxyRewriteResult RewriteCore(string m3uContent, M3uProxySource source, IEnumerable<string> activeVirtualChannelNumbers, Func<string, bool> isStreamOffline, Func<M3uParsedEntry, bool> isEntryOffline)
         {
             source = source ?? new M3uProxySource();
             var result = new M3uProxyRewriteResult();
@@ -258,13 +295,23 @@ namespace RightBack.Core.LiveTv
             }
 
             HashSet<int> excludedLines = null;
-            if (isStreamOffline != null)
+            if (isStreamOffline != null || isEntryOffline != null)
             {
                 excludedLines = new HashSet<int>();
                 foreach (var i in entries)
                 {
                     int urlIdx = FindStreamUrlIndex(lines, i);
-                    if (urlIdx >= 0 && isStreamOffline(lines[urlIdx].Trim()))
+                    if (urlIdx < 0) continue;
+                    bool offline;
+                    if (isEntryOffline != null)
+                    {
+                        offline = isEntryOffline(BuildParsedEntry(lines, i, urlIdx));
+                    }
+                    else
+                    {
+                        offline = isStreamOffline(lines[urlIdx].Trim());
+                    }
+                    if (offline)
                     {
                         for (int k = i; k <= urlIdx; k++)
                         {
