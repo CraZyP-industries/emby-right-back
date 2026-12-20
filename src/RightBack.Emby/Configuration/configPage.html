@@ -1,0 +1,74 @@
+<div id="rightBackConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox" data-controller="__plugin/rightbackconfig.js">
+    <div data-role="content">
+        <div class="content-primary">
+            <form class="rightBackConfigForm">
+                <h2>We'll Be Right Back</h2>
+                <p>Break marks are stored in Emby's database only. Media files are never changed.</p>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkDryRunPreviewOnly" />
+                        <span>Preview only (do not write break marks)</span>
+                    </label>
+                    <div class="fieldDescription">When on, the overnight scan only writes a preview report.</div>
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableDebugEndpoints" />
+                        <span>Enable admin debug endpoints</span>
+                    </label>
+                    <div class="fieldDescription">Turn off before public release.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtFillerLibraryName" label="Filler library name" />
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtSnapshotDirectory" label="Snapshot folder (blank = plugin data folder)" />
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtCommercialCooldownMinutes" label="Commercial cooldown (minutes)" min="0" />
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtDefaultBreakSeconds" label="Default break length (seconds)" min="1" />
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtMovieBreakIntervalSeconds" label="Movie break spacing (seconds)" min="60" />
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtBlackMinDurationSeconds" label="Black detection minimum duration (seconds)" min="0.05" step="0.05" />
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtSilenceNoiseDb" label="Silence threshold (dB)" max="0" step="1" />
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtMinSpacingSeconds" label="Minimum spacing between breaks (seconds)" min="0" />
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtDefaultZipCode" label="Default ZIP code (local TV lineup)" />
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtDefaultDmaOverride" label="Default DMA override (blank = use ZIP)" />
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtZipDmaTablePath" label="ZIP-to-DMA table file (optional TSV/CSV on the Emby server)" />
+                </div>
+
+                <button is="emby-button" type="submit" class="raised button-submit block">
+                    <span>Save</span>
+                </button>
+            </form>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,113 @@
+using MediaBrowser.Model.Plugins;
+
+namespace RightBack.Emby
+{
+    public class PluginConfiguration : BasePluginConfiguration
+    {
+        // ---- Chapters ----
+
+        /// <summary>Interval of auto-generated chapters to ignore, in seconds (Emby default 300).</summary>
+        public int AutoChapterIntervalSeconds { get; set; } = 300;
+
+        /// <summary>Allowed jitter when matching the auto-chapter interval, in seconds.</summary>
+        public int AutoChapterToleranceSeconds { get; set; } = 2;
+
+        /// <summary>Prefix for plugin-created break chapters ("WBRB Break" gives "WBRB Break 1").</summary>
+        public string BreakChapterLabel { get; set; } = "WBRB Break";
+
+        /// <summary>Remove uniform auto-generated chapters when writing break marks.</summary>
+        public bool StripUniformAutoChapters { get; set; } = true;
+
+        // ---- Safety ----
+
+        /// <summary>When true (default), the scanner only writes a preview report and never writes to Emby's database.</summary>
+        public bool DryRunPreviewOnly { get; set; } = true;
+
+        /// <summary>Folder for per-item snapshots. Blank means &lt;plugin data folder&gt;/snapshots.</summary>
+        public string SnapshotDirectory { get; set; } = string.Empty;
+
+        // ---- Overnight scan ----
+
+        /// <summary>Hour (0-23, server local time) for the daily overnight scan.</summary>
+        public int OvernightScanHour { get; set; } = 3;
+
+        /// <summary>Maximum items to analyze in one run. 0 means no limit.</summary>
+        public int OvernightMaxItems { get; set; } = 0;
+
+        /// <summary>Scan TV episodes.</summary>
+        public bool ScanEpisodes { get; set; } = true;
+
+        /// <summary>Scan movies.</summary>
+        public bool ScanMovies { get; set; } = true;
+
+        /// <summary>Skip items that already have real (non-uniform) chapters.</summary>
+        public bool SkipItemsWithRealChapters { get; set; } = true;
+
+        /// <summary>Optional full path to ffmpeg. Blank means use Emby's configured ffmpeg.</summary>
+        public string FfmpegPath { get; set; } = string.Empty;
+
+        /// <summary>Maximum minutes to spend analyzing one item before giving up.</summary>
+        public int PerItemTimeoutMinutes { get; set; } = 60;
+
+        // ---- Debug / remote control ----
+
+        // TODO: default to false before public release.
+        /// <summary>Enables the admin-only /RightBack/Debug/* endpoints. Default true for early testing.</summary>
+        public bool EnableDebugEndpoints { get; set; } = true; // TODO: default to false before public release
+
+        // ---- Filler ----
+
+        /// <summary>Name of the Emby library that holds filler clips.</summary>
+        public string FillerLibraryName { get; set; } = "Filler";
+
+        /// <summary>How long the filler index is cached before it is rebuilt, in minutes.</summary>
+        public int FillerIndexCacheMinutes { get; set; } = 15;
+
+        /// <summary>Break length used when /Filler/Break gets no seconds value.</summary>
+        public int DefaultBreakSeconds { get; set; } = 180;
+
+        /// <summary>Cooldown before the same commercial can be served again, in minutes. 0 disables.</summary>
+        public int CommercialCooldownMinutes { get; set; } = 60;
+
+        /// <summary>Target spacing between movie breaks, in seconds.</summary>
+        public int MovieBreakIntervalSeconds { get; set; } = 900;
+
+        // ---- Local TV lineup ----
+
+        /// <summary>ZIP code used by GET /RightBack/Lineup when no zip is given.</summary>
+        public string DefaultZipCode { get; set; } = string.Empty;
+
+        /// <summary>Manual DMA code for border ZIPs. Blank = resolve from ZIP.</summary>
+        public string DefaultDmaOverride { get; set; } = string.Empty;
+
+        /// <summary>Optional path to a 3-column ZIP/DMA TSV or CSV (zip_code, dma_code, dma_description).</summary>
+        public string ZipDmaTablePath { get; set; } = string.Empty;
+
+        /// <summary>How far from a movie target a detected fade may be to snap to it, in seconds.</summary>
+        public int MovieSnapWindowSeconds { get; set; } = 120;
+
+        // ---- Detection tuning ----
+
+        public double BlackMinDurationSeconds { get; set; } = 0.35;
+
+        public double BlackPixelThreshold { get; set; } = 0.10;
+
+        public double BlackPictureRatioThreshold { get; set; } = 0.98;
+
+        public double SilenceNoiseDb { get; set; } = -50.0;
+
+        public double SilenceMinDurationSeconds { get; set; } = 0.40;
+
+        public double SceneChangeThreshold { get; set; } = 10.0;
+
+        public double MinSpacingSeconds { get; set; } = 180.0;
+
+        public double IntroGuardSeconds { get; set; } = 120.0;
+
+        public double OutroGuardSeconds { get; set; } = 90.0;
+
+        public double OverlapWindowSeconds { get; set; } = 1.5;
+
+        public double MinConfidenceScore { get; set; } = 0.45;
+    }
+}
