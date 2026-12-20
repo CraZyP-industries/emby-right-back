@@ -61,15 +61,21 @@
 - The converter shares the break scan lock, so it never runs while a break scan is running. After files change, the filler index is refreshed; Emby's next library scan picks up renamed `.mp4` files.
 - Per-item outcomes: `Skipped`, `DryRunPlanned`, `ConvertedAndReplaced`, `Quarantined`, `FailedKeptOriginal`. Results are written to the debug log.
 
+### Capabilities
+- `GET /RightBack/Capabilities` is available to any logged-in Emby user (not admin-only).
+- It returns the plugin name, ID, version, API version, chapter prefix, feature flags (including whether debug endpoints are enabled), endpoint paths, and the cached filler clip count (0 if the index has not been built yet).
+- It contains no server file paths, private addresses, or secrets, and never starts a filler index scan.
+- CLI: `rightback-remote.py capabilities`.
+
 ### Remote CLI
 `tools/rightback-remote.py` (Python 3, standard library only) calls the plugin over HTTP. It reads `EMBY_URL` and `EMBY_API_KEY` from the environment, or takes `--url` and `--api-key`.
 
-Subcommands: `status`, `logs`, `chapters`, `scan`, `undo`, `repair`, `config`, `filler`, `break`, `search`, `lineup`, `export-fs42`, `filler-audit`, `filler-convert`.
+Subcommands: `status`, `logs`, `chapters`, `scan`, `undo`, `repair`, `config`, `filler`, `break`, `search`, `lineup`, `export-fs42`, `filler-audit`, `filler-convert`, `capabilities`.
 
 - `filler-audit [--profile P] [--probe-unprobed] [--max-probe N] [--limit N]` shows the audit.
 - `filler-convert [--item-id ID] [--profile P] [--max N] [--apply] [--quarantine]` is a dry run unless `--apply` is passed.
 
-The debug endpoints (`/RightBack/Debug/...`) require an Emby admin user. `EnableDebugEndpoints` currently defaults to `true` for early testing. On a public server, turn it off or keep the server LAN-only.
+The debug endpoints (`/RightBack/Debug/...`) require an Emby admin user. `EnableDebugEndpoints` defaults to `false`. Turn it on in Settings only for remote troubleshooting.
 
 ## Installation
 
