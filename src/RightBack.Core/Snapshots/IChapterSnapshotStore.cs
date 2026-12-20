@@ -19,5 +19,11 @@ namespace RightBack.Core.Snapshots
         void SaveAppliedMarks(string itemId, IReadOnlyList<AppliedBreakMark> marks, bool undone);
 
         IReadOnlyList<string> ListItemIds();
+
+        /// <summary>
+        /// Records the item's media path and duration on an existing snapshot.
+        /// Does nothing when no snapshot exists. Null values leave the stored value unchanged.
+        /// </summary>
+        void SaveItemIdentity(string itemId, string mediaPath, double? durationSeconds);
     }
 }

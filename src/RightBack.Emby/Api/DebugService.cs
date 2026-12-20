@@ -56,6 +56,12 @@ namespace RightBack.Emby.Api
 
         /// <summary>Default true. Set false to write break marks (snapshot-first).</summary>
         public bool? DryRun { get; set; }
+
+        /// <summary>
+        /// Must be true to write while the DryRunPreviewOnly setting is on.
+        /// While DryRunPreviewOnly is true, DryRun=false alone stays a dry run.
+        /// </summary>
+        public bool? ForceWrite { get; set; }
     }
 
     [Route("/RightBack/Debug/Undo", "POST", Summary = "Restore an item's original chapters")]
@@ -63,6 +69,9 @@ namespace RightBack.Emby.Api
     public class PostRightBackDebugUndo : IReturn<DebugChapterActionResponse>
     {
         public string ItemId { get; set; }
+
+        /// <summary>Proceed even if the item's path or duration no longer matches the snapshot.</summary>
+        public bool? Force { get; set; }
     }
 
     [Route("/RightBack/Debug/Repair", "POST", Summary = "Re-apply saved break marks")]
@@ -70,6 +79,9 @@ namespace RightBack.Emby.Api
     public class PostRightBackDebugRepair : IReturn<DebugChapterActionResponse>
     {
         public string ItemId { get; set; }
+
+        /// <summary>Proceed even if the item's path or duration no longer matches the snapshot.</summary>
+        public bool? Force { get; set; }
     }
 
     [Route("/RightBack/Debug/Config", "POST", Summary = "Update allowed test settings")]
@@ -462,7 +474,10 @@ namespace RightBack.Emby.Api
         {
             var plugin = P;
             var config = plugin.Configuration;
-            bool dryRun = request.DryRun ?? true;
+            // DryRun defaults to true. While DryRunPreviewOnly is on, DryRun=false alone stays a dry run
+            // unless the caller explicitly passes ForceWrite=true.
+            bool dryRun = DebugScanWritePolicy.IsDryRun(request.DryRun, request.ForceWrite, config.DryRunPreviewOnly);
+            bool forcedPreview = DebugScanWritePolicy.ForcedByPreviewSetting(request.DryRun, request.ForceWrite, config.DryRunPreviewOnly);
             var itemId = IdOf(item);
             var sw = Stopwatch.StartNew();
             Log.Info("scan", "Single-item scan started for " + item.Name + " (dryRun=" + dryRun + ")", itemId);
@@ -472,7 +487,10 @@ namespace RightBack.Emby.Api
                 var store = new EmbyChapterStore(_itemRepository, _libraryManager, Log);
                 var snapshots = plugin.GetSnapshotStore();
                 var planner = new ChapterMergePlanner(BuildWriteOptions(config));
-                var coordinator = new ChapterWriteCoordinator(store, snapshots, planner);
+                var coordinator = new ChapterWriteCoordinator(store, snapshots, planner)
+                {
+                    IdentityProvider = id => IdentityOf(_libraryManager, id)
+                };
                 var detection = BuildDetectionOptions(config);
                 var scorer = new BreakPointScorer(detection);
                 var prober = new EmbyFfmpegProber(_mediaEncoder, _logger, config.FfmpegPath, Log);
@@ -525,7 +543,9 @@ namespace RightBack.Emby.Api
                 else if (dryRun)
                 {
                     response.ResultingChapters = ToDtos(planner.Merge(existing, ToApplied(breaks)));
-                    response.Message = "Dry run: nothing written. ResultingChapters shows what would be saved.";
+                    response.Message = forcedPreview
+                        ? "Dry run: nothing written because DryRunPreviewOnly is on. Pass ForceWrite=true together with DryRun=false to write. ResultingChapters shows what would be saved."
+                        : "Dry run: nothing written. ResultingChapters shows what would be saved.";
                     Log.Info("scan", response.Message, itemId);
                 }
                 else if (breaks.Count == 0)
@@ -565,12 +585,12 @@ namespace RightBack.Emby.Api
 
         public object Post(PostRightBackDebugUndo request)
         {
-            return RunChapterAction(request.ItemId, "undo");
+            return RunChapterAction(request.ItemId, "undo", request.Force == true);
         }
 
         public object Post(PostRightBackDebugRepair request)
         {
-            return RunChapterAction(request.ItemId, "repair");
+            return RunChapterAction(request.ItemId, "repair", request.Force == true);
         }
 
         public object Post(PostRightBackDebugConfig request)
@@ -620,7 +640,23 @@ namespace RightBack.Emby.Api
             return new DebugConfigResponse { Changed = changed, Config = Summarize(config) };
         }
 
-        private object RunChapterAction(string requestedId, string action)
+        internal static ChapterItemIdentity IdentityOf(ILibraryManager libraryManager, string itemId)
+        {
+            long id;
+            if (libraryManager == null || !long.TryParse(itemId, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out id))
+            {
+                return null;
+            }
+            var item = libraryManager.GetItemById(id);
+            if (item == null)
+            {
+                return null;
+            }
+            var seconds = DurationOf(item);
+            return new ChapterItemIdentity { MediaPath = item.Path, DurationSeconds = seconds > 0 ? seconds : (double?)null };
+        }
+
+        private object RunChapterAction(string requestedId, string action, bool force = false)
         {
             var disabled = CheckEnabled();
             if (disabled != null)
@@ -637,7 +673,13 @@ namespace RightBack.Emby.Api
             {
                 var store = new EmbyChapterStore(_itemRepository, _libraryManager, Log);
                 var snapshots = P.GetSnapshotStore();
-                var coordinator = new ChapterWriteCoordinator(store, snapshots, new ChapterMergePlanner(BuildWriteOptions(P.Configuration)));
+                var log = Log;
+                var coordinator = new ChapterWriteCoordinator(store, snapshots, new ChapterMergePlanner(BuildWriteOptions(P.Configuration)))
+                {
+                    IdentityProvider = id => IdentityOf(_libraryManager, id),
+                    ForceIdentityMismatch = force,
+                    Warn = (category, message, id) => log.Warn(category, message, id)
+                };
                 var result = action == "undo" ? coordinator.Undo(itemId) : coordinator.Repair(itemId);
                 var chapters = store.GetChapters(itemId);
                 Log.Info(action, char.ToUpperInvariant(action[0]) + action.Substring(1) + " result: " + result.Outcome + ", " + chapters.Count + " chapter(s)", itemId);

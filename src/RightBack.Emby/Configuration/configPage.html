@@ -10,7 +10,7 @@
                         <input type="checkbox" is="emby-checkbox" id="chkDryRunPreviewOnly" />
                         <span>Preview only (do not write break marks)</span>
                     </label>
-                    <div class="fieldDescription">When on, the overnight scan only writes a preview report.</div>
+                    <div class="fieldDescription">When on, the overnight scan only writes a preview report, and Debug ScanItem with DryRun=false stays a dry run unless ForceWrite=true is also sent.</div>
                 </div>
 
                 <div class="checkboxContainer checkboxContainer-withDescription">
@@ -27,7 +27,10 @@
 
                 <div class="inputContainer">
                     <input is="emby-input" type="text" id="txtSnapshotDirectory" label="Snapshot folder (blank = plugin data folder)" />
+                    <div class="fieldDescription">Changing this folder does not move existing snapshots. Copy them to the new folder yourself if you want Undo and Repair to keep working for items that were already written.</div>
                 </div>
+
+                <div class="fieldDescription">Overnight scan time: the OvernightScanHour setting (0-23) is used only when Emby first registers the task. To change the time later, edit the trigger in Dashboard &gt; Scheduled Tasks. The reports folder keeps the newest 30 report files.</div>
 
                 <div class="inputContainer">
                     <input is="emby-input" type="number" id="txtCommercialCooldownMinutes" label="Commercial cooldown (minutes)" min="0" />

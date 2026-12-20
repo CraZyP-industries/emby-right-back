@@ -103,7 +103,9 @@ def cmd_chapters(args):
 def cmd_scan(args):
     # ffmpeg reads the whole file, so allow a long wait.
     show(call(args, "POST", "/RightBack/Debug/ScanItem",
-              {"itemId": args.item_id, "dryRun": "false" if args.apply else "true"},
+              {"itemId": args.item_id, "dryRun": "false" if args.apply else "true",
+               # --apply is an intentional write, so it also overrides DryRunPreviewOnly.
+               "forceWrite": "true" if (args.apply or args.force_write) else "false"},
               timeout=args.timeout))
 
 
@@ -216,7 +218,8 @@ def build_parser():
 
     p = sub.add_parser("scan", help="Run break detection on one item (dry run by default)")
     p.add_argument("item_id")
-    p.add_argument("--apply", action="store_true", help="Write the break marks (snapshot-first) instead of a dry run")
+    p.add_argument("--apply", action="store_true", help="Write the break marks (snapshot-first) instead of a dry run; also sends ForceWrite=true so it writes even when DryRunPreviewOnly is on")
+    p.add_argument("--force-write", action="store_true", help="Send ForceWrite=true (write even when DryRunPreviewOnly is on; only used together with --apply)")
     p.add_argument("--timeout", type=int, default=3600, help="Seconds to wait for the scan (default 3600)")
     p.set_defaults(func=cmd_scan)
 

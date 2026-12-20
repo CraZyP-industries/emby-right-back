@@ -33,21 +33,74 @@ namespace RightBack.Emby.Filler
 
         public string LastStatus => _lastStatus;
 
+        /// <summary>Minimum time between forced rebuilds requested by non-admin callers.</summary>
+        public static readonly TimeSpan NonAdminRefreshInterval = TimeSpan.FromSeconds(60);
+
         public InMemoryFillerIndex GetIndex(ILibraryManager libraryManager, bool forceRefresh = false)
         {
-            var config = Plugin.Instance?.Configuration ?? new PluginConfiguration();
-            var maxAge = TimeSpan.FromMinutes(Math.Max(0, config.FillerIndexCacheMinutes));
-            if (forceRefresh || _lastRefreshUtc == DateTime.MinValue || DateTime.UtcNow - _lastRefreshUtc > maxAge)
+            return GetIndex(libraryManager, forceRefresh, allowForcedRefresh: true);
+        }
+
+        /// <param name="allowForcedRefresh">
+        /// False for non-admin callers: Refresh=true is then honored only when at least
+        /// NonAdminRefreshInterval has passed since the last rebuild.
+        /// </param>
+        public InMemoryFillerIndex GetIndex(ILibraryManager libraryManager, bool forceRefresh, bool allowForcedRefresh)
+        {
+            if (forceRefresh && !allowForcedRefresh && !ForcedRefreshAllowedForNonAdmin())
             {
-                Refresh(libraryManager);
+                forceRefresh = false;
+            }
+            // Double-checked: decide again inside the lock so callers that queued behind a rebuild
+            // see the fresh index instead of rebuilding it again.
+            if (NeedsRefresh(forceRefresh))
+            {
+                lock (_refreshSync)
+                {
+                    if (NeedsRefresh(forceRefresh, queuedForce: forceRefresh ? DateTime.UtcNow : (DateTime?)null))
+                    {
+                        RefreshLocked(libraryManager);
+                    }
+                }
             }
             return _index;
+        }
+
+        private bool ForcedRefreshAllowedForNonAdmin()
+        {
+            lock (_refreshSync)
+            {
+                return _lastRefreshUtc == DateTime.MinValue || DateTime.UtcNow - _lastRefreshUtc >= NonAdminRefreshInterval;
+            }
+        }
+
+        private bool NeedsRefresh(bool forceRefresh, DateTime? queuedForce = null)
+        {
+            var last = _lastRefreshUtc;
+            if (last == DateTime.MinValue)
+            {
+                return true;
+            }
+            if (forceRefresh)
+            {
+                // A forced rebuild that finished after this request started waiting already satisfies it.
+                return !queuedForce.HasValue || last < queuedForce.Value;
+            }
+            var config = Plugin.Instance?.Configuration ?? new PluginConfiguration();
+            var maxAge = TimeSpan.FromMinutes(Math.Max(0, config.FillerIndexCacheMinutes));
+            return DateTime.UtcNow - last > maxAge;
         }
 
         public void Refresh(ILibraryManager libraryManager)
         {
             lock (_refreshSync)
             {
+                RefreshLocked(libraryManager);
+            }
+        }
+
+        private void RefreshLocked(ILibraryManager libraryManager)
+        {
                 var plugin = Plugin.Instance;
                 var config = plugin?.Configuration ?? new PluginConfiguration();
                 var log = plugin?.DebugLog;
@@ -94,7 +147,6 @@ namespace RightBack.Emby.Filler
                     _lastStatus = "refresh failed: " + ex.Message;
                     log?.Error("filler", ex);
                 }
-            }
         }
 
         internal static FillerClip ToClip(BaseItem item)

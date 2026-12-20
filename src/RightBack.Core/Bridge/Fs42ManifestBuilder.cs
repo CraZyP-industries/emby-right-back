@@ -148,7 +148,30 @@ namespace RightBack.Core.Bridge
             return manifest;
         }
 
-        /// <summary>Applies the first mapping whose From prefix matches. Handles / and \ in the stored path.</summary>
+        /// <summary>
+        /// True when the path equals the prefix or continues it after a path separator, so "/media"
+        /// matches "/media" and "/media/show.mkv" but never "/media2/show.mkv".
+        /// </summary>
+        public static bool PrefixMatches(string normalizedPath, string from)
+        {
+            if (string.IsNullOrEmpty(normalizedPath) || string.IsNullOrEmpty(from))
+            {
+                return false;
+            }
+            var prefix = from.TrimEnd('/');
+            if (prefix.Length == 0)
+            {
+                // Prefix "/" matches any absolute path.
+                return from[0] == '/' && normalizedPath[0] == '/';
+            }
+            if (!normalizedPath.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                return false;
+            }
+            return normalizedPath.Length == prefix.Length || normalizedPath[prefix.Length] == '/';
+        }
+
+        /// <summary>Applies the first mapping whose From prefix matches on a path-separator boundary. Handles / and \ in the stored path.</summary>
         public static string RemapPath(string path, IEnumerable<PathPrefixMapping> mappings)
         {
             if (string.IsNullOrEmpty(path) || mappings == null)
@@ -163,9 +186,16 @@ namespace RightBack.Core.Bridge
                 }
                 var from = m.From.Replace('\\', '/');
                 var normalized = path.Replace('\\', '/');
-                if (normalized.StartsWith(from, StringComparison.Ordinal))
+                if (PrefixMatches(normalized, from))
                 {
-                    return (m.To ?? string.Empty) + normalized.Substring(from.Length);
+                    var trimmedFrom = from.TrimEnd('/');
+                    var rest = normalized.Substring(Math.Min(trimmedFrom.Length, normalized.Length));
+                    var to = m.To ?? string.Empty;
+                    if (rest.Length > 0 && rest[0] == '/' && to.EndsWith("/", StringComparison.Ordinal))
+                    {
+                        rest = rest.Substring(1);
+                    }
+                    return to + rest;
                 }
             }
             return path;

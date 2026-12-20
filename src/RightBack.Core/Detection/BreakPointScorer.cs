@@ -205,9 +205,38 @@ namespace RightBack.Core.Detection
 
         private static string F(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
 
-        private static string Quote(string path)
+        /// <summary>
+        /// Quotes one argument using Windows/C# (CommandLineToArgvW) rules: backslashes are literal
+        /// unless they precede a quote, so backslashes before an embedded quote or before the closing
+        /// quote are doubled. A path ending in a backslash therefore never escapes the closing quote.
+        /// </summary>
+        public static string Quote(string path)
         {
-            return "\"" + path.Replace("\"", "\\\"") + "\"";
+            path = path ?? string.Empty;
+            var sb = new StringBuilder();
+            sb.Append('"');
+            int slashes = 0;
+            foreach (var ch in path)
+            {
+                if (ch == '\\')
+                {
+                    slashes++;
+                    continue;
+                }
+                if (ch == '"')
+                {
+                    sb.Append('\\', slashes * 2 + 1);
+                    sb.Append('"');
+                    slashes = 0;
+                    continue;
+                }
+                sb.Append('\\', slashes);
+                slashes = 0;
+                sb.Append(ch);
+            }
+            sb.Append('\\', slashes * 2);
+            sb.Append('"');
+            return sb.ToString();
         }
     }
 }

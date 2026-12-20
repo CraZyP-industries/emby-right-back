@@ -1,3 +1,4 @@
+using System;
 using MediaBrowser.Model.Plugins;
 
 namespace RightBack.Emby
@@ -28,11 +29,27 @@ namespace RightBack.Emby
 
         // ---- Overnight scan ----
 
-        /// <summary>Hour (0-23, server local time) for the daily overnight scan.</summary>
-        public int OvernightScanHour { get; set; } = 3;
+        private int _overnightScanHour = 3;
 
-        /// <summary>Maximum items to analyze in one run. 0 means no limit.</summary>
-        public int OvernightMaxItems { get; set; } = 0;
+        /// <summary>
+        /// Hour (0-23, server local time) for the daily overnight scan. Values outside 0-23 are clamped.
+        /// Emby uses this only when the task is first registered; after that, change the schedule in
+        /// Dashboard > Scheduled Tasks.
+        /// </summary>
+        public int OvernightScanHour
+        {
+            get { return _overnightScanHour; }
+            set { _overnightScanHour = Math.Max(0, Math.Min(23, value)); }
+        }
+
+        private int _overnightMaxItems;
+
+        /// <summary>Maximum items to analyze in one run. 0 means no limit. Negative values become 0.</summary>
+        public int OvernightMaxItems
+        {
+            get { return _overnightMaxItems; }
+            set { _overnightMaxItems = Math.Max(0, value); }
+        }
 
         /// <summary>Scan TV episodes.</summary>
         public bool ScanEpisodes { get; set; } = true;
@@ -46,8 +63,14 @@ namespace RightBack.Emby
         /// <summary>Optional full path to ffmpeg. Blank means use Emby's configured ffmpeg.</summary>
         public string FfmpegPath { get; set; } = string.Empty;
 
-        /// <summary>Maximum minutes to spend analyzing one item before giving up.</summary>
-        public int PerItemTimeoutMinutes { get; set; } = 60;
+        private int _perItemTimeoutMinutes = 60;
+
+        /// <summary>Maximum minutes to spend analyzing one item (ffmpeg timeout) before giving up. Clamped to 1-240.</summary>
+        public int PerItemTimeoutMinutes
+        {
+            get { return _perItemTimeoutMinutes; }
+            set { _perItemTimeoutMinutes = Math.Max(1, Math.Min(240, value)); }
+        }
 
         // ---- Debug / remote control ----
 
@@ -66,8 +89,14 @@ namespace RightBack.Emby
         /// <summary>Break length used when /Filler/Break gets no seconds value.</summary>
         public int DefaultBreakSeconds { get; set; } = 180;
 
-        /// <summary>Cooldown before the same commercial can be served again, in minutes. 0 disables.</summary>
-        public int CommercialCooldownMinutes { get; set; } = 60;
+        private int _commercialCooldownMinutes = 60;
+
+        /// <summary>Cooldown before the same commercial can be served again, in minutes. 0 disables. Negative values become 0.</summary>
+        public int CommercialCooldownMinutes
+        {
+            get { return _commercialCooldownMinutes; }
+            set { _commercialCooldownMinutes = Math.Max(0, value); }
+        }
 
         /// <summary>Target spacing between movie breaks, in seconds.</summary>
         public int MovieBreakIntervalSeconds { get; set; } = 900;

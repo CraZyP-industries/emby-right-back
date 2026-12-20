@@ -136,6 +136,7 @@ namespace RightBack.Core.Filler
 
             double bumpTotal = (pre?.DurationSeconds ?? 0) + (post?.DurationSeconds ?? 0);
             int cooldownFallbacks = 0;
+            var reserved = new HashSet<string>(StringComparer.Ordinal);
             var middle = new List<FillerClip>();
             double middleTotal = 0;
             double budget = target - bumpTotal;
@@ -152,7 +153,7 @@ namespace RightBack.Core.Filler
                 var fitCooling = new List<FillerClip>();
                 foreach (var c in pool)
                 {
-                    if (!used.Contains(c.ItemId ?? string.Empty) && c.DurationSeconds <= remaining)
+                    if (c.DurationSeconds > 0 && !used.Contains(c.ItemId ?? string.Empty) && c.DurationSeconds <= remaining)
                     {
                         if (OnCooldown(c))
                         {
@@ -188,7 +189,7 @@ namespace RightBack.Core.Filler
                     var coolingOver = new List<FillerClip>();
                     foreach (var c in pool)
                     {
-                        if (used.Contains(c.ItemId ?? string.Empty))
+                        if (c.DurationSeconds <= 0 || used.Contains(c.ItemId ?? string.Empty))
                         {
                             continue;
                         }
@@ -215,6 +216,20 @@ namespace RightBack.Core.Filler
                 if (pick == null)
                 {
                     break;
+                }
+                if (_cooldown != null && pick.Type == FillerClipType.Commercial && !reserved.Contains(pick.ItemId ?? string.Empty))
+                {
+                    // Check cooldown and mark served in one locked step, so two breaks built at the
+                    // same time can't both treat the same fresh commercial as available.
+                    bool fresh = _cooldown.TryReserve(pick.ItemId);
+                    reserved.Add(pick.ItemId ?? string.Empty);
+                    if (!fresh && fit.Contains(pick))
+                    {
+                        // Another request took it between our check and our pick.
+                        // Skip it for this break and pick again.
+                        used.Add(pick.ItemId ?? string.Empty);
+                        continue;
+                    }
                 }
                 middle.Add(pick);
                 used.Add(pick.ItemId ?? string.Empty);
@@ -245,7 +260,12 @@ namespace RightBack.Core.Filler
                         served.Add(c.ItemId);
                     }
                 }
-                _cooldown.MarkServed(served);
+                // Clips were reserved when picked; mark any not reserved (e.g. custom trackers) now.
+                served.RemoveAll(id => reserved.Contains(id ?? string.Empty));
+                if (served.Count > 0)
+                {
+                    _cooldown.MarkServed(served);
+                }
             }
             if (pool.Count == 0)
             {
