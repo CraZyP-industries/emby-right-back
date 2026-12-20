@@ -398,7 +398,7 @@ namespace RightBack.Emby.Api
             }
             var itemId = IdOf(item);
             var store = new EmbyChapterStore(_itemRepository, _libraryManager, Log);
-            var snapshots = new FileChapterSnapshotStore(P.SnapshotDirectoryResolved);
+            var snapshots = P.GetSnapshotStore();
             var snapshot = snapshots.Load(itemId);
 
             var response = new DebugChaptersResponse
@@ -443,6 +443,25 @@ namespace RightBack.Emby.Api
 
             var plugin = P;
             var config = plugin.Configuration;
+            if (!Plugin.ScanLock.Wait(0))
+            {
+                Log.Warn("scan", "Single-item scan refused: another scan is running", IdOf(item));
+                return Error(409, "Another scan is running. Try again when it finishes.");
+            }
+            try
+            {
+                return ScanItemCore(request, item);
+            }
+            finally
+            {
+                Plugin.ScanLock.Release();
+            }
+        }
+
+        private object ScanItemCore(PostRightBackDebugScanItem request, BaseItem item)
+        {
+            var plugin = P;
+            var config = plugin.Configuration;
             bool dryRun = request.DryRun ?? true;
             var itemId = IdOf(item);
             var sw = Stopwatch.StartNew();
@@ -451,7 +470,7 @@ namespace RightBack.Emby.Api
             try
             {
                 var store = new EmbyChapterStore(_itemRepository, _libraryManager, Log);
-                var snapshots = new FileChapterSnapshotStore(plugin.SnapshotDirectoryResolved);
+                var snapshots = plugin.GetSnapshotStore();
                 var planner = new ChapterMergePlanner(BuildWriteOptions(config));
                 var coordinator = new ChapterWriteCoordinator(store, snapshots, planner);
                 var detection = BuildDetectionOptions(config);
@@ -495,9 +514,11 @@ namespace RightBack.Emby.Api
                     });
                 }
 
-                if (analysis.TimedOut)
+                if (analysis.TimedOut || analysis.ExitCode != 0)
                 {
-                    response.Message = "ffmpeg timed out; nothing written";
+                    response.Message = analysis.TimedOut
+                        ? "ffmpeg timed out; nothing written"
+                        : "ffmpeg exited with code " + analysis.ExitCode.ToString(CultureInfo.InvariantCulture) + "; nothing written";
                     response.ResultingChapters = ToDtos(existing);
                     Log.Warn("scan", response.Message, itemId);
                 }
@@ -615,7 +636,7 @@ namespace RightBack.Emby.Api
             try
             {
                 var store = new EmbyChapterStore(_itemRepository, _libraryManager, Log);
-                var snapshots = new FileChapterSnapshotStore(P.SnapshotDirectoryResolved);
+                var snapshots = P.GetSnapshotStore();
                 var coordinator = new ChapterWriteCoordinator(store, snapshots, new ChapterMergePlanner(BuildWriteOptions(P.Configuration)));
                 var result = action == "undo" ? coordinator.Undo(itemId) : coordinator.Repair(itemId);
                 var chapters = store.GetChapters(itemId);

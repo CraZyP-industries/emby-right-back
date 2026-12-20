@@ -104,7 +104,16 @@ namespace RightBack.Core.Chapters
                     plain.Add(c);
                 }
             }
-            return plain.Count > 0 && !_uniformFilter.IsUniform(plain);
+            if (plain.Count == 0 || _uniformFilter.IsUniform(plain))
+            {
+                return false;
+            }
+            if (plain.Count == 1 && Math.Abs(plain[0].StartSeconds) <= 1.0)
+            {
+                // A lone "Chapter 1" at 00:00 is a placeholder, not custom chapters.
+                return false;
+            }
+            return true;
         }
 
         public List<ChapterEntry> Merge(IReadOnlyList<ChapterEntry> current, IReadOnlyList<AppliedBreakMark> breaks)
@@ -206,8 +215,20 @@ namespace RightBack.Core.Chapters
             cancellationToken.ThrowIfCancellationRequested();
             var current = _chapters.GetChapters(itemId) ?? new List<ChapterEntry>();
 
-            // Snapshot BEFORE the first write. Later calls never replace the original.
-            bool created = _snapshots.SaveOriginalIfMissing(itemId, current);
+            // Snapshot BEFORE the first write. Later calls never replace the original,
+            // except an explicit re-apply after Undo: then the current (restored) chapters become the new original.
+            bool created;
+            var previous = _snapshots.Load(itemId);
+            var fileStore = _snapshots as FileChapterSnapshotStore;
+            if (previous != null && previous.Undone && fileStore != null)
+            {
+                fileStore.ReplaceOriginal(itemId, current);
+                created = true;
+            }
+            else
+            {
+                created = _snapshots.SaveOriginalIfMissing(itemId, current);
+            }
 
             var applied = ToApplied(marks);
             var merged = _planner.Merge(current, applied);

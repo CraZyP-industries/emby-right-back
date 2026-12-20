@@ -93,6 +93,26 @@ namespace RightBack.Core.Snapshots
             }
         }
 
+        /// <summary>
+        /// Replaces the saved original chapters. Used when an item is explicitly re-applied after an Undo,
+        /// so the new "original" is the chapter list as it is now (after the Undo).
+        /// </summary>
+        public void ReplaceOriginal(string itemId, IReadOnlyList<ChapterEntry> originalChapters)
+        {
+            lock (_sync)
+            {
+                var snapshot = Load(itemId);
+                if (snapshot == null)
+                {
+                    SaveOriginalIfMissing(itemId, originalChapters);
+                    return;
+                }
+                snapshot.OriginalChapters = CloneAll(originalChapters);
+                snapshot.CreatedUtc = _utcNow();
+                WriteAtomic(GetFilePath(itemId), snapshot);
+            }
+        }
+
         public void SaveAppliedMarks(string itemId, IReadOnlyList<AppliedBreakMark> marks, bool undone)
         {
             lock (_sync)

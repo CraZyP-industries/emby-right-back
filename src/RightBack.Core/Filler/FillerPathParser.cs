@@ -226,7 +226,7 @@ namespace RightBack.Core.Filler
             {
                 return d;
             }
-            if (Regex.IsMatch(f, @"^(19[5-9]\d|20[0-2]\d)$"))
+            if (Regex.IsMatch(f, @"^(19[3-9]\d|20[0-2]\d)$"))
             {
                 return DecadeOfYear(int.Parse(f, CultureInfo.InvariantCulture));
             }
@@ -245,10 +245,10 @@ namespace RightBack.Core.Filler
             if (m.Success)
             {
                 int digit = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
-                int century = m.Groups[1].Success ? int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : (digit >= 5 ? 19 : 20);
+                int century = m.Groups[1].Success ? int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : (digit >= 3 ? 19 : 20);
                 return century * 100 + digit * 10;
             }
-            if (Regex.IsMatch(t, @"^(19[5-9]|20[0-2])0$"))
+            if (Regex.IsMatch(t, @"^(19[3-9]|20[0-2])0$"))
             {
                 return int.Parse(t, CultureInfo.InvariantCulture);
             }

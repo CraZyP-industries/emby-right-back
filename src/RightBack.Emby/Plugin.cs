@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Common.Plugins;
 using System.IO;
@@ -60,6 +61,28 @@ namespace RightBack.Emby
                 return string.IsNullOrWhiteSpace(configured)
                     ? RightBack.Core.Snapshots.FileChapterSnapshotStore.DefaultDirectory(DataFolderPath ?? string.Empty)
                     : configured;
+            }
+        }
+
+        /// <summary>Shared by manual single-item scans and the overnight scan so they never overlap.</summary>
+        public static readonly SemaphoreSlim ScanLock = new SemaphoreSlim(1, 1);
+
+        private readonly object _snapshotStoreSync = new object();
+        private RightBack.Core.Snapshots.FileChapterSnapshotStore _snapshotStore;
+        private string _snapshotStoreDir;
+
+        /// <summary>One shared snapshot store, re-created if the configured snapshot folder changes.</summary>
+        public RightBack.Core.Snapshots.FileChapterSnapshotStore GetSnapshotStore()
+        {
+            var dir = System.IO.Path.GetFullPath(SnapshotDirectoryResolved);
+            lock (_snapshotStoreSync)
+            {
+                if (_snapshotStore == null || !string.Equals(_snapshotStoreDir, dir, StringComparison.Ordinal))
+                {
+                    _snapshotStore = new RightBack.Core.Snapshots.FileChapterSnapshotStore(dir);
+                    _snapshotStoreDir = dir;
+                }
+                return _snapshotStore;
             }
         }
 

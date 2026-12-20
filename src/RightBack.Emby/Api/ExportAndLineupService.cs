@@ -16,7 +16,7 @@ using RightBack.Core.Snapshots;
 namespace RightBack.Emby.Api
 {
     [Route("/RightBack/Export/FieldStation42", "GET", Summary = "Export saved break marks for FieldStation42")]
-    [Authenticated]
+    [Authenticated(Roles = "Admin")]
     public class GetRightBackFs42Export : IReturn<Fs42BreakManifest>
     {
         [ApiMember(Name = "WriteFile", Description = "Also write <plugin data>/exports/fs42-breaks.json", DataType = "bool", ParameterType = "query")]
@@ -57,7 +57,7 @@ namespace RightBack.Emby.Api
         public object Get(GetRightBackFs42Export request)
         {
             var plugin = Plugin.Instance ?? throw new InvalidOperationException("Plugin is not loaded.");
-            var store = new FileChapterSnapshotStore(plugin.SnapshotDirectoryResolved);
+            var store = plugin.GetSnapshotStore();
             var mappings = new List<PathPrefixMapping>();
             if (!string.IsNullOrEmpty(request.PathFrom))
             {
@@ -179,7 +179,8 @@ namespace RightBack.Emby.Api
 
             var zip = string.IsNullOrWhiteSpace(request.Zip) ? config.DefaultZipCode : request.Zip;
             int? dma = request.Dma;
-            if (!dma.HasValue && !string.IsNullOrWhiteSpace(config.DefaultDmaOverride))
+            // The default DMA override only applies when the caller gave neither a zip nor a dma.
+            if (!dma.HasValue && string.IsNullOrWhiteSpace(request.Zip) && !string.IsNullOrWhiteSpace(config.DefaultDmaOverride))
             {
                 int parsed;
                 if (int.TryParse(config.DefaultDmaOverride.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out parsed))

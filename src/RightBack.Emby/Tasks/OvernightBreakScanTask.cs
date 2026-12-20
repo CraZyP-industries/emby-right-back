@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Threading;
+using System.Runtime.Serialization.Json;
 using System.Threading.Tasks;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Library;
@@ -63,6 +64,19 @@ namespace RightBack.Emby.Tasks
 
         public async Task Execute(CancellationToken cancellationToken, IProgress<double> progress)
         {
+            await Plugin.ScanLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await ExecuteCore(cancellationToken, progress).ConfigureAwait(false);
+            }
+            finally
+            {
+                Plugin.ScanLock.Release();
+            }
+        }
+
+        private async Task ExecuteCore(CancellationToken cancellationToken, IProgress<double> progress)
+        {
             var plugin = Plugin.Instance ?? throw new InvalidOperationException("Plugin is not loaded.");
             var config = plugin.Configuration;
             var dataFolder = plugin.DataFolderPath;
@@ -73,7 +87,10 @@ namespace RightBack.Emby.Tasks
             var log = plugin.DebugLog;
             log.Info("scan", "Overnight scan started. Mode: " + (config.DryRunPreviewOnly ? "preview only" : "write") + ". Snapshots: " + snapshotDir);
             var chapterStore = new EmbyChapterStore(_itemRepository, _libraryManager, log);
-            var snapshots = new FileChapterSnapshotStore(snapshotDir);
+            var snapshots = plugin.GetSnapshotStore();
+            var ledgerPath = Path.Combine(dataFolder ?? string.Empty, "scanned-ledger.json");
+            var ledger = ScanLedger.Load(ledgerPath);
+            var fillerRoots = FillerLibraryRoots(_libraryManager, config.FillerLibraryName);
             var writeOptions = new ChapterWriteOptions
             {
                 BreakLabelPrefix = string.IsNullOrWhiteSpace(config.BreakChapterLabel) ? BreakMark.DefaultLabel : config.BreakChapterLabel,
@@ -140,6 +157,11 @@ namespace RightBack.Emby.Tasks
                     continue;
                 }
 
+                if (IsUnderAny(item.Path, fillerRoots))
+                {
+                    continue;
+                }
+
                 var itemId = item.InternalId.ToString(CultureInfo.InvariantCulture);
                 var entry = new PreviewItem
                 {
@@ -155,6 +177,23 @@ namespace RightBack.Emby.Tasks
                     entry.ExistingChapters = Summarize(chapters);
 
                     var snapshot = snapshots.Load(itemId);
+                    if (snapshot != null && snapshot.Undone)
+                    {
+                        entry.Action = "Skipped: breaks were undone by the user";
+                        log.Debug("scan", entry.Action, itemId);
+                        report.Items.Add(entry);
+                        continue;
+                    }
+
+                    var ledgerKey = LedgerKey(item, entry.DurationSeconds);
+                    if (ledger.Contains(itemId, ledgerKey))
+                    {
+                        entry.Action = "Skipped: earlier overnight scan found no breaks";
+                        log.Debug("scan", entry.Action, itemId);
+                        report.Items.Add(entry);
+                        continue;
+                    }
+
                     if (snapshot != null && !snapshot.Undone && snapshot.AppliedBreakMarks.Count > 0)
                     {
                         if (!config.DryRunPreviewOnly)
@@ -191,10 +230,12 @@ namespace RightBack.Emby.Tasks
                     analyzed++;
                     var timeout = TimeSpan.FromMinutes(Math.Max(1, config.PerItemTimeoutMinutes));
                     var analysis = await prober.AnalyzeAsync(item.Path, detection, entry.DurationSeconds > 0 ? entry.DurationSeconds : (double?)null, timeout, cancellationToken).ConfigureAwait(false);
-                    if (analysis.TimedOut)
+                    if (analysis.TimedOut || analysis.ExitCode != 0)
                     {
-                        entry.Action = "Failed: ffmpeg timed out";
-                        log.Warn("ffmpeg", entry.Action, itemId);
+                        entry.Action = analysis.TimedOut
+                            ? "Failed: ffmpeg timed out"
+                            : "Failed: ffmpeg exited with code " + analysis.ExitCode.ToString(CultureInfo.InvariantCulture);
+                        log.Warn("ffmpeg", entry.Action + "; nothing written", itemId);
                         report.Items.Add(entry);
                         continue;
                     }
@@ -217,6 +258,7 @@ namespace RightBack.Emby.Tasks
                     if (breaks.Count == 0)
                     {
                         entry.Action = "No breaks found";
+                        ledger.Add(itemId, ledgerKey);
                     }
                     else if (config.DryRunPreviewOnly)
                     {
@@ -248,6 +290,8 @@ namespace RightBack.Emby.Tasks
                 report.Items.Add(entry);
             }
 
+            ledger.Save(ledgerPath);
+
             report.FinishedUtc = DateTime.UtcNow;
             var path = report.Write(Path.Combine(dataFolder, "reports"));
             _logger.Info("We'll Be Right Back: scan finished. Report: " + path);
@@ -256,6 +300,60 @@ namespace RightBack.Emby.Tasks
                 + (config.DryRunPreviewOnly ? "preview only" : "write") + ", report " + path;
             log.Info("scan", plugin.LastScanSummary);
             progress?.Report(100);
+        }
+
+        private static string LedgerKey(BaseItem item, double durationSeconds)
+        {
+            long mtime = 0;
+            try
+            {
+                mtime = File.GetLastWriteTimeUtc(item.Path).Ticks;
+            }
+            catch (Exception)
+            {
+            }
+            return Math.Round(durationSeconds, 1).ToString(CultureInfo.InvariantCulture) + "|" + mtime.ToString(CultureInfo.InvariantCulture);
+        }
+
+        private static List<string> FillerLibraryRoots(ILibraryManager libraryManager, string fillerLibraryName)
+        {
+            var roots = new List<string>();
+            var name = string.IsNullOrWhiteSpace(fillerLibraryName) ? "Filler" : fillerLibraryName.Trim();
+            try
+            {
+                foreach (var vf in libraryManager.GetVirtualFolders() ?? new List<MediaBrowser.Model.Entities.VirtualFolderInfo>())
+                {
+                    if (vf?.Locations == null || !string.Equals(vf.Name?.Trim(), name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+                    foreach (var loc in vf.Locations)
+                    {
+                        if (!string.IsNullOrWhiteSpace(loc))
+                        {
+                            roots.Add(loc.TrimEnd('/', '\\'));
+                        }
+                    }
+                }
+            }
+            catch (Exception)
+            {
+            }
+            return roots;
+        }
+
+        private static bool IsUnderAny(string path, List<string> roots)
+        {
+            var p = path.Replace('\\', '/');
+            foreach (var root in roots)
+            {
+                var r = root.Replace('\\', '/');
+                if (p.StartsWith(r + "/", StringComparison.OrdinalIgnoreCase) || string.Equals(p, r, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private static string Summarize(IReadOnlyList<ChapterEntry> chapters)
@@ -270,6 +368,76 @@ namespace RightBack.Emby.Tasks
                 parts.Add(PreviewReport.FormatTimestamp(c.StartSeconds) + " " + c.MarkerKind + (string.IsNullOrEmpty(c.Name) ? string.Empty : " " + c.Name));
             }
             return chapters.Count + ": " + string.Join("; ", parts);
+        }
+    }
+
+    /// <summary>Remembers items whose overnight scan found no breaks, keyed by item id plus duration/mtime.</summary>
+    [System.Runtime.Serialization.DataContract]
+    public sealed class ScanLedger
+    {
+        [System.Runtime.Serialization.DataMember]
+        public Dictionary<string, string> Items { get; set; } = new Dictionary<string, string>();
+
+        public static ScanLedger Load(string path)
+        {
+            try
+            {
+                if (File.Exists(path))
+                {
+                    using (var stream = File.OpenRead(path))
+                    {
+                        var l = (ScanLedger)new DataContractJsonSerializer(typeof(ScanLedger)).ReadObject(stream);
+                        if (l != null)
+                        {
+                            if (l.Items == null)
+                            {
+                                l.Items = new Dictionary<string, string>();
+                            }
+                            return l;
+                        }
+                    }
+                }
+            }
+            catch (Exception)
+            {
+            }
+            return new ScanLedger();
+        }
+
+        public bool Contains(string itemId, string key)
+        {
+            string v;
+            return Items.TryGetValue(itemId, out v) && v == key;
+        }
+
+        public void Add(string itemId, string key)
+        {
+            Items[itemId] = key;
+        }
+
+        public void Save(string path)
+        {
+            try
+            {
+                var dir = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir))
+                {
+                    Directory.CreateDirectory(dir);
+                }
+                var temp = path + ".tmp";
+                using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
+                {
+                    new DataContractJsonSerializer(typeof(ScanLedger)).WriteObject(stream, this);
+                }
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                }
+                File.Move(temp, path);
+            }
+            catch (Exception)
+            {
+            }
         }
     }
 }

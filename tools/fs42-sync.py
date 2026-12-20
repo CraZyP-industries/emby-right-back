@@ -367,6 +367,26 @@ def main(argv=None):
     changes = []
     unmatched = []
     skipped = []
+
+    # --basename is only allowed when exactly one manifest entry and exactly one DB row share the name.
+    manifest_base_count = {}
+    for e in entries:
+        b = os.path.basename(norm(e["path"]))
+        manifest_base_count[b] = manifest_base_count.get(b, 0) + 1
+    meta_by_base = {}
+    for k in meta:
+        meta_by_base.setdefault(os.path.basename(k), []).append(k)
+
+    def basename_unique(key):
+        b = os.path.basename(key)
+        rows_with = len(by_base.get(b, [])) or len(meta_by_base.get(b, []))
+        if manifest_base_count.get(b, 0) != 1 or rows_with != 1:
+            log("  WARNING   %s: basename '%s' is ambiguous (%d manifest entr%s, %d DB row%s); skipped"
+                % (e["path"], b, manifest_base_count.get(b, 0), "y" if manifest_base_count.get(b, 0) == 1 else "ies",
+                   rows_with, "" if rows_with == 1 else "s"))
+            return False
+        return True
+
     for e in entries:
         key = norm(e["path"])
         hits = by_path.get(key, [])
@@ -374,6 +394,9 @@ def main(argv=None):
         if not hits and args.basename:
             hits = by_base.get(os.path.basename(key), [])
             how = "basename"
+            if hits and not basename_unique(key):
+                skipped.append((e["path"], "ambiguous basename"))
+                continue
         if not e["points"]:
             skipped.append((e["path"], "no break points in manifest"))
             continue
@@ -386,6 +409,9 @@ def main(argv=None):
             if key in meta:
                 stored = meta[key]
             else:
+                if not basename_unique(key):
+                    skipped.append((e["path"], "ambiguous basename"))
+                    continue
                 stored = [meta[k] for k in meta if os.path.basename(k) == os.path.basename(key)][0]
                 how = "basename"
             targets = [("insert", None, stored, how)]
