@@ -97,6 +97,8 @@ def cmd_livetv_m3u(args):
 
 def cmd_livetv_guide(args):
     show(call(args, "GET", "/RightBack/LiveTv/guide.xmltv"))
+def cmd_capabilities(args):
+    show(call(args, "GET", "/RightBack/Capabilities"))
 
 
 def cmd_status(args):
@@ -243,6 +245,8 @@ def build_parser():
 
     p = sub.add_parser("livetv-guide", help="Show the virtual Live TV XMLTV guide")
     p.set_defaults(func=cmd_livetv_guide)
+    p = sub.add_parser("capabilities", help="Show plugin capabilities (any logged-in user)")
+    p.set_defaults(func=cmd_capabilities)
 
     p = sub.add_parser("status", help="Show plugin status")
     p.set_defaults(func=cmd_status)

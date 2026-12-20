@@ -75,8 +75,8 @@ namespace RightBack.Emby
         // ---- Debug / remote control ----
 
         // TODO: default to false before public release.
-        /// <summary>Enables the admin-only /RightBack/Debug/* endpoints. Default true for early testing.</summary>
-        public bool EnableDebugEndpoints { get; set; } = true; // TODO: default to false before public release
+        /// <summary>Enables the admin-only /RightBack/Debug/* endpoints. Default false (opt-in for remote troubleshooting).</summary>
+        public bool EnableDebugEndpoints { get; set; } = false;
 
         // ---- Filler ----
 
