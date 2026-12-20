@@ -67,6 +67,12 @@ namespace RightBack.Emby
         /// <summary>Shared by manual single-item scans and the overnight scan so they never overlap.</summary>
         public static readonly SemaphoreSlim ScanLock = new SemaphoreSlim(1, 1);
 
+        /// <summary>Held by the filler converter (task or endpoint). It also takes ScanLock, so converting never overlaps break scanning.</summary>
+        public static readonly SemaphoreSlim ConvertLock = new SemaphoreSlim(1, 1);
+
+        /// <summary>Summary of the last filler audit/convert run.</summary>
+        public string LastFillerConvertSummary { get; set; }
+
         private readonly object _snapshotStoreSync = new object();
         private RightBack.Core.Snapshots.FileChapterSnapshotStore _snapshotStore;
         private string _snapshotStoreDir;

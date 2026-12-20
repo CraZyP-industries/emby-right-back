@@ -3,7 +3,7 @@
         <div class="content-primary">
             <form class="rightBackConfigForm">
                 <h2>We'll Be Right Back</h2>
-                <p>Break marks are stored in Emby's database only. Media files are never changed.</p>
+                <p>Break marks are stored in Emby's database only. The break scanner never changes media files. The optional filler converter (off by default) can replace filler clips with verified universal MP4 copies.</p>
 
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label>
@@ -66,6 +66,60 @@
 
                 <div class="inputContainer">
                     <input is="emby-input" type="text" id="txtZipDmaTablePath" label="ZIP-to-DMA table file (optional TSV/CSV on the Emby server)" />
+                </div>
+
+                <h3>Filler format compatibility (optional)</h3>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableOvernightFillerConvert" />
+                        <span>Enable overnight filler compatibility converter</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. When off, the overnight filler compatibility task exits without touching files.</div>
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkFillerConvertDryRun" />
+                        <span>Filler converter dry run (plan only)</span>
+                    </label>
+                    <div class="fieldDescription">On by default. Turn off only when you want flagged filler clips converted and replaced. A converted file replaces the original only after it passes verification.</div>
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkFillerQuarantineCorruptFiles" />
+                        <span>Move corrupt filler files to quarantine</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Corrupt files are moved, never deleted.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtFillerConvertMaxItemsPerRun" label="Filler conversions per overnight run (0-500)" min="0" max="500" />
+                </div>
+
+                <div class="inputContainer">
+                    <label class="selectLabel" for="selFillerConvertProfile">Filler convert profile</label>
+                    <select is="emby-select" id="selFillerConvertProfile" class="emby-select-withcolor emby-select">
+                        <option value="UniversalMp4">UniversalMp4 (keep native resolution)</option>
+                        <option value="Fs42CrtSd">Fs42CrtSd (max 720x480)</option>
+                        <option value="NostalgexHd720">NostalgexHd720 (max 1280x720)</option>
+                        <option value="NostalgexHd1080">NostalgexHd1080 (max 1920x1080)</option>
+                        <option value="DirectEmby">DirectEmby (never re-encode)</option>
+                    </select>
+                    <div class="fieldDescription">Output is never upscaled.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtFillerConvertHour" label="Overnight filler converter hour (0-23)" min="0" max="23" />
+                    <div class="fieldDescription">Default 4 (4:00 AM). Used only when Emby first registers the task; change the time later in Dashboard &gt; Scheduled Tasks.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtFillerQuarantineFolder" label="Quarantine folder (blank = plugin data folder/quarantine)" />
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtFfprobePath" label="ffprobe path (blank = auto-detect)" />
                 </div>
 
                 <button is="emby-button" type="submit" class="raised button-submit block">
