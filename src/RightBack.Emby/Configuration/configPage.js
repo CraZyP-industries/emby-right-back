@@ -17,6 +17,14 @@ define(['loading'], function (loading) {
         page.querySelector('#txtDefaultZipCode').value = config.DefaultZipCode || '';
         page.querySelector('#txtDefaultDmaOverride').value = config.DefaultDmaOverride || '';
         page.querySelector('#txtZipDmaTablePath').value = config.ZipDmaTablePath || '';
+        page.querySelector('#chkEnableOvernightFillerConvert').checked = !!config.EnableOvernightFillerConvert;
+        page.querySelector('#chkFillerConvertDryRun').checked = config.FillerConvertDryRun !== false;
+        page.querySelector('#chkFillerQuarantineCorruptFiles').checked = !!config.FillerQuarantineCorruptFiles;
+        page.querySelector('#txtFillerConvertMaxItemsPerRun').value = config.FillerConvertMaxItemsPerRun;
+        page.querySelector('#selFillerConvertProfile').value = config.FillerConvertProfile || 'UniversalMp4';
+        page.querySelector('#txtFillerConvertHour').value = config.FillerConvertHour;
+        page.querySelector('#txtFillerQuarantineFolder').value = config.FillerQuarantineFolder || '';
+        page.querySelector('#txtFfprobePath').value = config.FfprobePath || '';
     }
 
     function num(page, id, fallback) {
@@ -58,6 +66,14 @@ define(['loading'], function (loading) {
                 config.DefaultZipCode = page.querySelector('#txtDefaultZipCode').value;
                 config.DefaultDmaOverride = page.querySelector('#txtDefaultDmaOverride').value;
                 config.ZipDmaTablePath = page.querySelector('#txtZipDmaTablePath').value;
+                config.EnableOvernightFillerConvert = page.querySelector('#chkEnableOvernightFillerConvert').checked;
+                config.FillerConvertDryRun = page.querySelector('#chkFillerConvertDryRun').checked;
+                config.FillerQuarantineCorruptFiles = page.querySelector('#chkFillerQuarantineCorruptFiles').checked;
+                config.FillerConvertMaxItemsPerRun = Math.max(0, Math.min(500, Math.round(num(page, '#txtFillerConvertMaxItemsPerRun', config.FillerConvertMaxItemsPerRun))));
+                config.FillerConvertProfile = page.querySelector('#selFillerConvertProfile').value || 'UniversalMp4';
+                config.FillerConvertHour = Math.max(0, Math.min(23, Math.round(num(page, '#txtFillerConvertHour', config.FillerConvertHour))));
+                config.FillerQuarantineFolder = page.querySelector('#txtFillerQuarantineFolder').value;
+                config.FfprobePath = page.querySelector('#txtFfprobePath').value;
                 return ApiClient.updatePluginConfiguration(pluginId, config);
             }).then(function () {
                 loading.hide();

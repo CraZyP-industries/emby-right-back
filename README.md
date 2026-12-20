@@ -43,15 +43,31 @@
 - It is a dry run by default. `--apply` makes a timestamped `.bak` copy (using SQLite's online backup, so the copy is consistent even if FieldStation42 is writing) of the database before writing. Media files are never touched.
 
 ### Filler encoder planner (no upscaling)
-- `RightBack.Core/Encoding` contains the no-upscale filler encoder planner library. It is unit-tested and ready for v1.1 CLI/endpoint wiring. This release has no encoder CLI or endpoint yet, and the plugin does not re-encode files.
+- `RightBack.Core/Encoding` contains the no-upscale filler encoder planner library. It is unit-tested. The v1.1 filler compatibility converter (below) uses the same no-upscale rules.
 - Plans filler clip encodes for profiles `Fs42CrtSd`, `NostalgexHd720`, `NostalgexHd1080`, and `DirectEmby`.
 - Output is never larger than the source. A 4:3 SD clip stays at its native size instead of being upscaled to HD.
 - Clips that already fit the profile and use H.264 + AAC are stream-copied. `DirectEmby` never re-encodes.
 
+### Filler format audit and overnight converter (v1.1)
+- **Audit:** `GET /RightBack/Filler/Audit` (admin) checks every clip in the Filler library against the universal playback baseline: MP4 container, H.264 `yuv420p` progressive video, AAC or no audio, and within the chosen profile's resolution cap. Each clip is `UniversalOk`, `NeedsRemux` (right streams, wrong container), `NeedsReencode`, `Unprobed` (Emby has no stream info yet), or `Corrupt` (missing, 0 bytes, unreadable, or no positive duration).
+- By default the audit uses only Emby's stored stream info, so it finishes quickly. `probeUnprobed=true` runs `ffprobe` on unprobed clips, up to `maxProbe` (default 50).
+- Profiles: `UniversalMp4` (default, keeps native resolution), `Fs42CrtSd`, `NostalgexHd720`, `NostalgexHd1080`, and `DirectEmby` (never re-encodes). Output is never upscaled.
+- **Converter:** `POST /RightBack/Filler/Convert` (admin) and the scheduled task "We'll Be Right Back: overnight filler compatibility" (daily at `FillerConvertHour`, default 4:00 AM).
+- Safe by default: `EnableOvernightFillerConvert` is `false`, `FillerConvertDryRun` is `true`, and the endpoint is a dry run unless `dryRun=false`. In dry run it only reports the planned ffmpeg command and target path.
+- Apply mode writes `<stem>.wbrb-tmp.mp4` in the same folder (low priority, `-threads 1`), probes it with `ffprobe`, and checks it: MP4 with H.264 `yuv420p` progressive video, AAC or no audio, duration within `max(2 s, 5%)` of the original, and no larger than the original. Only then is it swapped to `<stem>.mp4`, which keeps the folder and file name so decade, channel, and type tags stay intact.
+- If the original is `.mp4`, it is moved aside to `<stem>.wbrb-old.mp4` and restored if the swap fails. If the original has another extension (for example `.ogg`, `.avi`, `.mkv`), it is deleted only after the new `.mp4` exists and is non-empty, and an existing different `.mp4` with the same name is never overwritten.
+- If encoding or verification fails, the temp file is deleted and the original is left untouched.
+- **Quarantine:** corrupt files are only moved to the quarantine folder when `FillerQuarantineCorruptFiles` (or `quarantine=true`) is on and the run is not a dry run. They are never deleted. The default folder is `<plugin data>/quarantine`.
+- The converter shares the break scan lock, so it never runs while a break scan is running. After files change, the filler index is refreshed; Emby's next library scan picks up renamed `.mp4` files.
+- Per-item outcomes: `Skipped`, `DryRunPlanned`, `ConvertedAndReplaced`, `Quarantined`, `FailedKeptOriginal`. Results are written to the debug log.
+
 ### Remote CLI
 `tools/rightback-remote.py` (Python 3, standard library only) calls the plugin over HTTP. It reads `EMBY_URL` and `EMBY_API_KEY` from the environment, or takes `--url` and `--api-key`.
 
-Subcommands: `status`, `logs`, `chapters`, `scan`, `undo`, `repair`, `config`, `filler`, `break`, `search`, `lineup`, `export-fs42`.
+Subcommands: `status`, `logs`, `chapters`, `scan`, `undo`, `repair`, `config`, `filler`, `break`, `search`, `lineup`, `export-fs42`, `filler-audit`, `filler-convert`.
+
+- `filler-audit [--profile P] [--probe-unprobed] [--max-probe N] [--limit N]` shows the audit.
+- `filler-convert [--item-id ID] [--profile P] [--max N] [--apply] [--quarantine]` is a dry run unless `--apply` is passed.
 
 The debug endpoints (`/RightBack/Debug/...`) require an Emby admin user. `EnableDebugEndpoints` currently defaults to `true` for early testing. On a public server, turn it off or keep the server LAN-only.
 
@@ -77,7 +93,7 @@ The test suite has 263 xUnit tests in `tests/RightBack.Core.Tests`.
 ## Roadmap
 
 - **Emby Live TV virtual channels (M3U / HLS):** Stitch episode segments and filler clips on the fly into virtual Live TV channels so you can watch shows with commercials directly inside the stock Emby app guide.
-- **Filler format compatibility check & no-upscale encoder CLI / endpoint:** Audit `Filler` clips from Emby's probed media streams (flagging non-MP4 containers, non-H.264/non-`yuv420p`/interlaced video, non-AAC audio, and missing `+faststart`) and feed flagged clips into `RightBack.Core/Encoding` via a runnable CLI command and plugin endpoint without upscaling.
+- **Filler format compatibility (done in v1.1, opt-in):** Audit, overnight low-priority converter, verification before replace, and quarantine are available through `/RightBack/Filler/Audit`, `/RightBack/Filler/Convert`, and the `filler-audit` / `filler-convert` CLI commands. Next: check `+faststart` (moov atom position) during the audit.
 - **Jellyfin v2:** Add a thin Jellyfin plugin host on top of the existing host-free `RightBack.Core`.
 
 ## License

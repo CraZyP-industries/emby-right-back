@@ -138,5 +138,61 @@ namespace RightBack.Emby
         public double OverlapWindowSeconds { get; set; } = 1.5;
 
         public double MinConfidenceScore { get; set; } = 0.45;
+
+        // ---- Filler format compatibility (v1.1) ----
+
+        /// <summary>Run the overnight filler compatibility converter. Default false (opt-in).</summary>
+        public bool EnableOvernightFillerConvert { get; set; } = false;
+
+        /// <summary>When true (default), the filler converter only plans and never changes files.</summary>
+        public bool FillerConvertDryRun { get; set; } = true;
+
+        private int _fillerConvertMaxItemsPerRun = 15;
+
+        /// <summary>Maximum filler clips converted in one run. Clamped to 0-500. 0 means no limit (up to 500).</summary>
+        public int FillerConvertMaxItemsPerRun
+        {
+            get { return _fillerConvertMaxItemsPerRun; }
+            set { _fillerConvertMaxItemsPerRun = Math.Max(0, Math.Min(500, value)); }
+        }
+
+        private string _fillerConvertProfile = "UniversalMp4";
+
+        /// <summary>Target profile: UniversalMp4 (default), Fs42CrtSd, NostalgexHd720, NostalgexHd1080, DirectEmby. Unknown values fall back to UniversalMp4.</summary>
+        public string FillerConvertProfile
+        {
+            get { return _fillerConvertProfile; }
+            set { _fillerConvertProfile = RightBack.Core.Encoding.FillerCompatProfiles.IsAllowed(value) ? CanonicalProfile(value) : "UniversalMp4"; }
+        }
+
+        private static string CanonicalProfile(string value)
+        {
+            foreach (var n in RightBack.Core.Encoding.FillerCompatProfiles.AllowedNames)
+            {
+                if (string.Equals(n, value.Trim(), StringComparison.OrdinalIgnoreCase))
+                {
+                    return n;
+                }
+            }
+            return "UniversalMp4";
+        }
+
+        /// <summary>Move corrupt filler files into the quarantine folder. Default false (opt-in). Files are moved, never deleted.</summary>
+        public bool FillerQuarantineCorruptFiles { get; set; } = false;
+
+        /// <summary>Quarantine folder. Blank means &lt;plugin data folder&gt;/quarantine.</summary>
+        public string FillerQuarantineFolder { get; set; } = string.Empty;
+
+        private int _fillerConvertHour = 4;
+
+        /// <summary>Hour (0-23, server local time) for the overnight filler converter. Default 4 so it does not collide with the 3 AM break scan. Used only when Emby first registers the task.</summary>
+        public int FillerConvertHour
+        {
+            get { return _fillerConvertHour; }
+            set { _fillerConvertHour = Math.Max(0, Math.Min(23, value)); }
+        }
+
+        /// <summary>Optional full path to ffprobe. Blank means auto-detect next to ffmpeg, then /bin/ffprobe, then ffprobe on PATH.</summary>
+        public string FfprobePath { get; set; } = string.Empty;
     }
 }

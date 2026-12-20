@@ -132,6 +132,26 @@ def cmd_config(args):
     show(call(args, "POST", "/RightBack/Debug/Config", query))
 
 
+def cmd_filler_audit(args):
+    show(call(args, "GET", "/RightBack/Filler/Audit", {
+        "profile": args.profile,
+        "probeUnprobed": "true" if args.probe_unprobed else None,
+        "maxProbe": args.max_probe,
+        "limit": args.limit,
+    }, timeout=args.timeout))
+
+
+def cmd_filler_convert(args):
+    # Dry run unless --apply. Conversion can take a while, so allow a long wait.
+    show(call(args, "POST", "/RightBack/Filler/Convert", {
+        "itemId": args.item_id,
+        "profile": args.profile,
+        "maxItems": args.max,
+        "dryRun": "false" if args.apply else "true",
+        "quarantine": "true" if args.quarantine else "false",
+    }, timeout=args.timeout))
+
+
 def cmd_filler(args):
     show(call(args, "GET", "/Filler/Clips", {
         "channel": args.channel,
@@ -274,6 +294,23 @@ def build_parser():
     p.add_argument("--path-from", help="Emby path prefix to replace, e.g. /media/")
     p.add_argument("--path-to", help="Replacement prefix, e.g. /mnt/Data/Media/")
     p.set_defaults(func=cmd_export_fs42)
+    p = sub.add_parser("filler-audit", help="Audit filler clips for universal MP4 compatibility (admin)")
+    p.add_argument("--profile", help="UniversalMp4, Fs42CrtSd, NostalgexHd720, NostalgexHd1080, DirectEmby")
+    p.add_argument("--probe-unprobed", action="store_true", help="Run ffprobe on items Emby has not probed")
+    p.add_argument("--max-probe", type=int, help="Maximum ffprobe runs when --probe-unprobed is set (default 50)")
+    p.add_argument("--limit", type=int, help="Maximum items listed (default 100)")
+    p.add_argument("--timeout", type=int, default=600, help="Seconds to wait (default 600)")
+    p.set_defaults(func=cmd_filler_audit)
+
+    p = sub.add_parser("filler-convert", help="Convert flagged filler clips to universal MP4 (dry run unless --apply)")
+    p.add_argument("--item-id", help="Convert only this filler item")
+    p.add_argument("--profile", help="UniversalMp4, Fs42CrtSd, NostalgexHd720, NostalgexHd1080, DirectEmby")
+    p.add_argument("--max", type=int, help="Maximum clips to convert or quarantine (default 5)")
+    p.add_argument("--apply", action="store_true", help="Actually convert and replace files (default is a dry run)")
+    p.add_argument("--quarantine", action="store_true", help="Move corrupt files to the quarantine folder (never deletes them)")
+    p.add_argument("--timeout", type=int, default=3600, help="Seconds to wait (default 3600)")
+    p.set_defaults(func=cmd_filler_convert)
+
     return parser
 
 
