@@ -85,6 +85,7 @@ namespace RightBack.Emby.Tasks
                             {
                                 SourceId = src.Id,
                                 ChannelName = entry.Name,
+                                TvgId = entry.TvgId,
                                 StreamUrl = entry.StreamUrl
                             });
                         }

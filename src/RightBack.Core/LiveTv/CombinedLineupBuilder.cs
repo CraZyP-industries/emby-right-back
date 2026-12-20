@@ -173,7 +173,7 @@ namespace RightBack.Core.LiveTv
                     {
                         entryOrder++;
                         var status = healthTracker != null
-                            ? healthTracker.GetStatus(e.StreamUrl)
+                            ? healthTracker.GetStatus(input.Source.Id, e.TvgId, string.IsNullOrWhiteSpace(e.Name) ? e.TvgName : e.Name, e.StreamUrl)
                             : StreamHealthStatus.Unknown;
 
                         if (options.HideOffline && status == StreamHealthStatus.Offline)

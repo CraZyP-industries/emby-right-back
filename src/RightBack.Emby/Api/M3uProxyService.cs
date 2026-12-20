@@ -273,11 +273,12 @@ namespace RightBack.Emby.Api
             }
             var active = ActiveNumbers(config);
             bool hideOffline = hideOfflineOverride.HasValue ? hideOfflineOverride.Value : config.AutoHideOfflineStreams;
-            Func<string, bool> offlineFilter = null;
+            Func<M3uParsedEntry, bool> offlineFilter = null;
             if (hideOffline && Plugin.Instance != null)
             {
                 var tracker = Plugin.Instance.GetStreamHealthTracker();
-                offlineFilter = url => tracker.IsOffline(url);
+                string offlineSourceId = source?.Id;
+                offlineFilter = e => tracker.IsOffline(offlineSourceId, e.TvgId, string.IsNullOrWhiteSpace(e.Name) ? e.TvgName : e.Name, e.StreamUrl);
             }
 
             var result = M3uProxyRewriter.Rewrite(upstream, source, active, offlineFilter);
