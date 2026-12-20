@@ -63,6 +63,8 @@ namespace RightBack.Emby.Api
         public string Decade { get; set; }
         public int BreakTargetSeconds { get; set; }
         public string StreamPath { get; set; }
+        /// <summary>Native HLS playlist path (H.264/AAC, 2-second segments) for players such as tvOS AVPlayer.</summary>
+        public string HlsPath { get; set; }
         public int ProgramCount { get; set; }
         public LiveTvNowPlaying NowPlaying { get; set; }
         public LiveTvNowPlaying Next { get; set; }
@@ -78,9 +80,6 @@ namespace RightBack.Emby.Api
 
     public class LiveTvService : IService, IRequiresRequest
     {
-        private static readonly object StreamCountSync = new object();
-        private static int _activeStreams;
-
         private readonly ILibraryManager _libraryManager;
         private readonly IItemRepository _itemRepository;
         private readonly IMediaEncoder _mediaEncoder;
@@ -144,7 +143,8 @@ namespace RightBack.Emby.Api
                     StationAlias = c.StationAlias,
                     Decade = c.Decade,
                     BreakTargetSeconds = c.BreakTargetSeconds,
-                    StreamPath = "/RightBack/LiveTv/stream/" + c.Id
+                    StreamPath = "/RightBack/LiveTv/stream/" + c.Id,
+                    HlsPath = LiveTvHls.BuildPlaylistPath(c.Id)
                 };
                 try
                 {
@@ -250,27 +250,12 @@ namespace RightBack.Emby.Api
             }
 
             int max = Math.Max(1, config.LiveTvMaxConcurrentStreams);
-            lock (StreamCountSync)
+            Action release;
+            if (!LiveTvStreamLimiter.TryAcquire(max, out release))
             {
-                if (_activeStreams >= max)
-                {
-                    Plugin.Instance?.DebugLog.Warn("livetv", "Live stream refused: " + _activeStreams + " of " + max + " streams active");
-                    return new StreamingHttpResult("{\"error\":\"Too many live streams.\"}", "application/json", 503);
-                }
-                _activeStreams++;
+                Plugin.Instance?.DebugLog.Warn("livetv", "Live stream refused: " + LiveTvStreamLimiter.Active + " of " + max + " streams active");
+                return new StreamingHttpResult("{\"error\":\"Too many live streams.\"}", "application/json", 503);
             }
-            bool released = false;
-            Action release = () =>
-            {
-                lock (StreamCountSync)
-                {
-                    if (!released)
-                    {
-                        released = true;
-                        _activeStreams--;
-                    }
-                }
-            };
 
             try
             {

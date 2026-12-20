@@ -209,6 +209,16 @@ namespace RightBack.Emby
             set { _liveTvMaxConcurrentStreams = Math.Max(1, Math.Min(8, value)); }
         }
 
+        private int _liveTvContentCacheSeconds = ChannelContentCacheDefault;
+        private const int ChannelContentCacheDefault = 60;
+
+        /// <summary>How long each virtual channel's library content is cached so channel zapping stays fast. Clamped to 0-600; 0 turns the cache off.</summary>
+        public int LiveTvContentCacheSeconds
+        {
+            get { return _liveTvContentCacheSeconds; }
+            set { _liveTvContentCacheSeconds = Math.Max(0, Math.Min(600, value)); }
+        }
+
         private int _liveTvDefaultBreakSeconds = 90;
 
         /// <summary>Default commercial break length on virtual channels, in seconds. Clamped to 15-300.</summary>

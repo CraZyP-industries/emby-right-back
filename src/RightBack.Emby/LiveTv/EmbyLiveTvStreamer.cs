@@ -14,9 +14,11 @@ namespace RightBack.Emby.LiveTv
 {
     /// <summary>
     /// A read-only stream that plays a live playback plan as continuous MPEG-TS.
-    /// One ffmpeg process per segment, real-time paced (-re), output timestamps offset so they
-    /// keep increasing across segments. ffmpeg is killed as soon as the client disconnects
-    /// (stream disposed) or the token is cancelled.
+    /// One ffmpeg process per segment, output timestamps offset so they keep increasing across segments.
+    /// Real-time pacing is done here, from the PCR clock in the stream (see MpegTsPacer), not with ffmpeg's
+    /// -re. That works on every ffmpeg version, lets the first few seconds go out at once so Emby's probe
+    /// finishes fast, and the OS pipe backpressure stops ffmpeg from encoding far ahead.
+    /// ffmpeg is killed as soon as the client disconnects (stream disposed) or the token is cancelled.
     /// </summary>
     public sealed class LiveTvMpegTsStream : Stream
     {
@@ -27,6 +29,7 @@ namespace RightBack.Emby.LiveTv
         private readonly CancellationToken _token;
         private readonly Action _onClose;
         private readonly RollingDebugLog _log;
+        private readonly MpegTsPacer _pacer;
 
         private int _index;
         private Process _process;
@@ -46,6 +49,7 @@ namespace RightBack.Emby.LiveTv
             _token = token;
             _onClose = onClose;
             _log = log;
+            _pacer = new MpegTsPacer(LiveTvFfmpegArgs.DefaultBurstSeconds);
         }
 
         public override bool CanRead => true;
@@ -78,6 +82,10 @@ namespace RightBack.Emby.LiveTv
                 if (n > 0)
                 {
                     _segmentProducedOutput = true;
+                    if (!WaitForPace(_pacer.Observe(buffer, offset, n)))
+                    {
+                        return 0;
+                    }
                     return n;
                 }
                 if (!_segmentProducedOutput)
@@ -91,6 +99,23 @@ namespace RightBack.Emby.LiveTv
                 }
             }
             return 0;
+        }
+
+        /// <summary>Sleeps until the chunk is due. Returns false when the stream was closed or cancelled meanwhile.</summary>
+        private bool WaitForPace(TimeSpan wait)
+        {
+            var until = DateTime.UtcNow + wait;
+            while (!_closed && !_token.IsCancellationRequested)
+            {
+                var left = until - DateTime.UtcNow;
+                if (left <= TimeSpan.Zero)
+                {
+                    return true;
+                }
+                var slice = left > TimeSpan.FromMilliseconds(250) ? TimeSpan.FromMilliseconds(250) : left;
+                _token.WaitHandle.WaitOne(slice);
+            }
+            return false;
         }
 
         private bool StartNextSegment()
@@ -126,28 +151,12 @@ namespace RightBack.Emby.LiveTv
 
         private bool StartProcess(BroadcastSegment seg, double seek, double duration)
         {
-            var ci = CultureInfo.InvariantCulture;
-            var sb = new StringBuilder();
-            sb.Append("-hide_banner -nostdin -nostats -loglevel error -re");
-            if (seek > 0.05)
-            {
-                sb.Append(" -ss ").Append(seek.ToString("0.###", ci));
-            }
-            sb.Append(" -i ").Append(FillerFormatAuditor.Quote(seg.MediaPath));
-            sb.Append(" -t ").Append(duration.ToString("0.###", ci));
-            sb.Append(" -map 0:v:0 -map 0:a:0? -threads 2");
-            sb.Append(" -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p -g 50 -sc_threshold 0");
-            sb.Append(" -c:a aac -b:a 160k -ac 2 -ar 48000");
-            if (_timeline > 0)
-            {
-                sb.Append(" -output_ts_offset ").Append(_timeline.ToString("0.###", ci));
-            }
-            sb.Append(" -muxdelay 0 -muxpreload 0 -f mpegts pipe:1");
+            var args = LiveTvFfmpegArgs.BuildSegmentArguments(seg.MediaPath, seek, duration, _timeline);
 
             var psi = new ProcessStartInfo
             {
                 FileName = _ffmpeg,
-                Arguments = sb.ToString(),
+                Arguments = args,
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,

@@ -29,7 +29,18 @@ namespace RightBack.Emby.LiveTv
             return VirtualChannelStore.Parse(config?.LiveTvChannelsJson);
         }
 
+        /// <summary>Shared 60-second per-channel content cache (setting: LiveTvContentCacheSeconds).</summary>
+        public static readonly ChannelContentCache ContentCache = new ChannelContentCache();
+
         public List<LiveTvContentItem> LoadContent(VirtualChannelDefinition channel, PluginConfiguration config)
+        {
+            ContentCache.Ttl = TimeSpan.FromSeconds(config?.LiveTvContentCacheSeconds ?? ChannelContentCache.DefaultTtlSeconds);
+            var prefix = string.IsNullOrWhiteSpace(config?.BreakChapterLabel) ? BreakMark.DefaultLabel : config.BreakChapterLabel;
+            var key = channel.Id + "|" + (channel.IncludesEpisodes ? "E" : "") + (channel.IncludesMovies ? "M" : "") + "|" + prefix;
+            return ContentCache.GetOrLoad(key, () => LoadContentUncached(channel, config));
+        }
+
+        private List<LiveTvContentItem> LoadContentUncached(VirtualChannelDefinition channel, PluginConfiguration config)
         {
             var types = new List<string>();
             if (channel.IncludesEpisodes) types.Add("Episode");

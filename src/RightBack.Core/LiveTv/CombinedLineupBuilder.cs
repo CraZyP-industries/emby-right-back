@@ -21,6 +21,12 @@ namespace RightBack.Core.LiveTv
         public bool IsLocal { get; set; }
         public bool IsWbrbVirtual { get; set; }
         public bool HasEpg { get; set; }
+
+        /// <summary>WBRB virtual channel id (for example "wcbs"). Blank for proxy channels.</summary>
+        public string ChannelId { get; set; }
+
+        /// <summary>Relative path of the native WBRB HLS playlist. Set only for WBRB virtual channels.</summary>
+        public string HlsPath { get; set; }
     }
 
     public sealed class CombinedSourceInput
@@ -133,6 +139,14 @@ namespace RightBack.Core.LiveTv
                         copy.Tier = copy.IsLocal ? "local" : "wbrb";
                     }
                     copy.HasEpg = true;
+                    if (string.IsNullOrWhiteSpace(copy.HlsPath))
+                    {
+                        var hlsId = !string.IsNullOrWhiteSpace(copy.ChannelId) ? copy.ChannelId : ChannelIdFromTvgId(copy.TvgId);
+                        if (!string.IsNullOrWhiteSpace(hlsId))
+                        {
+                            copy.HlsPath = LiveTvHls.BuildPlaylistPath(hlsId);
+                        }
+                    }
                     result.Channels.Add(copy);
                     result.TotalVirtualChannels++;
                 }
@@ -378,8 +392,20 @@ namespace RightBack.Core.LiveTv
                 Health = c.Health,
                 IsLocal = c.IsLocal,
                 IsWbrbVirtual = c.IsWbrbVirtual,
-                HasEpg = c.HasEpg
+                HasEpg = c.HasEpg,
+                ChannelId = c.ChannelId,
+                HlsPath = c.HlsPath
             };
+        }
+
+        private static string ChannelIdFromTvgId(string tvgId)
+        {
+            const string prefix = "rightback.";
+            if (!string.IsNullOrWhiteSpace(tvgId) && tvgId.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && tvgId.Length > prefix.Length)
+            {
+                return tvgId.Substring(prefix.Length);
+            }
+            return null;
         }
 
         private static string M3uEsc(string s)

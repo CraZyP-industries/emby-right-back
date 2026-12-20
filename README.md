@@ -75,13 +75,21 @@
   - `GET /RightBack/LiveTv/channels.m3u`: M3U playlist for Emby's M3U tuner. Stream URLs do not include a key unless `IncludeToken=true` is passed.
   - `GET /RightBack/LiveTv/guide.xmltv` (or `/RightBack/LiveTv/guide`): XMLTV guide for the next 24 hours. Emby strips a `.xml` ending before matching routes, so use `.xmltv` or `/guide` rather than `/guide.xml`.
   - `GET /RightBack/LiveTv/stream/{channelId}`: live MPEG-TS stream. Tuning in mid-show starts at the right point on the live clock.
-- Streaming runs one ffmpeg per segment at real-time pace (`-re`), normalizes to H.264 + AAC stereo 48 kHz MPEG-TS, and moves on to the next slice, break or show. ffmpeg is stopped when the client disconnects. Simultaneous streams are capped by `LiveTvMaxConcurrentStreams` (default 2).
+- Streaming runs one ffmpeg per segment, normalizes to H.264 + AAC stereo 48 kHz MPEG-TS, and moves on to the next slice, break or show. Since v1.1.1 pacing is done by the plugin (see below) instead of ffmpeg's `-re`. ffmpeg is stopped when the client disconnects. Simultaneous streams are capped by `LiveTvMaxConcurrentStreams` (default 2).
 - Settings: `EnableLiveTvChannels` (default true), `LiveTvMaxConcurrentStreams` (1-8), `LiveTvDefaultBreakSeconds` (15-300), `LiveTvChannelsJson`.
 - Quick setup in Emby:
   1. Dashboard > Live TV > add a **Tuner** of type **M3U**, URL `http://<emby-host>:8096/RightBack/LiveTv/channels.m3u?api_key=<your Emby API key>`.
   2. Add a **TV Guide** provider of type **XMLTV**, URL `http://<emby-host>:8096/RightBack/LiveTv/guide.xmltv?api_key=<your Emby API key>`.
   3. Refresh the guide, then open Live TV in the Emby app.
 - CLI: `livetv-channels`, `livetv-m3u`, `livetv-guide`.
+
+### Faster zapping and native HLS (v1.1.1)
+
+- **Instant MPEG-TS startup.** ffmpeg now encodes with `-preset ultrafast -tune zerolatency -bf 0 -g 30 -sc_threshold 0`, forces a keyframe every second, and repeats PAT/PMT/SDT every 0.5 seconds (`-mpegts_flags +resend_headers -pat_period 0.5 -sdt_period 0.5`). Emby's probe and players lock on right away.
+- **Pacing without `-re`.** Emby 4.10.3.0 ships ffmpeg 5.1, which has `-readrate` but not `-readrate_initial_burst` (added in 6.1). So the plugin paces the stream itself from the PCR clock in the MPEG-TS (`MpegTsPacer`): the first 4 seconds go out at once, then the stream is held to real time. While it waits, the pipe fills and ffmpeg blocks. This works the same on every ffmpeg version.
+- **60-second content cache.** Each channel's library content is cached for 60 seconds, so zapping does not re-query Emby's database. Setting: `LiveTvContentCacheSeconds` (0-600, default 60, 0 turns it off).
+- **Native HLS for RightBack TV / AVPlayer.** `GET /RightBack/LiveTv/hls/{channelId}/live.m3u8` and `GET /RightBack/LiveTv/hls/{channelId}/seg_NNNNN.ts` (both need a normal Emby login or `api_key`). One rolling session per channel pipes the live MPEG-TS into `ffmpeg -c copy -f hls` (2-second segments, 6 in the list), so nothing is encoded twice. If the request has `?api_key=`, the playlist adds it to every segment line. Segment names are strictly validated (`^[a-zA-Z0-9._-]+\.ts$`). A session stops (ffmpeg stopped, temp folder deleted) after 30 seconds with no requests, and all sessions are cleaned up on shutdown. Sessions count toward `LiveTvMaxConcurrentStreams`.
+- **`HlsPath`** is now in `GET /RightBack/LiveTv/Channels` and in the WBRB virtual channels of `GET /RightBack/Client/Lineup` (which also adds an absolute `HlsUrl`).
 
 ### Curated FAST/IPTV Catalog, Stream Health Verification & Native Client API (v1.1)
 - **User-selectable FAST/IPTV catalog:** Ships a curated catalog of 12 verified free legal US FAST/IPTV sources (`pluto`, `plex`, `xumo`, `tubi`, `tcl`, `localnow`, `pbs`, `lg`, `vizio`, `stirr`, `firetv`, `airy`) with non-overlapping channel bands (`5000+` through `29000+`), `broadcast` reservation (`1-99` protected for local channels), and matching XMLTV guide URLs. Disabled by default on fresh installs so users opt in via Settings (`EnabledCatalogSourceIds`); custom `M3uProxySourcesJson` entries always take precedence for the same ID.
