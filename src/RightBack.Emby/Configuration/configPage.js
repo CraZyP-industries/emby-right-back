@@ -29,6 +29,7 @@ define(['loading'], function (loading) {
         page.querySelector('#txtLiveTvMaxConcurrentStreams').value = config.LiveTvMaxConcurrentStreams;
         page.querySelector('#txtLiveTvDefaultBreakSeconds').value = config.LiveTvDefaultBreakSeconds;
         page.querySelector('#txtLiveTvChannelsJson').value = config.LiveTvChannelsJson || '';
+        page.querySelector('#txtM3uProxySourcesJson').value = config.M3uProxySourcesJson || '';
         var base = ApiClient.getUrl ? ApiClient.getUrl('') : '';
         page.querySelector('#lblLiveTvM3u').textContent = base + '/RightBack/LiveTv/channels.m3u';
         page.querySelector('#lblLiveTvGuide').textContent = base + '/RightBack/LiveTv/guide.xmltv';
@@ -85,6 +86,7 @@ define(['loading'], function (loading) {
                 config.LiveTvMaxConcurrentStreams = Math.max(1, Math.min(8, Math.round(num(page, '#txtLiveTvMaxConcurrentStreams', config.LiveTvMaxConcurrentStreams))));
                 config.LiveTvDefaultBreakSeconds = Math.max(15, Math.min(300, Math.round(num(page, '#txtLiveTvDefaultBreakSeconds', config.LiveTvDefaultBreakSeconds))));
                 config.LiveTvChannelsJson = page.querySelector('#txtLiveTvChannelsJson').value;
+                config.M3uProxySourcesJson = page.querySelector('#txtM3uProxySourcesJson').value;
                 return ApiClient.updatePluginConfiguration(pluginId, config);
             }).then(function () {
                 loading.hide();

@@ -1,0 +1,396 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace RightBack.Core.LiveTv
+{
+    public sealed class M3uRenumberedEntry
+    {
+        public string Name { get; set; }
+        public string OldNumber { get; set; }
+        public string NewNumber { get; set; }
+    }
+
+    public sealed class M3uProxyRewriteResult
+    {
+        public string RewrittenM3u { get; set; }
+        public int TotalChannels { get; set; }
+        public int ShiftedChannels { get; set; }
+        public int UnnumberedAssigned { get; set; }
+        public int ReservedCount { get; set; }
+        public List<M3uRenumberedEntry> RenumberedEntries { get; set; } = new List<M3uRenumberedEntry>();
+    }
+
+    /// <summary>
+    /// Provider-agnostic M3U rewriter that moves IPTV channel numbers out of the reserved
+    /// local/broadcast (and optional cable) range. Everything except channel-number attributes
+    /// is preserved verbatim, so existing XMLTV guide matching by tvg-id/name keeps working.
+    /// </summary>
+    public static class M3uProxyRewriter
+    {
+        private static readonly Regex NumberAttr = new Regex(
+            "(?<![\\w-])(?<key>tvg-chno|channel-number|chno)\\s*=\\s*(?:\"(?<v>[^\"]*)\"|'(?<v>[^']*)'|(?<v>[^\\s,]+))",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        private static readonly Regex DurationPrefix = new Regex(
+            "^\\s*#EXTINF\\s*:\\s*[-+]?[0-9]*\\.?[0-9]+",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        private sealed class Parsed
+        {
+            public bool HasNumber;
+            public int Major;
+            public string Suffix = string.Empty; // includes separator, e.g. ".1" or "-2"
+            public string Raw;
+        }
+
+        public static M3uProxyRewriteResult Rewrite(string m3uContent, M3uProxySource source, IEnumerable<string> activeVirtualChannelNumbers)
+        {
+            source = source ?? new M3uProxySource();
+            var result = new M3uProxyRewriteResult();
+            string content = m3uContent ?? string.Empty;
+            int min = source.EffectiveMinChannelNumber;
+            int offset = source.Offset;
+
+            // Reserved major numbers.
+            var reserved = new HashSet<int>();
+            for (int i = 1; i < min; i++)
+            {
+                reserved.Add(i);
+            }
+            if (activeVirtualChannelNumbers != null)
+            {
+                foreach (var n in activeVirtualChannelNumbers)
+                {
+                    AddReserved(reserved, n);
+                }
+            }
+            if (source.ReservedNumbers != null)
+            {
+                foreach (var n in source.ReservedNumbers)
+                {
+                    AddReserved(reserved, n);
+                }
+            }
+            result.ReservedCount = reserved.Count;
+
+            // Split keeping line endings.
+            var lines = SplitLines(content);
+
+            // Parse entries.
+            var entries = new List<int>(); // indexes of #EXTINF lines
+            var parsed = new Dictionary<int, Parsed>();
+            for (int i = 0; i < lines.Count; i++)
+            {
+                if (lines[i].TrimStart().StartsWith("#EXTINF", StringComparison.OrdinalIgnoreCase))
+                {
+                    entries.Add(i);
+                    parsed[i] = ParseNumber(lines[i]);
+                }
+            }
+            result.TotalChannels = entries.Count;
+
+            // Decide which entries shift.
+            var shift = new Dictionary<int, bool>();
+            var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var usedMajor = new HashSet<int>();
+            foreach (var i in entries)
+            {
+                var p = parsed[i];
+                bool s;
+                if (!p.HasNumber)
+                {
+                    s = true;
+                }
+                else if (source.ShiftAll)
+                {
+                    s = true;
+                }
+                else
+                {
+                    s = p.Major < min || reserved.Contains(p.Major) || used.Contains(Normalize(p.Raw));
+                }
+                shift[i] = s;
+                if (!s)
+                {
+                    used.Add(Normalize(p.Raw));
+                    usedMajor.Add(p.Major);
+                }
+            }
+
+            int nextUnnumbered = offset + 900;
+            foreach (var i in entries)
+            {
+                if (!shift[i])
+                {
+                    continue;
+                }
+                var p = parsed[i];
+                string newNumber;
+                if (!p.HasNumber)
+                {
+                    int n = nextUnnumbered;
+                    while (reserved.Contains(n) || usedMajor.Contains(n) || used.Contains(n.ToString(CultureInfo.InvariantCulture)))
+                    {
+                        n++;
+                    }
+                    nextUnnumbered = n + 1;
+                    newNumber = n.ToString(CultureInfo.InvariantCulture);
+                    result.UnnumberedAssigned++;
+                }
+                else
+                {
+                    long target = (long)p.Major + offset;
+                    if (target > int.MaxValue - 1)
+                    {
+                        target = offset;
+                    }
+                    int major = (int)target;
+                    string candidate = major.ToString(CultureInfo.InvariantCulture) + p.Suffix;
+                    while (reserved.Contains(major) || used.Contains(Normalize(candidate))
+                           || (p.Suffix.Length == 0 && usedMajor.Contains(major)))
+                    {
+                        major++;
+                        candidate = major.ToString(CultureInfo.InvariantCulture) + p.Suffix;
+                    }
+                    newNumber = candidate;
+                    result.ShiftedChannels++;
+                }
+                used.Add(Normalize(newNumber));
+                int nm;
+                if (TryMajor(newNumber, out nm))
+                {
+                    usedMajor.Add(nm);
+                }
+                lines[i] = SetNumber(lines[i], newNumber);
+                if (result.RenumberedEntries.Count < 1000)
+                {
+                    result.RenumberedEntries.Add(new M3uRenumberedEntry
+                    {
+                        Name = DisplayName(lines, i),
+                        OldNumber = p.HasNumber ? p.Raw : null,
+                        NewNumber = newNumber
+                    });
+                }
+            }
+
+            var sb = new StringBuilder(content.Length + 64);
+            foreach (var l in lines)
+            {
+                sb.Append(l);
+            }
+            result.RewrittenM3u = sb.ToString();
+            return result;
+        }
+
+        private static List<string> SplitLines(string content)
+        {
+            var lines = new List<string>();
+            int start = 0;
+            for (int i = 0; i < content.Length; i++)
+            {
+                if (content[i] == '\n')
+                {
+                    lines.Add(content.Substring(start, i - start + 1));
+                    start = i + 1;
+                }
+            }
+            if (start < content.Length)
+            {
+                lines.Add(content.Substring(start));
+            }
+            return lines;
+        }
+
+        private static Parsed ParseNumber(string extinf)
+        {
+            var p = new Parsed();
+            // Only look at the attribute part (before the first comma outside quotes).
+            string head = AttributePart(extinf);
+            var matches = NumberAttr.Matches(head);
+            Match chosen = null;
+            foreach (Match m in matches)
+            {
+                if (string.Equals(m.Groups["key"].Value, "tvg-chno", StringComparison.OrdinalIgnoreCase))
+                {
+                    chosen = m;
+                    break;
+                }
+                if (chosen == null)
+                {
+                    chosen = m;
+                }
+            }
+            if (chosen == null)
+            {
+                return p;
+            }
+            string v = chosen.Groups["v"].Value.Trim();
+            int major;
+            string suffix;
+            if (!SplitNumber(v, out major, out suffix))
+            {
+                return p;
+            }
+            p.HasNumber = true;
+            p.Major = major;
+            p.Suffix = suffix;
+            p.Raw = v;
+            return p;
+        }
+
+        private static string AttributePart(string line)
+        {
+            bool inQuote = false;
+            char q = '\0';
+            for (int i = 0; i < line.Length; i++)
+            {
+                char c = line[i];
+                if (inQuote)
+                {
+                    if (c == q) inQuote = false;
+                }
+                else if (c == '"' || c == '\'')
+                {
+                    inQuote = true;
+                    q = c;
+                }
+                else if (c == ',')
+                {
+                    return line.Substring(0, i);
+                }
+            }
+            return line;
+        }
+
+        private static bool SplitNumber(string v, out int major, out string suffix)
+        {
+            major = 0;
+            suffix = string.Empty;
+            if (string.IsNullOrEmpty(v))
+            {
+                return false;
+            }
+            int i = 0;
+            while (i < v.Length && v[i] >= '0' && v[i] <= '9')
+            {
+                i++;
+            }
+            if (i == 0 || !int.TryParse(v.Substring(0, i), NumberStyles.None, CultureInfo.InvariantCulture, out major))
+            {
+                return false;
+            }
+            suffix = v.Substring(i);
+            if (suffix.Length > 0 && suffix[0] != '.' && suffix[0] != '-')
+            {
+                return false;
+            }
+            return true;
+        }
+
+        private static bool TryMajor(string v, out int major)
+        {
+            string suffix;
+            return SplitNumber(v, out major, out suffix);
+        }
+
+        private static string Normalize(string v)
+        {
+            if (v == null)
+            {
+                return string.Empty;
+            }
+            v = v.Trim().Replace('-', '.');
+            int major;
+            string suffix;
+            if (SplitNumber(v, out major, out suffix))
+            {
+                return major.ToString(CultureInfo.InvariantCulture) + suffix;
+            }
+            return v;
+        }
+
+        private static void AddReserved(HashSet<int> reserved, string spec)
+        {
+            if (string.IsNullOrWhiteSpace(spec))
+            {
+                return;
+            }
+            spec = spec.Trim();
+            int dash = spec.IndexOf('-');
+            if (dash > 0 && dash < spec.Length - 1 && IsDigits(spec.Substring(0, dash).Trim()) && IsDigits(spec.Substring(dash + 1).Trim()))
+            {
+                int lo, hi;
+                if (int.TryParse(spec.Substring(0, dash).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out lo)
+                    && int.TryParse(spec.Substring(dash + 1).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out hi))
+                {
+                    if (lo > hi) { int t = lo; lo = hi; hi = t; }
+                    if (hi - lo > 100000) hi = lo + 100000;
+                    for (int n = lo; n <= hi; n++)
+                    {
+                        reserved.Add(n);
+                    }
+                }
+                return;
+            }
+            int major;
+            if (TryMajor(spec, out major))
+            {
+                reserved.Add(major);
+            }
+        }
+
+        private static bool IsDigits(string s)
+        {
+            if (s.Length == 0) return false;
+            foreach (var c in s)
+            {
+                if (c < '0' || c > '9') return false;
+            }
+            return true;
+        }
+
+        private static string SetNumber(string line, string newNumber)
+        {
+            string ending = string.Empty;
+            string body = line;
+            while (body.EndsWith("\n", StringComparison.Ordinal) || body.EndsWith("\r", StringComparison.Ordinal))
+            {
+                ending = body[body.Length - 1] + ending;
+                body = body.Substring(0, body.Length - 1);
+            }
+            string head = AttributePart(body);
+            string tail = body.Substring(head.Length);
+            if (NumberAttr.IsMatch(head))
+            {
+                head = NumberAttr.Replace(head, m => m.Groups["key"].Value + "=\"" + newNumber + "\"");
+            }
+            else
+            {
+                var dm = DurationPrefix.Match(head);
+                if (dm.Success)
+                {
+                    head = head.Substring(0, dm.Length) + " tvg-chno=\"" + newNumber + "\"" + head.Substring(dm.Length);
+                }
+                else
+                {
+                    head = head + " tvg-chno=\"" + newNumber + "\"";
+                }
+            }
+            return head + tail + ending;
+        }
+
+        private static string DisplayName(List<string> lines, int extinfIndex)
+        {
+            string head = lines[extinfIndex];
+            string attr = AttributePart(head);
+            if (attr.Length < head.TrimEnd('\r', '\n').Length)
+            {
+                return head.Substring(attr.Length + 1).Trim();
+            }
+            return null;
+        }
+    }
+}

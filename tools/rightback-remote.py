@@ -97,6 +97,14 @@ def cmd_livetv_m3u(args):
 
 def cmd_livetv_guide(args):
     show(call(args, "GET", "/RightBack/LiveTv/guide.xmltv"))
+def cmd_proxy_sources(args):
+    show(call(args, "GET", "/RightBack/LiveTv/Proxy/Sources"))
+
+
+def cmd_proxy_preview(args):
+    show(call(args, "GET", "/RightBack/LiveTv/Proxy/Preview", {"source": args.source}))
+
+
 def cmd_capabilities(args):
     show(call(args, "GET", "/RightBack/Capabilities"))
 
@@ -245,6 +253,11 @@ def build_parser():
 
     p = sub.add_parser("livetv-guide", help="Show the virtual Live TV XMLTV guide")
     p.set_defaults(func=cmd_livetv_guide)
+    p = sub.add_parser("proxy-sources", help="List M3U renumbering proxy sources (admin)")
+    p.set_defaults(func=cmd_proxy_sources)
+    p = sub.add_parser("proxy-preview", help="Preview M3U proxy renumbering for one source (admin)")
+    p.add_argument("--source", required=True, help="Proxy source id")
+    p.set_defaults(func=cmd_proxy_preview)
     p = sub.add_parser("capabilities", help="Show plugin capabilities (any logged-in user)")
     p.set_defaults(func=cmd_capabilities)
 

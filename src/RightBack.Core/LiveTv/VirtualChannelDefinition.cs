@@ -45,6 +45,10 @@ namespace RightBack.Core.LiveTv
             set { _breakTargetSeconds = Math.Max(MinBreakSeconds, Math.Min(MaxBreakSeconds, value <= 0 ? 90 : value)); }
         }
 
+        /// <summary>Optional channel tier for future use, e.g. "local", "cable" or "custom".</summary>
+        [DataMember(Name = "tier", Order = 9, EmitDefaultValue = false)]
+        public string Tier { get; set; }
+
         [DataMember(Name = "includeLibraryIds", Order = 7, EmitDefaultValue = false)]
         public List<string> IncludeLibraryIds { get; set; }
 
