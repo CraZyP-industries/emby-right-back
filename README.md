@@ -77,7 +77,7 @@ The test suite has 263 xUnit tests in `tests/RightBack.Core.Tests`.
 ## Roadmap
 
 - **Emby Live TV virtual channels (M3U / HLS):** Stitch episode segments and filler clips on the fly into virtual Live TV channels so you can watch shows with commercials directly inside the stock Emby app guide.
-- **No-upscale filler encoder CLI / endpoint:** Wire `RightBack.Core/Encoding` into a runnable CLI command and plugin endpoint for pre-encoding filler clips without upscaling.
+- **Filler format compatibility check & no-upscale encoder CLI / endpoint:** Audit `Filler` clips from Emby's probed media streams (flagging non-MP4 containers, non-H.264/non-`yuv420p`/interlaced video, non-AAC audio, and missing `+faststart`) and feed flagged clips into `RightBack.Core/Encoding` via a runnable CLI command and plugin endpoint without upscaling.
 - **Jellyfin v2:** Add a thin Jellyfin plugin host on top of the existing host-free `RightBack.Core`.
 
 ## License
