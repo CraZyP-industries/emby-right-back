@@ -36,7 +36,7 @@ namespace RightBack.Core.Encoding
     /// </summary>
     public static class Mp4FastStartChecker
     {
-        private const int MaxBoxes = 100000;
+        private const int MaxBoxes = 256;
 
         public static FastStartCheckResult CheckFile(string path)
         {

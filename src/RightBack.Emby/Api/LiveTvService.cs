@@ -30,6 +30,8 @@ namespace RightBack.Emby.Api
     }
 
     [Route("/RightBack/LiveTv/guide.xml", "GET", Summary = "XMLTV guide for the next 24 hours")]
+    [Route("/RightBack/LiveTv/guide", "GET", Summary = "XMLTV guide for the next 24 hours")]
+    [Route("/RightBack/LiveTv/guide.xmltv", "GET", Summary = "XMLTV guide for the next 24 hours")]
     [Authenticated]
     public class GetRightBackLiveTvGuide
     {
@@ -223,7 +225,7 @@ namespace RightBack.Emby.Api
                     map[c.Id] = new List<BroadcastProgram>();
                 }
             }
-            return new StreamingHttpResult(XmltvGuideBuilder.Build(channels, map), "application/xml");
+            return new StreamingHttpResult(XmltvGuideBuilder.Build(channels, map), "application/xml; charset=utf-8");
         }
 
         public object Get(GetRightBackLiveTvStream request)

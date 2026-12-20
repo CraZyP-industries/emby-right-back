@@ -73,13 +73,13 @@
 - Endpoints (any logged-in user, or `?api_key=`):
   - `GET /RightBack/LiveTv/Channels`: channels and what is on now.
   - `GET /RightBack/LiveTv/channels.m3u`: M3U playlist for Emby's M3U tuner. Stream URLs do not include a key unless `IncludeToken=true` is passed.
-  - `GET /RightBack/LiveTv/guide.xml`: XMLTV guide for the next 24 hours.
+  - `GET /RightBack/LiveTv/guide.xmltv` (or `/RightBack/LiveTv/guide`): XMLTV guide for the next 24 hours. Emby strips a `.xml` ending before matching routes, so use `.xmltv` or `/guide` rather than `/guide.xml`.
   - `GET /RightBack/LiveTv/stream/{channelId}`: live MPEG-TS stream. Tuning in mid-show starts at the right point on the live clock.
 - Streaming runs one ffmpeg per segment at real-time pace (`-re`), normalizes to H.264 + AAC stereo 48 kHz MPEG-TS, and moves on to the next slice, break or show. ffmpeg is stopped when the client disconnects. Simultaneous streams are capped by `LiveTvMaxConcurrentStreams` (default 2).
 - Settings: `EnableLiveTvChannels` (default true), `LiveTvMaxConcurrentStreams` (1-8), `LiveTvDefaultBreakSeconds` (15-300), `LiveTvChannelsJson`.
 - Quick setup in Emby:
   1. Dashboard > Live TV > add a **Tuner** of type **M3U**, URL `http://<emby-host>:8096/RightBack/LiveTv/channels.m3u?api_key=<your Emby API key>`.
-  2. Add a **TV Guide** provider of type **XMLTV**, URL `http://<emby-host>:8096/RightBack/LiveTv/guide.xml?api_key=<your Emby API key>`.
+  2. Add a **TV Guide** provider of type **XMLTV**, URL `http://<emby-host>:8096/RightBack/LiveTv/guide.xmltv?api_key=<your Emby API key>`.
   3. Refresh the guide, then open Live TV in the Emby app.
 - CLI: `livetv-channels`, `livetv-m3u`, `livetv-guide`.
 

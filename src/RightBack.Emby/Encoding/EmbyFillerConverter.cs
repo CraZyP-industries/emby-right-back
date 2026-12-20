@@ -313,12 +313,12 @@ namespace RightBack.Emby.Encoding
             {
                 return false;
             }
-            probe.HasFastStart = Mp4FastStartChecker.CheckFile(path).HasFastStart;
+            probe.HasFastStart = Mp4FastStartCache.GetOrCheckFile(path).HasFastStart;
             return true;
         }
 
         /// <summary>Audits one clip. Uses ffprobe when Emby has no metadata and allowFfprobe is true.</summary>
-        public async Task<KeyValuePair<FillerAuditResult, MediaProbeInfo>> AuditAsync(FillerCompatItem clip, FillerEncodingProfile profile, bool allowFfprobe, CancellationToken ct)
+        public async Task<KeyValuePair<FillerAuditResult, MediaProbeInfo>> AuditAsync(FillerCompatItem clip, FillerEncodingProfile profile, bool allowFfprobe, CancellationToken ct, bool checkFastStart = true)
         {
             var probe = FromEmby(clip);
             var audit = FillerFormatAuditor.Audit(probe, profile, clip.ItemId);
@@ -327,14 +327,14 @@ namespace RightBack.Emby.Encoding
                 probe = await _ffprobe.ProbeAsync(clip.Path, ProbeTimeout, ct).ConfigureAwait(false);
                 audit = FillerFormatAuditor.Audit(probe, profile, clip.ItemId);
             }
-            if (CheckFastStart(clip.Path, probe))
+            if (checkFastStart && CheckFastStart(clip.Path, probe))
             {
                 audit = FillerFormatAuditor.Audit(probe, profile, clip.ItemId);
             }
             return new KeyValuePair<FillerAuditResult, MediaProbeInfo>(audit, probe);
         }
 
-        public async Task<FillerAuditResponse> AuditLibraryAsync(string profileName, bool probeUnprobed, int maxProbe, int limit, CancellationToken ct)
+        public async Task<FillerAuditResponse> AuditLibraryAsync(string profileName, bool probeUnprobed, int maxProbe, int limit, CancellationToken ct, bool checkFastStart = true)
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var profile = FillerCompatProfiles.Resolve(string.IsNullOrWhiteSpace(profileName) ? _config.FillerConvertProfile : profileName);
@@ -352,7 +352,7 @@ namespace RightBack.Emby.Encoding
                 var pre = FillerFormatAuditor.Audit(embyProbe, profile, clip.ItemId);
                 bool useProbe = probeUnprobed && pre.Status == FillerAuditStatus.Unprobed && probed < maxProbe;
                 if (useProbe) probed++;
-                var pair = await AuditAsync(clip, profile, useProbe, ct).ConfigureAwait(false);
+                var pair = await AuditAsync(clip, profile, useProbe, ct, checkFastStart).ConfigureAwait(false);
                 summary.Add(pair.Key, pair.Value);
                 var dto = ToDto(clip, pair.Key);
                 if (pair.Key.Status == FillerAuditStatus.UniversalOk) ok.Add(dto); else flagged.Add(dto);

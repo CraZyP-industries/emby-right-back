@@ -21,6 +21,9 @@ namespace RightBack.Emby.Api
         public int? MaxProbe { get; set; }
 
         public int? Limit { get; set; }
+
+        /// <summary>Default true: check MP4 faststart (cached header read). False skips the disk check.</summary>
+        public bool? CheckFastStart { get; set; }
     }
 
     [Route("/RightBack/Filler/Convert", "POST", Summary = "Convert flagged filler clips to universal MP4 (admin, dry run by default)")]
@@ -58,7 +61,7 @@ namespace RightBack.Emby.Api
             var converter = new EmbyFillerConverter(_libraryManager, _mediaSources, _mediaEncoder);
             int maxProbe = Math.Max(0, Math.Min(500, request.MaxProbe ?? 50));
             int limit = Math.Max(1, Math.Min(5000, request.Limit ?? 100));
-            return converter.AuditLibraryAsync(request.Profile, request.ProbeUnprobed ?? false, maxProbe, limit, CancellationToken.None)
+            return converter.AuditLibraryAsync(request.Profile, request.ProbeUnprobed ?? false, maxProbe, limit, CancellationToken.None, request.CheckFastStart ?? true)
                 .GetAwaiter().GetResult();
         }
 

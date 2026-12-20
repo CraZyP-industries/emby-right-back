@@ -96,7 +96,7 @@ def cmd_livetv_m3u(args):
 
 
 def cmd_livetv_guide(args):
-    show(call(args, "GET", "/RightBack/LiveTv/guide.xml"))
+    show(call(args, "GET", "/RightBack/LiveTv/guide.xmltv"))
 
 
 def cmd_status(args):

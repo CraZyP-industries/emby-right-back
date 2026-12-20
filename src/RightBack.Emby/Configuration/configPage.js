@@ -31,7 +31,7 @@ define(['loading'], function (loading) {
         page.querySelector('#txtLiveTvChannelsJson').value = config.LiveTvChannelsJson || '';
         var base = ApiClient.getUrl ? ApiClient.getUrl('') : '';
         page.querySelector('#lblLiveTvM3u').textContent = base + '/RightBack/LiveTv/channels.m3u';
-        page.querySelector('#lblLiveTvGuide').textContent = base + '/RightBack/LiveTv/guide.xml';
+        page.querySelector('#lblLiveTvGuide').textContent = base + '/RightBack/LiveTv/guide.xmltv';
     }
 
     function num(page, id, fallback) {
