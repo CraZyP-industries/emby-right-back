@@ -42,6 +42,10 @@ namespace RightBack.Emby.Api
     public class GetRightBackLiveTvStream
     {
         public string ChannelId { get; set; }
+
+        /// <summary>Optional output profile. Blank or "default": normal stream. "crt": 720x480 NTSC 4:3 29.97 fps feed for a CRT / analog RF board (Raspberry Pi Zero 2 W).</summary>
+        [ApiMember(Name = "Profile", Description = "default or crt (720x480 NTSC 4:3, 29.97 fps, H.264 Main L3.1, AAC 48 kHz)", DataType = "string", ParameterType = "query")]
+        public string Profile { get; set; }
     }
 
     public sealed class LiveTvNowPlaying
@@ -63,6 +67,12 @@ namespace RightBack.Emby.Api
         public string Decade { get; set; }
         public int BreakTargetSeconds { get; set; }
         public string StreamPath { get; set; }
+        /// <summary>"local", "cable" or "custom".</summary>
+        public string Tier { get; set; }
+        /// <summary>Relative path of the CRT / analog NTSC stream (720x480, 4:3, 29.97 fps): the stream path plus ?profile=crt.</summary>
+        public string CrtStreamPath { get; set; }
+        /// <summary>Absolute URL of the CRT stream, without any api_key.</summary>
+        public string CrtStreamUrl { get; set; }
         /// <summary>Native HLS playlist path (H.264/AAC, 2-second segments) for players such as tvOS AVPlayer.</summary>
         public string HlsPath { get; set; }
         public int ProgramCount { get; set; }
@@ -131,6 +141,7 @@ namespace RightBack.Emby.Api
             var source = new LiveTvScheduleSource(_libraryManager, _itemRepository);
             var scheduler = source.CreateScheduler();
             var now = DateTime.UtcNow;
+            var baseUrl = BaseUrl();
             foreach (var c in LiveTvScheduleSource.Channels(config))
             {
                 if (!c.Enabled) continue;
@@ -144,6 +155,9 @@ namespace RightBack.Emby.Api
                     Decade = c.Decade,
                     BreakTargetSeconds = c.BreakTargetSeconds,
                     StreamPath = "/RightBack/LiveTv/stream/" + c.Id,
+                    Tier = c.EffectiveTier,
+                    CrtStreamPath = LiveTvFfmpegArgs.BuildStreamPath(c.Id, LiveTvStreamProfile.CrtNtsc),
+                    CrtStreamUrl = baseUrl + LiveTvFfmpegArgs.BuildStreamPath(c.Id, LiveTvStreamProfile.CrtNtsc),
                     HlsPath = LiveTvHls.BuildPlaylistPath(c.Id)
                 };
                 try
@@ -269,8 +283,9 @@ namespace RightBack.Emby.Api
                 }
                 var ffmpeg = new EmbyFfmpegProber(_mediaEncoder, null, config.FfmpegPath, Plugin.Instance?.DebugLog).ResolveFfmpegPath();
                 var token = Request?.CancellationToken ?? CancellationToken.None;
-                Plugin.Instance?.DebugLog.Info("livetv", "Live stream started on " + channel.Id + " at " + plan.SeekSeconds.ToString("0.###", CultureInfo.InvariantCulture) + "s into " + plan.CurrentSegment.Kind);
-                var stream = new LiveTvMpegTsStream(plan, ffmpeg, token, release, Plugin.Instance?.DebugLog);
+                Plugin.Instance?.DebugLog.Info("livetv", "Live stream started on " + channel.Id + (LiveTvFfmpegArgs.ParseProfile(request.Profile) == LiveTvStreamProfile.CrtNtsc ? " [crt]" : "") + " at " + plan.SeekSeconds.ToString("0.###", CultureInfo.InvariantCulture) + "s into " + plan.CurrentSegment.Kind);
+                var profile = LiveTvFfmpegArgs.ParseProfile(request.Profile);
+                var stream = new LiveTvMpegTsStream(plan, ffmpeg, token, release, Plugin.Instance?.DebugLog, profile);
                 return new StreamingHttpResult(stream, "video/mp2t", 200, flushEachChunk: true);
             }
             catch (Exception ex)

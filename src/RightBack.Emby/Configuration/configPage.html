@@ -150,6 +150,28 @@
 
                 <div class="fieldDescription">Emby Live TV setup: add an M3U tuner with playlist URL <span id="lblLiveTvM3u"></span> and an XMLTV guide with URL <span id="lblLiveTvGuide"></span>. Add your Emby API key as ?api_key=YOUR_KEY if the tuner cannot send login headers.</div>
 
+                <h3>Classic Cable Channel Presets</h3>
+                <div class="fieldDescription">Pick classic US cable channels (MTV, Nickelodeon, TNT, ...). Each one plays the matching genre from your library with era-style commercial breaks. Numbers follow your home market (ZIP / DMA in the local lineup settings) so they never land on a local channel, and every number can be edited. Applying only adds or updates cable presets; your local and custom channels are never removed.</div>
+                <div class="selectContainer">
+                    <select is="emby-select" id="selCableNumberingMode" label="Numbering mode">
+                        <option value="digital">Digital 200-299</option>
+                        <option value="classic-cable">Classic Cable (Market-Aware)</option>
+                        <option value="crt-uhf">CRT Analog UHF (Non-Adjacent)</option>
+                    </select>
+                    <div class="fieldDescription">Digital: 201-214, clear of all locals. Classic Cable: the iconic dial slots (25 Nick, 33 MTV, ...), moved when a local in your market uses one. CRT Analog UHF: 14, 16, 18, ... skipping UHF locals and their neighbours so adjacent channels do not interfere on an RF modulator.</div>
+                </div>
+                <div id="cableMarketInfo" class="fieldDescription" style="margin: 6px 0;"></div>
+                <div id="cablePresetList" style="margin: 12px 0;"></div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkCableFallbackToAll" checked />
+                        <span>If nothing in my library matches a channel's genre, play any library content on it</span>
+                    </label>
+                    <div class="fieldDescription">On keeps every channel playable with a small library (MTV may then show non-music shows). Off makes the channel empty until matching content exists.</div>
+                </div>
+                <button is="emby-button" type="button" class="raised" id="btnApplyCablePresets"><span>Apply Cable Presets</span></button>
+                <div id="cableApplyStatus" class="fieldDescription" style="margin: 6px 0;"></div>
+
                 <h3>Curated FAST / IPTV Catalog (opt-in)</h3>
                 <div class="fieldDescription">Pick any free legal US FAST/IPTV sources to serve through the renumbering proxy (channels 1-99 stay reserved for locals). Nothing is enabled on fresh installs, and custom JSON entries above always take precedence for the same ID.</div>
                 <div id="catalogSourceList" style="margin: 12px 0;"></div>

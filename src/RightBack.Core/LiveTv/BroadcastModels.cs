@@ -26,6 +26,24 @@ namespace RightBack.Core.LiveTv
 
         public double DurationSeconds { get; set; }
 
+        /// <summary>Genres of the item itself (Emby metadata). Used by <see cref="ChannelContentFilter"/>.</summary>
+        public List<string> Genres { get; set; } = new List<string>();
+
+        /// <summary>Tags of the item itself.</summary>
+        public List<string> Tags { get; set; } = new List<string>();
+
+        /// <summary>Studios / networks of the item itself.</summary>
+        public List<string> Studios { get; set; } = new List<string>();
+
+        /// <summary>For episodes: genres of the series. Matched in addition to <see cref="Genres"/>.</summary>
+        public List<string> SeriesGenres { get; set; } = new List<string>();
+
+        /// <summary>For episodes: tags of the series.</summary>
+        public List<string> SeriesTags { get; set; } = new List<string>();
+
+        /// <summary>For episodes: studios / networks of the series.</summary>
+        public List<string> SeriesStudios { get; set; } = new List<string>();
+
         /// <summary>Saved WBRB Break chapter timestamps, in seconds from the start of the file.</summary>
         public List<double> BreakSeconds { get; set; } = new List<double>();
     }

@@ -5,6 +5,19 @@ using RightBack.Core.Encoding;
 
 namespace RightBack.Core.LiveTv
 {
+    /// <summary>Output profile of a live MPEG-TS stream.</summary>
+    public enum LiveTvStreamProfile
+    {
+        /// <summary>Source-resolution H.264 + AAC (the normal Emby / RightBack TV stream).</summary>
+        Default = 0,
+
+        /// <summary>
+        /// CRT / analog broadcast feed (Raspberry Pi Zero 2 W + PCM5102A DAC): 720x480 NTSC, 4:3 display
+        /// aspect ratio, 29.97 fps, H.264 Main L3.1 at 2-3 Mbps, AAC 48 kHz. Selected with ?profile=crt.
+        /// </summary>
+        CrtNtsc = 1
+    }
+
     /// <summary>
     /// Builds the ffmpeg command lines used by the virtual Live TV streamer. Pure string logic, no
     /// process handling, so it can be unit-tested.
@@ -28,6 +41,48 @@ namespace RightBack.Core.LiveTv
 
         public const int DefaultHlsListSize = 6;
 
+        /// <summary>Query value that selects <see cref="LiveTvStreamProfile.CrtNtsc"/>.</summary>
+        public const string CrtProfileQueryValue = "crt";
+
+        /// <summary>Frame size of the CRT NTSC profile.</summary>
+        public const int CrtWidth = 720;
+
+        public const int CrtHeight = 480;
+
+        /// <summary>
+        /// Video filter chain of the CRT NTSC profile. Always lands on exactly 720x480 with SAR 8:9 (so the
+        /// display aspect ratio is 4:3) at 29.97 fps, and never crops:
+        /// 1) make the source square-pixel (scale by its own SAR), 2) fit it inside a 640x480 square-pixel 4:3
+        /// box (letterbox for 16:9, pillarbox for narrower), 3) stretch the width by 9/8 into NTSC's 720 wide
+        /// non-square pixels, 4) pad with black to 720x480, 5) tag SAR 8:9, 6) 30000/1001 fps.
+        /// A plain scale=720:480:force_original_aspect_ratio=decrease would squeeze 16:9 pictures 11% too narrow,
+        /// because NTSC pixels are 8:9, so step 3 corrects for that. Uses only filters and options present in ffmpeg 4.3 to 7.x.
+        /// </summary>
+        public const string CrtVideoFilter =
+            "scale=trunc(iw*sar/2)*2:ih,setsar=1,"
+            + "scale=640:480:force_original_aspect_ratio=decrease:force_divisible_by=2,"
+            + "scale=trunc(iw*9/8/2)*2:ih,"
+            + "pad=720:480:(ow-iw)/2:(oh-ih)/2:black,"
+            + "setsar=8/9,fps=30000/1001";
+
+        /// <summary>Maps the ?profile= query value to a profile. Blank, "default" or unknown values give <see cref="LiveTvStreamProfile.Default"/>.</summary>
+        public static LiveTvStreamProfile ParseProfile(string value)
+        {
+            var v = (value ?? string.Empty).Trim().ToLowerInvariant();
+            if (v == CrtProfileQueryValue || v == "crt-ntsc" || v == "ntsc")
+            {
+                return LiveTvStreamProfile.CrtNtsc;
+            }
+            return LiveTvStreamProfile.Default;
+        }
+
+        /// <summary>Relative stream path of a channel, with ?profile=crt for the CRT profile.</summary>
+        public static string BuildStreamPath(string channelId, LiveTvStreamProfile profile = LiveTvStreamProfile.Default)
+        {
+            var path = "/RightBack/LiveTv/stream/" + (channelId ?? string.Empty);
+            return profile == LiveTvStreamProfile.CrtNtsc ? path + "?profile=" + CrtProfileQueryValue : path;
+        }
+
         /// <summary>
         /// Arguments for one show / break / slice, written as MPEG-TS to stdout. Not paced with -re.
         /// </summary>
@@ -35,7 +90,8 @@ namespace RightBack.Core.LiveTv
         /// <param name="seekSeconds">Seek into the input (ignored when 0.05s or less).</param>
         /// <param name="durationSeconds">How much to play.</param>
         /// <param name="timelineOffsetSeconds">Output timestamp offset so timestamps keep rising across segments (ignored when 0 or less).</param>
-        public static string BuildSegmentArguments(string mediaPath, double seekSeconds, double durationSeconds, double timelineOffsetSeconds)
+        /// <param name="profile">Output profile. <see cref="LiveTvStreamProfile.CrtNtsc"/> gives the 720x480 NTSC 4:3 CRT feed.</param>
+        public static string BuildSegmentArguments(string mediaPath, double seekSeconds, double durationSeconds, double timelineOffsetSeconds, LiveTvStreamProfile profile = LiveTvStreamProfile.Default)
         {
             var ci = CultureInfo.InvariantCulture;
             var sb = new StringBuilder();
@@ -47,11 +103,24 @@ namespace RightBack.Core.LiveTv
             sb.Append(" -i ").Append(FillerFormatAuditor.Quote(mediaPath));
             sb.Append(" -t ").Append(durationSeconds.ToString("0.###", ci));
             sb.Append(" -map 0:v:0 -map 0:a:0? -threads 2");
-            sb.Append(" -c:v libx264 -preset ultrafast -tune zerolatency -crf 23 -pix_fmt yuv420p");
-            sb.Append(" -bf 0 -g ").Append(GopFrames.ToString(ci)).Append(" -sc_threshold 0");
-            // A keyframe every second whatever the frame rate, so 2-second HLS segments never run long (24 fps would otherwise give 2.5s).
-            sb.Append(" -force_key_frames \"expr:gte(t,n_forced*1)\"");
-            sb.Append(" -c:a aac -b:a 160k -ac 2 -ar 48000");
+            bool crt = profile == LiveTvStreamProfile.CrtNtsc;
+            if (crt)
+            {
+                sb.Append(" -vf \"").Append(CrtVideoFilter).Append('"');
+                sb.Append(" -c:v libx264 -profile:v main -level 3.1 -preset ultrafast -tune zerolatency");
+                sb.Append(" -bf 0 -g ").Append(GopFrames.ToString(ci)).Append(" -sc_threshold 0");
+                sb.Append(" -force_key_frames \"expr:gte(t,n_forced*1)\"");
+                sb.Append(" -b:v 2500k -maxrate 3000k -bufsize 6000k -pix_fmt yuv420p");
+                sb.Append(" -c:a aac -b:a 128k -ac 2 -ar 48000");
+            }
+            else
+            {
+                sb.Append(" -c:v libx264 -preset ultrafast -tune zerolatency -crf 23 -pix_fmt yuv420p");
+                sb.Append(" -bf 0 -g ").Append(GopFrames.ToString(ci)).Append(" -sc_threshold 0");
+                // A keyframe every second whatever the frame rate, so 2-second HLS segments never run long (24 fps would otherwise give 2.5s).
+                sb.Append(" -force_key_frames \"expr:gte(t,n_forced*1)\"");
+                sb.Append(" -c:a aac -b:a 160k -ac 2 -ar 48000");
+            }
             if (timelineOffsetSeconds > 0)
             {
                 sb.Append(" -output_ts_offset ").Append(timelineOffsetSeconds.ToString("0.###", ci));

@@ -30,6 +30,7 @@ namespace RightBack.Emby.LiveTv
         private readonly Action _onClose;
         private readonly RollingDebugLog _log;
         private readonly MpegTsPacer _pacer;
+        private readonly LiveTvStreamProfile _profile;
 
         private int _index;
         private Process _process;
@@ -40,8 +41,9 @@ namespace RightBack.Emby.LiveTv
         private int _failedInARow;
         private bool _segmentProducedOutput;
 
-        public LiveTvMpegTsStream(LivePlaybackPlan plan, string ffmpegPath, CancellationToken token, Action onClose, RollingDebugLog log)
+        public LiveTvMpegTsStream(LivePlaybackPlan plan, string ffmpegPath, CancellationToken token, Action onClose, RollingDebugLog log, LiveTvStreamProfile profile = LiveTvStreamProfile.Default)
         {
+            _profile = profile;
             _queue = plan.Queue ?? new List<BroadcastSegment>();
             _firstSeek = plan.SeekSeconds;
             _firstRemaining = plan.CurrentSegmentRemainingSeconds;
@@ -151,7 +153,7 @@ namespace RightBack.Emby.LiveTv
 
         private bool StartProcess(BroadcastSegment seg, double seek, double duration)
         {
-            var args = LiveTvFfmpegArgs.BuildSegmentArguments(seg.MediaPath, seek, duration, _timeline);
+            var args = LiveTvFfmpegArgs.BuildSegmentArguments(seg.MediaPath, seek, duration, _timeline, _profile);
 
             var psi = new ProcessStartInfo
             {

@@ -36,8 +36,20 @@ namespace RightBack.Emby.LiveTv
         {
             ContentCache.Ttl = TimeSpan.FromSeconds(config?.LiveTvContentCacheSeconds ?? ChannelContentCache.DefaultTtlSeconds);
             var prefix = string.IsNullOrWhiteSpace(config?.BreakChapterLabel) ? BreakMark.DefaultLabel : config.BreakChapterLabel;
-            var key = channel.Id + "|" + (channel.IncludesEpisodes ? "E" : "") + (channel.IncludesMovies ? "M" : "") + "|" + prefix;
-            return ContentCache.GetOrLoad(key, () => LoadContentUncached(channel, config));
+            var key = channel.Id + "|" + (channel.IncludesEpisodes ? "E" : "") + (channel.IncludesMovies ? "M" : "") + "|" + prefix + "|" + ChannelContentFilter.Signature(channel);
+            return ContentCache.GetOrLoad(key, () => LoadContentFiltered(channel, config));
+        }
+
+        /// <summary>Loads the channel's content, then applies the genre / tag / studio filter (strict, or fallback to all when the channel allows it).</summary>
+        private List<LiveTvContentItem> LoadContentFiltered(VirtualChannelDefinition channel, PluginConfiguration config)
+        {
+            var all = LoadContentUncached(channel, config);
+            var filtered = ChannelContentFilter.Apply(all, channel);
+            if (filtered.Note != null)
+            {
+                Plugin.Instance?.DebugLog.Info("livetv", filtered.Note);
+            }
+            return filtered.Items;
         }
 
         private List<LiveTvContentItem> LoadContentUncached(VirtualChannelDefinition channel, PluginConfiguration config)
@@ -58,6 +70,8 @@ namespace RightBack.Emby.LiveTv
                 MediaTypes = new[] { MediaType.Video }
             });
             var prefix = string.IsNullOrWhiteSpace(config?.BreakChapterLabel) ? BreakMark.DefaultLabel : config.BreakChapterLabel;
+            bool filterActive = ChannelContentFilter.HasFilters(channel);
+            var seriesCache = new Dictionary<string, BaseItem>(StringComparer.Ordinal);
 
             foreach (var item in items)
             {
@@ -78,11 +92,24 @@ namespace RightBack.Emby.LiveTv
                     MediaPath = item.Path,
                     DurationSeconds = duration
                 };
+                c.Genres = ToList(item.Genres);
+                c.Tags = ToList(item.Tags);
+                c.Studios = ToList(item.Studios);
                 var ep = item as Episode;
                 if (ep != null)
                 {
                     c.SeriesName = ep.SeriesName;
                     c.EpisodeTitle = ep.Name;
+                    if (filterActive)
+                    {
+                        var series = GetSeries(ep, seriesCache);
+                        if (series != null)
+                        {
+                            c.SeriesGenres = ToList(series.Genres);
+                            c.SeriesTags = ToList(series.Tags);
+                            c.SeriesStudios = ToList(series.Studios);
+                        }
+                    }
                 }
                 try
                 {
@@ -105,6 +132,41 @@ namespace RightBack.Emby.LiveTv
                 result.Add(c);
             }
             return result;
+        }
+
+        private static List<string> ToList(string[] values)
+        {
+            var list = new List<string>();
+            if (values != null)
+            {
+                foreach (var v in values)
+                {
+                    if (!string.IsNullOrWhiteSpace(v))
+                    {
+                        list.Add(v);
+                    }
+                }
+            }
+            return list;
+        }
+
+        private static BaseItem GetSeries(Episode ep, Dictionary<string, BaseItem> cache)
+        {
+            try
+            {
+                var key = ep.SeriesName ?? string.Empty;
+                BaseItem series;
+                if (!cache.TryGetValue(key, out series))
+                {
+                    series = ep.Series;
+                    cache[key] = series;
+                }
+                return series;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
         }
 
         public VirtualChannelScheduler CreateScheduler()
