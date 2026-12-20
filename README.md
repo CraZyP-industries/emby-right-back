@@ -72,7 +72,13 @@ dotnet build -c Release
 dotnet test
 ```
 
-The test suite has 225 xUnit tests in `tests/RightBack.Core.Tests`.
+The test suite has 263 xUnit tests in `tests/RightBack.Core.Tests`.
+
+## Roadmap
+
+- **Emby Live TV virtual channels (M3U / HLS):** Stitch episode segments and filler clips on the fly into virtual Live TV channels so you can watch shows with commercials directly inside the stock Emby app guide.
+- **No-upscale filler encoder CLI / endpoint:** Wire `RightBack.Core/Encoding` into a runnable CLI command and plugin endpoint for pre-encoding filler clips without upscaling.
+- **Jellyfin v2:** Add a thin Jellyfin plugin host on top of the existing host-free `RightBack.Core`.
 
 ## License
 
