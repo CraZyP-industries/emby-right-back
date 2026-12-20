@@ -73,6 +73,10 @@ namespace RightBack.Emby.Api
         public string SourceName { get; set; }
         public string LogoUrl { get; set; }
         public string StreamUrl { get; set; }
+        /// <summary>Native HLS playlist path of a WBRB virtual channel (for AVPlayer). Null for other channels.</summary>
+        public string HlsPath { get; set; }
+        /// <summary>Absolute URL of the same playlist, without any api_key.</summary>
+        public string HlsUrl { get; set; }
         public string TvgId { get; set; }
         public string Health { get; set; }
         public bool IsLocal { get; set; }
@@ -234,7 +238,9 @@ namespace RightBack.Emby.Api
                     StreamUrl = streamUrl,
                     Health = StreamHealthStatus.Online.ToString(),
                     IsWbrbVirtual = true,
-                    HasEpg = true
+                    HasEpg = true,
+                    ChannelId = c.Id,
+                    HlsPath = LiveTvHls.BuildPlaylistPath(c.Id)
                 });
 
                 try
@@ -456,6 +462,7 @@ namespace RightBack.Emby.Api
                 TruncatedByMaxChannels = lineup.TruncatedByMaxChannels
             };
 
+            string lineupBaseUrl = BaseUrl();
             foreach (var ch in lineup.Channels)
             {
                 XmltvChannelNowNext nn = null;
@@ -473,6 +480,8 @@ namespace RightBack.Emby.Api
                     SourceName = ch.SourceName,
                     LogoUrl = ch.LogoUrl,
                     StreamUrl = ch.StreamUrl,
+                    HlsPath = ch.HlsPath,
+                    HlsUrl = string.IsNullOrEmpty(ch.HlsPath) ? null : lineupBaseUrl + ch.HlsPath,
                     TvgId = ch.TvgId,
                     Health = ch.Health,
                     IsLocal = ch.IsLocal,
