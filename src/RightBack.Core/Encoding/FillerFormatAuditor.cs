@@ -18,6 +18,9 @@ namespace RightBack.Core.Encoding
         /// <summary>File size in bytes, or -1 when unknown.</summary>
         public long FileSizeBytes { get; set; } = -1;
 
+        /// <summary>File last write time (UTC ticks) from the same stat as FileSizeBytes; 0 = unknown.</summary>
+        public long FileLastWriteUtcTicks { get; set; }
+
         /// <summary>False when no stream metadata is available yet (Emby has not probed the item).</summary>
         public bool HasStreamMetadata { get; set; }
 

@@ -57,6 +57,26 @@ namespace RightBack.Core.Encoding
             }
         }
 
+        /// <summary>Opens the file directly (no File.Exists stat) with a 512-byte buffer and checks it.</summary>
+        public static FastStartCheckResult CheckFileSmallBuffer(string path)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(path))
+                {
+                    return Result(FastStartStatus.Unreadable, "File is missing.");
+                }
+                using (var s = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 512, FileOptions.None))
+                {
+                    return Check(s);
+                }
+            }
+            catch (Exception ex)
+            {
+                return Result(FastStartStatus.Unreadable, "Could not read file: " + ex.Message);
+            }
+        }
+
         public static FastStartCheckResult Check(Stream stream)
         {
             if (stream == null || !stream.CanRead || !stream.CanSeek)

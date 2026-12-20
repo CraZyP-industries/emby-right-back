@@ -185,6 +185,7 @@ namespace RightBack.Emby.Encoding
                     return info;
                 }
                 info.FileSizeBytes = fi.Length;
+                info.FileLastWriteUtcTicks = fi.LastWriteTimeUtc.Ticks;
                 if (fi.Length == 0)
                 {
                     return info;

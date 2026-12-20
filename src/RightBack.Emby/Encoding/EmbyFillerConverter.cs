@@ -252,6 +252,7 @@ namespace RightBack.Emby.Encoding
                 if (fi.Exists)
                 {
                     info.FileSizeBytes = fi.Length;
+                    info.FileLastWriteUtcTicks = fi.LastWriteTimeUtc.Ticks;
                 }
             }
             catch (Exception)
@@ -313,7 +314,9 @@ namespace RightBack.Emby.Encoding
             {
                 return false;
             }
-            probe.HasFastStart = Mp4FastStartCache.GetOrCheckFile(path).HasFastStart;
+            probe.HasFastStart = (probe.FileSizeBytes >= 0 && probe.FileLastWriteUtcTicks != 0
+                ? Mp4FastStartCache.GetOrCheckFile(path, probe.FileSizeBytes, probe.FileLastWriteUtcTicks)
+                : Mp4FastStartCache.GetOrCheckFile(path)).HasFastStart;
             return true;
         }
 
@@ -327,35 +330,132 @@ namespace RightBack.Emby.Encoding
                 probe = await _ffprobe.ProbeAsync(clip.Path, ProbeTimeout, ct).ConfigureAwait(false);
                 audit = FillerFormatAuditor.Audit(probe, profile, clip.ItemId);
             }
-            if (checkFastStart && CheckFastStart(clip.Path, probe))
+            if (checkFastStart && NeedsFastStartCheck(audit.Status) && CheckFastStart(clip.Path, probe))
             {
                 audit = FillerFormatAuditor.Audit(probe, profile, clip.ItemId);
             }
             return new KeyValuePair<FillerAuditResult, MediaProbeInfo>(audit, probe);
         }
 
+        /// <summary>Only MP4 clips that are UniversalOk or NeedsRemux can change because of faststart; re-encoding writes +faststart anyway.</summary>
+        internal static bool NeedsFastStartCheck(FillerAuditStatus status)
+        {
+            return status == FillerAuditStatus.UniversalOk || status == FillerAuditStatus.NeedsRemux;
+        }
+
+        private static readonly object CacheFileLock = new object();
+        private static bool _cacheLoaded;
+
+        private string FastStartCachePath => Path.Combine(_plugin.DataFolderPath ?? string.Empty, "faststart-cache.json");
+
+        /// <summary>Loads the saved faststart cache once per server run.</summary>
+        private void EnsureFastStartCacheLoaded()
+        {
+            if (_cacheLoaded)
+            {
+                return;
+            }
+            lock (CacheFileLock)
+            {
+                if (_cacheLoaded)
+                {
+                    return;
+                }
+                Mp4FastStartCache.LoadFromFile(FastStartCachePath);
+                _cacheLoaded = true;
+            }
+        }
+
+        private void SaveFastStartCacheIfChanged()
+        {
+            if (Mp4FastStartCache.UnsavedMisses <= 0)
+            {
+                return;
+            }
+            lock (CacheFileLock)
+            {
+                if (!Mp4FastStartCache.SaveToFile(FastStartCachePath))
+                {
+                    _log?.Warn("filler-compat", "Could not save faststart cache.");
+                }
+            }
+        }
+
+        private sealed class AuditWork
+        {
+            public FillerCompatItem Clip;
+            public MediaProbeInfo Probe;
+            public FillerAuditResult Audit;
+        }
+
         public async Task<FillerAuditResponse> AuditLibraryAsync(string profileName, bool probeUnprobed, int maxProbe, int limit, CancellationToken ct, bool checkFastStart = true)
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var profile = FillerCompatProfiles.Resolve(string.IsNullOrWhiteSpace(profileName) ? _config.FillerConvertProfile : profileName);
+            if (checkFastStart)
+            {
+                EnsureFastStartCacheLoaded();
+            }
             List<string> roots;
             var clips = ListFillerItems(out roots);
             var summary = new FillerAuditSummary();
             var response = new FillerAuditResponse { Profile = profile.Name, LibraryName = LibraryName };
             int probed = 0;
-            var flagged = new List<FillerAuditItemDto>();
-            var ok = new List<FillerAuditItemDto>();
+            var work = new List<AuditWork>(clips.Count);
+
+            // Pass 1: one FromEmby read per clip, plus optional ffprobe for unprobed clips.
             foreach (var clip in clips)
             {
                 ct.ThrowIfCancellationRequested();
-                var embyProbe = FromEmby(clip);
-                var pre = FillerFormatAuditor.Audit(embyProbe, profile, clip.ItemId);
-                bool useProbe = probeUnprobed && pre.Status == FillerAuditStatus.Unprobed && probed < maxProbe;
-                if (useProbe) probed++;
-                var pair = await AuditAsync(clip, profile, useProbe, ct, checkFastStart).ConfigureAwait(false);
-                summary.Add(pair.Key, pair.Value);
-                var dto = ToDto(clip, pair.Key);
-                if (pair.Key.Status == FillerAuditStatus.UniversalOk) ok.Add(dto); else flagged.Add(dto);
+                var probe = FromEmby(clip);
+                var audit = FillerFormatAuditor.Audit(probe, profile, clip.ItemId);
+                if (probeUnprobed && audit.Status == FillerAuditStatus.Unprobed && probed < maxProbe
+                    && probe.FileExists && probe.FileSizeBytes != 0)
+                {
+                    probed++;
+                    probe = await _ffprobe.ProbeAsync(clip.Path, ProbeTimeout, ct).ConfigureAwait(false);
+                    audit = FillerFormatAuditor.Audit(probe, profile, clip.ItemId);
+                }
+                work.Add(new AuditWork { Clip = clip, Probe = probe, Audit = audit });
+            }
+
+            // Pass 2: bounded parallel faststart header checks for MP4/M4V clips that can change.
+            if (checkFastStart)
+            {
+                var toCheck = new List<AuditWork>();
+                foreach (var w in work)
+                {
+                    var path = w.Clip.Path ?? string.Empty;
+                    bool mp4 = path.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".m4v", StringComparison.OrdinalIgnoreCase);
+                    if (mp4 && w.Probe != null && w.Probe.FileExists && w.Probe.FileSizeBytes > 0 && NeedsFastStartCheck(w.Audit.Status))
+                    {
+                        toCheck.Add(w);
+                    }
+                }
+                System.Threading.Tasks.Parallel.ForEach(toCheck, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 8, CancellationToken = ct }, w =>
+                {
+                    var r = w.Probe.FileLastWriteUtcTicks != 0
+                        ? Mp4FastStartCache.GetOrCheckFile(w.Clip.Path, w.Probe.FileSizeBytes, w.Probe.FileLastWriteUtcTicks)
+                        : Mp4FastStartCache.GetOrCheckFile(w.Clip.Path);
+                    w.Probe.HasFastStart = r.HasFastStart;
+                });
+                foreach (var w in toCheck)
+                {
+                    if (w.Probe.HasFastStart == false)
+                    {
+                        w.Audit = FillerFormatAuditor.Audit(w.Probe, profile, w.Clip.ItemId);
+                    }
+                }
+                SaveFastStartCacheIfChanged();
+            }
+
+            var flagged = new List<FillerAuditItemDto>();
+            var ok = new List<FillerAuditItemDto>();
+            foreach (var w in work)
+            {
+                summary.Add(w.Audit, w.Probe);
+                var dto = ToDto(w.Clip, w.Audit);
+                if (w.Audit.Status == FillerAuditStatus.UniversalOk) ok.Add(dto); else flagged.Add(dto);
             }
             response.Total = summary.Total;
             response.UniversalOk = summary.UniversalOk;
@@ -385,7 +485,8 @@ namespace RightBack.Emby.Encoding
                 response.Message = "No video items found in library '" + LibraryName + "'.";
             }
             _log?.Info("filler-compat", "Audit (" + profile.Name + "): total " + response.Total + ", ok " + response.UniversalOk + ", remux " + response.NeedsRemux
-                + ", reencode " + response.NeedsReencode + ", unprobed " + response.Unprobed + ", corrupt " + response.Corrupt);
+                + ", reencode " + response.NeedsReencode + ", unprobed " + response.Unprobed + ", corrupt " + response.Corrupt
+                + (checkFastStart ? ", faststart cache hits " + Mp4FastStartCache.Hits + ", misses " + Mp4FastStartCache.Misses : ", faststart check off"));
             return response;
         }
 
@@ -414,6 +515,7 @@ namespace RightBack.Emby.Encoding
         public async Task<FillerConvertRunResult> ConvertAsync(string itemId, string profileName, int maxItems, bool dryRun, bool quarantine, CancellationToken ct)
         {
             var profile = FillerCompatProfiles.Resolve(string.IsNullOrWhiteSpace(profileName) ? _config.FillerConvertProfile : profileName);
+            EnsureFastStartCacheLoaded();
             var run = new FillerConvertRunResult { DryRun = dryRun, Profile = profile.Name, Quarantine = quarantine };
             var clips = new List<FillerCompatItem>();
             List<string> roots;
@@ -493,6 +595,7 @@ namespace RightBack.Emby.Encoding
             run.Summary = "Filler convert (" + profile.Name + ", " + (dryRun ? "dry run" : "apply") + "): considered " + run.Considered
                 + ", skipped " + run.Skipped + ", planned " + run.DryRunPlanned + ", converted " + run.ConvertedAndReplaced
                 + ", quarantined " + run.Quarantined + ", failed " + run.FailedKeptOriginal;
+            SaveFastStartCacheIfChanged();
             _plugin.LastFillerConvertSummary = run.Summary;
             _log?.Info("filler-compat", run.Summary);
             return run;

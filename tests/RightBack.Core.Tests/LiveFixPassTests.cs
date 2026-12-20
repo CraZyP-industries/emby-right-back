@@ -2,6 +2,7 @@ using RightBack.Core.Encoding;
 
 namespace RightBack.Core.Tests;
 
+[Collection("faststart-cache")]
 public class LiveFixPassTests
 {
     private static byte[] Box(string type, int payload)
