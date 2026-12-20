@@ -18,6 +18,9 @@ namespace RightBack.Core.Encoding
         /// <summary>File size in bytes, or -1 when unknown.</summary>
         public long FileSizeBytes { get; set; } = -1;
 
+        /// <summary>File last write time (UTC ticks) from the same stat as FileSizeBytes; 0 = unknown.</summary>
+        public long FileLastWriteUtcTicks { get; set; }
+
         /// <summary>False when no stream metadata is available yet (Emby has not probed the item).</summary>
         public bool HasStreamMetadata { get; set; }
 
@@ -55,6 +58,9 @@ namespace RightBack.Core.Encoding
         public int? AudioSampleRate { get; set; }
 
         public double DurationSeconds { get; set; }
+
+        /// <summary>MP4 faststart: true = moov before mdat, false = mdat before moov, null = not checked/unknown.</summary>
+        public bool? HasFastStart { get; set; }
 
         /// <summary>Where the metadata came from: "emby" or "ffprobe".</summary>
         public string Source { get; set; }
@@ -290,6 +296,12 @@ namespace RightBack.Core.Encoding
                 r.Status = FillerAuditStatus.Unprobed;
                 r.Reasons.Clear();
                 r.Reasons.Add("Pixel format unknown; probe with ffprobe.");
+                return r;
+            }
+            if (streamsOk && mp4 && probe.HasFastStart == false)
+            {
+                r.Status = FillerAuditStatus.NeedsRemux;
+                r.Reasons.Add("missing_faststart: moov box is after mdat; stream-copy remux with +faststart.");
                 return r;
             }
             if (streamsOk && mp4)
