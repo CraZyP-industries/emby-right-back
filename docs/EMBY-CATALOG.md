@@ -27,7 +27,7 @@ Based on Emby's developer guide (<https://dev.emby.media/doc/plugins/dev/Getting
 4. **Create the package** at <https://plugins.emby.tv/admin/packages.html> with the values from `meta/emby-catalog-entry.json`:
    - Name, GUID, short description and overview (HTML)
    - Website and source links
-   - A 16:9 thumbnail and one or more preview images (not in the repo yet)
+   - A 16:9 thumbnail and one or more preview images (ready in `meta/assets/`)
    - Target System: `Server`. Package Type: `Userinstalled`. Category: `Live TV`
    - Target File Name: `RightBack.Emby.dll`
 5. **Add a version.** Use the exact assembly version (`1.6.0.0`), the release class (Dev, Beta or Release), the changelog text, the required server version (`4.8.0.0`) and upload the DLL.
