@@ -114,7 +114,7 @@ public class CableMarketCatalogTests
     [Fact]
     public void EveryProvider_ListsAll14Presets_WithUniquePositiveNumbers()
     {
-        foreach (var dma in new[] { "501", "602", "506", "511", "999" })
+        foreach (var dma in new[] { "501", "602", "506", "511", "504", "803", "999" })
         {
             foreach (var p in CableMarketCatalog.GetProvidersForMarket(dma))
             {
@@ -133,7 +133,7 @@ public class CableMarketCatalogTests
     public void DifferentMarkets_ProduceDifferentAuthenticDials()
     {
         var ny = Classic("12590", null);          // Classic Cablevision Hudson Valley (default)
-        var chicago = Classic("60601", null);     // Xfinity Chicago
+        var chicago = Classic("60601", "xfinity-chicago");     // Xfinity Chicago (2026)
         var boston = Classic("02108", null);      // Xfinity Boston
         var dc = Classic("20001", null);          // Fios DC
 
@@ -155,7 +155,7 @@ public class CableMarketCatalogTests
     [Fact]
     public void ProviderFromAnotherMarket_IsIgnored()
     {
-        Assert.Equal("xfinity-chicago", CableMarketCatalog.ResolveProvider("602", "fios-ny").ProviderId);
+        Assert.Equal("comcast-chicago-classic", CableMarketCatalog.ResolveProvider("602", "fios-ny").ProviderId);
         Assert.False(CableMarketCatalog.IsProviderForMarket("602", "fios-ny"));
         Assert.True(CableMarketCatalog.IsProviderForMarket("501", "spectrum-nyc"));
         Assert.True(CableMarketCatalog.IsProviderForMarket("602", CableMarketCatalog.NationalProviderId));
@@ -167,7 +167,6 @@ public class CableMarketCatalogTests
     [InlineData("")]
     [InlineData(null)]
     [InlineData("abc")]
-    [InlineData("803")]
     public void UnknownDma_FallsBackToNationalClassicCable(string? dma)
     {
         var providers = CableMarketCatalog.GetProvidersForMarket(dma!);
@@ -227,7 +226,7 @@ public class CableMarketCatalogTests
         // Xfinity Chicago has TNT on 32, which is also a local UHF station in the Chicago lineup.
         var locals = LocalsFor("60601");
         Assert.Contains("32", locals);
-        var tnt = Classic("60601", null)["tnt"];
+        var tnt = Classic("60601", "xfinity-chicago")["tnt"];
         Assert.NotEqual("32", tnt);
     }
 

@@ -28,7 +28,6 @@ namespace RightBack.Emby.Api
 
     public class LiveTvHlsService : IService, IRequiresRequest
     {
-        private static readonly TimeSpan PlaylistWait = TimeSpan.FromSeconds(5);
 
         private readonly ILibraryManager _libraryManager;
         private readonly IItemRepository _itemRepository;
@@ -128,31 +127,31 @@ namespace RightBack.Emby.Api
             return result;
         }
 
-        /// <summary>Waits (up to about 5 seconds on a cold start) for the first segments to be written.</summary>
+        /// <summary>
+        /// Cold start: holds the first response until the playlist lists 3 segments (Apple TV AVPlayer needs that to
+        /// detect the playlist type), or until the safety timeout, then serves whatever valid playlist exists.
+        /// A warm session already has 3 or more segments and answers on the first read.
+        /// </summary>
         private static string WaitForPlaylist(LiveTvHlsSession session)
         {
             var started = DateTime.UtcNow;
             string last = null;
-            while (DateTime.UtcNow - started < PlaylistWait)
+            while (true)
             {
                 var text = TryReadPlaylist(session.PlaylistPath);
                 if (text != null)
                 {
                     last = text;
-                    int segments = CountSegments(text);
-                    // Two segments is the comfortable minimum for a live player, but do not hold up a channel change for long.
-                    if (segments >= 2 || (segments >= 1 && DateTime.UtcNow - started > TimeSpan.FromSeconds(2.5)))
-                    {
-                        return text;
-                    }
                 }
-                if (!session.IsAlive && text == null && DateTime.UtcNow - started > TimeSpan.FromSeconds(1))
+                switch (HlsPlaylistReadiness.Decide(text, DateTime.UtcNow - started, session.IsAlive))
                 {
-                    break;
+                    case HlsReadinessDecision.Serve:
+                        return text;
+                    case HlsReadinessDecision.GiveUp:
+                        return null;
                 }
-                Thread.Sleep(100);
+                Thread.Sleep(HlsPlaylistReadiness.PollIntervalMilliseconds);
             }
-            return last != null && CountSegments(last) >= 1 ? last : null;
         }
 
         private static string TryReadPlaylist(string path)
@@ -177,19 +176,6 @@ namespace RightBack.Emby.Api
             {
                 return null;
             }
-        }
-
-        private static int CountSegments(string playlist)
-        {
-            int count = 0;
-            foreach (var line in playlist.Split('\n'))
-            {
-                if (line.StartsWith("#EXTINF", StringComparison.Ordinal))
-                {
-                    count++;
-                }
-            }
-            return count;
         }
 
         private object GetSegment(string channelId, string file)
