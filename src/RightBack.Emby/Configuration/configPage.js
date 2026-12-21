@@ -90,22 +90,53 @@ define(['loading'], function (loading) {
         return ids.join(',');
     }
 
-    var cableState = { presets: [] };
+    var cableState = { presets: [], providerId: '' };
 
     function cableUrl(page) {
         var mode = page.querySelector('#selCableNumberingMode').value || 'digital';
+        var provider = page.querySelector('#selCableProvider').value || '';
         var zip = (page.querySelector('#txtDefaultZipCode').value || '').trim();
         var dma = (page.querySelector('#txtDefaultDmaOverride').value || '').trim();
         var q = 'mode=' + encodeURIComponent(mode);
+        if (provider) q += '&provider=' + encodeURIComponent(provider);
         if (zip) q += '&zip=' + encodeURIComponent(zip);
         else if (dma) q += '&dma=' + encodeURIComponent(dma);
         return ApiClient.getUrl('RightBack/LiveTv/CablePresets?' + q);
     }
 
-    function renderCablePresets(page, resp) {
+    function renderCableProviders(page, resp) {
+        var sel = page.querySelector('#selCableProvider');
+        if (!sel) return;
+        var list = (resp && (resp.AvailableProviders || resp.availableProviders)) || [];
+        var selected = (resp && (resp.SelectedProviderId || resp.selectedProviderId)) || '';
+        sel.innerHTML = '';
+        list.forEach(function (p) {
+            var opt = document.createElement('option');
+            opt.value = p.ProviderId || p.providerId;
+            var name = p.ProviderName || p.providerName || opt.value;
+            opt.textContent = name + ((p.IsDefault || p.isDefault) && list.length > 1 ? ' (default)' : '');
+            sel.appendChild(opt);
+        });
+        if (list.length === 0) {
+            var none = document.createElement('option');
+            none.value = '';
+            none.textContent = 'National Classic Cable';
+            sel.appendChild(none);
+        }
+        sel.value = selected;
+        cableState.providerId = selected;
+        var info = page.querySelector('#cableProviderInfo');
+        if (info) {
+            var note = (resp && (resp.SelectedProviderNote || resp.selectedProviderNote)) || '';
+            info.textContent = selected ? ('Dial source: ' + note) : '';
+        }
+    }
+
+    function renderCablePresets(page, resp, preferSuggested) {
         var container = page.querySelector('#cablePresetList');
         if (!container) return;
         container.innerHTML = '';
+        renderCableProviders(page, resp);
         cableState.presets = (resp && (resp.Presets || resp.presets)) || [];
         var market = resp && (resp.MarketName || resp.marketName);
         var locals = (resp && (resp.MarketLocalNumbers || resp.marketLocalNumbers)) || [];
@@ -146,7 +177,7 @@ define(['loading'], function (loading) {
             num.setAttribute('data-suggested', suggested);
             num.setAttribute('aria-label', 'Channel number for ' + (p.Name || id));
             num.style.width = '5em';
-            num.value = (enabled && current) ? current : suggested;
+            num.value = (!preferSuggested && enabled && current) ? current : suggested;
             wrap.appendChild(num);
 
             var desc = document.createElement('div');
@@ -158,10 +189,10 @@ define(['loading'], function (loading) {
         });
     }
 
-    function loadCablePresets(page) {
+    function loadCablePresets(page, preferSuggested) {
         if (!(ApiClient.getJSON && ApiClient.getUrl)) return;
         ApiClient.getJSON(cableUrl(page)).then(function (resp) {
-            renderCablePresets(page, resp);
+            renderCablePresets(page, resp, !!preferSuggested);
         }).catch(function () {
             var info = page.querySelector('#cableMarketInfo');
             if (info) info.textContent = 'Could not load the cable presets (admin login required).';
@@ -184,6 +215,7 @@ define(['loading'], function (loading) {
         var dma = (page.querySelector('#txtDefaultDmaOverride').value || '').trim();
         var body = {
             Mode: page.querySelector('#selCableNumberingMode').value || 'digital',
+            ProviderId: page.querySelector('#selCableProvider').value || '',
             PresetIds: ids,
             CustomNumbers: custom,
             RemoveUnselected: true,
@@ -290,13 +322,18 @@ define(['loading'], function (loading) {
         });
 
         view.querySelector('#selCableNumberingMode').addEventListener('change', function () {
-            loadCablePresets(view);
+            loadCablePresets(view, true);
+        });
+        view.querySelector('#selCableProvider').addEventListener('change', function () {
+            loadCablePresets(view, true);
         });
         view.querySelector('#txtDefaultZipCode').addEventListener('change', function () {
-            loadCablePresets(view);
+            view.querySelector('#selCableProvider').value = '';
+            loadCablePresets(view, true);
         });
         view.querySelector('#txtDefaultDmaOverride').addEventListener('change', function () {
-            loadCablePresets(view);
+            view.querySelector('#selCableProvider').value = '';
+            loadCablePresets(view, true);
         });
         view.querySelector('#btnApplyCablePresets').addEventListener('click', function () {
             applyCablePresets(view);

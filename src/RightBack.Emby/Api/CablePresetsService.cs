@@ -20,6 +20,9 @@ namespace RightBack.Emby.Api
 
         [ApiMember(Name = "Mode", Description = "digital (200-299), classic-cable (market-aware) or crt-uhf (non-adjacent UHF)", DataType = "string", ParameterType = "query")]
         public string Mode { get; set; }
+
+        [ApiMember(Name = "Provider", Description = "Cable provider id for the home market (see AvailableProviders), for example optimum-hudson, spectrum-nyc or fios-ny. Blank = the saved or default provider.", DataType = "string", ParameterType = "query")]
+        public string Provider { get; set; }
     }
 
     [Route("/RightBack/LiveTv/CablePresets/Apply", "POST", Summary = "Merge selected cable presets into the virtual channel list without removing locals or custom channels (admin)")]
@@ -29,6 +32,9 @@ namespace RightBack.Emby.Api
         public string Zip { get; set; }
         public int? Dma { get; set; }
         public string Mode { get; set; }
+
+        /// <summary>Optional cable provider id of the home market (v1.2.1). When given it is also saved as the plugin's cable provider.</summary>
+        public string ProviderId { get; set; }
 
         /// <summary>Preset ids to enable, for example ["mtv","nickelodeon"].</summary>
         public List<string> PresetIds { get; set; }
@@ -58,6 +64,9 @@ namespace RightBack.Emby.Api
         public int DefaultDigitalNumber { get; set; }
         public int DefaultClassicCableNumber { get; set; }
 
+        /// <summary>The selected provider's real dial number for this preset (v1.2.1). Same as the national number when the market has no provider entry.</summary>
+        public int ProviderClassicNumber { get; set; }
+
         /// <summary>Number to use in the requested mode, already moved away from the home-market locals.</summary>
         public string SuggestedNumber { get; set; }
 
@@ -78,6 +87,13 @@ namespace RightBack.Emby.Api
         public string MarketName { get; set; }
         public string Mode { get; set; }
 
+        /// <summary>Cable providers for the resolved home market, primary first, National Classic Cable last.</summary>
+        public List<CableProviderDto> AvailableProviders { get; set; } = new List<CableProviderDto>();
+
+        public string SelectedProviderId { get; set; }
+        public string SelectedProviderName { get; set; }
+        public string SelectedProviderNote { get; set; }
+
         /// <summary>Local broadcast numbers of the home market (from the ZIP/DMA lineup).</summary>
         public List<string> MarketLocalNumbers { get; set; } = new List<string>();
 
@@ -86,6 +102,16 @@ namespace RightBack.Emby.Api
 
         public List<string> Notes { get; set; } = new List<string>();
         public List<CablePresetDto> Presets { get; set; } = new List<CablePresetDto>();
+    }
+
+    public sealed class CableProviderDto
+    {
+        public string ProviderId { get; set; }
+        public string ProviderName { get; set; }
+        public string MarketName { get; set; }
+        public string EraNote { get; set; }
+        public bool IsDefault { get; set; }
+        public bool IsNationalFallback { get; set; }
     }
 
     public sealed class CablePresetAssignmentDto
@@ -104,6 +130,8 @@ namespace RightBack.Emby.Api
         public string Mode { get; set; }
         public string MarketName { get; set; }
         public int? DmaCode { get; set; }
+        public string ProviderId { get; set; }
+        public string ProviderName { get; set; }
         public List<CablePresetAssignmentDto> Assignments { get; set; } = new List<CablePresetAssignmentDto>();
         public List<string> AddedIds { get; set; } = new List<string>();
         public List<string> UpdatedIds { get; set; } = new List<string>();
@@ -121,11 +149,27 @@ namespace RightBack.Emby.Api
     {
         private static PluginConfiguration Config => Plugin.Instance?.Configuration ?? new PluginConfiguration();
 
+        /// <summary>Provider for the home market: the requested one, else the saved one if it fits this market, else the market default.</summary>
+        internal static CableProviderLineup SelectProvider(int? dmaCode, string requestedId, string savedId)
+        {
+            var dma = dmaCode?.ToString(CultureInfo.InvariantCulture);
+            if (!string.IsNullOrWhiteSpace(requestedId))
+            {
+                return CableMarketCatalog.ResolveProvider(dma, requestedId);
+            }
+            if (CableMarketCatalog.IsProviderForMarket(dma, savedId))
+            {
+                return CableMarketCatalog.ResolveProvider(dma, savedId);
+            }
+            return CableMarketCatalog.ResolveProvider(dma, null);
+        }
+
         public object Get(GetRightBackCablePresets request)
         {
             var config = Config;
             var mode = CableChannelCatalog.ParseMode(request.Mode);
             var lineup = MarketLineupHelper.Resolve(Plugin.Instance, request.Zip, request.Dma);
+            var provider = SelectProvider(lineup.DmaCode, request.Provider, config.CableProviderId);
             var response = new CablePresetsResponse
             {
                 ZipCode = lineup.ZipCode,
@@ -134,6 +178,27 @@ namespace RightBack.Emby.Api
                 Mode = CableChannelCatalog.ModeToString(mode)
             };
             response.Notes.AddRange(lineup.Notes);
+            var dmaText = lineup.DmaCode?.ToString(CultureInfo.InvariantCulture);
+            var providers = CableMarketCatalog.GetProvidersForMarket(dmaText);
+            for (int i = 0; i < providers.Count; i++)
+            {
+                response.AvailableProviders.Add(new CableProviderDto
+                {
+                    ProviderId = providers[i].ProviderId,
+                    ProviderName = providers[i].ProviderName,
+                    MarketName = providers[i].IsNationalFallback ? (lineup.MarketName ?? providers[i].MarketName) : providers[i].MarketName,
+                    EraNote = providers[i].EraNote,
+                    IsDefault = i == 0,
+                    IsNationalFallback = providers[i].IsNationalFallback
+                });
+            }
+            response.SelectedProviderId = provider.ProviderId;
+            response.SelectedProviderName = provider.ProviderName;
+            response.SelectedProviderNote = provider.EraNote;
+            if (mode == CableNumberingMode.ClassicCable && provider.IsNationalFallback && lineup.DmaCode.HasValue)
+            {
+                response.Notes.Add("No cable provider entry for " + (lineup.MarketName ?? "this market") + " yet; using the National Classic Cable dial.");
+            }
             foreach (var s in lineup.Stations)
             {
                 if (!string.IsNullOrWhiteSpace(s.ChannelNumber))
@@ -141,6 +206,7 @@ namespace RightBack.Emby.Api
                     response.MarketLocalNumbers.Add(s.ChannelNumber.Trim());
                 }
             }
+            response.MarketLocalNumbers = VirtualChannelNumbering.DistinctNumbers(response.MarketLocalNumbers);
 
             var existing = VirtualChannelStore.Parse(config.LiveTvChannelsJson);
             var byId = new Dictionary<string, VirtualChannelDefinition>(StringComparer.OrdinalIgnoreCase);
@@ -154,7 +220,7 @@ namespace RightBack.Emby.Api
                     reserved.Add(c.Number.Trim());
                 }
             }
-            response.ReservedNumbers.AddRange(reserved);
+            response.ReservedNumbers.AddRange(VirtualChannelNumbering.DistinctNumbers(reserved));
 
             var all = new List<string>();
             foreach (var p in CableChannelCatalog.All)
@@ -162,7 +228,7 @@ namespace RightBack.Emby.Api
                 all.Add(p.Id);
             }
             var assigned = new Dictionary<string, CableChannelAssignment>(StringComparer.OrdinalIgnoreCase);
-            foreach (var a in CableChannelCatalog.Resolve(all, mode, reserved))
+            foreach (var a in CableChannelCatalog.Resolve(all, mode, reserved, null, provider))
             {
                 assigned[a.Preset.Id] = a;
             }
@@ -186,6 +252,7 @@ namespace RightBack.Emby.Api
                     IncludeTags = p.IncludeTags,
                     DefaultDigitalNumber = p.DefaultDigitalNumber,
                     DefaultClassicCableNumber = p.DefaultClassicCableNumber,
+                    ProviderClassicNumber = CableMarketCatalog.NumberFor(provider, p),
                     SuggestedNumber = a?.Number,
                     Shifted = a != null && a.Shifted,
                     Note = a?.Note,
@@ -202,6 +269,7 @@ namespace RightBack.Emby.Api
             var config = plugin.Configuration;
             var mode = CableChannelCatalog.ParseMode(request.Mode);
             var lineup = MarketLineupHelper.Resolve(plugin, request.Zip, request.Dma);
+            var provider = SelectProvider(lineup.DmaCode, request.ProviderId, config.CableProviderId);
 
             var marketLocals = new List<string>();
             foreach (var s in lineup.Stations)
@@ -220,19 +288,26 @@ namespace RightBack.Emby.Api
                 marketLocals,
                 request.CustomNumbers,
                 request.RemoveUnselected == true,
-                request.FallbackToAllWhenEmpty != false);
+                request.FallbackToAllWhenEmpty != false,
+                provider);
 
+            if (!string.IsNullOrWhiteSpace(request.ProviderId))
+            {
+                config.CableProviderId = provider.ProviderId;
+            }
             config.LiveTvChannelsJson = VirtualChannelStore.ToJson(result.Channels);
             plugin.UpdateConfiguration(config);
             plugin.DebugLog.Info("livetv", "Cable presets applied (" + CableChannelCatalog.ModeToString(mode) + "): added " + result.AddedIds.Count
                 + ", updated " + result.UpdatedIds.Count + ", removed " + result.RemovedIds.Count + ", skipped " + result.SkippedIds.Count
-                + ", market " + (lineup.DmaCode?.ToString(CultureInfo.InvariantCulture) ?? "-"));
+                + ", provider " + provider.ProviderId + ", market " + (lineup.DmaCode?.ToString(CultureInfo.InvariantCulture) ?? "-"));
 
             var response = new CablePresetsApplyResponse
             {
                 Mode = CableChannelCatalog.ModeToString(mode),
                 MarketName = lineup.MarketName,
                 DmaCode = lineup.DmaCode,
+                ProviderId = provider.ProviderId,
+                ProviderName = provider.ProviderName,
                 AddedIds = result.AddedIds,
                 UpdatedIds = result.UpdatedIds,
                 RemovedIds = result.RemovedIds,

@@ -102,6 +102,23 @@
 - **Settings page.** A new "Classic Cable Channel Presets" section has the numbering mode, a checkbox and an editable number for each preset, and an "Apply Cable Presets" button.
 - **Proxy collision protection.** The M3U renumbering proxy now reserves the number of every enabled virtual channel (locals, 101/102, cable presets, custom and user-adjusted numbers) plus disabled cable channels, so no FAST/IPTV channel can land on one.
 
+### Market-dependent cable dials (v1.2.1)
+
+- **Real hometown dials.** In `classic-cable` mode the numbers now come from your home market's actual cable provider, picked from your ZIP / DMA, instead of one national dial. Collision shifting is unchanged: a number used by a home-market local or a custom channel moves to the next free number, and anything you type over always wins. `digital` and `crt-uhf` modes are not affected by the provider.
+- **Provider picker.** The settings page has a **Cable Provider (Home Market)** dropdown beside the numbering mode. It follows your ZIP / DMA, and switching provider refreshes the editable numbers right away so you see the dial before you click Apply. The choice is saved as `CableProviderId` when you apply.
+- **Markets with provider data today:**
+
+| Market (DMA) | Providers (first = default) | Source |
+| --- | --- | --- |
+| New York / Hudson Valley (501, ZIP 12590) | Optimum Hudson Valley, Spectrum NYC, Verizon Fios NY | Optimum "Hudson" channel guide (eff. Jan 1 2026, cross-checked with Optimum Bronx, Dec 2026); Spectrum / TWC Southern Manhattan lineup (Dec 15 2026); Verizon Fios official channel guide (Aug 2017, Downstate NY) |
+| Chicago (602) | Comcast Xfinity Chicago | Xfinity Chicago Area 1 lineup, SD column (Dec 18 2026) |
+| Boston (506) | Comcast Xfinity Boston | Comcast lineup published by the City of Somerville, MA |
+| Washington, DC (511) | Verizon Fios DC | Verizon Fios official channel guide (Aug 2017, Washington Metro) |
+
+  Every other ZIP / DMA (including LA, Philadelphia, Dallas, Atlanta, San Francisco Bay Area and Miami until their lineups are verified) uses **National Classic Cable**, which is always the last entry in the provider list. Classic Movies is the HBO slot and Classic Sports is the ESPN slot.
+- **API.** `GET /RightBack/LiveTv/CablePresets?zip=12590&mode=classic-cable&provider=spectrum-nyc` also returns `AvailableProviders` (`ProviderId`, `ProviderName`, `MarketName`, `IsDefault`), `SelectedProviderId`, `SelectedProviderName` and a per-preset `ProviderClassicNumber`. `POST /RightBack/LiveTv/CablePresets/Apply` accepts an optional `ProviderId`.
+- **Fix.** `ReservedNumbers` and `MarketLocalNumbers` no longer repeat a number.
+
 ### Curated FAST/IPTV Catalog, Stream Health Verification & Native Client API (v1.1)
 - **User-selectable FAST/IPTV catalog:** Ships a curated catalog of 12 verified free legal US FAST/IPTV sources (`pluto`, `plex`, `xumo`, `tubi`, `tcl`, `localnow`, `pbs`, `lg`, `vizio`, `stirr`, `firetv`, `airy`) with non-overlapping channel bands (`5000+` through `29000+`), `broadcast` reservation (`1-99` protected for local channels), and matching XMLTV guide URLs. Disabled by default on fresh installs so users opt in via Settings (`EnabledCatalogSourceIds`); custom `M3uProxySourcesJson` entries always take precedence for the same ID.
   - `GET /RightBack/LiveTv/Proxy/Catalog`: full catalog with enabled/override status and caveats.

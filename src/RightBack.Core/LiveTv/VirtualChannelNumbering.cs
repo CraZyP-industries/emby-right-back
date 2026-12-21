@@ -7,6 +7,30 @@ namespace RightBack.Core.LiveTv
     /// <summary>Channel number helpers shared by the cable presets and the M3U proxy collision protection.</summary>
     public static class VirtualChannelNumbering
     {
+        /// <summary>Trims and de-duplicates numbers (case-insensitive), keeping first-seen order and dropping blanks.</summary>
+        public static List<string> DistinctNumbers(IEnumerable<string> numbers)
+        {
+            var result = new List<string>();
+            if (numbers == null)
+            {
+                return result;
+            }
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var n in numbers)
+            {
+                if (string.IsNullOrWhiteSpace(n))
+                {
+                    continue;
+                }
+                var t = n.Trim();
+                if (seen.Add(t))
+                {
+                    result.Add(t);
+                }
+            }
+            return result;
+        }
+
         /// <summary>Parses the major part of "4", "4.1" or "4-1". Returns false for blank or non-numeric text.</summary>
         public static bool TryParseMajor(string number, out int major)
         {
