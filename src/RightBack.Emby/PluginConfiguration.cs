@@ -237,6 +237,24 @@ namespace RightBack.Emby
         /// </summary>
         public string LiveTvTimeZoneId { get; set; } = string.Empty;
 
+        private string _liveTvHardwareAccelMode = "Auto";
+
+        /// <summary>v1.4: Hardware acceleration mode for Live TV streams: Auto (default), Software, Vaapi, Nvenc, Qsv.</summary>
+        public string LiveTvHardwareAccelMode
+        {
+            get { return _liveTvHardwareAccelMode; }
+            set { _liveTvHardwareAccelMode = RightBack.Core.LiveTv.HardwareAccelPlanner.FormatMode(RightBack.Core.LiveTv.HardwareAccelPlanner.ParseMode(value)); }
+        }
+
+        private string _liveTvVaapiDevicePath = RightBack.Core.LiveTv.HardwareAccelPlanner.DefaultVaapiDevicePath;
+
+        /// <summary>v1.4: Linux DRI render device path for VAAPI and QSV. Default /dev/dri/renderD128.</summary>
+        public string LiveTvVaapiDevicePath
+        {
+            get { return _liveTvVaapiDevicePath; }
+            set { _liveTvVaapiDevicePath = RightBack.Core.LiveTv.HardwareAccelPlanner.NormalizeVaapiDevicePath(value); }
+        }
+
         /// <summary>Cable provider chosen for the Classic Cable preset dial (v1.2.1), for example "optimum-hudson". Blank = the home market's default provider.</summary>
         public string CableProviderId { get; set; } = string.Empty;
 

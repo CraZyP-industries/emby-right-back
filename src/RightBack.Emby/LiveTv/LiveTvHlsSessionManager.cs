@@ -81,7 +81,7 @@ namespace RightBack.Emby.LiveTv
         }
 
         /// <summary>Returns the live session for a channel, starting one (and taking a stream slot) if needed.</summary>
-        public HlsStartStatus GetOrStart(string channelId, Func<LivePlaybackPlan> planFactory, string ffmpegPath, int maxStreams, RollingDebugLog log, out LiveTvHlsSession session)
+        public HlsStartStatus GetOrStart(string channelId, Func<LivePlaybackPlan> planFactory, string ffmpegPath, int maxStreams, RollingDebugLog log, out LiveTvHlsSession session, HardwareAccelResolution hwAccel = null, ChannelBugConfig bug = null)
         {
             session = null;
             lock (_sync)
@@ -126,7 +126,7 @@ namespace RightBack.Emby.LiveTv
                     int start;
                     _nextStartNumber.TryGetValue(channelId, out start);
                     var dir = Path.Combine(_baseDirectory, channelId + "-" + Guid.NewGuid().ToString("N"));
-                    created = new LiveTvHlsSession(channelId, dir, ffmpegPath, plan, start, restart || start > 0, release, log);
+                    created = new LiveTvHlsSession(channelId, dir, ffmpegPath, plan, start, restart || start > 0, release, log, hwAccel, bug);
                     created.Start();
                     _sessions[channelId] = created;
                     log?.Info("livetv-hls", "HLS session started on " + channelId + " (segment " + start + ")");

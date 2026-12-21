@@ -85,42 +85,96 @@ namespace RightBack.Core.LiveTv
 
         /// <summary>
         /// Arguments for one show / break / slice, written as MPEG-TS to stdout. Not paced with -re.
+        /// Uses Software (libx264) with no channel bug overlay (backwards-compatible overload).
         /// </summary>
-        /// <param name="mediaPath">Input file.</param>
-        /// <param name="seekSeconds">Seek into the input (ignored when 0.05s or less).</param>
-        /// <param name="durationSeconds">How much to play.</param>
-        /// <param name="timelineOffsetSeconds">Output timestamp offset so timestamps keep rising across segments (ignored when 0 or less).</param>
-        /// <param name="profile">Output profile. <see cref="LiveTvStreamProfile.CrtNtsc"/> gives the 720x480 NTSC 4:3 CRT feed.</param>
         public static string BuildSegmentArguments(string mediaPath, double seekSeconds, double durationSeconds, double timelineOffsetSeconds, LiveTvStreamProfile profile = LiveTvStreamProfile.Default)
+        {
+            return BuildSegmentArguments(mediaPath, seekSeconds, durationSeconds, timelineOffsetSeconds, profile, null, null, SegmentKind.Content, null);
+        }
+
+        /// <summary>
+        /// Arguments for one show / break / slice, written as MPEG-TS to stdout, with optional hardware acceleration
+        /// (VAAPI / NVENC / QSV with safe Software fallback) and optional on-screen channel bug overlay.
+        /// </summary>
+        public static string BuildSegmentArguments(
+            string mediaPath,
+            double seekSeconds,
+            double durationSeconds,
+            double timelineOffsetSeconds,
+            LiveTvStreamProfile profile,
+            HardwareAccelResolution hwAccel,
+            ChannelBugConfig bug = null,
+            SegmentKind segmentKind = SegmentKind.Content,
+            Func<string, bool> fileExists = null)
         {
             var ci = CultureInfo.InvariantCulture;
             var sb = new StringBuilder();
+            var effectiveHw = hwAccel != null ? hwAccel.EffectiveMode : HardwareAccelMode.Software;
+            if (effectiveHw == HardwareAccelMode.Auto)
+            {
+                effectiveHw = HardwareAccelMode.Software;
+            }
+            var vaapiDevice = HardwareAccelPlanner.NormalizeVaapiDevicePath(hwAccel?.VaapiDevicePath);
+            bool applyBug = ChannelBugFilterBuilder.ShouldApply(bug, segmentKind, fileExists);
+            bool crt = profile == LiveTvStreamProfile.CrtNtsc;
+
             sb.Append("-hide_banner -nostdin -nostats -loglevel error");
+            if (effectiveHw == HardwareAccelMode.Vaapi)
+            {
+                sb.Append(" -vaapi_device ").Append(FillerFormatAuditor.Quote(vaapiDevice));
+            }
+            else if (effectiveHw == HardwareAccelMode.Qsv)
+            {
+                sb.Append(" -init_hw_device vaapi=va:").Append(FillerFormatAuditor.Quote(vaapiDevice));
+                sb.Append(" -init_hw_device qsv=hw@va -filter_hw_device hw");
+            }
+
             if (seekSeconds > 0.05)
             {
                 sb.Append(" -ss ").Append(seekSeconds.ToString("0.###", ci));
             }
             sb.Append(" -i ").Append(FillerFormatAuditor.Quote(mediaPath));
+            if (applyBug)
+            {
+                sb.Append(" -i ").Append(FillerFormatAuditor.Quote(bug.ImagePath));
+            }
             sb.Append(" -t ").Append(durationSeconds.ToString("0.###", ci));
-            sb.Append(" -map 0:v:0 -map 0:a:0? -threads 2");
-            bool crt = profile == LiveTvStreamProfile.CrtNtsc;
+
+            var hwTail = ChannelBugFilterBuilder.GetHardwareUploadFilterTail(effectiveHw);
+            if (applyBug)
+            {
+                var filterComplex = ChannelBugFilterBuilder.BuildFilterComplex(bug, profile, effectiveHw);
+                sb.Append(" -filter_complex \"").Append(filterComplex).Append('"');
+                sb.Append(" -map \"[vout]\" -map 0:a:0? -threads 2");
+            }
+            else
+            {
+                sb.Append(" -map 0:v:0 -map 0:a:0? -threads 2");
+                if (crt && !string.IsNullOrEmpty(hwTail))
+                {
+                    sb.Append(" -vf \"").Append(CrtVideoFilter).Append(',').Append(hwTail).Append('"');
+                }
+                else if (crt)
+                {
+                    sb.Append(" -vf \"").Append(CrtVideoFilter).Append('"');
+                }
+                else if (!string.IsNullOrEmpty(hwTail))
+                {
+                    sb.Append(" -vf \"").Append(hwTail).Append('"');
+                }
+            }
+
+            AppendVideoEncoderArgs(sb, effectiveHw, crt, ci);
+
             if (crt)
             {
-                sb.Append(" -vf \"").Append(CrtVideoFilter).Append('"');
-                sb.Append(" -c:v libx264 -profile:v main -level 3.1 -preset ultrafast -tune zerolatency");
-                sb.Append(" -bf 0 -g ").Append(GopFrames.ToString(ci)).Append(" -sc_threshold 0");
-                sb.Append(" -force_key_frames \"expr:gte(t,n_forced*1)\"");
-                sb.Append(" -b:v 2500k -maxrate 3000k -bufsize 6000k -pix_fmt yuv420p");
                 sb.Append(" -c:a aac -b:a 128k -ac 2 -ar 48000");
             }
             else
             {
-                sb.Append(" -c:v libx264 -preset ultrafast -tune zerolatency -crf 23 -pix_fmt yuv420p");
-                sb.Append(" -bf 0 -g ").Append(GopFrames.ToString(ci)).Append(" -sc_threshold 0");
-                // A keyframe every second whatever the frame rate, so 2-second HLS segments never run long (24 fps would otherwise give 2.5s).
-                sb.Append(" -force_key_frames \"expr:gte(t,n_forced*1)\"");
                 sb.Append(" -c:a aac -b:a 160k -ac 2 -ar 48000");
             }
+
             if (timelineOffsetSeconds > 0)
             {
                 sb.Append(" -output_ts_offset ").Append(timelineOffsetSeconds.ToString("0.###", ci));
@@ -131,6 +185,78 @@ namespace RightBack.Core.LiveTv
             sb.Append(" -sdt_period ").Append(PatPeriodSeconds.ToString("0.###", ci));
             sb.Append(" -f mpegts pipe:1");
             return sb.ToString();
+        }
+
+        private static void AppendVideoEncoderArgs(StringBuilder sb, HardwareAccelMode effectiveHw, bool crt, CultureInfo ci)
+        {
+            switch (effectiveHw)
+            {
+                case HardwareAccelMode.Vaapi:
+                    if (crt)
+                    {
+                        sb.Append(" -c:v h264_vaapi -profile:v main -level 31");
+                        sb.Append(" -bf 0 -g ").Append(GopFrames.ToString(ci));
+                        sb.Append(" -force_key_frames \"expr:gte(t,n_forced*1)\"");
+                        sb.Append(" -b:v 2500k -maxrate 3000k -bufsize 6000k");
+                    }
+                    else
+                    {
+                        sb.Append(" -c:v h264_vaapi -qp 23");
+                        sb.Append(" -bf 0 -g ").Append(GopFrames.ToString(ci));
+                        sb.Append(" -force_key_frames \"expr:gte(t,n_forced*1)\"");
+                    }
+                    break;
+
+                case HardwareAccelMode.Nvenc:
+                    if (crt)
+                    {
+                        sb.Append(" -c:v h264_nvenc -profile:v main -level 3.1 -preset p1 -tune ll");
+                        sb.Append(" -bf 0 -g ").Append(GopFrames.ToString(ci));
+                        sb.Append(" -force_key_frames \"expr:gte(t,n_forced*1)\"");
+                        sb.Append(" -b:v 2500k -maxrate 3000k -bufsize 6000k -pix_fmt yuv420p");
+                    }
+                    else
+                    {
+                        sb.Append(" -c:v h264_nvenc -preset p1 -tune ll -rc vbr -cq 23 -pix_fmt yuv420p");
+                        sb.Append(" -bf 0 -g ").Append(GopFrames.ToString(ci));
+                        sb.Append(" -force_key_frames \"expr:gte(t,n_forced*1)\"");
+                    }
+                    break;
+
+                case HardwareAccelMode.Qsv:
+                    if (crt)
+                    {
+                        sb.Append(" -c:v h264_qsv -profile:v main -level 3.1 -preset veryfast");
+                        sb.Append(" -bf 0 -g ").Append(GopFrames.ToString(ci));
+                        sb.Append(" -force_key_frames \"expr:gte(t,n_forced*1)\"");
+                        sb.Append(" -b:v 2500k -maxrate 3000k -bufsize 6000k");
+                    }
+                    else
+                    {
+                        sb.Append(" -c:v h264_qsv -preset veryfast -global_quality 23");
+                        sb.Append(" -bf 0 -g ").Append(GopFrames.ToString(ci));
+                        sb.Append(" -force_key_frames \"expr:gte(t,n_forced*1)\"");
+                    }
+                    break;
+
+                case HardwareAccelMode.Software:
+                default:
+                    if (crt)
+                    {
+                        sb.Append(" -c:v libx264 -profile:v main -level 3.1 -preset ultrafast -tune zerolatency");
+                        sb.Append(" -bf 0 -g ").Append(GopFrames.ToString(ci)).Append(" -sc_threshold 0");
+                        sb.Append(" -force_key_frames \"expr:gte(t,n_forced*1)\"");
+                        sb.Append(" -b:v 2500k -maxrate 3000k -bufsize 6000k -pix_fmt yuv420p");
+                    }
+                    else
+                    {
+                        sb.Append(" -c:v libx264 -preset ultrafast -tune zerolatency -crf 23 -pix_fmt yuv420p");
+                        sb.Append(" -bf 0 -g ").Append(GopFrames.ToString(ci)).Append(" -sc_threshold 0");
+                        // A keyframe every second whatever the frame rate, so 2-second HLS segments never run long (24 fps would otherwise give 2.5s).
+                        sb.Append(" -force_key_frames \"expr:gte(t,n_forced*1)\"");
+                    }
+                    break;
+            }
         }
 
         /// <summary>

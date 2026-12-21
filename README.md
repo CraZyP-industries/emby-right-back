@@ -199,6 +199,12 @@ The debug endpoints (`/RightBack/Debug/...`) require an Emby admin user. `Enable
 
 See `release-pkg/INSTALL.txt` for details. `release-pkg/` is a local build folder and is not stored in git.
 
+### Hardware-accelerated transcoding and on-screen channel bugs (v1.4.0)
+
+- **Hardware transcoding with automatic Software fallback.** Live TV streams (default HD, `?profile=crt` NTSC 4:3, and native HLS) support `Auto` (default), `Software`, `Vaapi`, `Nvenc`, and `Qsv` via `LiveTvHardwareAccelMode` and `LiveTvVaapiDevicePath` (default `/dev/dri/renderD128`). `Auto` probes ffmpeg's compiled encoders (`h264_nvenc`, `h264_qsv`, `h264_vaapi`) and host GPU devices (`/dev/nvidia0` / `nvidia-smi`, `/dev/dri/renderD128`), caches the result, and picks `NVENC -> QSV -> VAAPI -> Software (libx264)`. Servers without a GPU render node (for example server BMC VGA) fall back cleanly to software `libx264` with zero errors, and a runtime safety net also falls back to `libx264` if a hardware encoder produces no output.
+- **Diagnostics endpoint.** `GET /RightBack/LiveTv/HardwareAccel` (optional `?refresh=true`) reports the configured mode, effective active mode, detected ffmpeg hardware encoders, device presence, and fallback reason, shown live on the plugin settings page.
+- **On-screen channel bugs / watermarks.** Each virtual channel accepts an optional `bug` object (`enabled`, `imagePath`, `corner`, `opacity`, `widthPercent`, `marginPx`, `hideAfterSeconds`, `hideDuringBreaks`) and a quick editor in the Emby settings page. Bugs scale proportionally without cropping on both default HD and CRT 720x480 NTSC 4:3 (preserving SAR 8:9 / DAR 4:3), auto-hide during commercial breaks/bumpers/idents by default, safely skip if the PNG/WebP file is missing on disk, and expose `HasBug` on `/RightBack/LiveTv/Channels` and `/RightBack/Client/Lineup`. 100% backwards-compatible with v1.3.x channel JSON.
+
 ## Building and testing from source
 
 Requires the .NET 8 SDK.
@@ -208,7 +214,7 @@ dotnet build -c Release
 dotnet test
 ```
 
-The test suite has 811 xUnit tests in `tests/RightBack.Core.Tests`.
+The test suite has 844 xUnit tests in `tests/RightBack.Core.Tests`.
 
 ## Roadmap
 
@@ -216,6 +222,7 @@ The test suite has 811 xUnit tests in `tests/RightBack.Core.Tests`.
 - **Filler format compatibility (done in v1.1, opt-in):** Audit, overnight low-priority converter, verification before replace, and quarantine are available through `/RightBack/Filler/Audit`, `/RightBack/Filler/Convert`, and the `filler-audit` / `filler-convert` CLI commands. The `+faststart` (moov atom position) check was added in v1.2.
 - **Bumpers, idents and daypart schedules (done in v1.3.0):** era-matched "we'll be right back" bumpers, station idents and sign-offs, plus optional time blocks per channel.
 - **tvOS HLS polish, five more classic cable markets and a 16-stream cap (done in v1.3.1).**
+- **Hardware-accelerated transcoding (VAAPI / NVENC / QSV with Software fallback) and on-screen channel bugs (done in v1.4.0).**
 - **Jellyfin v2 (next major milestone):** Add a thin Jellyfin plugin host on top of the existing host-free `RightBack.Core`.
 
 ## License

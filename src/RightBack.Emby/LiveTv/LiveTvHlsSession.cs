@@ -23,6 +23,8 @@ namespace RightBack.Emby.LiveTv
         private readonly bool _discontinuityAtStart;
         private readonly Action _onDisposed;
         private readonly RollingDebugLog _log;
+        private readonly HardwareAccelResolution _hwAccel;
+        private readonly ChannelBugConfig _bug;
         private readonly CancellationTokenSource _cts = new CancellationTokenSource();
         private readonly object _disposeSync = new object();
 
@@ -33,7 +35,7 @@ namespace RightBack.Emby.LiveTv
         private bool _disposed;
         private volatile bool _sourceEnded;
 
-        public LiveTvHlsSession(string channelId, string workDirectory, string ffmpegPath, LivePlaybackPlan plan, int startNumber, bool discontinuityAtStart, Action onDisposed, RollingDebugLog log)
+        public LiveTvHlsSession(string channelId, string workDirectory, string ffmpegPath, LivePlaybackPlan plan, int startNumber, bool discontinuityAtStart, Action onDisposed, RollingDebugLog log, HardwareAccelResolution hwAccel = null, ChannelBugConfig bug = null)
         {
             ChannelId = channelId;
             WorkDirectory = workDirectory;
@@ -43,6 +45,8 @@ namespace RightBack.Emby.LiveTv
             _discontinuityAtStart = discontinuityAtStart;
             _onDisposed = onDisposed;
             _log = log;
+            _hwAccel = hwAccel;
+            _bug = bug;
             Touch();
         }
 
@@ -112,7 +116,7 @@ namespace RightBack.Emby.LiveTv
                 catch (Exception) { }
             });
 
-            _source = new LiveTvMpegTsStream(_plan, _ffmpeg, _cts.Token, null, _log);
+            _source = new LiveTvMpegTsStream(_plan, _ffmpeg, _cts.Token, null, _log, LiveTvStreamProfile.Default, _hwAccel, _bug);
             _pump = new Thread(Pump) { IsBackground = true, Name = "wbrb-hls-" + ChannelId };
             _pump.Start();
         }

@@ -376,7 +376,110 @@ define(['loading'], function (loading) {
                 wrap.appendChild(row);
             });
 
-            var summary = document.createElement('div');
+            // v1.4: on-screen channel bug / watermark quick editor (preserves all other channel fields).
+            var bug = (c.bug && typeof c.bug === 'object') ? c.bug : {};
+            var bugBox = document.createElement('div');
+            bugBox.className = 'wbrbBugEditor';
+            bugBox.style.margin = '6px 0 10px 0';
+            bugBox.style.padding = '8px 10px';
+            bugBox.style.borderLeft = '3px solid rgba(255,255,255,0.2)';
+
+            var bugToggleRow = document.createElement('div');
+            bugToggleRow.className = 'checkboxContainer';
+            var bugToggleLabel = document.createElement('label');
+            var bugCb = document.createElement('input');
+            bugCb.type = 'checkbox';
+            bugCb.setAttribute('is', 'emby-checkbox');
+            bugCb.className = 'wbrbChBugEnabled';
+            bugCb.checked = !!bug.enabled;
+            var bugSpan = document.createElement('span');
+            bugSpan.textContent = 'On-screen channel bug / watermark';
+            bugToggleLabel.appendChild(bugCb);
+            bugToggleLabel.appendChild(bugSpan);
+            bugToggleRow.appendChild(bugToggleLabel);
+            bugBox.appendChild(bugToggleRow);
+
+            var bugFields = document.createElement('div');
+            bugFields.style.display = 'flex';
+            bugFields.style.flexWrap = 'wrap';
+            bugFields.style.gap = '10px';
+            bugFields.style.alignItems = 'flex-end';
+
+            var pathWrap = document.createElement('div');
+            pathWrap.style.flex = '2 1 240px';
+            var pathInput = document.createElement('input');
+            pathInput.type = 'text';
+            pathInput.setAttribute('is', 'emby-input');
+            pathInput.className = 'wbrbChBugImagePath';
+            pathInput.setAttribute('label', 'Bug PNG/WebP path (on Emby server)');
+            pathInput.placeholder = '/fieldstation42/bugs/' + c.id + '.png';
+            pathInput.value = bug.imagePath || '';
+            pathWrap.appendChild(pathInput);
+            bugFields.appendChild(pathWrap);
+
+            var cornerWrap = document.createElement('div');
+            cornerWrap.style.flex = '1 1 130px';
+            var cornerSel = document.createElement('select');
+            cornerSel.setAttribute('is', 'emby-select');
+            cornerSel.className = 'wbrbChBugCorner';
+            cornerSel.setAttribute('label', 'Corner');
+            [['BottomRight', 'Bottom Right'], ['TopRight', 'Top Right'], ['TopLeft', 'Top Left'], ['BottomLeft', 'Bottom Left']].forEach(function (optInfo) {
+                var o = document.createElement('option');
+                o.value = optInfo[0];
+                o.textContent = optInfo[1];
+                cornerSel.appendChild(o);
+            });
+            cornerSel.value = bug.corner || 'BottomRight';
+            cornerWrap.appendChild(cornerSel);
+            bugFields.appendChild(cornerWrap);
+
+            var opWrap = document.createElement('div');
+            opWrap.style.flex = '0 1 95px';
+            var opInput = document.createElement('input');
+            opInput.type = 'number';
+            opInput.step = '0.05';
+            opInput.min = '0.1';
+            opInput.max = '1.0';
+            opInput.setAttribute('is', 'emby-input');
+            opInput.className = 'wbrbChBugOpacity';
+            opInput.setAttribute('label', 'Opacity');
+            opInput.value = (typeof bug.opacity === 'number' && !isNaN(bug.opacity)) ? bug.opacity : 0.7;
+            opWrap.appendChild(opInput);
+            bugFields.appendChild(opWrap);
+
+            var hideWrap = document.createElement('div');
+            hideWrap.style.flex = '0 1 115px';
+            var hideInput = document.createElement('input');
+            hideInput.type = 'number';
+            hideInput.min = '0';
+            hideInput.setAttribute('is', 'emby-input');
+            hideInput.className = 'wbrbChBugHideAfter';
+            hideInput.setAttribute('label', 'Hide after (s, 0=never)');
+            hideInput.value = (typeof bug.hideAfterSeconds === 'number' && !isNaN(bug.hideAfterSeconds)) ? bug.hideAfterSeconds : 0;
+            hideWrap.appendChild(hideInput);
+            bugFields.appendChild(hideWrap);
+
+            bugBox.appendChild(bugFields);
+
+            var hideBreakRow = document.createElement('div');
+            hideBreakRow.className = 'checkboxContainer';
+            hideBreakRow.style.marginTop = '4px';
+            var hideBreakLabel = document.createElement('label');
+            var hideBreakCb = document.createElement('input');
+            hideBreakCb.type = 'checkbox';
+            hideBreakCb.setAttribute('is', 'emby-checkbox');
+            hideBreakCb.className = 'wbrbChBugHideDuringBreaks';
+            hideBreakCb.checked = bug.hideDuringBreaks !== false;
+            var hideBreakSpan = document.createElement('span');
+            hideBreakSpan.textContent = 'Hide bug during commercial breaks, bumpers & idents';
+            hideBreakLabel.appendChild(hideBreakCb);
+            hideBreakLabel.appendChild(hideBreakSpan);
+            hideBreakRow.appendChild(hideBreakLabel);
+            bugBox.appendChild(hideBreakRow);
+
+            wrap.appendChild(bugBox);
+
+                        var summary = document.createElement('div');
             summary.className = 'fieldDescription wbrbDaypartSummary';
             var dps = Array.isArray(c.dayparts) ? c.dayparts : [];
             summary.textContent = dps.length ? ('Daypart schedule: ' + dps.map(describeDaypart).join(' | ')) : 'No dayparts: this channel plays its normal programming all day.';
@@ -435,13 +538,47 @@ define(['loading'], function (loading) {
                     }
                 }
             }
+            var bugEnabledEl = wraps[i].querySelector('.wbrbChBugEnabled');
+            var bugPathEl = wraps[i].querySelector('.wbrbChBugImagePath');
+            var bugCornerEl = wraps[i].querySelector('.wbrbChBugCorner');
+            var bugOpacityEl = wraps[i].querySelector('.wbrbChBugOpacity');
+            var bugHideAfterEl = wraps[i].querySelector('.wbrbChBugHideAfter');
+            var bugHideBreakEl = wraps[i].querySelector('.wbrbChBugHideDuringBreaks');
+            var nextBug = null;
+            if (bugEnabledEl && bugPathEl) {
+                var bEnabled = !!bugEnabledEl.checked;
+                var bPath = (bugPathEl.value || '').trim();
+                var prevBug = (c.bug && typeof c.bug === 'object') ? c.bug : null;
+                if (bEnabled || bPath || prevBug) {
+                    var bOp = parseFloat(bugOpacityEl ? bugOpacityEl.value : '0.7');
+                    if (isNaN(bOp)) bOp = 0.7;
+                    bOp = Math.max(0.1, Math.min(1.0, bOp));
+                    var bHide = parseInt(bugHideAfterEl ? bugHideAfterEl.value : '0', 10);
+                    if (isNaN(bHide) || bHide < 0) bHide = 0;
+                    nextBug = {
+                        enabled: bEnabled,
+                        imagePath: bPath,
+                        corner: (bugCornerEl && bugCornerEl.value) ? bugCornerEl.value : 'BottomRight',
+                        opacity: bOp,
+                        widthPercent: (prevBug && typeof prevBug.widthPercent === 'number') ? prevBug.widthPercent : 10,
+                        marginPx: (prevBug && typeof prevBug.marginPx === 'number') ? prevBug.marginPx : 24,
+                        hideAfterSeconds: bHide,
+                        hideDuringBreaks: bugHideBreakEl ? !!bugHideBreakEl.checked : true
+                    };
+                    if (!bEnabled && !bPath) {
+                        nextBug = null;
+                    }
+                }
+            }
             if ((c.enableBumpers !== false) !== bumpers || (c.enableIdents !== false) !== idents ||
-                JSON.stringify(c.dayparts || []) !== JSON.stringify(dps)) {
+                JSON.stringify(c.dayparts || []) !== JSON.stringify(dps) ||
+                JSON.stringify(c.bug || null) !== JSON.stringify(nextBug)) {
                 changed++;
             }
             c.enableBumpers = bumpers;
             c.enableIdents = idents;
             if (dps.length) c.dayparts = dps; else delete c.dayparts;
+            if (nextBug) c.bug = nextBug; else delete c.bug;
         }
         if (changed > 0) {
             page.querySelector('#txtLiveTvChannelsJson').value = JSON.stringify(parsed.list);
@@ -515,6 +652,8 @@ define(['loading'], function (loading) {
         savedChannelsJson = config.LiveTvChannelsJson || '';
         page.querySelector('#txtLiveTvChannelsJson').value = savedChannelsJson;
         page.querySelector('#txtLiveTvTimeZoneId').value = config.LiveTvTimeZoneId || '';
+        page.querySelector('#selLiveTvHardwareAccelMode').value = config.LiveTvHardwareAccelMode || 'Auto';
+        page.querySelector('#txtLiveTvVaapiDevicePath').value = config.LiveTvVaapiDevicePath || '/dev/dri/renderD128';
         page.querySelector('#txtM3uProxySourcesJson').value = config.M3uProxySourcesJson || '';
         renderDaypartEditor(page);
 
@@ -536,6 +675,7 @@ define(['loading'], function (loading) {
 
         renderCatalog(page, fallbackCatalog, config.EnabledCatalogSourceIds || '');
         loadCablePresets(page);
+        loadHardwareAccelStatus(page);
         if (ApiClient.getJSON && ApiClient.getUrl) {
             ApiClient.getJSON(ApiClient.getUrl('RightBack/LiveTv/Proxy/Catalog')).then(function (resp) {
                 var list = (resp && (resp.Catalog || resp.catalog)) || null;
@@ -546,7 +686,23 @@ define(['loading'], function (loading) {
         }
     }
 
-    function num(page, id, fallback) {
+    function loadHardwareAccelStatus(page) {
+        var el = page.querySelector('#lblLiveTvHardwareAccelStatus');
+        if (!el || !ApiClient.getJSON || !ApiClient.getUrl) return;
+        ApiClient.getJSON(ApiClient.getUrl('RightBack/LiveTv/HardwareAccel')).then(function (resp) {
+            if (!resp) return;
+            var effective = resp.EffectiveMode || resp.effectiveMode || 'Software';
+            var configured = resp.ConfiguredMode || resp.configuredMode || 'Auto';
+            var reason = resp.Reason || resp.reason || '';
+            var encs = resp.DetectedEncoders || resp.detectedEncoders || [];
+            var encText = encs.length ? (' | ffmpeg HW encoders: ' + encs.join(', ')) : ' | ffmpeg HW encoders: none';
+            el.textContent = 'Active: ' + effective + ' (configured: ' + configured + ') — ' + reason + encText;
+        }).catch(function () {
+            el.textContent = 'Hardware acceleration status unavailable (will auto-detect on stream start and fall back to Software if needed).';
+        });
+    }
+
+        function num(page, id, fallback) {
         var v = parseFloat(page.querySelector(id).value);
         return isNaN(v) ? fallback : v;
     }
@@ -636,6 +792,8 @@ define(['loading'], function (loading) {
                 config.LiveTvChannelsJson = page.querySelector('#txtLiveTvChannelsJson').value;
                 channelsJsonToSave = config.LiveTvChannelsJson;
                 config.LiveTvTimeZoneId = (page.querySelector('#txtLiveTvTimeZoneId').value || '').trim();
+                config.LiveTvHardwareAccelMode = page.querySelector('#selLiveTvHardwareAccelMode').value || 'Auto';
+                config.LiveTvVaapiDevicePath = (page.querySelector('#txtLiveTvVaapiDevicePath').value || '').trim() || '/dev/dri/renderD128';
                 config.M3uProxySourcesJson = page.querySelector('#txtM3uProxySourcesJson').value;
 
                 config.EnabledCatalogSourceIds = collectCatalogIds(page);
@@ -649,6 +807,7 @@ define(['loading'], function (loading) {
                 return ApiClient.updatePluginConfiguration(pluginId, config);
             }).then(function () {
                 savedChannelsJson = channelsJsonToSave;
+                loadHardwareAccelStatus(page);
                 loading.hide();
                 if (window.Dashboard && Dashboard.alert) {
                     Dashboard.alert('Settings saved.');

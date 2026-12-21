@@ -118,6 +118,13 @@ namespace RightBack.Core.LiveTv
         [DataMember(Name = "signOffEndHour", Order = 18, EmitDefaultValue = false)]
         public int? SignOffEndHour { get; set; }
 
+        /// <summary>v1.4: optional on-screen channel bug / watermark overlay settings. Missing = no bug.</summary>
+        [DataMember(Name = "bug", Order = 19, EmitDefaultValue = false)]
+        public ChannelBugConfig Bug { get; set; }
+
+        /// <summary>v1.4: true when the channel has an enabled bug with a non-blank image path.</summary>
+        public bool HasBug => Bug != null && Bug.IsActive;
+
         private bool _enabled = true;
         private bool _enabledSet;
 
