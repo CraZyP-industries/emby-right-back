@@ -183,7 +183,9 @@ define(['loading'], function (loading) {
             var desc = document.createElement('div');
             desc.className = 'fieldDescription';
             var note = (p.Note || p.note) ? (' ' + (p.Note || p.note)) : '';
-            desc.textContent = (p.Description || p.description || '') + note;
+            var dp = p.Dayparts || p.dayparts || [];
+            var dpText = dp.length ? (' Dayparts: ' + dp.join(' | ') + '.') : '';
+            desc.textContent = (p.Description || p.description || '') + note + dpText;
             wrap.appendChild(desc);
             container.appendChild(wrap);
         });
@@ -234,6 +236,7 @@ define(['loading'], function (loading) {
         }).then(function (resp) {
             loading.hide();
             page.querySelector('#txtLiveTvChannelsJson').value = resp.LiveTvChannelsJson || '';
+            renderDaypartEditor(page);
             var msg = 'Saved. Added ' + (resp.AddedIds || []).length + ', updated ' + (resp.UpdatedIds || []).length + ', removed ' + (resp.RemovedIds || []).length + '.';
             if ((resp.Notes || []).length) msg += ' ' + resp.Notes.join(' ');
             if (status) status.textContent = msg;
@@ -241,6 +244,184 @@ define(['loading'], function (loading) {
         }).catch(function () {
             loading.hide();
             if (status) status.textContent = 'Could not apply the cable presets.';
+        });
+    }
+
+
+    // ---- v1.3: bumpers / idents toggles and daypart schedule editor ----
+
+    var DAYPART_DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+    function describeDaypart(d) {
+        if (!d) return '';
+        var days = (d.daysOfWeek && d.daysOfWeek.length) ? d.daysOfWeek.map(function (x) { return String(x).substring(0, 3); }).join('/') : 'Every day';
+        function hh(n) { n = parseInt(n, 10); if (isNaN(n)) return '??'; n = n % 24; return (n < 10 ? '0' : '') + n; }
+        var text = (d.name || 'Block') + ': ' + days + ' ' + hh(d.startHour) + ':00-' + hh(d.endHour) + ':00';
+        var extra = [];
+        if (d.includeGenres && d.includeGenres.length) extra.push(d.includeGenres.join(', '));
+        if (d.contentType) extra.push(d.contentType);
+        if (d.decade) extra.push(d.decade);
+        return extra.length ? text + ' (' + extra.join('; ') + ')' : text;
+    }
+
+    function validateDaypart(d) {
+        if (!d || typeof d !== 'object') return 'each daypart must be an object';
+        var s = parseInt(d.startHour, 10), e = parseInt(d.endHour, 10);
+        if (isNaN(s) || s < 0 || s > 23) return 'startHour must be 0-23';
+        if (isNaN(e) || e < 1 || e > 24) return 'endHour must be 1-24';
+        if (s === e) return 'startHour and endHour cannot be the same';
+        if (d.daysOfWeek && !Array.isArray(d.daysOfWeek)) return 'daysOfWeek must be a list such as ["Saturday","Sunday"]';
+        return null;
+    }
+
+    function parseChannelsJson(page) {
+        var raw = (page.querySelector('#txtLiveTvChannelsJson').value || '').trim();
+        if (!raw) return { blank: true, list: [] };
+        try {
+            var list = JSON.parse(raw);
+            return Array.isArray(list) ? { list: list } : { error: true, list: [] };
+        } catch (e) {
+            return { error: true, list: [] };
+        }
+    }
+
+    function renderDaypartEditor(page) {
+        var box = page.querySelector('#daypartChannelList');
+        if (!box) return;
+        box.innerHTML = '';
+        var parsed = parseChannelsJson(page);
+        if (parsed.blank) {
+            box.textContent = 'No channels are saved yet (the defaults 101 and 102 are in use). Add or apply channels first, then set their bumpers and dayparts here.';
+            return;
+        }
+        if (parsed.error) {
+            box.textContent = 'The Channels JSON above is not valid JSON, so the daypart editor is off until it is fixed.';
+            return;
+        }
+        parsed.list.forEach(function (c) {
+            if (!c || !c.id) return;
+            var wrap = document.createElement('div');
+            wrap.className = 'wbrbDaypartChannel';
+            wrap.setAttribute('data-channel-id', c.id);
+            wrap.style.margin = '0 0 18px 0';
+
+            var title = document.createElement('div');
+            title.style.fontWeight = 'bold';
+            title.textContent = (c.number ? c.number + '  ' : '') + (c.name || c.id) + (c.tier ? '  (' + c.tier + ')' : '');
+            wrap.appendChild(title);
+
+            [['Bumpers', 'wbrbChBumpers', c.enableBumpers !== false, 'We\u2019ll be right back / Now back to our show bumpers around breaks'],
+             ['Idents', 'wbrbChIdents', c.enableIdents !== false, 'Station ident between programs']].forEach(function (t) {
+                var row = document.createElement('div');
+                row.className = 'checkboxContainer checkboxContainer-withDescription';
+                var label = document.createElement('label');
+                var cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.setAttribute('is', 'emby-checkbox');
+                cb.className = t[1];
+                cb.checked = t[2];
+                var span = document.createElement('span');
+                span.textContent = t[0] + ' on';
+                label.appendChild(cb);
+                label.appendChild(span);
+                row.appendChild(label);
+                var desc = document.createElement('div');
+                desc.className = 'fieldDescription';
+                desc.textContent = t[3] + '. Used only when your Filler library has matching clips.';
+                row.appendChild(desc);
+                wrap.appendChild(row);
+            });
+
+            var summary = document.createElement('div');
+            summary.className = 'fieldDescription wbrbDaypartSummary';
+            var dps = Array.isArray(c.dayparts) ? c.dayparts : [];
+            summary.textContent = dps.length ? ('Daypart schedule: ' + dps.map(describeDaypart).join(' | ')) : 'No dayparts: this channel plays its normal programming all day.';
+            wrap.appendChild(summary);
+
+            var ta = document.createElement('textarea');
+            ta.setAttribute('is', 'emby-textarea');
+            ta.className = 'wbrbChDayparts';
+            ta.rows = dps.length ? Math.min(12, 3 + dps.length * 2) : 2;
+            ta.setAttribute('label', 'Dayparts JSON for ' + (c.name || c.id) + ' (blank or [] = none)');
+            ta.value = dps.length ? JSON.stringify(dps, null, 1) : '';
+            wrap.appendChild(ta);
+            box.appendChild(wrap);
+        });
+    }
+
+    // Copies the editor (toggles + dayparts JSON) into the Channels JSON box. Returns false when a daypart list is invalid.
+    function syncDaypartEditor(page, quiet) {
+        var status = page.querySelector('#daypartStatus');
+        var wraps = page.querySelectorAll('.wbrbDaypartChannel');
+        if (!wraps.length) return true;
+        var parsed = parseChannelsJson(page);
+        if (parsed.error || parsed.blank) return true;
+        var byId = {};
+        parsed.list.forEach(function (c) { if (c && c.id) byId[c.id] = c; });
+        var changed = 0;
+        for (var i = 0; i < wraps.length; i++) {
+            var id = wraps[i].getAttribute('data-channel-id');
+            var c = byId[id];
+            if (!c) continue;
+            var bumpers = wraps[i].querySelector('.wbrbChBumpers').checked;
+            var idents = wraps[i].querySelector('.wbrbChIdents').checked;
+            var text = (wraps[i].querySelector('.wbrbChDayparts').value || '').trim();
+            var dps = [];
+            if (text) {
+                try {
+                    dps = JSON.parse(text);
+                } catch (e) {
+                    if (status) status.textContent = 'Dayparts for ' + (c.name || id) + ' are not valid JSON. Fix them, then try again.';
+                    return false;
+                }
+                if (!Array.isArray(dps)) {
+                    if (status) status.textContent = 'Dayparts for ' + (c.name || id) + ' must be a list: [ { ... }, { ... } ].';
+                    return false;
+                }
+                for (var k = 0; k < dps.length; k++) {
+                    var problem = validateDaypart(dps[k]);
+                    if (problem) {
+                        if (status) status.textContent = 'Dayparts for ' + (c.name || id) + ', block ' + (k + 1) + ': ' + problem + '.';
+                        return false;
+                    }
+                }
+            }
+            if ((c.enableBumpers !== false) !== bumpers || (c.enableIdents !== false) !== idents ||
+                JSON.stringify(c.dayparts || []) !== JSON.stringify(dps)) {
+                changed++;
+            }
+            c.enableBumpers = bumpers;
+            c.enableIdents = idents;
+            if (dps.length) c.dayparts = dps; else delete c.dayparts;
+        }
+        if (changed > 0) {
+            page.querySelector('#txtLiveTvChannelsJson').value = JSON.stringify(parsed.list);
+        }
+        if (status && !quiet) {
+            status.textContent = changed > 0 ? ('Updated ' + changed + ' channel(s) in the Channels JSON. Press Save to keep the changes.') : 'No changes.';
+        }
+        return true;
+    }
+
+    function addDefaultDayparts(page, overwrite) {
+        var status = page.querySelector('#daypartStatus');
+        if (!syncDaypartEditor(page, true)) return;
+        loading.show();
+        ApiClient.ajax({
+            type: 'POST',
+            url: ApiClient.getUrl('RightBack/LiveTv/Dayparts/ApplyDefaults'),
+            data: JSON.stringify({ Overwrite: !!overwrite }),
+            contentType: 'application/json',
+            dataType: 'json'
+        }).then(function (resp) {
+            loading.hide();
+            var ids = resp.ChangedIds || [];
+            if (resp.LiveTvChannelsJson) page.querySelector('#txtLiveTvChannelsJson').value = resp.LiveTvChannelsJson;
+            renderDaypartEditor(page);
+            if (status) status.textContent = ids.length ? ('Saved. Added classic dayparts to ' + ids.length + ' channel(s): ' + ids.join(', ') + '.') : 'Nothing to add: every local and cable channel that has a default already has dayparts.';
+        }).catch(function () {
+            loading.hide();
+            if (status) status.textContent = 'Could not add the default dayparts (admin login required).';
         });
     }
 
@@ -270,7 +451,9 @@ define(['loading'], function (loading) {
         page.querySelector('#txtLiveTvMaxConcurrentStreams').value = config.LiveTvMaxConcurrentStreams;
         page.querySelector('#txtLiveTvDefaultBreakSeconds').value = config.LiveTvDefaultBreakSeconds;
         page.querySelector('#txtLiveTvChannelsJson').value = config.LiveTvChannelsJson || '';
+        page.querySelector('#txtLiveTvTimeZoneId').value = config.LiveTvTimeZoneId || '';
         page.querySelector('#txtM3uProxySourcesJson').value = config.M3uProxySourcesJson || '';
+        renderDaypartEditor(page);
 
         page.querySelector('#chkEnablePeriodicStreamHealthCheck').checked = config.EnablePeriodicStreamHealthCheck !== false;
         page.querySelector('#chkAutoHideOfflineStreams').checked = !!config.AutoHideOfflineStreams;
@@ -339,9 +522,27 @@ define(['loading'], function (loading) {
             applyCablePresets(view);
         });
 
+        view.querySelector('#btnDaypartApply').addEventListener('click', function () {
+            syncDaypartEditor(view, false);
+            renderDaypartEditor(view);
+        });
+        view.querySelector('#btnDaypartDefaults').addEventListener('click', function () {
+            addDefaultDayparts(view, false);
+        });
+        view.querySelector('#btnDaypartReset').addEventListener('click', function () {
+            if (window.confirm && !window.confirm('Replace the dayparts of every local and cable channel with the classic defaults? Custom channels are not touched.')) return;
+            addDefaultDayparts(view, true);
+        });
+
         view.querySelector('.rightBackConfigForm').addEventListener('submit', function (e) {
             e.preventDefault();
             var page = view;
+            if (!syncDaypartEditor(page, true)) {
+                if (window.Dashboard && Dashboard.alert) {
+                    Dashboard.alert('Fix the daypart JSON first (see the message under the daypart editor).');
+                }
+                return false;
+            }
             loading.show();
             ApiClient.getPluginConfiguration(pluginId).then(function (config) {
                 config.DryRunPreviewOnly = page.querySelector('#chkDryRunPreviewOnly').checked;
@@ -369,6 +570,7 @@ define(['loading'], function (loading) {
                 config.LiveTvMaxConcurrentStreams = Math.max(1, Math.min(8, Math.round(num(page, '#txtLiveTvMaxConcurrentStreams', config.LiveTvMaxConcurrentStreams))));
                 config.LiveTvDefaultBreakSeconds = Math.max(15, Math.min(300, Math.round(num(page, '#txtLiveTvDefaultBreakSeconds', config.LiveTvDefaultBreakSeconds))));
                 config.LiveTvChannelsJson = page.querySelector('#txtLiveTvChannelsJson').value;
+                config.LiveTvTimeZoneId = (page.querySelector('#txtLiveTvTimeZoneId').value || '').trim();
                 config.M3uProxySourcesJson = page.querySelector('#txtM3uProxySourcesJson').value;
 
                 config.EnabledCatalogSourceIds = collectCatalogIds(page);

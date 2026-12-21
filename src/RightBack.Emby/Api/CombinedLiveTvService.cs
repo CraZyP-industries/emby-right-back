@@ -81,6 +81,10 @@ namespace RightBack.Emby.Api
         public string CrtStreamPath { get; set; }
         /// <summary>Absolute URL of the same CRT stream, without any api_key.</summary>
         public string CrtStreamUrl { get; set; }
+        /// <summary>v1.3: true when this WBRB channel has daypart time blocks (Saturday Morning Cartoons, Prime Time, ...).</summary>
+        public bool HasDayparts { get; set; }
+        /// <summary>v1.3: the daypart on the air right now, or null.</summary>
+        public string ActiveDaypart { get; set; }
         public string TvgId { get; set; }
         public string Health { get; set; }
         public bool IsLocal { get; set; }
@@ -247,7 +251,9 @@ namespace RightBack.Emby.Api
                     Tier = c.EffectiveTier,
                     IsLocal = c.EffectiveTier == "local",
                     HlsPath = LiveTvHls.BuildPlaylistPath(c.Id),
-                    CrtStreamPath = LiveTvFfmpegArgs.BuildStreamPath(c.Id, LiveTvStreamProfile.CrtNtsc)
+                    CrtStreamPath = LiveTvFfmpegArgs.BuildStreamPath(c.Id, LiveTvStreamProfile.CrtNtsc),
+                    HasDayparts = c.HasDayparts,
+                    ActiveDaypart = scheduler.ResolveDaypart(c, now)?.Name
                 });
 
                 try
@@ -491,6 +497,8 @@ namespace RightBack.Emby.Api
                     HlsUrl = string.IsNullOrEmpty(ch.HlsPath) ? null : lineupBaseUrl + ch.HlsPath,
                     CrtStreamPath = ch.CrtStreamPath,
                     CrtStreamUrl = string.IsNullOrEmpty(ch.CrtStreamPath) ? null : lineupBaseUrl + ch.CrtStreamPath,
+                    HasDayparts = ch.HasDayparts,
+                    ActiveDaypart = ch.ActiveDaypart,
                     TvgId = ch.TvgId,
                     Health = ch.Health,
                     IsLocal = ch.IsLocal,

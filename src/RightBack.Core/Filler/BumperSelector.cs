@@ -1,0 +1,242 @@
+using System;
+using System.Collections.Generic;
+using RightBack.Core.Abstractions;
+using RightBack.Core.Models;
+
+namespace RightBack.Core.Filler
+{
+    /// <summary>Which fallback step supplied a bumper, ident or sign-off clip (v1.3).</summary>
+    public enum BumperTier
+    {
+        /// <summary>Nothing suitable exists. The caller skips the clip and playback goes on.</summary>
+        None = 0,
+
+        /// <summary>Same station and same decade.</summary>
+        StationDecade = 1,
+
+        /// <summary>Same station, any decade.</summary>
+        StationAnyDecade = 2,
+
+        /// <summary>Generic (no station) clip of the same decade.</summary>
+        GenericDecade = 3,
+
+        /// <summary>Generic (no station) clip, any decade.</summary>
+        Generic = 4
+    }
+
+    public sealed class BumperSelection
+    {
+        public FillerClip Clip { get; set; }
+
+        public BumperTier Tier { get; set; }
+
+        public bool Found => Clip != null;
+    }
+
+    /// <summary>
+    /// Classifies bumper / ident / sign-off clips and picks the best one for a station and decade (v1.3).
+    ///
+    /// Fallback chain: exact station + decade, then station (any decade), then generic clip of the decade, then any
+    /// generic clip, then nothing. "Nothing" is a normal answer: callers skip the clip and playback continues.
+    /// Station names are folded (nick = nickelodeon, cn = cartoon_network) and a call sign also finds its network's
+    /// clips (wcbs finds cbs). Picks are random among equally good clips; pass a seeded Random for repeatable schedules.
+    /// </summary>
+    public static class BumperSelector
+    {
+        /// <summary>Longest ident or sign-off the scheduler will insert between programs.</summary>
+        public const double MaxIdentSeconds = 45;
+
+        /// <summary>
+        /// The role of a clip: Commercial, BumperIn, BumperOut, Ident, SignOff, Promo, OffAir, a generic Bump, or Unknown.
+        /// Pre-bumps are BumperOut, post-bumps are BumperIn, and a generic Bump is refined by its name (brb / wbrb / right_back = out,
+        /// "back" / bumper_in = in) and stays Bump when the name does not say.
+        /// </summary>
+        public static FillerKind Classify(FillerClip clip)
+        {
+            if (clip == null)
+            {
+                return FillerKind.Unknown;
+            }
+            switch (clip.Type)
+            {
+                case FillerClipType.Commercial: return FillerKind.Commercial;
+                case FillerClipType.PreBump: return FillerKind.BumperOut;
+                case FillerClipType.PostBump: return FillerKind.BumperIn;
+                case FillerClipType.StationId: return FillerKind.Ident;
+                case FillerClipType.SignOff: return FillerKind.SignOff;
+                case FillerClipType.Promo: return FillerKind.Promo;
+                case FillerClipType.OffAir: return FillerKind.OffAir;
+                case FillerClipType.Bump:
+                    var refined = FillerPathParser.ClassifyName(clip.Name);
+                    if (refined == FillerClipType.PreBump)
+                    {
+                        return FillerKind.BumperOut;
+                    }
+                    if (refined == FillerClipType.PostBump)
+                    {
+                        return FillerKind.BumperIn;
+                    }
+                    return FillerKind.Bump;
+                default:
+                    return FillerKind.Unknown;
+            }
+        }
+
+        /// <summary>Picks a "we'll be right back" bumper (BumperOut). Generic bumps count when no BumperOut clip exists.</summary>
+        public static BumperSelection SelectBumperOut(IFillerIndex index, string station, int? decade, string market, Random random, ISet<string> exclude = null, double maxSeconds = 0)
+        {
+            return Select(index, FillerKind.BumperOut, station, decade, market, random, exclude, maxSeconds);
+        }
+
+        /// <summary>Picks a "now back to our show" bumper (BumperIn). Generic bumps count when no BumperIn clip exists.</summary>
+        public static BumperSelection SelectBumperIn(IFillerIndex index, string station, int? decade, string market, Random random, ISet<string> exclude = null, double maxSeconds = 0)
+        {
+            return Select(index, FillerKind.BumperIn, station, decade, market, random, exclude, maxSeconds);
+        }
+
+        /// <summary>Picks a short station ident (station id), at most <see cref="MaxIdentSeconds"/> long.</summary>
+        public static BumperSelection SelectIdent(IFillerIndex index, string station, int? decade, string market, Random random, ISet<string> exclude = null)
+        {
+            return Select(index, FillerKind.Ident, station, decade, market, random, exclude, MaxIdentSeconds);
+        }
+
+        /// <summary>Picks a sign-off clip, at most <see cref="MaxIdentSeconds"/> long.</summary>
+        public static BumperSelection SelectSignOff(IFillerIndex index, string station, int? decade, string market, Random random, ISet<string> exclude = null)
+        {
+            return Select(index, FillerKind.SignOff, station, decade, market, random, exclude, MaxIdentSeconds);
+        }
+
+        /// <summary>
+        /// Core of the chain. role is BumperOut, BumperIn, Ident or SignOff. A null or empty index, or no clip of that role, returns
+        /// a selection with Tier None and no clip. maxSeconds of 0 or less means no length limit.
+        /// </summary>
+        public static BumperSelection Select(IFillerIndex index, FillerKind role, string station, int? decade, string market, Random random, ISet<string> exclude = null, double maxSeconds = 0)
+        {
+            var none = new BumperSelection { Tier = BumperTier.None };
+            if (index == null)
+            {
+                return none;
+            }
+            random = random ?? new Random(0);
+            var wantedStation = ChannelAliasMatcher.Canonical(station);
+            var wantedMarket = ChannelAliasMatcher.Normalize(market);
+
+            var exact = new List<FillerClip>();
+            var generic = new List<FillerClip>();
+            foreach (var c in index.Query(new FillerQuery()))
+            {
+                if (c == null || c.DurationSeconds <= 0 || (maxSeconds > 0 && c.DurationSeconds > maxSeconds))
+                {
+                    continue;
+                }
+                if (exclude != null && exclude.Contains(c.ItemId ?? string.Empty))
+                {
+                    continue;
+                }
+                if (wantedMarket != null && !string.IsNullOrEmpty(c.Market) && !string.Equals(c.Market, wantedMarket, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+                var kind = Classify(c);
+                if (kind == role)
+                {
+                    exact.Add(c);
+                }
+                else if (kind == FillerKind.Bump && (role == FillerKind.BumperOut || role == FillerKind.BumperIn))
+                {
+                    generic.Add(c);
+                }
+            }
+            // A clip named for the right side of the break always beats a generic bump.
+            var pool = exact.Count > 0 ? exact : generic;
+            if (pool.Count == 0)
+            {
+                return none;
+            }
+
+            var stationClips = new List<FillerClip>();
+            var sharedClips = new List<FillerClip>();
+            foreach (var c in pool)
+            {
+                if (string.IsNullOrEmpty(c.Channel))
+                {
+                    sharedClips.Add(c);
+                }
+                else if (wantedStation != null && StationMatches(c.Channel, wantedStation, pool))
+                {
+                    stationClips.Add(c);
+                }
+            }
+            // Prefer the exact station over a network affiliate of it.
+            stationClips = PreferExactStation(stationClips, wantedStation);
+
+            var tiers = new[]
+            {
+                new KeyValuePair<BumperTier, List<FillerClip>>(BumperTier.StationDecade, decade.HasValue ? stationClips.FindAll(c => c.Decade == decade) : new List<FillerClip>()),
+                new KeyValuePair<BumperTier, List<FillerClip>>(BumperTier.StationAnyDecade, stationClips),
+                new KeyValuePair<BumperTier, List<FillerClip>>(BumperTier.GenericDecade, decade.HasValue ? sharedClips.FindAll(c => c.Decade == decade) : new List<FillerClip>()),
+                new KeyValuePair<BumperTier, List<FillerClip>>(BumperTier.Generic, sharedClips)
+            };
+            foreach (var t in tiers)
+            {
+                if (t.Value.Count > 0)
+                {
+                    var ordered = new List<FillerClip>(t.Value);
+                    ordered.Sort((a, b) => string.CompareOrdinal(a.ItemId ?? a.FilePath ?? string.Empty, b.ItemId ?? b.FilePath ?? string.Empty));
+                    return new BumperSelection { Clip = ordered[random.Next(ordered.Count)], Tier = t.Key };
+                }
+            }
+            return none;
+        }
+
+        private static List<FillerClip> PreferExactStation(List<FillerClip> clips, string wantedStation)
+        {
+            if (clips.Count < 2 || wantedStation == null)
+            {
+                return clips;
+            }
+            var exact = clips.FindAll(c => StripMarket(ChannelAliasMatcher.Canonical(c.Channel)) == wantedStation);
+            return exact.Count > 0 ? exact : clips;
+        }
+
+        private static string StripMarket(string channel)
+        {
+            if (channel == null)
+            {
+                return null;
+            }
+            int us = channel.IndexOf('_');
+            if (us > 0 && us <= 4 && channel.Length > us + 1)
+            {
+                var rest = channel.Substring(us + 1);
+                if (ChannelAliasMatcher.IsKnownStation(rest))
+                {
+                    return rest;
+                }
+            }
+            return channel;
+        }
+
+        private static bool StationMatches(string clipChannel, string wantedStation, List<FillerClip> pool)
+        {
+            var clip = ChannelAliasMatcher.Canonical(clipChannel);
+            if (clip == null)
+            {
+                return false;
+            }
+            if (clip == wantedStation || StripMarket(clip) == wantedStation)
+            {
+                return true;
+            }
+            // a call sign also finds its network's clips: wcbs -> cbs
+            var network = ChannelAliasMatcher.NetworkOf(wantedStation);
+            if (network != null && (clip == network || StripMarket(clip) == network))
+            {
+                return true;
+            }
+            // network / call-sign affiliates and market-prefixed keys (ny_wnbc) through the shared alias matcher
+            var keys = ChannelAliasMatcher.Resolve(wantedStation, new[] { clip });
+            return keys.Count > 0;
+        }
+    }
+}

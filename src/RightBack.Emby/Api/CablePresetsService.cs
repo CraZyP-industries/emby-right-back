@@ -49,6 +49,23 @@ namespace RightBack.Emby.Api
         public bool? FallbackToAllWhenEmpty { get; set; }
     }
 
+    [Route("/RightBack/LiveTv/Dayparts/ApplyDefaults", "POST", Summary = "Add the default classic-TV dayparts (Saturday Morning Cartoons, Prime Time, Nick at Nite, Weekend Movie Matinee, ...) to local and cable channels (admin)")]
+    [Authenticated(Roles = "Admin")]
+    public class PostRightBackDaypartsApplyDefaults : IReturn<DaypartDefaultsResponse>
+    {
+        /// <summary>Default false: channels that already have dayparts are left alone. True replaces their dayparts with the defaults.</summary>
+        public bool? Overwrite { get; set; }
+    }
+
+    public sealed class DaypartDefaultsResponse
+    {
+        /// <summary>Ids of the channels that received default dayparts.</summary>
+        public List<string> ChangedIds { get; set; } = new List<string>();
+
+        /// <summary>The saved LiveTvChannelsJson.</summary>
+        public string LiveTvChannelsJson { get; set; }
+    }
+
     public sealed class CablePresetDto
     {
         public string Id { get; set; }
@@ -58,6 +75,9 @@ namespace RightBack.Emby.Api
         public string ContentType { get; set; }
         public string StationAlias { get; set; }
         public string DefaultDecade { get; set; }
+
+        /// <summary>v1.3: default dayparts of this preset, one line per block (for example "Nick at Nite: Every day 21:00-05:00"). Empty when it has none.</summary>
+        public List<string> Dayparts { get; set; } = new List<string>();
         public int BreakTargetSeconds { get; set; }
         public List<string> IncludeGenres { get; set; } = new List<string>();
         public List<string> IncludeTags { get; set; } = new List<string>();
@@ -247,6 +267,7 @@ namespace RightBack.Emby.Api
                     ContentType = p.ContentType,
                     StationAlias = p.StationAlias,
                     DefaultDecade = p.DefaultDecade,
+                    Dayparts = DaypartPresets.Summarize(p.Dayparts),
                     BreakTargetSeconds = p.BreakTargetSeconds,
                     IncludeGenres = p.IncludeGenres,
                     IncludeTags = p.IncludeTags,
@@ -261,6 +282,21 @@ namespace RightBack.Emby.Api
                 });
             }
             return response;
+        }
+
+        public object Post(PostRightBackDaypartsApplyDefaults request)
+        {
+            var plugin = Plugin.Instance ?? throw new InvalidOperationException("Plugin is not loaded.");
+            var config = plugin.Configuration;
+            var channels = VirtualChannelStore.Parse(config.LiveTvChannelsJson);
+            var changed = DaypartPresets.ApplyDefaults(channels, request.Overwrite == true);
+            if (changed.Count > 0)
+            {
+                config.LiveTvChannelsJson = VirtualChannelStore.ToJson(channels);
+                plugin.UpdateConfiguration(config);
+            }
+            plugin.DebugLog.Info("livetv", "Default dayparts applied to " + changed.Count + " channel(s)" + (request.Overwrite == true ? " (overwrite)" : string.Empty));
+            return new DaypartDefaultsResponse { ChangedIds = changed, LiveTvChannelsJson = config.LiveTvChannelsJson };
         }
 
         public object Post(PostRightBackCablePresetsApply request)

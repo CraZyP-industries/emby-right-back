@@ -93,9 +93,16 @@ namespace RightBack.Core.LiveTv
                     {
                         sb.Append("    <sub-title lang=\"en\">").Append(Esc(p.EpisodeTitle ?? p.Title)).Append("</sub-title>\n");
                     }
-                    if (!string.IsNullOrEmpty(p.Overview))
+                    // v1.3: a matching daypart adds its label to the description and its name as a category. Titles never change.
+                    var label = !string.IsNullOrWhiteSpace(p.BlockLabel) ? p.BlockLabel.Trim() : (string.IsNullOrWhiteSpace(p.DaypartName) ? null : p.DaypartName.Trim());
+                    if (!string.IsNullOrEmpty(p.Overview) || label != null)
                     {
-                        sb.Append("    <desc lang=\"en\">").Append(Esc(p.Overview)).Append("</desc>\n");
+                        string desc = label == null ? p.Overview : (string.IsNullOrEmpty(p.Overview) ? "[" + label + "]" : "[" + label + "] " + p.Overview);
+                        sb.Append("    <desc lang=\"en\">").Append(Esc(desc)).Append("</desc>\n");
+                    }
+                    if (!string.IsNullOrWhiteSpace(p.DaypartName))
+                    {
+                        sb.Append("    <category lang=\"en\">").Append(Esc(p.DaypartName.Trim())).Append("</category>\n");
                     }
                     sb.Append("  </programme>\n");
                 }

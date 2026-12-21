@@ -114,12 +114,16 @@ namespace RightBack.Core.Filler
             FillerClip post = null;
             if (request.IncludeBumps)
             {
-                pre = PickBump(channel, request.Decade, market, true, used);
+                var outPick = BumperSelector.SelectBumperOut(_index, channel, request.Decade, market, _random, used);
+                pre = outPick.Clip;
                 if (pre != null)
                 {
                     used.Add(pre.ItemId ?? string.Empty);
                 }
-                post = PickBump(channel, request.Decade, market, false, used);
+                var inPick = BumperSelector.SelectBumperIn(_index, channel, request.Decade, market, _random, used);
+                post = inPick.Clip;
+                plan.BumperOutTier = outPick.Tier;
+                plan.BumperInTier = inPick.Tier;
                 double bumpSeconds = (pre?.DurationSeconds ?? 0) + (post?.DurationSeconds ?? 0);
                 if (bumpSeconds > target + overshoot)
                 {
@@ -127,6 +131,8 @@ namespace RightBack.Core.Filler
                     if (pre != null) used.Remove(pre.ItemId ?? string.Empty);
                     pre = null;
                     post = null;
+                    plan.BumperOutTier = BumperTier.None;
+                    plan.BumperInTier = BumperTier.None;
                 }
                 else if (pre == null && post == null)
                 {
@@ -297,90 +303,6 @@ namespace RightBack.Core.Filler
                 list.Add(c);
             }
             return list;
-        }
-
-        private FillerClip PickBump(string channel, int? decade, string market, bool pre, HashSet<string> used)
-        {
-            var wanted = pre ? FillerClipType.PreBump : FillerClipType.PostBump;
-            var candidates = BumpCandidates(wanted, channel, decade, market, used);
-            if (candidates.Count == 0)
-            {
-                candidates = BumpCandidates(FillerClipType.Bump, channel, decade, market, used, genericOnly: true);
-            }
-            if (candidates.Count == 0)
-            {
-                return null;
-            }
-            // Prefer matching decade when requested.
-            if (decade.HasValue)
-            {
-                var sameDecade = candidates.FindAll(c => c.Decade == decade);
-                if (sameDecade.Count > 0)
-                {
-                    candidates = sameDecade;
-                }
-            }
-            return candidates[_random.Next(candidates.Count)];
-        }
-
-        private List<FillerClip> BumpCandidates(FillerClipType type, string channel, int? decade, string market, HashSet<string> used, bool genericOnly = false)
-        {
-            var result = new List<FillerClip>();
-            foreach (var c in _index.Query(new FillerQuery()))
-            {
-                if (genericOnly ? c.Type != FillerClipType.Bump : c.Type != type)
-                {
-                    continue;
-                }
-                if (used.Contains(c.ItemId ?? string.Empty) || c.DurationSeconds <= 0)
-                {
-                    continue;
-                }
-                if (channel != null && !string.IsNullOrEmpty(c.Channel) && !ChannelMatches(c.Channel, channel, market))
-                {
-                    continue;
-                }
-                if (market != null && !string.IsNullOrEmpty(c.Market) && !string.Equals(c.Market, market, StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-                result.Add(c);
-            }
-            // Prefer channel-matched bumps over shared ones.
-            if (channel != null)
-            {
-                var matched = result.FindAll(c => ChannelMatches(c.Channel, channel, market));
-                if (matched.Count > 0)
-                {
-                    return matched;
-                }
-            }
-            return result;
-        }
-
-        private bool ChannelMatches(string clipChannel, string channel, string market)
-        {
-            if (string.IsNullOrEmpty(clipChannel))
-            {
-                return false;
-            }
-            if (string.Equals(clipChannel, channel, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-            var mem = _index as InMemoryFillerIndex;
-            if (mem == null)
-            {
-                return false;
-            }
-            foreach (var k in mem.ResolveChannelKeys(channel, market))
-            {
-                if (string.Equals(k, clipChannel.Trim(), StringComparison.OrdinalIgnoreCase))
-                {
-                    return true;
-                }
-            }
-            return false;
         }
 
         private bool OnCooldown(FillerClip c)

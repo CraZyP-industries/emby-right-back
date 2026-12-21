@@ -46,6 +46,78 @@ namespace RightBack.Core.Filler
             { "sanfrancisco", new[] { "sf" } },
         };
 
+        // cable / basic-cable station names a filler clip may be named after (lower case, underscores)
+        private static readonly HashSet<string> CableStations = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "mtv", "vh1", "nickelodeon", "nick", "nick_at_nite", "cartoon_network", "disney_channel", "comedy_central", "usa_network",
+            "tnt", "tbs", "syfy", "sci_fi", "discovery", "espn", "hbo", "tv_land", "tvland", "cnn", "a_e", "amc", "fx"
+        };
+
+        // station name variants -> the name used by the cable presets (StationAlias)
+        private static readonly Dictionary<string, string> Synonyms = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "nick", "nickelodeon" }, { "nick_at_nite", "nickelodeon" }, { "cn", "cartoon_network" }, { "cartoonnetwork", "cartoon_network" },
+            { "cartoon", "cartoon_network" }, { "usa", "usa_network" }, { "usanetwork", "usa_network" }, { "comedycentral", "comedy_central" },
+            { "disney", "disney_channel" }, { "disneychannel", "disney_channel" }, { "scifi", "syfy" }, { "sci_fi", "syfy" }, { "tvland", "tv_land" },
+            { "mtv2", "mtv" }
+        };
+
+        /// <summary>Folds a station name to its preset name: "Nick" -> "nickelodeon", "Cartoon-Network" -> "cartoon_network". Null when blank.</summary>
+        public static string Canonical(string s)
+        {
+            var n = Normalize(s);
+            if (n == null)
+            {
+                return null;
+            }
+            string mapped;
+            return Synonyms.TryGetValue(n, out mapped) ? mapped : n;
+        }
+
+        /// <summary>True when the (normalized) token is a network, call sign or well-known cable station name.</summary>
+        public static bool IsKnownStation(string token)
+        {
+            var n = Normalize(token);
+            if (n == null)
+            {
+                return false;
+            }
+            if (Networks.ContainsKey(n) || CableStations.Contains(n) || Synonyms.ContainsKey(n))
+            {
+                return true;
+            }
+            foreach (var kv in Networks)
+            {
+                if (Array.IndexOf(kv.Value, n) >= 0)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>The broadcast network of a call sign ("wcbs" -> "cbs"), or null when unknown / the independent group.</summary>
+        public static string NetworkOf(string callSign)
+        {
+            var n = Normalize(callSign);
+            if (n == null)
+            {
+                return null;
+            }
+            foreach (var kv in Networks)
+            {
+                if (kv.Key == "ind" || kv.Key == "cw")
+                {
+                    continue;
+                }
+                if (Array.IndexOf(kv.Value, n) >= 0)
+                {
+                    return kv.Key;
+                }
+            }
+            return null;
+        }
+
         public static string Normalize(string s)
         {
             if (string.IsNullOrWhiteSpace(s))

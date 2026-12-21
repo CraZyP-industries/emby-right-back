@@ -11,17 +11,65 @@ namespace RightBack.Core.LiveTv
     public delegate IList<FillerClip> FillerBreakProvider(VirtualChannelDefinition channel, int breakIndex, double targetSeconds);
 
     /// <summary>
+    /// v1.3: picks one short clip played between programs: an Ident (station id) or, in the sign-off window, a SignOff.
+    /// Returns null when the Filler library has nothing suitable (the scheduler then plays on). Must be deterministic for the same key.
+    /// </summary>
+    public delegate FillerClip FillerSlotProvider(VirtualChannelDefinition channel, int slotKey, FillerKind kind);
+
+    /// <summary>
     /// Deterministic virtual channel schedule. Each UTC day has its own program order, a shuffle of the
     /// candidate items seeded by (channel id, date), starting at 00:00 UTC. A program that runs past
     /// midnight finishes, then the next day's order begins. The same inputs always give the same schedule.
+    ///
+    /// v1.3 dayparts: when a channel has dayparts, the rule that matches the LOCAL start time of each program picks
+    /// that program's content pool (each block has its own shuffled order for the day). Live playback and the XMLTV
+    /// guide both go through <see cref="BuildSchedule"/>, so they always agree. Channels without dayparts schedule
+    /// exactly as in v1.2.
     /// </summary>
     public sealed class VirtualChannelScheduler
     {
         private readonly FillerBreakProvider _filler;
+        private readonly FillerSlotProvider _slotFiller;
+        private readonly TimeZoneInfo _zone;
 
-        public VirtualChannelScheduler(FillerBreakProvider filler = null)
+        /// <param name="filler">Commercial break provider (null = no breaks).</param>
+        /// <param name="slotFiller">Optional ident / sign-off provider (null = none are inserted).</param>
+        /// <param name="zone">Time zone that dayparts and the sign-off window are read in. Null = the server's local zone.</param>
+        public VirtualChannelScheduler(FillerBreakProvider filler = null, FillerSlotProvider slotFiller = null, TimeZoneInfo zone = null)
         {
             _filler = filler;
+            _slotFiller = slotFiller;
+            _zone = zone ?? TimeZoneInfo.Local;
+        }
+
+        public TimeZoneInfo Zone => _zone;
+
+        /// <summary>Converts a UTC time to the scheduler's local time (daypart / sign-off clock).</summary>
+        public DateTimeOffset ToLocal(DateTime utc)
+        {
+            return TimeZoneInfo.ConvertTime(new DateTimeOffset(AsUtc(utc)), _zone);
+        }
+
+        /// <summary>The daypart that is on for this channel at a UTC instant, or null.</summary>
+        public DaypartRule ResolveDaypart(VirtualChannelDefinition channel, DateTime utc)
+        {
+            return DaypartMatcher.Resolve(channel, ToLocal(utc));
+        }
+
+        /// <summary>Time zone by id ("America/New_York"); blank or unknown ids give the server's local zone.</summary>
+        public static TimeZoneInfo ResolveZone(string id)
+        {
+            if (!string.IsNullOrWhiteSpace(id))
+            {
+                try
+                {
+                    return TimeZoneInfo.FindSystemTimeZoneById(id.Trim());
+                }
+                catch (Exception)
+                {
+                }
+            }
+            return TimeZoneInfo.Local;
         }
 
         /// <summary>Creates a provider that uses BreakPlanner with channel/decade matching. Uses its own cooldown tracker so schedules stay repeatable.</summary>
@@ -40,10 +88,33 @@ namespace RightBack.Core.LiveTv
                     Seconds = (int)Math.Round(target),
                     Channel = channel.StationAlias,
                     Decade = channel.DecadeValue,
-                    IncludeBumps = true
+                    IncludeBumps = channel.EnableBumpers
                 });
                 return plan.Clips;
             };
+        }
+
+        /// <summary>Creates the ident / sign-off provider: station + decade first, then station, then generic decade, then generic, else nothing.</summary>
+        public static FillerSlotProvider FromSlotPlanner(IFillerIndex index)
+        {
+            return (channel, key, kind) =>
+            {
+                if (index == null || channel == null)
+                {
+                    return null;
+                }
+                var random = new Random(key & 0x7fffffff);
+                var pick = kind == FillerKind.SignOff
+                    ? BumperSelector.SelectSignOff(index, channel.StationAlias, channel.DecadeValue, null, random)
+                    : BumperSelector.SelectIdent(index, channel.StationAlias, channel.DecadeValue, null, random);
+                return pick.Clip;
+            };
+        }
+
+        private sealed class DayCursor
+        {
+            public List<LiveTvContentItem> Order;
+            public int Next;
         }
 
         public List<BroadcastProgram> BuildSchedule(VirtualChannelDefinition channel, IList<LiveTvContentItem> items, DateTime fromUtc, DateTime toUtc)
@@ -57,20 +128,60 @@ namespace RightBack.Core.LiveTv
             fromUtc = AsUtc(fromUtc);
             toUtc = AsUtc(toUtc);
 
+            bool dayparts = channel.HasDayparts;
+            // The channel's normal pool. Without dayparts the items are used exactly as given (v1.2 behavior).
+            var basePool = candidates;
+            if (dayparts)
+            {
+                basePool = ChannelContentFilter.Apply(candidates.FindAll(i => DaypartMatcher.TypeMatches(i, channel.ContentType)), channel).Items;
+            }
+            var rulePools = new Dictionary<int, List<LiveTvContentItem>>();
+
             var day = fromUtc.Date;
             var cursor = day;
             int breakCounter = 0;
             int guard = 0;
+            bool prevInSignOff = false;
             while (cursor < toUtc && guard++ < 20000)
             {
-                var order = DayOrder(candidates, channel.Id, day);
+                var cursors = new Dictionary<int, DayCursor>();
                 var nextDay = day.AddDays(1);
-                int i = 0;
                 while (cursor < nextDay && cursor < toUtc && guard++ < 20000)
                 {
-                    var item = order[i % order.Count];
-                    i++;
-                    var program = BuildProgram(channel, item, cursor, ref breakCounter);
+                    var local = ToLocal(cursor);
+                    int ruleIndex = dayparts ? DaypartMatcher.ResolveIndex(channel.Dayparts, local) : -1;
+                    var rule = ruleIndex >= 0 ? channel.Dayparts[ruleIndex] : null;
+
+                    List<LiveTvContentItem> pool = basePool;
+                    if (rule != null)
+                    {
+                        if (!rulePools.TryGetValue(ruleIndex, out pool))
+                        {
+                            pool = DaypartMatcher.FilterPool(channel, rule, candidates, basePool).Items;
+                            rulePools[ruleIndex] = pool;
+                        }
+                    }
+                    if (pool.Count == 0)
+                    {
+                        // Nothing to play in this block (strict filter, empty library): leave a gap and look again in 30 minutes.
+                        cursor = NextHalfHour(cursor);
+                        continue;
+                    }
+
+                    DayCursor dc;
+                    if (!cursors.TryGetValue(ruleIndex, out dc))
+                    {
+                        dc = new DayCursor { Order = DayOrder(pool, ruleIndex < 0 ? channel.Id : (channel.Id ?? string.Empty) + "~dp" + ruleIndex.ToString(CultureInfo.InvariantCulture), day) };
+                        cursors[ruleIndex] = dc;
+                    }
+                    var item = dc.Order[dc.Next % dc.Order.Count];
+                    dc.Next++;
+
+                    bool inSignOff = DaypartMatcher.InSignOffWindow(channel, local);
+                    var slotKind = inSignOff && !prevInSignOff ? FillerKind.SignOff : FillerKind.Ident;
+                    prevInSignOff = inSignOff;
+
+                    var program = BuildProgram(channel, DaypartMatcher.WithOverrides(channel, rule), item, cursor, ref breakCounter, rule, slotKind);
                     if (program.TotalDurationSeconds <= 0.5)
                     {
                         break;
@@ -90,7 +201,13 @@ namespace RightBack.Core.LiveTv
             return result;
         }
 
-        private BroadcastProgram BuildProgram(VirtualChannelDefinition channel, LiveTvContentItem item, DateTime start, ref int breakCounter)
+        private static DateTime NextHalfHour(DateTime utc)
+        {
+            long half = TimeSpan.TicksPerMinute * 30;
+            return new DateTime((utc.Ticks / half + 1) * half, DateTimeKind.Utc);
+        }
+
+        private BroadcastProgram BuildProgram(VirtualChannelDefinition channel, VirtualChannelDefinition breakChannel, LiveTvContentItem item, DateTime start, ref int breakCounter, DaypartRule rule, FillerKind slotKind)
         {
             var p = new BroadcastProgram
             {
@@ -99,7 +216,9 @@ namespace RightBack.Core.LiveTv
                 SeriesName = item.SeriesName,
                 EpisodeTitle = item.EpisodeTitle,
                 Overview = item.Overview,
-                StartUtc = start
+                StartUtc = start,
+                DaypartName = rule != null ? rule.Name : null,
+                BlockLabel = rule != null ? rule.EffectiveLabel : null
             };
             double duration = item.DurationSeconds;
             var cuts = new List<double>();
@@ -116,6 +235,36 @@ namespace RightBack.Core.LiveTv
             cuts.Sort();
 
             double offset = 0;
+
+            // Between programs: a station ident, or the sign-off clip at the start of the sign-off window.
+            if (_slotFiller != null && (slotKind == FillerKind.SignOff || channel.EnableIdents))
+            {
+                int key = StableHash((channel.Id ?? string.Empty) + "|" + (item.ItemId ?? string.Empty) + "|slot|" + slotKind) & 0x7fffffff;
+                FillerClip slot = null;
+                try
+                {
+                    slot = _slotFiller(breakChannel, key, slotKind);
+                }
+                catch (Exception)
+                {
+                    // A broken ident lookup must never break playback.
+                }
+                if (slot != null && slot.DurationSeconds > 0)
+                {
+                    p.Segments.Add(new BroadcastSegment
+                    {
+                        Kind = SegmentKind.Filler,
+                        ItemId = slot.ItemId,
+                        MediaPath = slot.FilePath,
+                        StartOffsetSeconds = 0,
+                        DurationSeconds = slot.DurationSeconds,
+                        ChannelStartOffsetSeconds = offset,
+                        Title = slot.Name
+                    });
+                    offset += slot.DurationSeconds;
+                }
+            }
+
             double sliceStart = 0;
             var points = new List<double>(cuts) { duration };
             for (int k = 0; k < points.Count; k++)
@@ -142,7 +291,7 @@ namespace RightBack.Core.LiveTv
                 if (!isLast && _filler != null)
                 {
                     breakCounter++;
-                    var clips = _filler(channel, StableHash((channel.Id ?? string.Empty) + "|" + (item.ItemId ?? string.Empty) + "|" + k.ToString(CultureInfo.InvariantCulture)) & 0x7fffffff, channel.BreakTargetSeconds);
+                    var clips = _filler(breakChannel, StableHash((channel.Id ?? string.Empty) + "|" + (item.ItemId ?? string.Empty) + "|" + k.ToString(CultureInfo.InvariantCulture)) & 0x7fffffff, channel.BreakTargetSeconds);
                     if (clips != null)
                     {
                         foreach (var c in clips)

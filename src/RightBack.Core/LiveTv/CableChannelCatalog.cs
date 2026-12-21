@@ -43,6 +43,10 @@ namespace RightBack.Core.LiveTv
         public int BreakTargetSeconds { get; set; } = 90;
         public List<string> IncludeGenres { get; set; } = new List<string>();
         public List<string> IncludeTags { get; set; } = new List<string>();
+
+        /// <summary>v1.3: default classic-TV dayparts (Nick at Nite, Weekend Movie Matinee, ...). Null when the preset has none.</summary>
+        public List<DaypartRule> Dayparts { get; set; }
+
         public string Tier => "cable";
     }
 
@@ -120,7 +124,8 @@ namespace RightBack.Core.LiveTv
                 DefaultDecade = decade,
                 BreakTargetSeconds = breakSeconds,
                 Description = desc,
-                IncludeGenres = new List<string>(genres)
+                IncludeGenres = new List<string>(genres),
+                Dayparts = DaypartPresets.ForCablePreset(id)
             };
         }
 
@@ -344,6 +349,7 @@ namespace RightBack.Core.LiveTv
                 IncludeGenres = p.IncludeGenres != null && p.IncludeGenres.Count > 0 ? new List<string>(p.IncludeGenres) : null,
                 IncludeTags = p.IncludeTags != null && p.IncludeTags.Count > 0 ? new List<string>(p.IncludeTags) : null,
                 FallbackToAllWhenEmpty = fallbackToAllWhenEmpty,
+                Dayparts = DaypartPresets.ForCablePreset(p.Id),
                 Enabled = true
             };
         }
@@ -437,6 +443,15 @@ namespace RightBack.Core.LiveTv
                 VirtualChannelDefinition replacement;
                 if (c.Id != null && built.TryGetValue(c.Id, out replacement) && c.EffectiveTier == "cable")
                 {
+                    // v1.3: re-applying presets keeps the user's bumper / ident switches, sign-off window and edited dayparts.
+                    replacement.EnableBumpers = c.EnableBumpers;
+                    replacement.EnableIdents = c.EnableIdents;
+                    replacement.SignOffStartHour = c.SignOffStartHour;
+                    replacement.SignOffEndHour = c.SignOffEndHour;
+                    if (c.Dayparts != null)
+                    {
+                        replacement.Dayparts = c.Dayparts;
+                    }
                     merged.Add(replacement);
                     placed.Add(c.Id);
                     result.UpdatedIds.Add(c.Id);
@@ -613,7 +628,8 @@ namespace RightBack.Core.LiveTv
                 DefaultDecade = p.DefaultDecade,
                 BreakTargetSeconds = p.BreakTargetSeconds,
                 IncludeGenres = new List<string>(p.IncludeGenres ?? new List<string>()),
-                IncludeTags = new List<string>(p.IncludeTags ?? new List<string>())
+                IncludeTags = new List<string>(p.IncludeTags ?? new List<string>()),
+                Dayparts = DaypartPresets.ForCablePreset(p.Id)
             };
         }
     }

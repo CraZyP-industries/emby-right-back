@@ -30,6 +30,12 @@ namespace RightBack.Core.LiveTv
 
         /// <summary>Relative path of the CRT / analog NTSC stream (?profile=crt). Set only for WBRB virtual channels.</summary>
         public string CrtStreamPath { get; set; }
+
+        /// <summary>v1.3: true when the WBRB virtual channel has daypart time blocks.</summary>
+        public bool HasDayparts { get; set; }
+
+        /// <summary>v1.3: name of the daypart on the air now (for example "Nick at Nite"), or null.</summary>
+        public string ActiveDaypart { get; set; }
     }
 
     public sealed class CombinedSourceInput
@@ -412,7 +418,9 @@ namespace RightBack.Core.LiveTv
                 HasEpg = c.HasEpg,
                 ChannelId = c.ChannelId,
                 HlsPath = c.HlsPath,
-                CrtStreamPath = c.CrtStreamPath
+                CrtStreamPath = c.CrtStreamPath,
+                HasDayparts = c.HasDayparts,
+                ActiveDaypart = c.ActiveDaypart
             };
         }
 

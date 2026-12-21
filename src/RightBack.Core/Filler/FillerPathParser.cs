@@ -33,7 +33,9 @@ namespace RightBack.Core.Filler
         {
             "_shared", "shared", "generic", "all", "common", "default", "misc", "general",
             "pre", "post", "next", "commercials", "commercial", "bumps", "bump", "bumpers",
-            "signoff", "sign_off", "sign-off", "off_air", "offair", "off-air", "station_id", "stationid", "station-id",
+            "signoff", "signoffs", "sign_off", "sign-off", "off_air", "offair", "off-air", "station_id", "stationid", "station-id",
+            "station_ids", "station-ids", "stationids", "idents", "ident", "promos", "promo",
+            "in", "out", "brb", "back", "bumper_in", "bumper-in", "bumperin", "bumper_out", "bumper-out", "bumperout",
             "catalog", "filler", "markets", "market"
         };
 
@@ -89,11 +91,11 @@ namespace RightBack.Core.Filler
                 for (int i = typeIndex + 1; i < folderCount; i++)
                 {
                     var f = parts[i].ToLowerInvariant();
-                    if (underBumps && f == "pre")
+                    if (underBumps && IsBumperOutFolder(f))
                     {
                         info.Type = FillerClipType.PreBump;
                     }
-                    else if (underBumps && f == "post")
+                    else if (underBumps && IsBumperInFolder(f))
                     {
                         info.Type = FillerClipType.PostBump;
                     }
@@ -124,6 +126,20 @@ namespace RightBack.Core.Filler
                 }
             }
 
+            // v1.3: clips outside the known folders can still be named or tagged as bumpers / idents / sign-offs.
+            if (info.Type == FillerClipType.Unknown && fileName != null)
+            {
+                var named = ClassifyName(StripExtension(fileName));
+                if (named != FillerClipType.Unknown)
+                {
+                    info.Type = named;
+                    if (info.Channel == null)
+                    {
+                        info.Channel = StationFromName(StripExtension(fileName));
+                    }
+                }
+            }
+
             // market anywhere in the path
             if (info.Market == null)
             {
@@ -148,6 +164,112 @@ namespace RightBack.Core.Filler
             }
 
             return info;
+        }
+
+        private static bool IsBumperOutFolder(string f)
+        {
+            return f == "pre" || f == "out" || f == "brb" || f == "bumper_out" || f == "bumper-out" || f == "bumperout";
+        }
+
+        private static bool IsBumperInFolder(string f)
+        {
+            return f == "post" || f == "in" || f == "back" || f == "bumper_in" || f == "bumper-in" || f == "bumperin";
+        }
+
+        private static string StripExtension(string name)
+        {
+            int dot = name.LastIndexOf('.');
+            return dot > 0 ? name.Substring(0, dot) : name;
+        }
+
+        private static string Underscored(string text)
+        {
+            var sb = new System.Text.StringBuilder("_");
+            foreach (var ch in (text ?? string.Empty).ToLowerInvariant())
+            {
+                sb.Append(char.IsLetterOrDigit(ch) ? ch : '_');
+            }
+            sb.Append('_');
+            var t = sb.ToString();
+            while (t.Contains("__"))
+            {
+                t = t.Replace("__", "_");
+            }
+            return t;
+        }
+
+        /// <summary>
+        /// Classifies a clip by a name or tag such as "WCBS_1990s_bumper", "ident", "station_id", "wbrb", "right_back" or "signoff".
+        /// BumperOut ("we'll be right back") is a PreBump, BumperIn ("now back to our show") a PostBump, a plain bumper a Bump. Unknown when nothing fits.
+        /// </summary>
+        public static FillerClipType ClassifyName(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return FillerClipType.Unknown;
+            }
+            var t = Underscored(text);
+            if (t.Contains("_signoff_") || t.Contains("_signoffs_") || t.Contains("_sign_off_"))
+            {
+                return FillerClipType.SignOff;
+            }
+            if (t.Contains("_ident_") || t.Contains("_idents_") || t.Contains("_stationid_") || t.Contains("_station_id_") || t.Contains("_station_ids_"))
+            {
+                return FillerClipType.StationId;
+            }
+            if (t.Contains("_bumper_in_") || t.Contains("_bumperin_") || t.Contains("_now_back_") || t.Contains("_back_to_"))
+            {
+                return FillerClipType.PostBump;
+            }
+            if (t.Contains("_bumper_out_") || t.Contains("_bumperout_") || t.Contains("_wbrb_") || t.Contains("_brb_") || t.Contains("_right_back_") || t.Contains("_rightback_"))
+            {
+                return FillerClipType.PreBump;
+            }
+            if (t.Contains("_bumper_") || t.Contains("_bumpers_") || t.Contains("_bump_"))
+            {
+                return FillerClipType.Bump;
+            }
+            return FillerClipType.Unknown;
+        }
+
+        /// <summary>Classifies by the clip name first, then by any of its tags. Unknown when neither says anything.</summary>
+        public static FillerClipType ClassifyNameOrTags(string name, IEnumerable<string> tags)
+        {
+            var t = ClassifyName(name);
+            if (t != FillerClipType.Unknown || tags == null)
+            {
+                return t;
+            }
+            foreach (var tag in tags)
+            {
+                t = ClassifyName(tag);
+                if (t != FillerClipType.Unknown)
+                {
+                    return t;
+                }
+            }
+            return FillerClipType.Unknown;
+        }
+
+        private static string StationFromName(string name)
+        {
+            var tokens = new List<string>();
+            foreach (var tok in name.Split(new[] { ' ', '_', '-', '.', '(', ')', '[', ']' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                tokens.Add(tok.ToLowerInvariant());
+            }
+            for (int i = 0; i < tokens.Count; i++)
+            {
+                if (i + 1 < tokens.Count && ChannelAliasMatcher.IsKnownStation(tokens[i] + "_" + tokens[i + 1]))
+                {
+                    return Normalize(tokens[i] + "_" + tokens[i + 1]);
+                }
+                if (ChannelAliasMatcher.IsKnownStation(tokens[i]))
+                {
+                    return Normalize(tokens[i]);
+                }
+            }
+            return null;
         }
 
         private static FillerClipType TypeOfFolder(string f)
@@ -176,6 +298,10 @@ namespace RightBack.Core.Filler
                 case "stationid":
                 case "station-id":
                 case "station_ids":
+                case "station-ids":
+                case "stationids":
+                case "idents":
+                case "ident":
                     return FillerClipType.StationId;
                 case "promos":
                 case "promo":

@@ -76,6 +76,48 @@ namespace RightBack.Core.LiveTv
         [DataMember(Name = "fallbackToAllWhenEmpty", Order = 13, EmitDefaultValue = false)]
         public bool FallbackToAllWhenEmpty { get; set; }
 
+        private bool _enableBumpers = true;
+        private bool _enableIdents = true;
+
+        [OnDeserializing]
+        private void OnDeserializing(StreamingContext context)
+        {
+            // DataContract deserialization skips field initializers: channels saved before v1.3 must still get the defaults.
+            _enableBumpers = true;
+            _enableIdents = true;
+        }
+
+        /// <summary>
+        /// v1.3: play "We'll be right back" / "Now back to our show" bumpers around commercial breaks (when the Filler library has any).
+        /// Default true. Missing in older channel JSON = true.
+        /// </summary>
+        [DataMember(Name = "enableBumpers", Order = 14)]
+        public bool EnableBumpers
+        {
+            get { return _enableBumpers; }
+            set { _enableBumpers = value; }
+        }
+
+        /// <summary>v1.3: play a short station ident between programs (when the Filler library has any). Default true.</summary>
+        [DataMember(Name = "enableIdents", Order = 15)]
+        public bool EnableIdents
+        {
+            get { return _enableIdents; }
+            set { _enableIdents = value; }
+        }
+
+        /// <summary>v1.3: optional time blocks (Saturday morning cartoons, prime time, ...). Empty or missing = no dayparts, the channel plays as before.</summary>
+        [DataMember(Name = "dayparts", Order = 16, EmitDefaultValue = false)]
+        public List<DaypartRule> Dayparts { get; set; }
+
+        /// <summary>v1.3: optional start of the late-night sign-off window (local hour 0-23). Needs <see cref="SignOffEndHour"/> too.</summary>
+        [DataMember(Name = "signOffStartHour", Order = 17, EmitDefaultValue = false)]
+        public int? SignOffStartHour { get; set; }
+
+        /// <summary>v1.3: optional end of the sign-off window (local hour 1-24). A sign-off clip plays once at the start of the window.</summary>
+        [DataMember(Name = "signOffEndHour", Order = 18, EmitDefaultValue = false)]
+        public int? SignOffEndHour { get; set; }
+
         private bool _enabled = true;
         private bool _enabledSet;
 
@@ -101,6 +143,90 @@ namespace RightBack.Core.LiveTv
                 }
                 int major;
                 return VirtualChannelNumbering.TryParseMajor(Number, out major) && major >= 1 && major < 100 ? "local" : "custom";
+            }
+        }
+
+        /// <summary>True when at least one valid daypart rule exists.</summary>
+        public bool HasDayparts
+        {
+            get
+            {
+                if (Dayparts == null)
+                {
+                    return false;
+                }
+                foreach (var d in Dayparts)
+                {
+                    if (d != null && d.IsValid)
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
+        }
+
+        public bool HasSignOffWindow => SignOffStartHour.HasValue && SignOffEndHour.HasValue
+            && SignOffStartHour.Value >= 0 && SignOffStartHour.Value <= 23 && SignOffEndHour.Value >= 1 && SignOffEndHour.Value <= 24
+            && SignOffStartHour.Value != SignOffEndHour.Value;
+
+        /// <summary>Episodes are needed by the channel itself or by one of its dayparts.</summary>
+        public bool NeedsEpisodes
+        {
+            get
+            {
+                if (IncludesEpisodes)
+                {
+                    return true;
+                }
+                if (HasDayparts)
+                {
+                    foreach (var d in Dayparts)
+                    {
+                        if (d != null && d.IsValid && d.IncludesEpisodes) return true;
+                    }
+                }
+                return false;
+            }
+        }
+
+        /// <summary>Movies are needed by the channel itself or by one of its dayparts (Movie or Mixed).</summary>
+        public bool NeedsMovies
+        {
+            get
+            {
+                if (IncludesMovies)
+                {
+                    return true;
+                }
+                if (HasDayparts)
+                {
+                    foreach (var d in Dayparts)
+                    {
+                        if (d != null && d.IsValid && d.IncludesMovies) return true;
+                    }
+                }
+                return false;
+            }
+        }
+
+        /// <summary>A genre / tag / studio filter on the channel or on any of its dayparts (the loader then needs series metadata).</summary>
+        public bool AnyContentFilter
+        {
+            get
+            {
+                if (ChannelContentFilter.HasFilters(this))
+                {
+                    return true;
+                }
+                if (HasDayparts)
+                {
+                    foreach (var d in Dayparts)
+                    {
+                        if (d != null && d.IsValid && d.HasContentFilters) return true;
+                    }
+                }
+                return false;
             }
         }
 

@@ -14,6 +14,12 @@ namespace RightBack.Core.Models
         /// <summary>Which pool tier supplied the commercials, e.g. "channel+decade".</summary>
         public string FallbackUsed { get; set; }
 
+        /// <summary>v1.3: which fallback step supplied the opening ("we'll be right back") bumper. None when there is none.</summary>
+        public Filler.BumperTier BumperOutTier { get; set; }
+
+        /// <summary>v1.3: which fallback step supplied the closing ("now back to our show") bumper. None when there is none.</summary>
+        public Filler.BumperTier BumperInTier { get; set; }
+
         public List<string> Notes { get; set; } = new List<string>();
 
         /// <summary>Standard host item IDs, in play order.</summary>

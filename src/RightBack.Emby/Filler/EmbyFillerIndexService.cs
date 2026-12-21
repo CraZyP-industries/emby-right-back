@@ -152,12 +152,19 @@ namespace RightBack.Emby.Filler
         internal static FillerClip ToClip(BaseItem item)
         {
             var info = FillerPathParser.Parse(item.Path);
+            var type = info.Type;
+            if (type == FillerClipType.Unknown)
+            {
+                // v1.3: a clip outside the bumpers / idents / signoffs folders can still be named or tagged "bumper", "ident",
+                // "station_id", "wbrb", "right_back" or "signoff".
+                type = FillerPathParser.ClassifyNameOrTags(item.Name, item.Tags);
+            }
             return new FillerClip
             {
                 ItemId = item.GetClientId(),
                 Name = item.Name,
                 FilePath = item.Path,
-                Type = info.Type,
+                Type = type,
                 Channel = info.Channel,
                 Decade = info.Decade,
                 Market = info.Market,

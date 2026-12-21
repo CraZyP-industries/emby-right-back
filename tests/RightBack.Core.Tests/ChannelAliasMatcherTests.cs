@@ -85,7 +85,7 @@ public class ChannelAliasMatcherTests
     [InlineData("pbs", "ny_wnet")]
     public void BreakUsesAliasedChannel(string requested, string expected)
     {
-        var plan = new BreakPlanner(Index()).Build(new BreakRequest { Seconds = 120, Channel = requested, IncludeBumps = false });
+        var plan = new BreakPlanner(Index(), new Random(12345)).Build(new BreakRequest { Seconds = 120, Channel = requested, IncludeBumps = false });
         var commercials = plan.Clips.Where(c => c.Type == FillerClipType.Commercial).ToList();
         Assert.NotEmpty(commercials);
         Assert.StartsWith("channel", plan.FallbackUsed);

@@ -128,6 +128,29 @@
 - **More classic cable dials.** Classic Comcast Philadelphia (mid-2005), classic Time Warner Cable Conejo Valley for the Los Angeles DMA (mid-2000s) and classic Comcast Chicago (2004) are now the default providers in those markets (the 2026 Xfinity Chicago dial is still in the dropdown). See the market table above for exact sources. A network a source did not list (HBO on two of them) keeps the National Classic Cable number and is listed in the provider's `FallbackPresetIds`.
 - **Still on National Classic Cable:** Dallas-Fort Worth, Atlanta, San Francisco Bay Area, Houston, Miami and Comcast Washington DC. No real classic lineup was verified for them yet, and no numbers were guessed.
 
+### Era-matched bumpers, idents and daypart schedules (v1.3.0)
+
+**Bumpers, idents and sign-offs**
+
+- **Where clips go.** Put clips in the Filler library under `bumpers/`, `idents/`, `station-ids/` or `signoffs/` (existing `bumps/`, `station_id/` and `signoff/` folders keep working). Use the station and decade as subfolders, for example `bumpers/wcbs/1990s/brb.mp4` or `idents/nickelodeon/1990s/ident.mp4`. Under `bumpers/`, a `pre` / `out` / `brb` folder holds "We'll be right back" clips and a `post` / `in` / `back` folder holds "Now back to our show" clips. A clip anywhere in the library can also be named or tagged `bumper`, `bumper_in`, `bumper_out`, `ident`, `station_id`, `wbrb`, `brb`, `right_back` or `signoff`; a station name in the file name (`WCBS_1990s_bumper.mp4`) is read too.
+- **Roles.** Every clip has a role (`Role` in `GET /Filler/Clips`): `commercial`, `bumperout` (we'll be right back), `bumperin` (back to the show), `ident`, `signoff`, `promo`, or a generic `bump` that works on either side of a break. The new `FillerKind` values are `BumperIn`, `BumperOut` and `Ident`; the old ones are unchanged.
+- **Station and decade matching.** `BumperSelector` picks the best clip with a fixed chain: exact station + decade, then the station in any decade, then a generic clip of that decade, then any generic clip, then nothing. A library with no bumpers or idents is normal: the clip is skipped and playback carries on. Station names are folded (`nick` = `nickelodeon`, `cn` = `cartoon_network`, `scifi` = `syfy`), and a call sign also finds its network's clips (`wcbs` finds `ny_wcbs` and `cbs`, but an exact `wcbs` clip wins).
+- **In a break.** `bumperout` -> commercials -> `bumperin`, inside the channel's break target (bumpers that would not fit are dropped). Switch it off per channel with `"enableBumpers": false` (default true).
+- **Between programs.** A short station ident (45 seconds at most) plays before each program, counted in the program's length, so the guide stays right. Switch it off per channel with `"enableIdents": false` (default true). For late-night sign-off set `"signOffStartHour"` and `"signOffEndHour"` (for example 2 and 5): the first program that starts in that window gets a `signoff` clip, later ones get idents.
+
+**Daypart schedules**
+
+- **`dayparts`** is an optional list on a channel. Each rule has `name`, `daysOfWeek` (optional; `["Saturday","Sunday"]`, abbreviations, `weekdays` and `weekend` work; empty = every day), `startHour` (0-23), `endHour` (1-24), and optional `includeGenres`, `includeTags`, `includeStudios`, `decade`, `contentType` (`Episode`, `Movie` or `Mixed`) and `blockLabel`. The first rule that matches the program's local start time wins. A channel with no dayparts plays exactly as in v1.2.
+- **Overnight blocks.** An end hour before the start hour wraps past midnight: `22` to `4` matches 23:30 and 01:30. With `daysOfWeek`, the day is the day the block starts, so a Saturday 22-4 block still covers 01:30 on Sunday. Start is inclusive, end is exclusive.
+- **What a block plays.** A block with its own genre / tag / studio filter takes matching items from everything the channel could play (so "Nick at Nite" can show sitcoms on a channel whose normal filter is animation). A block without a filter keeps the channel's normal pool. `contentType` narrows by episodes or movies first (a channel with a `Movie` or `Mixed` block loads movies even if the channel itself is `Episode`). If a block matches nothing in your library it plays the channel's normal programming, so a small library never leaves a gap. `decade` replaces the channel's decade for commercials and bumpers inside that block.
+- **One schedule for playback and guide.** Live streams, HLS and the XMLTV guide all call the same `VirtualChannelScheduler`, so they show the same program in every time block. Each block shuffles its own list for the day.
+- **Time zone.** Dayparts and the sign-off window use the new `LiveTvTimeZoneId` setting (for example `America/New_York`). Blank means the Emby server's own zone. A server in a Docker container is usually on UTC, so set your zone here. An unknown name falls back to the server's zone.
+- **XMLTV.** A program chosen by a daypart gets `<category>` = the daypart name and its description starts with `[Block Label]`. Titles and sub-titles are not changed, and programs outside a block look as before.
+- **Default dayparts.** The settings page can add classic ones, and re-applying cable presets keeps your edits: local channels get Saturday Morning Cartoons (Sat 07-11), Prime Time (20-23) and Late Night (23-02); Nickelodeon gets Daytime Kids and Nick at Nite (21-05); Cartoon Network gets Daytime Animation and Late Night / Adult Animation (22-05); TNT, TBS and USA get a Weekend Movie Matinee (Sat/Sun 13-18, movies). Genre lists are best effort and a block with no match falls back as above. `POST /RightBack/LiveTv/Dayparts/ApplyDefaults` (admin) adds them to channels that have none (`{"Overwrite":true}` replaces existing ones, custom channels are never touched).
+- **Settings page.** A new "Bumpers, Idents & Daypart Schedule" section has a time zone box, per-channel Bumpers and Idents switches, a daypart summary and an editable daypart list for each channel, and buttons to add or reset the classic defaults. Changes go into the Channels JSON and are kept when you press Save.
+- **API.** `GET /RightBack/LiveTv/Channels` adds `HasDayparts`, `ActiveDaypart`, `ActiveDaypartLabel`, `Dayparts` (one line per block), `EnableBumpers` and `EnableIdents`. The WBRB channels of `GET /RightBack/Client/Lineup` add `HasDayparts` and `ActiveDaypart`. `GET /RightBack/LiveTv/CablePresets` lists each preset's default `Dayparts`.
+- **Compatible.** Channel JSON from v1.2.x (no `dayparts`, `enableBumpers`, `enableIdents` or sign-off hours) loads unchanged with bumpers and idents on and no dayparts, and the Filler folder layouts of v1.2 are still read the same way.
+
 ### Curated FAST/IPTV Catalog, Stream Health Verification & Native Client API (v1.1)
 - **User-selectable FAST/IPTV catalog:** Ships a curated catalog of 12 verified free legal US FAST/IPTV sources (`pluto`, `plex`, `xumo`, `tubi`, `tcl`, `localnow`, `pbs`, `lg`, `vizio`, `stirr`, `firetv`, `airy`) with non-overlapping channel bands (`5000+` through `29000+`), `broadcast` reservation (`1-99` protected for local channels), and matching XMLTV guide URLs. Disabled by default on fresh installs so users opt in via Settings (`EnabledCatalogSourceIds`); custom `M3uProxySourcesJson` entries always take precedence for the same ID.
   - `GET /RightBack/LiveTv/Proxy/Catalog`: full catalog with enabled/override status and caveats.
@@ -173,12 +196,13 @@ dotnet build -c Release
 dotnet test
 ```
 
-The test suite has 520 xUnit tests in `tests/RightBack.Core.Tests`.
+The test suite has 730 xUnit tests in `tests/RightBack.Core.Tests`.
 
 ## Roadmap
 
 - **Emby Live TV virtual channels (done in v1.2):** M3U tuner playlist, XMLTV guide and live MPEG-TS streams that play shows with commercial breaks at the saved `WBRB Break` marks.
 - **Filler format compatibility (done in v1.1, opt-in):** Audit, overnight low-priority converter, verification before replace, and quarantine are available through `/RightBack/Filler/Audit`, `/RightBack/Filler/Convert`, and the `filler-audit` / `filler-convert` CLI commands. The `+faststart` (moov atom position) check was added in v1.2.
+- **Bumpers, idents and daypart schedules (done in v1.3.0):** era-matched "we'll be right back" bumpers, station idents and sign-offs, plus optional time blocks per channel.
 - **Jellyfin v2 (next major milestone):** Add a thin Jellyfin plugin host on top of the existing host-free `RightBack.Core`.
 
 ## License
