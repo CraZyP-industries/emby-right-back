@@ -21,7 +21,7 @@ namespace RightBack.Emby.Api
         [ApiMember(Name = "Mode", Description = "digital (200-299), classic-cable (market-aware) or crt-uhf (non-adjacent UHF)", DataType = "string", ParameterType = "query")]
         public string Mode { get; set; }
 
-        [ApiMember(Name = "Provider", Description = "Cable provider id for the home market (see AvailableProviders), for example optimum-hudson, spectrum-nyc or fios-ny. Blank = the saved or default provider.", DataType = "string", ParameterType = "query")]
+        [ApiMember(Name = "Provider", Description = "Cable provider id for the home market (see AvailableProviders), for example cablevision-hudson-valley-classic, optimum-hudson, spectrum-nyc or fios-ny. Blank = the saved or default provider.", DataType = "string", ParameterType = "query")]
         public string Provider { get; set; }
     }
 

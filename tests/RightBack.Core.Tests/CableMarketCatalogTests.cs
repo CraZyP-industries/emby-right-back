@@ -27,16 +27,19 @@ public class CableMarketCatalogTests
     }
 
     [Fact]
-    public void Zip12590_ResolvesThreeNyProviders_PrimaryFirst_NationalLast()
+    public void Zip12590_ResolvesFourNyProviders_ClassicCablevisionFirst_NationalLast()
     {
         var l = new LineupResolver().Resolve("12590");
         Assert.Equal(501, l.DmaCode);
         var providers = CableMarketCatalog.GetProvidersForMarket(l.DmaCode.ToString());
-        Assert.Equal(new[] { "optimum-hudson", "spectrum-nyc", "fios-ny", CableMarketCatalog.NationalProviderId }, providers.Select(p => p.ProviderId));
-        Assert.Contains("Optimum", providers[0].ProviderName);
-        Assert.Contains("Spectrum", providers[1].ProviderName);
-        Assert.Contains("Fios", providers[2].ProviderName);
-        Assert.True(providers[3].IsNationalFallback);
+        Assert.Equal(new[] { "cablevision-hudson-valley-classic", "optimum-hudson", "spectrum-nyc", "fios-ny", CableMarketCatalog.NationalProviderId }, providers.Select(p => p.ProviderId));
+        Assert.Equal(5, providers.Count);
+        Assert.Equal("Cablevision Hudson Valley (Classic 90s/2000s)", providers[0].ProviderName);
+        Assert.Contains("Optimum", providers[1].ProviderName);
+        Assert.Contains("Spectrum", providers[2].ProviderName);
+        Assert.Contains("Fios", providers[3].ProviderName);
+        Assert.True(providers[4].IsNationalFallback);
+        Assert.Equal(1, providers.Count(p => p.IsNationalFallback));
         Assert.All(providers, p => Assert.False(string.IsNullOrWhiteSpace(p.EraNote)));
     }
 
@@ -69,11 +72,42 @@ public class CableMarketCatalogTests
     }
 
     [Fact]
-    public void DefaultProviderForZip12590_IsOptimum()
+    public void ClassicCablevisionHudsonValley_IsDistinctFromOptimum2026()
+    {
+        var classic = Classic("12590", "cablevision-hudson-valley-classic");
+        var optimum = Classic("12590", "optimum-hudson");
+        var defaultDial = Classic("12590", null);
+        Assert.Equal(classic, defaultDial);
+
+        // Verified Dutchess County lineup (3/26/2009, Cablevision of Wappingers Falls).
+        Assert.Equal("53", classic["mtv"]);
+        Assert.Equal("52", classic["vh1"]);
+        Assert.Equal("33", classic["nickelodeon"]);
+        Assert.Equal("32", classic["cartoon-network"]);
+        Assert.Equal("56", classic["disney-channel"]);
+        Assert.Equal("50", classic["comedy-central"]);
+        Assert.Equal("38", classic["usa-network"]);
+        Assert.Equal("37", classic["tnt"]);
+        Assert.Equal("39", classic["tbs"]);
+        Assert.Equal("48", classic["syfy"]);
+        Assert.Equal("27", classic["discovery"]);
+        Assert.Equal("82", classic["classic-movies"]);
+        Assert.Equal("36", classic["classic-sports"]);
+        Assert.Equal("34", classic["tv-land"]);
+
+        // What changed by Optimum 2026: Nickelodeon, Disney Channel, Sci-Fi/Syfy and HBO moved; the rest stayed put.
+        var changed = Ids.Where(i => classic[i] != optimum[i]).OrderBy(i => i).ToArray();
+        Assert.Equal(new[] { "classic-movies", "disney-channel", "nickelodeon", "syfy" }, changed);
+        Assert.NotEqual(string.Join(",", classic.Values), string.Join(",", optimum.Values));
+    }
+
+    [Fact]
+    public void DefaultProviderForZip12590_IsClassicCablevisionHudsonValley()
     {
         var p = CableMarketCatalog.ResolveProvider("501");
-        Assert.Equal("optimum-hudson", p.ProviderId);
-        Assert.Equal("optimum-hudson", CableMarketCatalog.ResolveProvider("501", "").ProviderId);
+        Assert.Equal("cablevision-hudson-valley-classic", p.ProviderId);
+        Assert.Equal("cablevision-hudson-valley-classic", CableMarketCatalog.ResolveProvider("501", "").ProviderId);
+        Assert.Equal("optimum-hudson", CableMarketCatalog.ResolveProvider("501", "optimum-hudson").ProviderId);
         Assert.Equal("fios-ny", CableMarketCatalog.ResolveProvider("501", "FIOS-NY").ProviderId);
     }
 
@@ -98,7 +132,7 @@ public class CableMarketCatalogTests
     [Fact]
     public void DifferentMarkets_ProduceDifferentAuthenticDials()
     {
-        var ny = Classic("12590", null);          // Optimum Hudson Valley
+        var ny = Classic("12590", null);          // Classic Cablevision Hudson Valley (default)
         var chicago = Classic("60601", null);     // Xfinity Chicago
         var boston = Classic("02108", null);      // Xfinity Boston
         var dc = Classic("20001", null);          // Fios DC

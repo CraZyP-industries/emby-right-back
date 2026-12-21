@@ -173,7 +173,10 @@ namespace RightBack.Core.LiveTv
             const string fios = "Verizon Fios official channel guide, effective August 2017 (base standard-definition dial; same numbers across the Fios footprint). Classic Movies = HBO, Classic Sports = ESPN.";
             return new List<CableProviderLineup>
             {
-                // ---- New York, DMA 501. Optimum is the primary (default) provider. ----
+                // ---- New York, DMA 501. Classic Cablevision Hudson Valley is the primary (default) provider, then Optimum 2026. ----
+                L("cablevision-hudson-valley-classic", "Cablevision Hudson Valley (Classic 90s/2000s)", "501", "New York, NY",
+                    "Cablevision / Optimum Dutchess County (Wappingers Falls system) channel lineup as printed from optimum.com on 3/26/2009 (filed as Exhibit 1 to Cablevision's Town of Lloyd franchise renewal, NY DPS). Pre-Optimum-2026 dial: Nickelodeon 33 (2026: 121), Sci-Fi 48 (Syfy 68), HBO 82 (301), Disney Channel 56 (31). The other ten slots are unchanged in 2026. Classic Movies = HBO, Classic Sports = ESPN.",
+                    53, 52, 33, 32, 56, 50, 38, 37, 39, 48, 27, 82, 36, 34),
                 L("optimum-hudson", "Optimum (Cablevision) Hudson Valley", "501", "New York, NY",
                     "Optimum 'Hudson' residential channel guide, effective Jan 1 2026 (cross-checked with the Optimum Bronx lineup, Dec 2026). Classic Movies = HBO, Classic Sports = ESPN.",
                     53, 52, 121, 32, 31, 50, 38, 37, 39, 68, 27, 301, 36, 34),
