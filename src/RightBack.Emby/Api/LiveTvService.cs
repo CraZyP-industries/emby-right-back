@@ -21,6 +21,28 @@ namespace RightBack.Emby.Api
     {
     }
 
+    [Route("/RightBack/LiveTv/HardwareAccel", "GET", Summary = "Hardware transcoding probe and active mode diagnostics")]
+    [Authenticated]
+    public class GetRightBackLiveTvHardwareAccel : IReturn<HardwareAccelStatusDto>
+    {
+        /// <summary>Set true to bypass the 5-minute probe cache and re-check ffmpeg encoders and GPU devices.</summary>
+        public bool? Refresh { get; set; }
+    }
+
+    public sealed class HardwareAccelStatusDto
+    {
+        public string ConfiguredMode { get; set; }
+        public string EffectiveMode { get; set; }
+        public bool FellBackToSoftware { get; set; }
+        public string Reason { get; set; }
+        public string VaapiDevicePath { get; set; }
+        public bool HasVaapiDevice { get; set; }
+        public bool HasNvidiaDevice { get; set; }
+        public List<string> DetectedEncoders { get; set; } = new List<string>();
+        public string FfmpegPath { get; set; }
+        public DateTime ProbedAtUtc { get; set; }
+    }
+
     [Route("/RightBack/LiveTv/channels.m3u", "GET", Summary = "M3U playlist of virtual Live TV channels")]
     [Authenticated]
     public class GetRightBackLiveTvM3u
@@ -88,6 +110,8 @@ namespace RightBack.Emby.Api
         public bool EnableBumpers { get; set; }
         /// <summary>v1.3: station idents between programs on (when the Filler library has them).</summary>
         public bool EnableIdents { get; set; }
+        /// <summary>v1.4: true when the channel has an active on-screen channel bug / watermark.</summary>
+        public bool HasBug { get; set; }
         public LiveTvNowPlaying NowPlaying { get; set; }
         public LiveTvNowPlaying Next { get; set; }
     }
@@ -142,6 +166,28 @@ namespace RightBack.Emby.Api
             return string.Empty;
         }
 
+        public object Get(GetRightBackLiveTvHardwareAccel request)
+        {
+            var config = Config;
+            var ffmpeg = new EmbyFfmpegProber(_mediaEncoder, null, config.FfmpegPath, Plugin.Instance?.DebugLog).ResolveFfmpegPath();
+            var caps = HardwareAccelProbe.Shared.Probe(ffmpeg, config.LiveTvVaapiDevicePath, request.Refresh == true);
+            var mode = HardwareAccelPlanner.ParseMode(config.LiveTvHardwareAccelMode);
+            var resolved = HardwareAccelPlanner.Resolve(mode, caps);
+            return new HardwareAccelStatusDto
+            {
+                ConfiguredMode = HardwareAccelPlanner.FormatMode(resolved.ConfiguredMode),
+                EffectiveMode = HardwareAccelPlanner.FormatMode(resolved.EffectiveMode),
+                FellBackToSoftware = resolved.FellBackToSoftware,
+                Reason = resolved.Reason,
+                VaapiDevicePath = resolved.VaapiDevicePath,
+                HasVaapiDevice = caps.HasVaapiDevice,
+                HasNvidiaDevice = caps.HasNvidiaDevice,
+                DetectedEncoders = new List<string>(caps.DetectedEncoders),
+                FfmpegPath = ffmpeg,
+                ProbedAtUtc = caps.ProbedAtUtc
+            };
+        }
+
         public object Get(GetRightBackLiveTvChannels request)
         {
             var config = Config;
@@ -174,7 +220,8 @@ namespace RightBack.Emby.Api
                     HasDayparts = c.HasDayparts,
                     Dayparts = DaypartPresets.Summarize(c.Dayparts),
                     EnableBumpers = c.EnableBumpers,
-                    EnableIdents = c.EnableIdents
+                    EnableIdents = c.EnableIdents,
+                    HasBug = c.HasBug
                 };
                 try
                 {
@@ -301,10 +348,11 @@ namespace RightBack.Emby.Api
                     return new StreamingHttpResult("{\"error\":\"Nothing scheduled on this channel.\"}", "application/json", 404);
                 }
                 var ffmpeg = new EmbyFfmpegProber(_mediaEncoder, null, config.FfmpegPath, Plugin.Instance?.DebugLog).ResolveFfmpegPath();
+                var hwAccel = HardwareAccelProbe.Shared.Resolve(ffmpeg, config.LiveTvHardwareAccelMode, config.LiveTvVaapiDevicePath);
                 var token = Request?.CancellationToken ?? CancellationToken.None;
-                Plugin.Instance?.DebugLog.Info("livetv", "Live stream started on " + channel.Id + (LiveTvFfmpegArgs.ParseProfile(request.Profile) == LiveTvStreamProfile.CrtNtsc ? " [crt]" : "") + " at " + plan.SeekSeconds.ToString("0.###", CultureInfo.InvariantCulture) + "s into " + plan.CurrentSegment.Kind);
                 var profile = LiveTvFfmpegArgs.ParseProfile(request.Profile);
-                var stream = new LiveTvMpegTsStream(plan, ffmpeg, token, release, Plugin.Instance?.DebugLog, profile);
+                Plugin.Instance?.DebugLog.Info("livetv", "Live stream started on " + channel.Id + (profile == LiveTvStreamProfile.CrtNtsc ? " [crt]" : "") + " [" + HardwareAccelPlanner.FormatMode(hwAccel.EffectiveMode) + (channel.HasBug ? "+bug" : "") + "] at " + plan.SeekSeconds.ToString("0.###", CultureInfo.InvariantCulture) + "s into " + plan.CurrentSegment.Kind);
+                var stream = new LiveTvMpegTsStream(plan, ffmpeg, token, release, Plugin.Instance?.DebugLog, profile, hwAccel, channel.Bug);
                 return new StreamingHttpResult(stream, "video/mp2t", 200, flushEachChunk: true);
             }
             catch (Exception ex)

@@ -31,19 +31,32 @@ namespace RightBack.Emby.LiveTv
         private readonly RollingDebugLog _log;
         private readonly MpegTsPacer _pacer;
         private readonly LiveTvStreamProfile _profile;
+        private readonly ChannelBugConfig _bug;
 
+        private HardwareAccelResolution _hwAccel;
         private int _index;
         private Process _process;
         private Stream _stdout;
         private Task _stderrDrain;
         private double _timeline;
+        private double _lastSegmentDuration;
         private bool _closed;
         private int _failedInARow;
         private bool _segmentProducedOutput;
 
-        public LiveTvMpegTsStream(LivePlaybackPlan plan, string ffmpegPath, CancellationToken token, Action onClose, RollingDebugLog log, LiveTvStreamProfile profile = LiveTvStreamProfile.Default)
+        public LiveTvMpegTsStream(
+            LivePlaybackPlan plan,
+            string ffmpegPath,
+            CancellationToken token,
+            Action onClose,
+            RollingDebugLog log,
+            LiveTvStreamProfile profile = LiveTvStreamProfile.Default,
+            HardwareAccelResolution hwAccel = null,
+            ChannelBugConfig bug = null)
         {
             _profile = profile;
+            _hwAccel = hwAccel ?? HardwareAccelResolution.SoftwareDefault;
+            _bug = bug;
             _queue = plan.Queue ?? new List<BroadcastSegment>();
             _firstSeek = plan.SeekSeconds;
             _firstRemaining = plan.CurrentSegmentRemainingSeconds;
@@ -90,11 +103,23 @@ namespace RightBack.Emby.LiveTv
                     }
                     return n;
                 }
+                StopProcess();
                 if (!_segmentProducedOutput)
                 {
+                    // Runtime safety net: if hardware encoding produced 0 bytes, fall back cleanly to Software and retry this segment once.
+                    if (_hwAccel != null && _hwAccel.EffectiveMode != HardwareAccelMode.Software)
+                    {
+                        _log?.Warn("livetv", "Hardware encoder " + HardwareAccelPlanner.FormatMode(_hwAccel.EffectiveMode) + " produced no output; falling back to Software (libx264) for this stream.");
+                        _hwAccel = HardwareAccelResolution.SoftwareDefault;
+                        if (_index > 0)
+                        {
+                            _index--;
+                            _timeline = Math.Max(0, _timeline - _lastSegmentDuration);
+                        }
+                        continue;
+                    }
                     _failedInARow++;
                 }
-                StopProcess();
                 if (_failedInARow > 10)
                 {
                     return 0;
@@ -139,6 +164,7 @@ namespace RightBack.Emby.LiveTv
                 }
                 if (StartProcess(seg, seek, duration))
                 {
+                    _lastSegmentDuration = duration;
                     _timeline += duration;
                     return true;
                 }
@@ -153,7 +179,16 @@ namespace RightBack.Emby.LiveTv
 
         private bool StartProcess(BroadcastSegment seg, double seek, double duration)
         {
-            var args = LiveTvFfmpegArgs.BuildSegmentArguments(seg.MediaPath, seek, duration, _timeline, _profile);
+            var args = LiveTvFfmpegArgs.BuildSegmentArguments(
+                seg.MediaPath,
+                seek,
+                duration,
+                _timeline,
+                _profile,
+                _hwAccel,
+                _bug,
+                seg.Kind,
+                File.Exists);
 
             var psi = new ProcessStartInfo
             {

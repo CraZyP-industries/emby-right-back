@@ -85,6 +85,8 @@ namespace RightBack.Emby.Api
         public bool HasDayparts { get; set; }
         /// <summary>v1.3: the daypart on the air right now, or null.</summary>
         public string ActiveDaypart { get; set; }
+        /// <summary>v1.4: true when this WBRB channel has an active on-screen channel bug / watermark.</summary>
+        public bool HasBug { get; set; }
         public string TvgId { get; set; }
         public string Health { get; set; }
         public bool IsLocal { get; set; }
@@ -253,7 +255,8 @@ namespace RightBack.Emby.Api
                     HlsPath = LiveTvHls.BuildPlaylistPath(c.Id),
                     CrtStreamPath = LiveTvFfmpegArgs.BuildStreamPath(c.Id, LiveTvStreamProfile.CrtNtsc),
                     HasDayparts = c.HasDayparts,
-                    ActiveDaypart = scheduler.ResolveDaypart(c, now)?.Name
+                    ActiveDaypart = scheduler.ResolveDaypart(c, now)?.Name,
+                    HasBug = c.HasBug
                 });
 
                 try
@@ -499,6 +502,7 @@ namespace RightBack.Emby.Api
                     CrtStreamUrl = string.IsNullOrEmpty(ch.CrtStreamPath) ? null : lineupBaseUrl + ch.CrtStreamPath,
                     HasDayparts = ch.HasDayparts,
                     ActiveDaypart = ch.ActiveDaypart,
+                    HasBug = ch.HasBug,
                     TvgId = ch.TvgId,
                     Health = ch.Health,
                     IsLocal = ch.IsLocal,

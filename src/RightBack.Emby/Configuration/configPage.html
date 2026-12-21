@@ -148,6 +148,22 @@
                     <div class="fieldDescription">Dayparts (Saturday Morning Cartoons, Prime Time, ...) and sign-off windows run on this clock, for example America/New_York. A server in a Docker container usually runs in UTC, so set your own zone here. An unknown name falls back to the server's zone.</div>
                 </div>
 
+                <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start;">
+                    <div class="selectContainer" style="flex: 1 1 260px;">
+                        <select is="emby-select" id="selLiveTvHardwareAccelMode" label="Live TV hardware acceleration">
+                            <option value="Auto">Auto (NVENC -&gt; QSV -&gt; VAAPI -&gt; Software)</option>
+                            <option value="Software">Software (libx264 CPU)</option>
+                            <option value="Vaapi">VAAPI (Intel / AMD Linux)</option>
+                            <option value="Nvenc">NVENC (NVIDIA GPU)</option>
+                            <option value="Qsv">QSV (Intel Quick Sync)</option>
+                        </select>
+                    </div>
+                    <div class="inputContainer" style="flex: 1 1 260px;">
+                        <input is="emby-input" type="text" id="txtLiveTvVaapiDevicePath" label="VAAPI / QSV render device path" />
+                    </div>
+                </div>
+                <div class="fieldDescription" id="lblLiveTvHardwareAccelStatus">Checking hardware acceleration capabilities...</div>
+
                 <div class="inputContainer">
                     <textarea is="emby-textarea" id="txtM3uProxySourcesJson" label="M3U proxy sources JSON (blank = none)" rows="4"></textarea>
                     <div class="fieldDescription">Each source: {"id":"pluto","name":"Pluto TV","sourceUrl":"https://...","reservePreset":"broadcast","offset":5000}. Use the proxy URL /RightBack/LiveTv/Proxy/m3u?source=pluto as the Emby tuner URL so low IPTV channel numbers move out of the reserved range.</div>

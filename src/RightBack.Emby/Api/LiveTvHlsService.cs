@@ -88,6 +88,7 @@ namespace RightBack.Emby.Api
             var log = Plugin.Instance?.DebugLog;
             var source = new LiveTvScheduleSource(_libraryManager, _itemRepository);
             var ffmpeg = new EmbyFfmpegProber(_mediaEncoder, null, config.FfmpegPath, log).ResolveFfmpegPath();
+            var hwAccel = HardwareAccelProbe.Shared.Resolve(ffmpeg, config.LiveTvHardwareAccelMode, config.LiveTvVaapiDevicePath);
             LiveTvHlsSession session;
             HlsStartStatus status;
             try
@@ -98,7 +99,9 @@ namespace RightBack.Emby.Api
                     ffmpeg,
                     config.LiveTvMaxConcurrentStreams,
                     log,
-                    out session);
+                    out session,
+                    hwAccel,
+                    channel.Bug);
             }
             catch (Exception ex)
             {

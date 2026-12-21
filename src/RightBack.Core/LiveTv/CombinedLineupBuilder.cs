@@ -36,6 +36,9 @@ namespace RightBack.Core.LiveTv
 
         /// <summary>v1.3: name of the daypart on the air now (for example "Nick at Nite"), or null.</summary>
         public string ActiveDaypart { get; set; }
+
+        /// <summary>v1.4: true when the WBRB virtual channel has an active on-screen channel bug.</summary>
+        public bool HasBug { get; set; }
     }
 
     public sealed class CombinedSourceInput
@@ -420,7 +423,8 @@ namespace RightBack.Core.LiveTv
                 HlsPath = c.HlsPath,
                 CrtStreamPath = c.CrtStreamPath,
                 HasDayparts = c.HasDayparts,
-                ActiveDaypart = c.ActiveDaypart
+                ActiveDaypart = c.ActiveDaypart,
+                HasBug = c.HasBug
             };
         }
 
