@@ -37,7 +37,62 @@ namespace RightBack.Core.LiveTv
     {
         public static bool HasFilters(VirtualChannelDefinition channel)
         {
-            return channel != null && (HasValues(channel.IncludeGenres) || HasValues(channel.IncludeTags) || HasValues(channel.IncludeStudios));
+            return channel != null && (HasValues(channel.IncludeGenres) || HasValues(channel.IncludeTags) || HasValues(channel.IncludeStudios) || HasSourceScope(channel));
+        }
+
+        /// <summary>v1.6: true when the channel is pointed at Emby Collections or Playlists (by name or id).</summary>
+        public static bool HasSourceScope(VirtualChannelDefinition channel)
+        {
+            return channel != null && (HasValues(channel.CollectionNames) || HasValues(channel.PlaylistNames) || HasValues(channel.SourceCollectionIds));
+        }
+
+        /// <summary>
+        /// v1.6: true when the item belongs to any Collection / Playlist the channel lists (or the channel lists none).
+        /// Names match case-insensitively; ids match either a collection or a playlist of the item. The sources are a union:
+        /// a channel with a collection AND a playlist plays both.
+        /// </summary>
+        public static bool MatchesSourceScope(LiveTvContentItem item, VirtualChannelDefinition channel)
+        {
+            if (item == null)
+            {
+                return false;
+            }
+            if (!HasSourceScope(channel))
+            {
+                return true;
+            }
+            return AnyShared(channel.CollectionNames, item.CollectionNames)
+                || AnyShared(channel.PlaylistNames, item.PlaylistNames)
+                || AnyShared(channel.SourceCollectionIds, item.CollectionIds)
+                || AnyShared(channel.SourceCollectionIds, item.PlaylistIds);
+        }
+
+        /// <summary>v1.6: the items that belong to the channel's collection / playlist sources (all items when the channel has none).</summary>
+        public static List<LiveTvContentItem> ApplySourceScope(IEnumerable<LiveTvContentItem> items, VirtualChannelDefinition channel)
+        {
+            var all = new List<LiveTvContentItem>(items ?? new List<LiveTvContentItem>());
+            if (!HasSourceScope(channel))
+            {
+                return all;
+            }
+            var kept = all.FindAll(i => MatchesSourceScope(i, channel));
+            return kept.Count == 0 && channel.FallbackToAllWhenEmpty ? all : kept;
+        }
+
+        private static bool AnyShared(List<string> wanted, List<string> own)
+        {
+            if (!HasValues(wanted) || own == null || own.Count == 0)
+            {
+                return false;
+            }
+            foreach (var w in wanted)
+            {
+                if (!string.IsNullOrWhiteSpace(w) && Contains(own, w))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         public static bool Matches(LiveTvContentItem item, VirtualChannelDefinition channel)
@@ -50,7 +105,8 @@ namespace RightBack.Core.LiveTv
             {
                 return true;
             }
-            return PassesList(channel.IncludeGenres, item.Genres, item.SeriesGenres)
+            return MatchesSourceScope(item, channel)
+                && PassesList(channel.IncludeGenres, item.Genres, item.SeriesGenres)
                 && PassesList(channel.IncludeTags, item.Tags, item.SeriesTags)
                 && PassesList(channel.IncludeStudios, item.Studios, item.SeriesStudios);
         }
@@ -100,7 +156,8 @@ namespace RightBack.Core.LiveTv
             {
                 return string.Empty;
             }
-            return "g=" + Join(channel.IncludeGenres) + ";t=" + Join(channel.IncludeTags) + ";s=" + Join(channel.IncludeStudios) + ";f=" + (channel.FallbackToAllWhenEmpty ? "1" : "0");
+            return "g=" + Join(channel.IncludeGenres) + ";t=" + Join(channel.IncludeTags) + ";s=" + Join(channel.IncludeStudios) + ";f=" + (channel.FallbackToAllWhenEmpty ? "1" : "0")
+                + (HasSourceScope(channel) ? ";c=" + Join(channel.CollectionNames) + ";p=" + Join(channel.PlaylistNames) + ";i=" + Join(channel.SourceCollectionIds) : string.Empty);
         }
 
         private static string Join(List<string> list)

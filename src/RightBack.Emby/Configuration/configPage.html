@@ -283,6 +283,47 @@
                 <div id="holidayStatus" class="fieldDescription" style="margin: 6px 0;"></div>
                 <div id="holidayActiveNow" class="fieldDescription" style="margin: 6px 0;"></div>
 
+                <h3>Guide, Sources, Sign-Off Sequences &amp; FieldStation42 (v1.6)</h3>
+                <div class="fieldDescription">Per channel (in the editor above): point a channel at one or more <strong>Emby Collections or Playlists</strong> (for example "90s Nicktoons" or "Holiday Specials"), set a channel logo for the guide, and build a <strong>multi-clip sign-off sequence</strong> (station-id, anthem, color-bars ...) that plays once and then loops the last step until sign-on. The XMLTV guide now carries sub-titles, season/episode numbers, years, ratings and thumbnails. Press <em>Update Channels JSON</em> in the editor, then Save.</div>
+
+                <h4>FieldStation42 station configs</h4>
+                <div class="fieldDescription">Builds ready-to-drop <code>confs/&lt;station&gt;.json</code> files from your WBRB channels (dayparts become the weekly hour grid, the sign-off window becomes off-air hours, holiday rules become <code>date_overrides</code>). Preview and download always work, even with no FieldStation42 box yet. Sync only writes into the folder you set below, never creates it, never touches files WBRB did not make, and the dry run is the default.</div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtFs42ConfDirectory" label="FieldStation42 confs folder on this server (blank = preview only)" />
+                    <div class="fieldDescription">A full path, for example <code>/mnt/fs42/confs</code> (a mounted share of the FieldStation42 <code>confs</code> folder).</div>
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtFs42ContentRoot" label="Content folder (content_dir parent)" />
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtFs42CommercialDir" label="Commercial folder (commercial_dir)" />
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtFs42BumpDir" label="Bump folder (bump_dir)" />
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtFs42SignOffVideo" label="Sign-off video (sign_off_video, blank = none)" />
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtFs42OffAirVideo" label="Off-air video / test pattern (off_air_video, blank = none)" />
+                </div>
+                <div class="selectContainer">
+                    <select is="emby-select" id="selFs42ScheduleIncrement" label="Schedule increment">
+                        <option value="30">30 minutes</option>
+                        <option value="60">60 minutes</option>
+                    </select>
+                </div>
+                <div style="display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0;">
+                    <button is="emby-button" type="button" class="raised" id="btnFs42Preview"><span>Preview FieldStation42 Configs</span></button>
+                    <button is="emby-button" type="button" class="raised" id="btnFs42DryRun"><span>Sync (Dry Run)</span></button>
+                    <button is="emby-button" type="button" class="raised" id="btnFs42Write"><span>Sync (Write Files)</span></button>
+                </div>
+                <div id="fs42Status" class="fieldDescription" style="margin: 6px 0;"></div>
+                <div class="inputContainer">
+                    <textarea is="emby-textarea" id="txtFs42Preview" label="Preview / sync result" rows="10" readonly></textarea>
+                </div>
+                <div class="fieldDescription">Single station file download (add <code>?File=nickelodeon.json</code>): <code id="lnkFs42Download"></code></div>
+
                 <h3>Curated FAST / IPTV Catalog (opt-in)</h3>
                 <div class="fieldDescription">Pick any free legal US FAST/IPTV sources to serve through the renumbering proxy (channels 1-99 stay reserved for locals). Nothing is enabled on fresh installs, and custom JSON entries above always take precedence for the same ID.</div>
                 <div id="catalogSourceList" style="margin: 12px 0;"></div>
@@ -331,7 +372,8 @@
                     Combined M3U: <code id="lblCombinedM3u"></code><br />
                     Merged XMLTV: <code id="lblCombinedGuide"></code><br />
                     Client Lineup JSON: <code id="lblClientLineup"></code><br />
-                    Apple TV Top Shelf JSON: <code id="lblClientTopShelf"></code><br />
+                    Apple TV Top Shelf JSON (now with live break / bumper / countdown fields): <code id="lblClientTopShelf"></code><br />
+                    FieldStation42 export JSON: <code id="lblFs42Export"></code><br />
                     Stream Health JSON: <code id="lblClientHealth"></code>
                 </div>
 

@@ -61,6 +61,29 @@ namespace RightBack.Core.LiveTv
 
         /// <summary>Saved WBRB Break chapter timestamps, in seconds from the start of the file.</summary>
         public List<double> BreakSeconds { get; set; } = new List<double>();
+
+        // ---- v1.6 ----
+
+        /// <summary>v1.6: names of the Emby Collections (BoxSets) that contain this item or its series. Used by the channel collection source.</summary>
+        public List<string> CollectionNames { get; set; } = new List<string>();
+
+        /// <summary>v1.6: Emby ids of those Collections.</summary>
+        public List<string> CollectionIds { get; set; } = new List<string>();
+
+        /// <summary>v1.6: names of the Emby Playlists that contain this item or its series.</summary>
+        public List<string> PlaylistNames { get; set; } = new List<string>();
+
+        /// <summary>v1.6: Emby ids of those Playlists.</summary>
+        public List<string> PlaylistIds { get; set; } = new List<string>();
+
+        /// <summary>v1.6: production / first-air year for the guide (XMLTV date), or null.</summary>
+        public int? ProductionYear { get; set; }
+
+        /// <summary>v1.6: official content rating for the guide, e.g. "TV-PG" or "PG-13". Blank = none.</summary>
+        public string OfficialRating { get; set; }
+
+        /// <summary>v1.6: guide thumbnail: an absolute http(s) URL, or a path that starts with / on the Emby server (for example /Items/12/Images/Primary).</summary>
+        public string ImagePath { get; set; }
     }
 
     /// <summary>One piece of a scheduled program: an act slice or a filler clip.</summary>
@@ -81,6 +104,15 @@ namespace RightBack.Core.LiveTv
         public double ChannelStartOffsetSeconds { get; set; }
 
         public string Title { get; set; }
+
+        /// <summary>v1.6: role of a filler clip (Commercial, BumperOut, BumperIn, Ident, SignOff, ...). Unknown for content.</summary>
+        public Models.FillerKind Role { get; set; }
+
+        /// <summary>v1.6: 0-based step of the multi-clip sign-off sequence this segment plays, or -1 when it is not part of one.</summary>
+        public int SignOffStep { get; set; } = -1;
+
+        /// <summary>v1.6: true for the repeats of the final sign-off step (the off-air loop).</summary>
+        public bool IsSignOffLoop { get; set; }
     }
 
     public sealed class BroadcastProgram
@@ -141,6 +173,27 @@ namespace RightBack.Core.LiveTv
 
         /// <summary>v1.5: true when the mid-roll breaks were placed at fixed intervals because the episode has no scanned break marks.</summary>
         public bool UsedFallbackBreaks { get; set; }
+
+        /// <summary>v1.6: true for a sign-off sequence block (the intro clips and the off-air loop), which has no media item.</summary>
+        public bool IsSignOff { get; set; }
+
+        /// <summary>v1.6: season number when known (for XMLTV episode-num).</summary>
+        public int? SeasonNumber { get; set; }
+
+        /// <summary>v1.6: episode number when known.</summary>
+        public int? EpisodeNumber { get; set; }
+
+        /// <summary>v1.6: last episode number when one file covers several episodes.</summary>
+        public int? EpisodeNumberEnd { get; set; }
+
+        /// <summary>v1.6: production / first-air year, or null.</summary>
+        public int? ProductionYear { get; set; }
+
+        /// <summary>v1.6: official rating such as TV-PG, or blank.</summary>
+        public string OfficialRating { get; set; }
+
+        /// <summary>v1.6: guide thumbnail path or URL (see <see cref="LiveTvContentItem.ImagePath"/>).</summary>
+        public string ImagePath { get; set; }
 
         /// <summary>Total on-air duration including inserted breaks.</summary>
         public double TotalDurationSeconds { get; set; }

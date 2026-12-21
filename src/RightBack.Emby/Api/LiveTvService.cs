@@ -346,7 +346,7 @@ namespace RightBack.Emby.Api
                     map[c.Id] = new List<BroadcastProgram>();
                 }
             }
-            return new StreamingHttpResult(XmltvGuideBuilder.Build(channels, map), "application/xml; charset=utf-8");
+            return new StreamingHttpResult(XmltvGuideBuilder.Build(channels, map, new XmltvGuideOptions { BaseUrl = BaseUrl() }), "application/xml; charset=utf-8");
         }
 
         public object Get(GetRightBackLiveTvStream request)

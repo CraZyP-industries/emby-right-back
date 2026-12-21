@@ -116,6 +116,9 @@ namespace RightBack.Core.LiveTv
                     IncludeGenres = rule.IncludeGenres,
                     IncludeTags = rule.IncludeTags,
                     IncludeStudios = rule.IncludeStudios,
+                    CollectionNames = channel?.CollectionNames,
+                    PlaylistNames = channel?.PlaylistNames,
+                    SourceCollectionIds = channel?.SourceCollectionIds,
                     FallbackToAllWhenEmpty = false
                 };
                 picked = ChannelContentFilter.Apply(typed, filter).Items;

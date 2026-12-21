@@ -52,6 +52,9 @@ namespace RightBack.Core.LiveTv
     {
         public XmltvProgramSnippet Current { get; set; }
         public XmltvProgramSnippet Next { get; set; }
+
+        /// <summary>v1.6: live break / bumper / countdown state, set for WBRB virtual channels only.</summary>
+        public ChannelLiveState Live { get; set; }
     }
 
     /// <summary>

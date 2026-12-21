@@ -23,7 +23,18 @@ namespace RightBack.Emby
 
         public override string Name => "We'll Be Right Back";
 
-        public override string Description => "TV-style commercial break marks stored in Emby's database, plus filler endpoints.";
+        /// <summary>Plugin catalog metadata. Keep in sync with meta/emby-catalog-entry.json.</summary>
+        public const string CatalogDescription = "Turn your Emby library into live, TV-style channels: commercial break marks stored in Emby's database, "
+            + "era-matched commercials, bumpers and idents, dayparts, marathons, holiday schedules, multi-clip sign-offs, and ready-made feeds for "
+            + "FieldStation42 (CRT TVs), Nostalgex and RightBack TV, or straight through Emby Live TV.";
+
+        public const string Author = "CraZyP Productions";
+
+        public const string License = "MIT";
+
+        public const string ProjectUrl = "https://github.com/crazyp83/emby-right-back";
+
+        public override string Description => CatalogDescription;
 
         private readonly object _logSync = new object();
         private RollingDebugLog _debugLog;

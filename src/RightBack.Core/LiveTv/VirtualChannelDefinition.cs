@@ -158,6 +158,45 @@ namespace RightBack.Core.LiveTv
 
         public bool HolidayOverridesAllowed => UseHolidayOverrides != false;
 
+        // ---- v1.6 sources, guide and sign-off sequences ----
+
+        /// <summary>v1.6: Emby Collection (BoxSet) names this channel plays, e.g. "90s Nicktoons" (case-insensitive). Empty = no collection source.</summary>
+        [DataMember(Name = "collectionNames", Order = 26, EmitDefaultValue = false)]
+        public List<string> CollectionNames { get; set; }
+
+        /// <summary>v1.6: Emby Playlist names this channel plays (case-insensitive). Empty = no playlist source.</summary>
+        [DataMember(Name = "playlistNames", Order = 27, EmitDefaultValue = false)]
+        public List<string> PlaylistNames { get; set; }
+
+        /// <summary>v1.6: Emby item ids of Collections (BoxSets) or Playlists this channel plays. Works alongside the names.</summary>
+        [DataMember(Name = "sourceCollectionIds", Order = 28, EmitDefaultValue = false)]
+        public List<string> SourceCollectionIds { get; set; }
+
+        /// <summary>
+        /// v1.6: optional ordered sign-off sequence. Each entry is one step: a built-in name (station-id, anthem, sign-off, color-bars,
+        /// test-pattern) or keywords separated by | (matched against the filler clip name and file name). The steps before the last one play once at
+        /// the start of the sign-off window; the last step loops until sign-on. Empty or missing = the v1.3 single sign-off clip.
+        /// </summary>
+        [DataMember(Name = "signOffSequence", Order = 29, EmitDefaultValue = false)]
+        public List<string> SignOffSequence { get; set; }
+
+        /// <summary>Alias of <see cref="SignOffSequence"/> (not stored separately).</summary>
+        public List<string> SignOffClipOrder
+        {
+            get { return SignOffSequence; }
+            set { SignOffSequence = value; }
+        }
+
+        /// <summary>v1.6: optional channel logo for the XMLTV guide (absolute http(s) URL, or a path that starts with / on the Emby server).</summary>
+        [DataMember(Name = "logoUrl", Order = 30, EmitDefaultValue = false)]
+        public string LogoUrl { get; set; }
+
+        /// <summary>v1.6: true when the channel is pointed at one or more Emby Collections or Playlists.</summary>
+        public bool HasSourceScope => ChannelContentFilter.HasSourceScope(this);
+
+        /// <summary>v1.6: true when a multi-clip sign-off sequence is configured and the channel has a sign-off window.</summary>
+        public bool HasSignOffSequence => HasSignOffWindow && SignOffSequenceParser.Parse(SignOffSequence).Count > 0;
+
         /// <summary>v1.5: runtime-only extras for the filler providers, set by the scheduler on a copy of the channel.</summary>
         [IgnoreDataMember]
         public FillerBreakContext BreakContext { get; set; }
