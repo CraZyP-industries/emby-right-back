@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Persistence;
@@ -36,14 +37,22 @@ namespace RightBack.Emby.LiveTv
         {
             ContentCache.Ttl = TimeSpan.FromSeconds(config?.LiveTvContentCacheSeconds ?? ChannelContentCache.DefaultTtlSeconds);
             var prefix = string.IsNullOrWhiteSpace(config?.BreakChapterLabel) ? BreakMark.DefaultLabel : config.BreakChapterLabel;
-            var key = channel.Id + "|" + (channel.IncludesEpisodes ? "E" : "") + (channel.IncludesMovies ? "M" : "") + "|" + prefix + "|" + ChannelContentFilter.Signature(channel);
+            var key = channel.Id + "|" + (channel.NeedsEpisodes ? "E" : "") + (channel.NeedsMovies ? "M" : "") + "|" + prefix + "|" + ChannelContentFilter.Signature(channel) + "|" + DaypartMatcher.Signature(channel);
             return ContentCache.GetOrLoad(key, () => LoadContentFiltered(channel, config));
         }
 
-        /// <summary>Loads the channel's content, then applies the genre / tag / studio filter (strict, or fallback to all when the channel allows it).</summary>
+        /// <summary>
+        /// Loads the channel's content, then applies the genre / tag / studio filter (strict, or fallback to all when the channel allows it).
+        /// A channel with dayparts gets everything it may need (episodes and movies, no channel filter): the scheduler applies the channel
+        /// filter outside the blocks and each block's own filter inside them, so live playback and the guide agree.
+        /// </summary>
         private List<LiveTvContentItem> LoadContentFiltered(VirtualChannelDefinition channel, PluginConfiguration config)
         {
             var all = LoadContentUncached(channel, config);
+            if (channel.HasDayparts)
+            {
+                return all;
+            }
             var filtered = ChannelContentFilter.Apply(all, channel);
             if (filtered.Note != null)
             {
@@ -55,8 +64,8 @@ namespace RightBack.Emby.LiveTv
         private List<LiveTvContentItem> LoadContentUncached(VirtualChannelDefinition channel, PluginConfiguration config)
         {
             var types = new List<string>();
-            if (channel.IncludesEpisodes) types.Add("Episode");
-            if (channel.IncludesMovies) types.Add("Movie");
+            if (channel.NeedsEpisodes) types.Add("Episode");
+            if (channel.NeedsMovies) types.Add("Movie");
             var result = new List<LiveTvContentItem>();
             if (types.Count == 0)
             {
@@ -70,7 +79,7 @@ namespace RightBack.Emby.LiveTv
                 MediaTypes = new[] { MediaType.Video }
             });
             var prefix = string.IsNullOrWhiteSpace(config?.BreakChapterLabel) ? BreakMark.DefaultLabel : config.BreakChapterLabel;
-            bool filterActive = ChannelContentFilter.HasFilters(channel);
+            bool filterActive = channel.AnyContentFilter;
             var seriesCache = new Dictionary<string, BaseItem>(StringComparer.Ordinal);
 
             foreach (var item in items)
@@ -90,7 +99,8 @@ namespace RightBack.Emby.LiveTv
                     Title = item.Name,
                     Overview = item.Overview,
                     MediaPath = item.Path,
-                    DurationSeconds = duration
+                    DurationSeconds = duration,
+                    IsMovie = item is Movie
                 };
                 c.Genres = ToList(item.Genres);
                 c.Tags = ToList(item.Tags);
@@ -172,7 +182,10 @@ namespace RightBack.Emby.LiveTv
         public VirtualChannelScheduler CreateScheduler()
         {
             var index = EmbyFillerIndexService.Instance.GetIndex(_libraryManager, false);
-            return new VirtualChannelScheduler(VirtualChannelScheduler.FromPlanner(index));
+            var config = Plugin.Instance?.Configuration;
+            // Dayparts and the sign-off window use the configured time zone (blank = the server's own zone).
+            var zone = VirtualChannelScheduler.ResolveZone(config?.LiveTvTimeZoneId);
+            return new VirtualChannelScheduler(VirtualChannelScheduler.FromPlanner(index), VirtualChannelScheduler.FromSlotPlanner(index), zone);
         }
     }
 }

@@ -64,6 +64,9 @@ namespace RightBack.Emby.Api
 
         public string Type { get; set; }
 
+        /// <summary>v1.3 role: commercial, bumperin, bumperout, ident, signoff, promo, bump (generic), offair or unknown.</summary>
+        public string Role { get; set; }
+
         public string Channel { get; set; }
 
         public int? Decade { get; set; }
@@ -242,6 +245,7 @@ namespace RightBack.Emby.Api
                 ItemId = clip.ItemId,
                 Name = clip.Name,
                 Type = InMemoryFillerIndex.TypeName(clip.Type),
+                Role = clip.Role.ToString().ToLowerInvariant(),
                 Channel = clip.Channel,
                 Decade = clip.Decade,
                 DecadeLabel = clip.DecadeLabel,

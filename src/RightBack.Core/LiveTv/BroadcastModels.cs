@@ -44,6 +44,9 @@ namespace RightBack.Core.LiveTv
         /// <summary>For episodes: studios / networks of the series.</summary>
         public List<string> SeriesStudios { get; set; } = new List<string>();
 
+        /// <summary>v1.3: true for a movie, false for an episode. Used by daypart content-type overrides.</summary>
+        public bool IsMovie { get; set; }
+
         /// <summary>Saved WBRB Break chapter timestamps, in seconds from the start of the file.</summary>
         public List<double> BreakSeconds { get; set; } = new List<double>();
     }
@@ -83,6 +86,12 @@ namespace RightBack.Core.LiveTv
         public DateTime StartUtc { get; set; }
 
         public DateTime EndUtc { get; set; }
+
+        /// <summary>v1.3: name of the daypart that chose this program (e.g. "Prime Time"), or null when no daypart applied.</summary>
+        public string DaypartName { get; set; }
+
+        /// <summary>v1.3: guide label of that daypart (its BlockLabel, else its name), or null.</summary>
+        public string BlockLabel { get; set; }
 
         /// <summary>Total on-air duration including inserted breaks.</summary>
         public double TotalDurationSeconds { get; set; }

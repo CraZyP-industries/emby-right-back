@@ -76,6 +76,18 @@ namespace RightBack.Emby.Api
         /// <summary>Native HLS playlist path (H.264/AAC, 2-second segments) for players such as tvOS AVPlayer.</summary>
         public string HlsPath { get; set; }
         public int ProgramCount { get; set; }
+        /// <summary>v1.3: true when the channel has at least one valid daypart (time block).</summary>
+        public bool HasDayparts { get; set; }
+        /// <summary>v1.3: name of the daypart on the air right now (for example "Prime Time"), or null.</summary>
+        public string ActiveDaypart { get; set; }
+        /// <summary>v1.3: guide label of the active daypart, or null.</summary>
+        public string ActiveDaypartLabel { get; set; }
+        /// <summary>v1.3: one line per daypart, e.g. "Prime Time: Every day 20:00-23:00". Empty when the channel has none.</summary>
+        public List<string> Dayparts { get; set; } = new List<string>();
+        /// <summary>v1.3: "We'll be right back" / "Now back to our show" bumpers on (when the Filler library has them).</summary>
+        public bool EnableBumpers { get; set; }
+        /// <summary>v1.3: station idents between programs on (when the Filler library has them).</summary>
+        public bool EnableIdents { get; set; }
         public LiveTvNowPlaying NowPlaying { get; set; }
         public LiveTvNowPlaying Next { get; set; }
     }
@@ -158,10 +170,17 @@ namespace RightBack.Emby.Api
                     Tier = c.EffectiveTier,
                     CrtStreamPath = LiveTvFfmpegArgs.BuildStreamPath(c.Id, LiveTvStreamProfile.CrtNtsc),
                     CrtStreamUrl = baseUrl + LiveTvFfmpegArgs.BuildStreamPath(c.Id, LiveTvStreamProfile.CrtNtsc),
-                    HlsPath = LiveTvHls.BuildPlaylistPath(c.Id)
+                    HlsPath = LiveTvHls.BuildPlaylistPath(c.Id),
+                    HasDayparts = c.HasDayparts,
+                    Dayparts = DaypartPresets.Summarize(c.Dayparts),
+                    EnableBumpers = c.EnableBumpers,
+                    EnableIdents = c.EnableIdents
                 };
                 try
                 {
+                    var active = scheduler.ResolveDaypart(c, now);
+                    dto.ActiveDaypart = active?.Name;
+                    dto.ActiveDaypartLabel = active?.EffectiveLabel;
                     var items = source.LoadContent(c, config);
                     dto.ProgramCount = items.Count;
                     var schedule = scheduler.BuildSchedule(c, items, now, now.AddHours(6));

@@ -27,7 +27,16 @@ namespace RightBack.Core.Models
         Promo = 5,
         PreBump = 6,
         PostBump = 7,
-        StationId = 8
+        StationId = 8,
+
+        /// <summary>v1.3: "Now back to our show" bumper that closes a break (a post-bump).</summary>
+        BumperIn = 9,
+
+        /// <summary>v1.3: "We'll be right back" bumper that opens a break (a pre-bump).</summary>
+        BumperOut = 10,
+
+        /// <summary>v1.3: short station ident / station id played between programs.</summary>
+        Ident = 11
     }
 
     /// <summary>One filler clip from the Emby Filler library. ItemId is the standard host item ID.</summary>
@@ -78,10 +87,20 @@ namespace RightBack.Core.Models
                     case FillerKind.PreBump: Type = FillerClipType.PreBump; break;
                     case FillerKind.PostBump: Type = FillerClipType.PostBump; break;
                     case FillerKind.StationId: Type = FillerClipType.StationId; break;
+                    case FillerKind.Ident: Type = FillerClipType.StationId; break;
+                    case FillerKind.BumperOut: Type = FillerClipType.PreBump; break;
+                    case FillerKind.BumperIn: Type = FillerClipType.PostBump; break;
                     default: Type = FillerClipType.Unknown; break;
                 }
             }
         }
+
+        /// <summary>
+        /// v1.3 role of this clip: Commercial, BumperIn, BumperOut, Ident, SignOff, Promo, a generic Bump (usable on either side
+        /// of a break), OffAir or Unknown. Pre-bumps are "BumperOut" (we'll be right back) and post-bumps are "BumperIn" (back to the show).
+        /// Generic bumps are refined by their name when it says which side they belong to.
+        /// </summary>
+        public FillerKind Role => Filler.BumperSelector.Classify(this);
 
         public double DurationSeconds { get; set; }
 

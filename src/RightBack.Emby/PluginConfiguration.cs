@@ -231,6 +231,12 @@ namespace RightBack.Emby
         /// <summary>Optional JSON array of virtual channel definitions. Blank uses the defaults (101 Classic TV, 102 Movie Night).</summary>
         public string LiveTvChannelsJson { get; set; } = string.Empty;
 
+        /// <summary>
+        /// v1.3: time zone the channel dayparts and sign-off windows are read in, e.g. "America/New_York". Blank (default) = the Emby
+        /// server's own time zone. Set this when the server (for example a Docker container) runs in UTC but you live elsewhere.
+        /// </summary>
+        public string LiveTvTimeZoneId { get; set; } = string.Empty;
+
         /// <summary>Cable provider chosen for the Classic Cable preset dial (v1.2.1), for example "optimum-hudson". Blank = the home market's default provider.</summary>
         public string CableProviderId { get; set; } = string.Empty;
 
