@@ -152,14 +152,22 @@
 
                 <h3>Classic Cable Channel Presets</h3>
                 <div class="fieldDescription">Pick classic US cable channels (MTV, Nickelodeon, TNT, ...). Each one plays the matching genre from your library with era-style commercial breaks. Numbers follow your home market (ZIP / DMA in the local lineup settings) so they never land on a local channel, and every number can be edited. Applying only adds or updates cable presets; your local and custom channels are never removed.</div>
-                <div class="selectContainer">
-                    <select is="emby-select" id="selCableNumberingMode" label="Numbering mode">
-                        <option value="digital">Digital 200-299</option>
-                        <option value="classic-cable">Classic Cable (Market-Aware)</option>
-                        <option value="crt-uhf">CRT Analog UHF (Non-Adjacent)</option>
-                    </select>
-                    <div class="fieldDescription">Digital: 201-214, clear of all locals. Classic Cable: the iconic dial slots (25 Nick, 33 MTV, ...), moved when a local in your market uses one. CRT Analog UHF: 14, 16, 18, ... skipping UHF locals and their neighbours so adjacent channels do not interfere on an RF modulator.</div>
+                <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start;">
+                    <div class="selectContainer" style="flex: 1 1 260px;">
+                        <select is="emby-select" id="selCableNumberingMode" label="Numbering mode">
+                            <option value="digital">Digital 200-299</option>
+                            <option value="classic-cable">Classic Cable (Market-Aware)</option>
+                            <option value="crt-uhf">CRT Analog UHF (Non-Adjacent)</option>
+                        </select>
+                    </div>
+                    <div class="selectContainer" style="flex: 1 1 260px;">
+                        <select is="emby-select" id="selCableProvider" label="Cable Provider (Home Market)">
+                            <option value="">National Classic Cable</option>
+                        </select>
+                    </div>
                 </div>
+                <div class="fieldDescription">Digital: 201-214, clear of all locals. Classic Cable: the real dial of your home-market cable provider (for example Cablevision (classic), Optimum, Spectrum or Fios in the New York market), moved when a local in your market uses a slot. CRT Analog UHF: 14, 16, 18, ... skipping UHF locals and their neighbours so adjacent channels do not interfere on an RF modulator. The provider list follows your ZIP code / DMA; markets without a provider entry yet use the National Classic Cable dial. The provider only changes the numbers in Classic Cable mode.</div>
+                <div id="cableProviderInfo" class="fieldDescription" style="margin: 6px 0;"></div>
                 <div id="cableMarketInfo" class="fieldDescription" style="margin: 6px 0;"></div>
                 <div id="cablePresetList" style="margin: 12px 0;"></div>
                 <div class="checkboxContainer checkboxContainer-withDescription">

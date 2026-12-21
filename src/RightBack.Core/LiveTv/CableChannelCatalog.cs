@@ -28,7 +28,7 @@ namespace RightBack.Core.LiveTv
         /// <summary>Default number in <see cref="CableNumberingMode.Digital"/> mode (201-214).</summary>
         public int DefaultDigitalNumber { get; set; }
 
-        /// <summary>Iconic US cable dial slot, used in <see cref="CableNumberingMode.ClassicCable"/> mode.</summary>
+        /// <summary>National Classic Cable dial slot, used in <see cref="CableNumberingMode.ClassicCable"/> mode when the home market has no provider entry (see <see cref="CableMarketCatalog"/>).</summary>
         public int DefaultClassicCableNumber { get; set; }
 
         /// <summary>Episode, Movie or Mixed.</summary>
@@ -188,7 +188,8 @@ namespace RightBack.Core.LiveTv
         /// <param name="mode">Numbering mode.</param>
         /// <param name="reservedLocalNumbers">Numbers that must not be used: home-market locals, other configured channels. "4.1" reserves 4.</param>
         /// <param name="customNumbers">Optional preset id -> number overrides. A valid override is used unless it collides with a reserved number, in which case it moves to the next free number.</param>
-        public static List<CableChannelAssignment> Resolve(IEnumerable<string> selectedPresetIds, CableNumberingMode mode, IEnumerable<string> reservedLocalNumbers, IDictionary<string, string> customNumbers = null)
+        /// <param name="provider">Optional home-market cable provider (v1.2.1). In ClassicCable mode its real channel numbers replace the national dial; null uses the National Classic Cable dial.</param>
+        public static List<CableChannelAssignment> Resolve(IEnumerable<string> selectedPresetIds, CableNumberingMode mode, IEnumerable<string> reservedLocalNumbers, IDictionary<string, string> customNumbers = null, CableProviderLineup provider = null)
         {
             var selected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (selectedPresetIds != null)
@@ -261,7 +262,7 @@ namespace RightBack.Core.LiveTv
                 {
                     continue;
                 }
-                int preferred = PreferredFor(p, i, mode);
+                int preferred = PreferredFor(p, i, mode, provider);
                 int chosen;
                 string note = null;
                 if (mode == CableNumberingMode.CrtUhf)
@@ -313,9 +314,9 @@ namespace RightBack.Core.LiveTv
         /// Builds ready-to-use cable channels (tier "cable", enabled, genre filters set, FallbackToAllWhenEmpty on) with
         /// market-aware numbers. See <see cref="Resolve"/> for how numbers are chosen.
         /// </summary>
-        public static List<VirtualChannelDefinition> BuildChannels(IEnumerable<string> selectedPresetIds, CableNumberingMode mode, IEnumerable<string> reservedLocalNumbers, IDictionary<string, string> customNumbers = null)
+        public static List<VirtualChannelDefinition> BuildChannels(IEnumerable<string> selectedPresetIds, CableNumberingMode mode, IEnumerable<string> reservedLocalNumbers, IDictionary<string, string> customNumbers = null, CableProviderLineup provider = null)
         {
-            return ToChannels(Resolve(selectedPresetIds, mode, reservedLocalNumbers, customNumbers), true);
+            return ToChannels(Resolve(selectedPresetIds, mode, reservedLocalNumbers, customNumbers, provider), true);
         }
 
         public static List<VirtualChannelDefinition> ToChannels(IEnumerable<CableChannelAssignment> assignments, bool fallbackToAllWhenEmpty)
@@ -354,7 +355,7 @@ namespace RightBack.Core.LiveTv
         /// of catalog presets that are not selected are removed (nothing else is ever removed).
         /// Reserved numbers for the new numbering = home-market locals + every existing channel that is not being replaced.
         /// </summary>
-        public static CableApplyResult Apply(IEnumerable<VirtualChannelDefinition> existing, IEnumerable<string> selectedPresetIds, CableNumberingMode mode, IEnumerable<string> marketLocalNumbers, IDictionary<string, string> customNumbers, bool removeUnselected, bool fallbackToAllWhenEmpty = true)
+        public static CableApplyResult Apply(IEnumerable<VirtualChannelDefinition> existing, IEnumerable<string> selectedPresetIds, CableNumberingMode mode, IEnumerable<string> marketLocalNumbers, IDictionary<string, string> customNumbers, bool removeUnselected, bool fallbackToAllWhenEmpty = true, CableProviderLineup provider = null)
         {
             var result = new CableApplyResult();
             var current = new List<VirtualChannelDefinition>(existing ?? new List<VirtualChannelDefinition>());
@@ -411,7 +412,7 @@ namespace RightBack.Core.LiveTv
                     toNumber.Add(id);
                 }
             }
-            result.Assignments = Resolve(toNumber, mode, reserved, customNumbers);
+            result.Assignments = Resolve(toNumber, mode, reserved, customNumbers, provider);
             foreach (var a in result.Assignments)
             {
                 if (!string.IsNullOrEmpty(a.Note))
@@ -462,11 +463,11 @@ namespace RightBack.Core.LiveTv
 
         // ---- numbering internals ----
 
-        private static int PreferredFor(CableChannelPreset p, int index, CableNumberingMode mode)
+        private static int PreferredFor(CableChannelPreset p, int index, CableNumberingMode mode, CableProviderLineup provider)
         {
             switch (mode)
             {
-                case CableNumberingMode.ClassicCable: return p.DefaultClassicCableNumber;
+                case CableNumberingMode.ClassicCable: return CableMarketCatalog.NumberFor(provider, p);
                 case CableNumberingMode.CrtUhf: return UhfFirst + 2 * index;
                 default: return p.DefaultDigitalNumber;
             }
