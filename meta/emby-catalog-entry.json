@@ -20,9 +20,12 @@
   "testedServerVersions": ["4.10.3.0"],
   "changelog": "v1.6.0: Emby Collection / Playlist channel sources, richer guide data, live break and countdown fields for client apps, multi-clip sign-offs, FieldStation42 station config export and sync, catalog metadata. See CHANGELOG.md.",
   "assets": {
-    "thumbnail16x9": null,
-    "previewImages": [],
-    "_note": "The catalog needs a 16:9 thumbnail and at least one preview image. Add them before submitting."
+    "thumbnail16x9": "https://raw.githubusercontent.com/crazyp83/emby-right-back/main/meta/assets/thumbnail-16x9.png",
+    "previewImages": [
+      "https://raw.githubusercontent.com/crazyp83/emby-right-back/main/meta/assets/preview-settings.png",
+      "https://raw.githubusercontent.com/crazyp83/emby-right-back/main/meta/assets/preview-channels.png"
+    ],
+    "_note": "The 16:9 thumbnail and preview screenshots live in meta/assets/ and are ready to upload to plugins.emby.tv."
   },
   "download": {
     "url": "https://github.com/crazyp83/emby-right-back/releases/download/v1.6.0/RightBack.Emby.dll",
