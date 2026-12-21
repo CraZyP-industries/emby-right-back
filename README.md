@@ -205,6 +205,19 @@ See `release-pkg/INSTALL.txt` for details. `release-pkg/` is a local build folde
 - **Diagnostics endpoint.** `GET /RightBack/LiveTv/HardwareAccel` (optional `?refresh=true`) reports the configured mode, effective active mode, detected ffmpeg hardware encoders, device presence, and fallback reason, shown live on the plugin settings page.
 - **On-screen channel bugs / watermarks.** Each virtual channel accepts an optional `bug` object (`enabled`, `imagePath`, `corner`, `opacity`, `widthPercent`, `marginPx`, `hideAfterSeconds`, `hideDuringBreaks`) and a quick editor in the Emby settings page. Bugs scale proportionally without cropping on both default HD and CRT 720x480 NTSC 4:3 (preserving SAR 8:9 / DAR 4:3), auto-hide during commercial breaks/bumpers/idents by default, safely skip if the PNG/WebP file is missing on disk, and expose `HasBug` on `/RightBack/LiveTv/Channels` and `/RightBack/Client/Lineup`. 100% backwards-compatible with v1.3.x channel JSON.
 
+### Marathons, smart break pacing and holiday schedules (v1.5.0)
+
+- **Multi-part episodes stay together.** "Part 1 / Part 2", "Pt. 1 / Pt. 2", "(1) / (2)", "Part I / II / III" and files that cover several episodes (Emby `IndexNumberEnd`) are found in the same series and season. The parts always play back to back, in order, with no break or ident between them. Turn it off with `KeepMultiPartEpisodesTogether`.
+- **Marathon blocks.** `MarathonBlockSize` (1 to 6, default 1) plays that many episodes of one series in a row, then moves to another series. It can be set globally, per channel (`marathonBlockSize`) or per daypart. Size 1 is exactly the old behavior. The order is still fixed by the channel and the date, so the guide, the lineup and live playback always agree.
+- **Clock-aligned programming.** `ClockAlignMinutes` (0 = off, 15 or 30) fills the gap after a show with filler so the next program starts on :00, :15 or :30. It is worked out in `LiveTvTimeZoneId`, with a minimum pad (15 s) and a maximum pad (default 15 minutes) so a break is never stretched too far.
+- **Filler cooldown, weights and era priority.** A commercial is not repeated within the last `FillerCooldownCount` clips (default 5) or `FillerCooldownMinutes` of schedule time. On a small library the cooldown relaxes so a break is never left empty. Clips can carry a `weight:N` tag (0.1 to 10), and clips from the break's decade are weighted by `FillerEraWeight`. Bumpers and idents use the same cooldown.
+- **Fixed breaks for unscanned episodes.** `UnscannedFallbackBreakIntervalMinutes` (default 0 = off, try 8 to 12) cuts an episode that has no saved break marks at a fixed interval. It never cuts movies or clips shorter than `UnscannedFallbackMinDurationMinutes` (default 12), and it keeps clear of the first and last two minutes.
+- **Holiday and seasonal overrides.** Rules have a name, a start and end month/day (year-wrapping ranges such as Dec 24 to Jan 2 work), tag / program / filler keywords, a priority and an enabled flag. They can be global (`HolidayOverridesJson`) or per channel (`holidayOverrides`, with `useHolidayOverrides` to opt out). While a rule is on, matching media is scheduled and matching commercials, bumpers and idents are preferred. If nothing matches, the normal library plays, so there is never an empty guide. `Apply Classic Holiday Presets` adds Halloween, Thanksgiving, Christmas, New Year's and Fourth of July. Your own edits are kept.
+- **New metadata.** XMLTV shows `[Holiday]`, `[Marathon n of m]` and `[Part x of y]` tags in the description, and the categories `Holiday`, the holiday name, `Marathon` and `Multi-Part Episode`. `/RightBack/LiveTv/Channels` and `/RightBack/Client/Lineup` gain `HasHolidayOverrides`, `ActiveHoliday`, `MarathonBlockSize` and `ClockAlignMinutes`, and now-playing adds `MarathonLabel`, `MultiPartLabel`, `ActiveHoliday` and `PadSeconds`. Existing fields are unchanged.
+- **Holiday API.** `GET /RightBack/LiveTv/Holidays` lists the rules, the presets and each channel's active holiday. `POST /RightBack/LiveTv/Holidays/ApplyDefaults` (admin, optional `Overwrite`) merges the presets into the saved rules.
+- **Settings page.** A new "Marathons, Smart Break Pacing & Holiday Schedules" section, a per-channel Programming row, and the preset button. Unsaved Channels JSON is kept when you use it.
+- A scanned episode with no break marks looks the same as an unscanned one, so the fixed-break fallback also applies to it.
+
 ## Building and testing from source
 
 Requires the .NET 8 SDK.
@@ -214,7 +227,7 @@ dotnet build -c Release
 dotnet test
 ```
 
-The test suite has 844 xUnit tests in `tests/RightBack.Core.Tests`.
+The test suite has 977 xUnit tests in `tests/RightBack.Core.Tests`.
 
 ## Roadmap
 
@@ -223,6 +236,7 @@ The test suite has 844 xUnit tests in `tests/RightBack.Core.Tests`.
 - **Bumpers, idents and daypart schedules (done in v1.3.0):** era-matched "we'll be right back" bumpers, station idents and sign-offs, plus optional time blocks per channel.
 - **tvOS HLS polish, five more classic cable markets and a 16-stream cap (done in v1.3.1).**
 - **Hardware-accelerated transcoding (VAAPI / NVENC / QSV with Software fallback) and on-screen channel bugs (done in v1.4.0).**
+- **Multi-part episodes, marathons, clock-aligned pacing, filler cooldown, unscanned-episode breaks and holiday overrides (done in v1.5.0).**
 - **Jellyfin v2 (next major milestone):** Add a thin Jellyfin plugin host on top of the existing host-free `RightBack.Core`.
 
 ## License

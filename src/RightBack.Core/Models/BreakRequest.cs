@@ -27,5 +27,11 @@ namespace RightBack.Core.Models
         public double AllowOvershootSeconds { get; set; } = 15;
 
         public int MaxClips { get; set; } = 12;
+
+        /// <summary>v1.5: holiday / seasonal keywords. Commercials and bumpers whose name or path matches are picked first (null = no preference).</summary>
+        public System.Collections.Generic.IList<string> PreferKeywords { get; set; }
+
+        /// <summary>v1.5: weight multiplier for clips from the requested decade. 1 (default) = no preference.</summary>
+        public double EraWeight { get; set; } = 1.0;
     }
 }

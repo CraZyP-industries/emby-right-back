@@ -61,6 +61,19 @@ namespace RightBack.Emby.Api
         public DateTime EndUtc { get; set; }
         public string IconUrl { get; set; }
         public double ProgressPercent { get; set; }
+
+        /// <summary>v1.5: "Marathon 2 of 3" while a marathon block is on, otherwise null.</summary>
+        public string MarathonLabel { get; set; }
+
+        /// <summary>v1.5: "Part 1 of 2" for linked multi-part episodes, otherwise null.</summary>
+        public string MultiPartLabel { get; set; }
+
+        /// <summary>v1.5: active holiday / seasonal override name, otherwise null.</summary>
+        public string ActiveHoliday { get; set; }
+
+        public bool IsMarathon { get; set; }
+
+        public bool IsMultiPart { get; set; }
     }
 
     public sealed class ClientChannelDto
@@ -87,6 +100,14 @@ namespace RightBack.Emby.Api
         public string ActiveDaypart { get; set; }
         /// <summary>v1.4: true when this WBRB channel has an active on-screen channel bug / watermark.</summary>
         public bool HasBug { get; set; }
+        /// <summary>v1.5: true when this WBRB channel has holiday / seasonal rules (its own or the global ones).</summary>
+        public bool HasHolidayOverrides { get; set; }
+        /// <summary>v1.5: the holiday / seasonal override on right now (for example "Christmas"), or null.</summary>
+        public string ActiveHoliday { get; set; }
+        /// <summary>v1.5: episodes per marathon block on this channel (1 = normal single episodes).</summary>
+        public int MarathonBlockSize { get; set; } = 1;
+        /// <summary>v1.5: clock-aligned break pacing grid in minutes (0 = off, 15, 30 or 60).</summary>
+        public int ClockAlignMinutes { get; set; }
         public string TvgId { get; set; }
         public string Health { get; set; }
         public bool IsLocal { get; set; }
@@ -256,7 +277,11 @@ namespace RightBack.Emby.Api
                     CrtStreamPath = LiveTvFfmpegArgs.BuildStreamPath(c.Id, LiveTvStreamProfile.CrtNtsc),
                     HasDayparts = c.HasDayparts,
                     ActiveDaypart = scheduler.ResolveDaypart(c, now)?.Name,
-                    HasBug = c.HasBug
+                    HasBug = c.HasBug,
+                    HasHolidayOverrides = scheduler.HasHolidayOverrides(c),
+                    ActiveHoliday = scheduler.ResolveHoliday(c, now)?.Name,
+                    MarathonBlockSize = scheduler.Options.ResolveMarathonBlockSize(c, null),
+                    ClockAlignMinutes = scheduler.Options.ResolveClockAlignMinutes(c)
                 });
 
                 try
@@ -297,7 +322,10 @@ namespace RightBack.Emby.Api
                 Description = p.Overview,
                 StartUtc = p.StartUtc,
                 EndUtc = p.EndUtc,
-                ProgressPercent = Math.Round(progress, 1)
+                ProgressPercent = Math.Round(progress, 1),
+                MarathonLabel = p.MarathonLabel,
+                MultiPartLabel = p.MultiPartLabel,
+                ActiveHoliday = p.ActiveHoliday
             };
         }
 
@@ -503,6 +531,10 @@ namespace RightBack.Emby.Api
                     HasDayparts = ch.HasDayparts,
                     ActiveDaypart = ch.ActiveDaypart,
                     HasBug = ch.HasBug,
+                    HasHolidayOverrides = ch.HasHolidayOverrides,
+                    ActiveHoliday = ch.ActiveHoliday,
+                    MarathonBlockSize = ch.MarathonBlockSize,
+                    ClockAlignMinutes = ch.ClockAlignMinutes,
                     TvgId = ch.TvgId,
                     Health = ch.Health,
                     IsLocal = ch.IsLocal,
@@ -633,7 +665,12 @@ namespace RightBack.Emby.Api
                 StartUtc = s.StartUtc,
                 EndUtc = s.EndUtc,
                 IconUrl = s.IconUrl,
-                ProgressPercent = s.ProgressPercent
+                ProgressPercent = s.ProgressPercent,
+                MarathonLabel = s.MarathonLabel,
+                MultiPartLabel = s.MultiPartLabel,
+                ActiveHoliday = s.ActiveHoliday,
+                IsMarathon = s.IsMarathon,
+                IsMultiPart = s.IsMultiPart
             };
         }
     }

@@ -47,6 +47,18 @@ namespace RightBack.Core.LiveTv
         /// <summary>v1.3: true for a movie, false for an episode. Used by daypart content-type overrides.</summary>
         public bool IsMovie { get; set; }
 
+        /// <summary>v1.5: id of the series (Emby series item id) for multi-part grouping and marathons. Blank = group by series name.</summary>
+        public string SeriesId { get; set; }
+
+        /// <summary>v1.5: season number (Emby ParentIndexNumber), or null.</summary>
+        public int? SeasonNumber { get; set; }
+
+        /// <summary>v1.5: episode number (Emby IndexNumber), or null.</summary>
+        public int? EpisodeNumber { get; set; }
+
+        /// <summary>v1.5: last episode number when one file covers several episodes (Emby IndexNumberEnd), or null.</summary>
+        public int? EpisodeNumberEnd { get; set; }
+
         /// <summary>Saved WBRB Break chapter timestamps, in seconds from the start of the file.</summary>
         public List<double> BreakSeconds { get; set; } = new List<double>();
     }
@@ -92,6 +104,43 @@ namespace RightBack.Core.LiveTv
 
         /// <summary>v1.3: guide label of that daypart (its BlockLabel, else its name), or null.</summary>
         public string BlockLabel { get; set; }
+
+        /// <summary>v1.5: 1-based position of this program inside its marathon block (0 = not part of a marathon).</summary>
+        public int MarathonIndex { get; set; }
+
+        /// <summary>v1.5: number of programs in the marathon block (0 or 1 = normal single program).</summary>
+        public int MarathonSize { get; set; }
+
+        /// <summary>v1.5: true when this program is one of several back-to-back episodes of the same series.</summary>
+        public bool IsMarathon => MarathonSize > 1;
+
+        /// <summary>v1.5: "Marathon 2 of 3" while a marathon block is on, otherwise null.</summary>
+        public string MarathonLabel => IsMarathon ? "Marathon " + MarathonIndex + " of " + MarathonSize : null;
+
+        /// <summary>v1.5: 1-based part number when this program is a linked multi-part episode (0 = not multi-part).</summary>
+        public int PartNumber { get; set; }
+
+        /// <summary>v1.5: total linked parts (0 = not multi-part).</summary>
+        public int PartCount { get; set; }
+
+        public bool IsMultiPart => PartCount > 1;
+
+        /// <summary>v1.5: "Part 1 of 2" for linked multi-part episodes, otherwise null.</summary>
+        public string MultiPartLabel => IsMultiPart ? "Part " + PartNumber + " of " + PartCount : null;
+
+        /// <summary>v1.5: true when one file covers several episodes (IndexNumberEnd).</summary>
+        public bool IsMultiEpisodeFile { get; set; }
+
+        /// <summary>v1.5: name of the holiday / seasonal override that was active when this program was scheduled, or null.</summary>
+        public string ActiveHoliday { get; set; }
+
+        public bool IsHoliday => !string.IsNullOrWhiteSpace(ActiveHoliday);
+
+        /// <summary>v1.5: seconds of filler added after the program so the next one starts on the clock grid (0 = none).</summary>
+        public double PadSeconds { get; set; }
+
+        /// <summary>v1.5: true when the mid-roll breaks were placed at fixed intervals because the episode has no scanned break marks.</summary>
+        public bool UsedFallbackBreaks { get; set; }
 
         /// <summary>Total on-air duration including inserted breaks.</summary>
         public double TotalDurationSeconds { get; set; }

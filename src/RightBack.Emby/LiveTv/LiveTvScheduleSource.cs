@@ -110,6 +110,10 @@ namespace RightBack.Emby.LiveTv
                 {
                     c.SeriesName = ep.SeriesName;
                     c.EpisodeTitle = ep.Name;
+                    c.SeriesId = ep.SeriesId != 0 ? ep.SeriesId.ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
+                    c.SeasonNumber = ep.ParentIndexNumber;
+                    c.EpisodeNumber = ep.IndexNumber;
+                    c.EpisodeNumberEnd = ep.IndexNumberEnd;
                     if (filterActive)
                     {
                         var series = GetSeries(ep, seriesCache);
@@ -185,7 +189,29 @@ namespace RightBack.Emby.LiveTv
             var config = Plugin.Instance?.Configuration;
             // Dayparts and the sign-off window use the configured time zone (blank = the server's own zone).
             var zone = VirtualChannelScheduler.ResolveZone(config?.LiveTvTimeZoneId);
-            return new VirtualChannelScheduler(VirtualChannelScheduler.FromPlanner(index), VirtualChannelScheduler.FromSlotPlanner(index), zone);
+            return new VirtualChannelScheduler(VirtualChannelScheduler.FromPlanner(index), VirtualChannelScheduler.FromSlotPlanner(index), zone, BuildOptions(config));
+        }
+
+        /// <summary>The v1.5 scheduler options from the plugin settings (marathons, clock pacing, cooldown, break fallback, holidays).</summary>
+        public static SchedulerOptions BuildOptions(PluginConfiguration config)
+        {
+            var o = new SchedulerOptions();
+            if (config == null)
+            {
+                return o;
+            }
+            o.MarathonBlockSize = config.MarathonBlockSize;
+            o.ClockAlignMinutes = config.ClockAlignMinutes;
+            o.ClockAlignMaxPadSeconds = config.ClockAlignMaxPadMinutes * 60;
+            o.FillerCooldownCount = config.FillerCooldownCount;
+            o.FillerCooldownMinutes = config.FillerCooldownMinutes;
+            o.FillerEraWeight = config.FillerEraWeight;
+            o.UnscannedFallbackBreakIntervalMinutes = config.UnscannedFallbackBreakIntervalMinutes;
+            o.UnscannedFallbackMinDurationMinutes = config.UnscannedFallbackMinDurationMinutes;
+            o.KeepMultiPartEpisodesTogether = config.KeepMultiPartEpisodesTogether;
+            o.HolidayOverridesEnabled = config.EnableHolidayOverrides;
+            o.GlobalHolidayOverrides = HolidayOverrideStore.Parse(config.HolidayOverridesJson);
+            return o;
         }
     }
 }

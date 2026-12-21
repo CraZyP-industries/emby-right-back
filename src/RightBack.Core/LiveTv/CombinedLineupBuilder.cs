@@ -39,6 +39,18 @@ namespace RightBack.Core.LiveTv
 
         /// <summary>v1.4: true when the WBRB virtual channel has an active on-screen channel bug.</summary>
         public bool HasBug { get; set; }
+
+        /// <summary>v1.5: true when the WBRB virtual channel has holiday / seasonal rules (its own or global).</summary>
+        public bool HasHolidayOverrides { get; set; }
+
+        /// <summary>v1.5: name of the holiday / seasonal override on now, or null.</summary>
+        public string ActiveHoliday { get; set; }
+
+        /// <summary>v1.5: episodes per marathon block on the channel (1 = normal).</summary>
+        public int MarathonBlockSize { get; set; } = 1;
+
+        /// <summary>v1.5: clock-aligned break pacing grid (0 = off, 15, 30 or 60).</summary>
+        public int ClockAlignMinutes { get; set; }
     }
 
     public sealed class CombinedSourceInput
@@ -424,7 +436,11 @@ namespace RightBack.Core.LiveTv
                 CrtStreamPath = c.CrtStreamPath,
                 HasDayparts = c.HasDayparts,
                 ActiveDaypart = c.ActiveDaypart,
-                HasBug = c.HasBug
+                HasBug = c.HasBug,
+                HasHolidayOverrides = c.HasHolidayOverrides,
+                ActiveHoliday = c.ActiveHoliday,
+                MarathonBlockSize = c.MarathonBlockSize,
+                ClockAlignMinutes = c.ClockAlignMinutes
             };
         }
 

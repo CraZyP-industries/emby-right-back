@@ -33,6 +33,19 @@ namespace RightBack.Core.LiveTv
         public DateTime EndUtc { get; set; }
         public string IconUrl { get; set; }
         public double ProgressPercent { get; set; }
+
+        /// <summary>v1.5: "Marathon 2 of 3" while a marathon block is on, otherwise null.</summary>
+        public string MarathonLabel { get; set; }
+
+        /// <summary>v1.5: "Part 1 of 2" for linked multi-part episodes, otherwise null.</summary>
+        public string MultiPartLabel { get; set; }
+
+        /// <summary>v1.5: name of the active holiday / seasonal override, otherwise null.</summary>
+        public string ActiveHoliday { get; set; }
+
+        public bool IsMarathon => !string.IsNullOrEmpty(MarathonLabel);
+
+        public bool IsMultiPart => !string.IsNullOrEmpty(MultiPartLabel);
     }
 
     public sealed class XmltvChannelNowNext
