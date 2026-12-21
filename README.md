@@ -151,6 +151,12 @@
 - **API.** `GET /RightBack/LiveTv/Channels` adds `HasDayparts`, `ActiveDaypart`, `ActiveDaypartLabel`, `Dayparts` (one line per block), `EnableBumpers` and `EnableIdents`. The WBRB channels of `GET /RightBack/Client/Lineup` add `HasDayparts` and `ActiveDaypart`. `GET /RightBack/LiveTv/CablePresets` lists each preset's default `Dayparts`.
 - **Compatible.** Channel JSON from v1.2.x (no `dayparts`, `enableBumpers`, `enableIdents` or sign-off hours) loads unchanged with bumpers and idents on and no dayparts, and the Filler folder layouts of v1.2 are still read the same way.
 
+### tvOS HLS polish and settings page audit (v1.3.1)
+
+- **Program date time on every live playlist.** Apple's HLS authoring rules say every live (linear) media playlist must carry `#EXT-X-PROGRAM-DATE-TIME`. The WBRB playlist did not, so tvOS `AVPlayer` kept logging CoreMedia `err -15514` (playlist type cannot be determined) about every 2 seconds, once per playlist reload, even though playback worked. The packager now runs with `-hls_flags ...+program_date_time`, and the endpoint rewrites ffmpeg's local-zone stamps (for example `-0500` or `+0000`) to canonical UTC (`2026-12-21T02:09:37.951Z`). The URL is unchanged (`/RightBack/LiveTv/hls/<channel>/live.m3u8`), existing clients ignore the extra tag, and a playlist without date tags is served exactly as in v1.3.0. Please re-test on an Apple TV to confirm the log line is gone.
+- **Settings page.** The audit found every element id, `PluginConfiguration` property and API route consistent. It fixed one data-loss bug: **Apply Cable Presets** and **Add / Reset Classic Dayparts** work on the *saved* channel list, then replace the Channels JSON box, so unsaved edits in that box (including daypart edits) were silently discarded. The page now saves a valid, edited Channels JSON first (invalid JSON stops the action with a message). It also keeps `weekdays` / `weekend` readable in the daypart summary and stores hours typed as `"9"` as real numbers.
+- **Tests.** New tests guard the HLS playlist changes and check the settings page against the HTML, `PluginConfiguration.cs` and the API routes.
+
 ### Curated FAST/IPTV Catalog, Stream Health Verification & Native Client API (v1.1)
 - **User-selectable FAST/IPTV catalog:** Ships a curated catalog of 12 verified free legal US FAST/IPTV sources (`pluto`, `plex`, `xumo`, `tubi`, `tcl`, `localnow`, `pbs`, `lg`, `vizio`, `stirr`, `firetv`, `airy`) with non-overlapping channel bands (`5000+` through `29000+`), `broadcast` reservation (`1-99` protected for local channels), and matching XMLTV guide URLs. Disabled by default on fresh installs so users opt in via Settings (`EnabledCatalogSourceIds`); custom `M3uProxySourcesJson` entries always take precedence for the same ID.
   - `GET /RightBack/LiveTv/Proxy/Catalog`: full catalog with enabled/override status and caveats.
@@ -196,13 +202,14 @@ dotnet build -c Release
 dotnet test
 ```
 
-The test suite has 730 xUnit tests in `tests/RightBack.Core.Tests`.
+The test suite has 762 xUnit tests in `tests/RightBack.Core.Tests`.
 
 ## Roadmap
 
 - **Emby Live TV virtual channels (done in v1.2):** M3U tuner playlist, XMLTV guide and live MPEG-TS streams that play shows with commercial breaks at the saved `WBRB Break` marks.
 - **Filler format compatibility (done in v1.1, opt-in):** Audit, overnight low-priority converter, verification before replace, and quarantine are available through `/RightBack/Filler/Audit`, `/RightBack/Filler/Convert`, and the `filler-audit` / `filler-convert` CLI commands. The `+faststart` (moov atom position) check was added in v1.2.
 - **Bumpers, idents and daypart schedules (done in v1.3.0):** era-matched "we'll be right back" bumpers, station idents and sign-offs, plus optional time blocks per channel.
+- **tvOS HLS polish and settings page audit (done in v1.3.1).**
 - **Jellyfin v2 (next major milestone):** Add a thin Jellyfin plugin host on top of the existing host-free `RightBack.Core`.
 
 ## License

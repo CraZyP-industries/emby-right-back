@@ -51,6 +51,70 @@ namespace RightBack.Core.LiveTv
             return !string.IsNullOrEmpty(channelId) && !channelId.Contains("..") && ChannelIdPattern.IsMatch(channelId);
         }
 
+        private static readonly Regex ProgramDateTimeLine = new Regex(
+            "^#EXT-X-PROGRAM-DATE-TIME:(?<stamp>\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?)(?<zone>Z|[+-]\\d{2}(?::?\\d{2})?)$",
+            RegexOptions.CultureInvariant);
+
+        public const string ProgramDateTimeTag = "#EXT-X-PROGRAM-DATE-TIME:";
+
+        /// <summary>True when the media playlist carries at least one #EXT-X-PROGRAM-DATE-TIME tag.</summary>
+        public static bool HasProgramDateTime(string playlist)
+        {
+            return !string.IsNullOrEmpty(playlist) && playlist.IndexOf(ProgramDateTimeTag, StringComparison.Ordinal) >= 0;
+        }
+
+        /// <summary>
+        /// Rewrites every #EXT-X-PROGRAM-DATE-TIME value to canonical UTC ISO 8601 with a "Z" suffix
+        /// (2026-12-20T21:09:37.951Z). ffmpeg writes the server's local zone without a colon (for example
+        /// "-0500" or "+0000"), which strict HLS parsers can reject. Lines that cannot be parsed are left as they are.
+        /// </summary>
+        public static string NormalizeProgramDateTime(string playlist)
+        {
+            if (!HasProgramDateTime(playlist))
+            {
+                return playlist;
+            }
+            var lines = playlist.Replace("\r\n", "\n").Split('\n');
+            for (int i = 0; i < lines.Length; i++)
+            {
+                var trimmed = lines[i].Trim();
+                if (!trimmed.StartsWith(ProgramDateTimeTag, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+                var match = ProgramDateTimeLine.Match(trimmed);
+                if (!match.Success)
+                {
+                    continue;
+                }
+                var zone = match.Groups["zone"].Value;
+                if (zone.Length == 3 && zone != "Z")
+                {
+                    zone += ":00";
+                }
+                else if (zone.Length == 5)
+                {
+                    zone = zone.Substring(0, 3) + ":" + zone.Substring(3);
+                }
+                DateTimeOffset parsed;
+                if (DateTimeOffset.TryParse(match.Groups["stamp"].Value + zone, System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None, out parsed))
+                {
+                    lines[i] = ProgramDateTimeTag + parsed.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", System.Globalization.CultureInfo.InvariantCulture);
+                }
+            }
+            return string.Join("\n", lines);
+        }
+
+        /// <summary>
+        /// Final playlist the HLS endpoint serves (v1.3.1): canonical program-date-time values, then the api_key
+        /// token on every segment line. Existing clients ignore the extra tag; tvOS AVPlayer uses it as the live timeline anchor.
+        /// </summary>
+        public static string PreparePlaylist(string playlist, string apiKey)
+        {
+            return RewritePlaylist(NormalizeProgramDateTime(playlist), apiKey);
+        }
+
         /// <summary>
         /// Adds ?api_key=... to every segment line of a media playlist so players that cannot send headers
         /// (tvOS AVPlayer) can still fetch the segments. Returns the playlist unchanged when apiKey is blank.
