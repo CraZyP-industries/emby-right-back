@@ -77,6 +77,18 @@ namespace RightBack.Emby.Api
         public DateTime StartUtc { get; set; }
         public DateTime EndUtc { get; set; }
         public string CurrentSegmentKind { get; set; }
+
+        /// <summary>v1.5: "Marathon 2 of 3" while a marathon block is on, otherwise null.</summary>
+        public string MarathonLabel { get; set; }
+
+        /// <summary>v1.5: "Part 1 of 2" for linked multi-part episodes, otherwise null.</summary>
+        public string MultiPartLabel { get; set; }
+
+        /// <summary>v1.5: holiday / seasonal override that was on when this program was scheduled, or null.</summary>
+        public string ActiveHoliday { get; set; }
+
+        /// <summary>v1.5: seconds of filler added after the program to land the next one on the clock grid.</summary>
+        public double PadSeconds { get; set; }
     }
 
     public sealed class LiveTvChannelDto
@@ -112,6 +124,25 @@ namespace RightBack.Emby.Api
         public bool EnableIdents { get; set; }
         /// <summary>v1.4: true when the channel has an active on-screen channel bug / watermark.</summary>
         public bool HasBug { get; set; }
+
+        /// <summary>v1.5: true when the channel has holiday / seasonal rules (its own or the global ones).</summary>
+        public bool HasHolidayOverrides { get; set; }
+
+        /// <summary>v1.5: name of the holiday / seasonal override on right now (for example "Christmas"), or null.</summary>
+        public string ActiveHoliday { get; set; }
+
+        /// <summary>v1.5: episodes per marathon block on this channel (1 = normal single episodes).</summary>
+        public int MarathonBlockSize { get; set; } = 1;
+
+        /// <summary>v1.5: clock-aligned break pacing grid in minutes (0 = off, 15, 30 or 60).</summary>
+        public int ClockAlignMinutes { get; set; }
+
+        /// <summary>v1.5: commercials are not repeated until this many other clips have played (0 = off).</summary>
+        public int FillerCooldownCount { get; set; }
+
+        /// <summary>v1.5: fixed mid-roll break interval for unscanned episodes in minutes (0 = off).</summary>
+        public int UnscannedFallbackBreakIntervalMinutes { get; set; }
+
         public LiveTvNowPlaying NowPlaying { get; set; }
         public LiveTvNowPlaying Next { get; set; }
     }
@@ -221,10 +252,16 @@ namespace RightBack.Emby.Api
                     Dayparts = DaypartPresets.Summarize(c.Dayparts),
                     EnableBumpers = c.EnableBumpers,
                     EnableIdents = c.EnableIdents,
-                    HasBug = c.HasBug
+                    HasBug = c.HasBug,
+                    HasHolidayOverrides = scheduler.HasHolidayOverrides(c),
+                    MarathonBlockSize = scheduler.Options.ResolveMarathonBlockSize(c, null),
+                    ClockAlignMinutes = scheduler.Options.ResolveClockAlignMinutes(c),
+                    FillerCooldownCount = scheduler.Options.ResolveCooldownCount(c),
+                    UnscannedFallbackBreakIntervalMinutes = scheduler.Options.ResolveFallbackIntervalMinutes(c)
                 };
                 try
                 {
+                    dto.ActiveHoliday = scheduler.ResolveHoliday(c, now)?.Name;
                     var active = scheduler.ResolveDaypart(c, now);
                     dto.ActiveDaypart = active?.Name;
                     dto.ActiveDaypartLabel = active?.EffectiveLabel;
@@ -254,7 +291,11 @@ namespace RightBack.Emby.Api
                 Title = string.IsNullOrEmpty(p.SeriesName) ? p.Title : p.SeriesName + " - " + (p.EpisodeTitle ?? p.Title),
                 SeriesName = p.SeriesName,
                 StartUtc = p.StartUtc,
-                EndUtc = p.EndUtc
+                EndUtc = p.EndUtc,
+                MarathonLabel = p.MarathonLabel,
+                MultiPartLabel = p.MultiPartLabel,
+                ActiveHoliday = p.ActiveHoliday,
+                PadSeconds = p.PadSeconds
             };
             if (scheduler != null)
             {

@@ -123,6 +123,51 @@ namespace RightBack.Core.LiveTv
         public ChannelBugConfig Bug { get; set; }
 
         /// <summary>v1.4: true when the channel has an enabled bug with a non-blank image path.</summary>
+        // ---- v1.5 programming ----
+
+        /// <summary>v1.5: episodes of one series played back-to-back before the next series (marathon / mini-marathon). Null = the global default (1 = normal single episodes). 2-6.</summary>
+        [DataMember(Name = "marathonBlockSize", Order = 20, EmitDefaultValue = false)]
+        public int? MarathonBlockSize { get; set; }
+
+        /// <summary>Alias of <see cref="MarathonBlockSize"/> (not stored separately).</summary>
+        public int? EpisodesPerBlock
+        {
+            get { return MarathonBlockSize; }
+            set { MarathonBlockSize = value; }
+        }
+
+        /// <summary>v1.5: clock grid for smart break pacing: 0 = off, 15, 30 or 60 minutes. Null = the global default.</summary>
+        [DataMember(Name = "clockAlignMinutes", Order = 21, EmitDefaultValue = false)]
+        public int? ClockAlignMinutes { get; set; }
+
+        /// <summary>v1.5: commercials are not repeated until this many other clips have played. 0 = off. Null = the global default.</summary>
+        [DataMember(Name = "fillerCooldownCount", Order = 22, EmitDefaultValue = false)]
+        public int? FillerCooldownCount { get; set; }
+
+        /// <summary>v1.5: fixed mid-roll break interval (minutes) for episodes with no scanned break marks. 0 = off. Null = the global default.</summary>
+        [DataMember(Name = "unscannedFallbackBreakIntervalMinutes", Order = 23, EmitDefaultValue = false)]
+        public int? UnscannedFallbackBreakIntervalMinutes { get; set; }
+
+        /// <summary>v1.5: holiday / seasonal rules for this channel only (the global rules apply as well unless UseHolidayOverrides is false).</summary>
+        [DataMember(Name = "holidayOverrides", Order = 24, EmitDefaultValue = false)]
+        public List<HolidayOverrideRule> HolidayOverrides { get; set; }
+
+        /// <summary>v1.5: false turns every holiday rule off for this channel (for example a news channel). Null or true = on.</summary>
+        [DataMember(Name = "useHolidayOverrides", Order = 25, EmitDefaultValue = false)]
+        public bool? UseHolidayOverrides { get; set; }
+
+        public bool HolidayOverridesAllowed => UseHolidayOverrides != false;
+
+        /// <summary>v1.5: runtime-only extras for the filler providers, set by the scheduler on a copy of the channel.</summary>
+        [IgnoreDataMember]
+        public FillerBreakContext BreakContext { get; set; }
+
+        /// <summary>A copy that can carry a <see cref="BreakContext"/> without touching the shared channel object.</summary>
+        public VirtualChannelDefinition ShallowCopy()
+        {
+            return (VirtualChannelDefinition)MemberwiseClone();
+        }
+
         public bool HasBug => Bug != null && Bug.IsActive;
 
         private bool _enabled = true;

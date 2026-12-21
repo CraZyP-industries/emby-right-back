@@ -315,6 +315,7 @@ define(['loading'], function (loading) {
         if (isNaN(e) || e < 1 || e > 24) return 'endHour must be 1-24';
         if (s === e) return 'startHour and endHour cannot be the same';
         if (d.daysOfWeek && !Array.isArray(d.daysOfWeek)) return 'daysOfWeek must be a list such as ["Saturday","Sunday"]';
+        if (d.marathonBlockSize !== undefined && d.marathonBlockSize !== null && (isNaN(parseInt(d.marathonBlockSize, 10)) || parseInt(d.marathonBlockSize, 10) < 1 || parseInt(d.marathonBlockSize, 10) > 6)) return 'marathonBlockSize must be 1-6';
         return null;
     }
 
@@ -479,6 +480,69 @@ define(['loading'], function (loading) {
 
             wrap.appendChild(bugBox);
 
+            // v1.5: per-channel programming overrides. Blank = use the global default from the Marathons / Pacing section.
+            var prog = document.createElement('div');
+            prog.className = 'wbrbProgrammingRow';
+            prog.style.margin = '6px 0';
+            var progTitle = document.createElement('div');
+            progTitle.className = 'fieldDescription';
+            progTitle.textContent = 'Programming (blank = use the global default):';
+            prog.appendChild(progTitle);
+            var progFields = document.createElement('div');
+            progFields.style.display = 'flex';
+            progFields.style.flexWrap = 'wrap';
+            progFields.style.gap = '12px';
+            progFields.style.alignItems = 'flex-end';
+            [['Marathon size (1-6)', 'wbrbChMarathon', c.marathonBlockSize, 1, 6],
+             ['Filler cooldown (clips)', 'wbrbChCooldown', c.fillerCooldownCount, 0, 50],
+             ['Unscanned break every (min, 0=off)', 'wbrbChFallback', c.unscannedFallbackBreakIntervalMinutes, 0, 30]].forEach(function (f) {
+                var w = document.createElement('div');
+                w.style.flex = '0 1 190px';
+                var inp = document.createElement('input');
+                inp.type = 'number';
+                inp.min = String(f[3]);
+                inp.max = String(f[4]);
+                inp.setAttribute('is', 'emby-input');
+                inp.className = f[1];
+                inp.setAttribute('label', f[0]);
+                inp.value = (typeof f[2] === 'number' && !isNaN(f[2])) ? f[2] : '';
+                w.appendChild(inp);
+                progFields.appendChild(w);
+            });
+            var alignWrap = document.createElement('div');
+            alignWrap.style.flex = '0 1 190px';
+            var alignSel = document.createElement('select');
+            alignSel.setAttribute('is', 'emby-select');
+            alignSel.className = 'wbrbChClockAlign';
+            alignSel.setAttribute('label', 'Clock-aligned pacing');
+            [['', 'Global default'], ['0', 'Off'], ['30', ':00 / :30'], ['15', 'Every 15 min'], ['60', 'Hourly']].forEach(function (o) {
+                var opt = document.createElement('option');
+                opt.value = o[0];
+                opt.textContent = o[1];
+                alignSel.appendChild(opt);
+            });
+            alignSel.value = (typeof c.clockAlignMinutes === 'number') ? String(c.clockAlignMinutes) : '';
+            alignWrap.appendChild(alignSel);
+            progFields.appendChild(alignWrap);
+            prog.appendChild(progFields);
+            var holRow = document.createElement('div');
+            holRow.className = 'checkboxContainer';
+            holRow.style.marginTop = '4px';
+            var holLabel = document.createElement('label');
+            var holCb = document.createElement('input');
+            holCb.type = 'checkbox';
+            holCb.setAttribute('is', 'emby-checkbox');
+            holCb.className = 'wbrbChHolidays';
+            holCb.checked = c.useHolidayOverrides !== false;
+            var holSpan = document.createElement('span');
+            holSpan.textContent = 'Follow holiday / seasonal overrides' + (Array.isArray(c.holidayOverrides) && c.holidayOverrides.length ? ' (' + c.holidayOverrides.length + ' channel rule(s) in the Channels JSON)' : '');
+            holLabel.appendChild(holCb);
+            holLabel.appendChild(holSpan);
+            holRow.appendChild(holLabel);
+            prog.appendChild(holRow);
+            wrap.appendChild(prog);
+
+
                         var summary = document.createElement('div');
             summary.className = 'fieldDescription wbrbDaypartSummary';
             var dps = Array.isArray(c.dayparts) ? c.dayparts : [];
@@ -570,7 +634,28 @@ define(['loading'], function (loading) {
                     }
                 }
             }
-            if ((c.enableBumpers !== false) !== bumpers || (c.enableIdents !== false) !== idents ||
+
+            // v1.5: per-channel programming overrides (blank = global default).
+            var progBefore = JSON.stringify([c.marathonBlockSize, c.fillerCooldownCount, c.unscannedFallbackBreakIntervalMinutes, c.clockAlignMinutes, c.useHolidayOverrides]);
+            [['.wbrbChMarathon', 'marathonBlockSize', 1, 6], ['.wbrbChCooldown', 'fillerCooldownCount', 0, 50], ['.wbrbChFallback', 'unscannedFallbackBreakIntervalMinutes', 0, 30]].forEach(function (f) {
+                var el = wraps[i].querySelector(f[0]);
+                if (!el) return;
+                var raw = (el.value || '').trim();
+                var n = parseInt(raw, 10);
+                if (raw === '' || isNaN(n)) { delete c[f[1]]; return; }
+                c[f[1]] = Math.max(f[2], Math.min(f[3], n));
+            });
+            var alignEl = wraps[i].querySelector('.wbrbChClockAlign');
+            if (alignEl) {
+                if (alignEl.value === '') delete c.clockAlignMinutes; else c.clockAlignMinutes = parseInt(alignEl.value, 10);
+            }
+            var holEl = wraps[i].querySelector('.wbrbChHolidays');
+            if (holEl) {
+                if (holEl.checked) delete c.useHolidayOverrides; else c.useHolidayOverrides = false;
+            }
+            var progAfter = JSON.stringify([c.marathonBlockSize, c.fillerCooldownCount, c.unscannedFallbackBreakIntervalMinutes, c.clockAlignMinutes, c.useHolidayOverrides]);
+            var progChanged = progBefore !== progAfter;
+            if (progChanged || (c.enableBumpers !== false) !== bumpers || (c.enableIdents !== false) !== idents ||
                 JSON.stringify(c.dayparts || []) !== JSON.stringify(dps) ||
                 JSON.stringify(c.bug || null) !== JSON.stringify(nextBug)) {
                 changed++;
@@ -624,6 +709,94 @@ define(['loading'], function (loading) {
         });
     }
 
+
+    // v1.5: holiday / seasonal overrides. Like the Channels JSON, the box can hold unsaved edits, so they are saved to the server
+    // before the presets are applied (the server merges the presets into what it has saved, then the box shows the result).
+    var savedHolidayJson = '';
+
+    function holidayJsonValid(text) {
+        var trimmed = (text || '').trim();
+        if (!trimmed) return true;
+        try {
+            return Array.isArray(JSON.parse(trimmed));
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function saveEditedHolidayJson(page) {
+        var current = page.querySelector('#txtHolidayOverridesJson').value || '';
+        if (current === savedHolidayJson) return Promise.resolve(true);
+        if (!holidayJsonValid(current)) return Promise.resolve(false);
+        return ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+            config.HolidayOverridesJson = current;
+            return ApiClient.updatePluginConfiguration(pluginId, config);
+        }).then(function () {
+            savedHolidayJson = current;
+            return true;
+        });
+    }
+
+    function loadHolidayStatus(page) {
+        var el = page.querySelector('#holidayActiveNow');
+        if (!el || !ApiClient.getJSON) return;
+        ApiClient.getJSON(ApiClient.getUrl('RightBack/LiveTv/Holidays')).then(function (resp) {
+            var chans = (resp.Channels || resp.channels || []);
+            var on = chans.filter(function (c) { return c.ActiveHoliday || c.activeHoliday; });
+            var tz = resp.TimeZoneId || resp.timeZoneId || '';
+            var date = resp.LocalDate || resp.localDate || '';
+            el.textContent = on.length
+                ? ('On now (' + date + ' ' + tz + '): ' + on.map(function (c) { return (c.Name || c.name) + ' = ' + (c.ActiveHoliday || c.activeHoliday); }).join('; '))
+                : ('No holiday override is on today (' + date + ' ' + tz + ').');
+        }).catch(function () {
+            el.textContent = '';
+        });
+    }
+
+    function applyHolidayPresets(page) {
+        var status = page.querySelector('#holidayStatus');
+        if (!syncDaypartEditor(page, true)) {
+            if (status) status.textContent = 'Fix the daypart JSON first, then try again.';
+            return;
+        }
+        if (!holidayJsonValid(page.querySelector('#txtHolidayOverridesJson').value)) {
+            if (status) status.textContent = 'The holiday overrides JSON above is not a valid list, so nothing was changed. Fix it first.';
+            return;
+        }
+        loading.show();
+        saveEditedChannelsJson(page).then(function (ok) {
+            if (!ok) {
+                throw new Error('channels-json-invalid');
+            }
+            return saveEditedHolidayJson(page);
+        }).then(function () {
+            return ApiClient.ajax({
+                type: 'POST',
+                url: ApiClient.getUrl('RightBack/LiveTv/Holidays/ApplyDefaults'),
+                data: JSON.stringify({ Overwrite: false }),
+                contentType: 'application/json',
+                dataType: 'json'
+            });
+        }).then(function (resp) {
+            loading.hide();
+            var names = resp.ChangedNames || resp.changedNames || [];
+            var json = resp.HolidayOverridesJson || resp.holidayOverridesJson;
+            if (json) {
+                savedHolidayJson = json;
+                page.querySelector('#txtHolidayOverridesJson').value = json;
+            }
+            if (status) status.textContent = names.length ? ('Saved. Added ' + names.length + ' classic holiday rule(s): ' + names.join(', ') + '.') : 'Nothing to add: all five classic holiday rules are already in the list.';
+            loadHolidayStatus(page);
+        }).catch(function (err) {
+            loading.hide();
+            if (status) {
+                status.textContent = (err && err.message === 'channels-json-invalid')
+                    ? 'The Channels JSON above is not valid JSON, so nothing was changed. Fix it first.'
+                    : 'Could not apply the holiday presets (admin login required).';
+            }
+        });
+    }
+
     function load(page, config) {
         page.querySelector('#chkDryRunPreviewOnly').checked = !!config.DryRunPreviewOnly;
         page.querySelector('#chkEnableDebugEndpoints').checked = !!config.EnableDebugEndpoints;
@@ -656,6 +829,19 @@ define(['loading'], function (loading) {
         page.querySelector('#txtLiveTvVaapiDevicePath').value = config.LiveTvVaapiDevicePath || '/dev/dri/renderD128';
         page.querySelector('#txtM3uProxySourcesJson').value = config.M3uProxySourcesJson || '';
         renderDaypartEditor(page);
+        page.querySelector('#chkKeepMultiPartEpisodesTogether').checked = config.KeepMultiPartEpisodesTogether !== false;
+        page.querySelector('#txtMarathonBlockSize').value = config.MarathonBlockSize || 1;
+        page.querySelector('#selClockAlignMinutes').value = String(config.ClockAlignMinutes || 0);
+        page.querySelector('#txtClockAlignMaxPadMinutes').value = config.ClockAlignMaxPadMinutes || 15;
+        page.querySelector('#txtFillerCooldownCount').value = (typeof config.FillerCooldownCount === 'number') ? config.FillerCooldownCount : 5;
+        page.querySelector('#txtFillerCooldownMinutes').value = config.FillerCooldownMinutes || 0;
+        page.querySelector('#txtFillerEraWeight').value = config.FillerEraWeight || 2;
+        page.querySelector('#txtUnscannedFallbackBreakIntervalMinutes').value = config.UnscannedFallbackBreakIntervalMinutes || 0;
+        page.querySelector('#txtUnscannedFallbackMinDurationMinutes').value = config.UnscannedFallbackMinDurationMinutes || 12;
+        page.querySelector('#chkEnableHolidayOverrides').checked = config.EnableHolidayOverrides !== false;
+        savedHolidayJson = config.HolidayOverridesJson || '';
+        page.querySelector('#txtHolidayOverridesJson').value = savedHolidayJson;
+        loadHolidayStatus(page);
 
         page.querySelector('#chkEnablePeriodicStreamHealthCheck').checked = config.EnablePeriodicStreamHealthCheck !== false;
         page.querySelector('#chkAutoHideOfflineStreams').checked = !!config.AutoHideOfflineStreams;
@@ -741,6 +927,10 @@ define(['loading'], function (loading) {
             applyCablePresets(view);
         });
 
+        view.querySelector('#btnHolidayPresets').addEventListener('click', function () {
+            applyHolidayPresets(view);
+        });
+
         view.querySelector('#btnDaypartApply').addEventListener('click', function () {
             syncDaypartEditor(view, false);
             renderDaypartEditor(view);
@@ -762,7 +952,14 @@ define(['loading'], function (loading) {
                 }
                 return false;
             }
+            if (!holidayJsonValid(page.querySelector('#txtHolidayOverridesJson').value)) {
+                if (window.Dashboard && Dashboard.alert) {
+                    Dashboard.alert('The holiday overrides JSON is not a valid list. Fix it first (see the Holiday Schedules section).');
+                }
+                return false;
+            }
             var channelsJsonToSave = '';
+            var holidayJsonToSave = '';
             loading.show();
             ApiClient.getPluginConfiguration(pluginId).then(function (config) {
                 config.DryRunPreviewOnly = page.querySelector('#chkDryRunPreviewOnly').checked;
@@ -795,6 +992,18 @@ define(['loading'], function (loading) {
                 config.LiveTvHardwareAccelMode = page.querySelector('#selLiveTvHardwareAccelMode').value || 'Auto';
                 config.LiveTvVaapiDevicePath = (page.querySelector('#txtLiveTvVaapiDevicePath').value || '').trim() || '/dev/dri/renderD128';
                 config.M3uProxySourcesJson = page.querySelector('#txtM3uProxySourcesJson').value;
+                config.KeepMultiPartEpisodesTogether = page.querySelector('#chkKeepMultiPartEpisodesTogether').checked;
+                config.MarathonBlockSize = Math.max(1, Math.min(6, Math.round(num(page, '#txtMarathonBlockSize', config.MarathonBlockSize || 1))));
+                config.ClockAlignMinutes = parseInt(page.querySelector('#selClockAlignMinutes').value || '0', 10) || 0;
+                config.ClockAlignMaxPadMinutes = Math.max(1, Math.min(60, Math.round(num(page, '#txtClockAlignMaxPadMinutes', config.ClockAlignMaxPadMinutes || 15))));
+                config.FillerCooldownCount = Math.max(0, Math.min(50, Math.round(num(page, '#txtFillerCooldownCount', 5))));
+                config.FillerCooldownMinutes = Math.max(0, Math.min(720, Math.round(num(page, '#txtFillerCooldownMinutes', 0))));
+                config.FillerEraWeight = Math.max(1, Math.min(10, num(page, '#txtFillerEraWeight', 2)));
+                config.UnscannedFallbackBreakIntervalMinutes = Math.max(0, Math.min(30, Math.round(num(page, '#txtUnscannedFallbackBreakIntervalMinutes', 0))));
+                config.UnscannedFallbackMinDurationMinutes = Math.max(5, Math.min(120, Math.round(num(page, '#txtUnscannedFallbackMinDurationMinutes', 12))));
+                config.EnableHolidayOverrides = page.querySelector('#chkEnableHolidayOverrides').checked;
+                config.HolidayOverridesJson = page.querySelector('#txtHolidayOverridesJson').value;
+                holidayJsonToSave = config.HolidayOverridesJson;
 
                 config.EnabledCatalogSourceIds = collectCatalogIds(page);
                 config.EnablePeriodicStreamHealthCheck = page.querySelector('#chkEnablePeriodicStreamHealthCheck').checked;
@@ -807,6 +1016,7 @@ define(['loading'], function (loading) {
                 return ApiClient.updatePluginConfiguration(pluginId, config);
             }).then(function () {
                 savedChannelsJson = channelsJsonToSave;
+                savedHolidayJson = holidayJsonToSave;
                 loadHardwareAccelStatus(page);
                 loading.hide();
                 if (window.Dashboard && Dashboard.alert) {

@@ -211,6 +211,78 @@
                 </div>
                 <div id="daypartStatus" class="fieldDescription" style="margin: 6px 0;"></div>
 
+
+                <h3>Marathons, Smart Break Pacing &amp; Holiday Schedules (v1.5)</h3>
+                <div class="fieldDescription">These are the defaults for every virtual channel. A channel can override marathon size, clock pacing, filler cooldown and the unscanned-episode break interval in the channel list above ("Programming" row); a daypart can set <code>marathonBlockSize</code> in its JSON.</div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkKeepMultiPartEpisodesTogether" />
+                        <span>Keep multi-part episodes together</span>
+                    </label>
+                    <div class="fieldDescription">On by default. "Part 1 / Part 2", "Pt. 1", "(1) / (2)", "Part I / Part II" and multi-episode files stay back to back in order, with no break, ident or daypart change between the parts.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtMarathonBlockSize" label="Marathon block size (1-6 episodes in a row)" min="1" max="6" />
+                    <div class="fieldDescription">1 (default) = normal single episodes. 2-6 plays that many consecutive episodes of the same series, in episode order, before moving to another series: syndication double features, Saturday morning blocks, weekend marathons.</div>
+                </div>
+
+                <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start;">
+                    <div class="selectContainer" style="flex: 1 1 260px;">
+                        <select is="emby-select" id="selClockAlignMinutes" label="Clock-aligned break pacing">
+                            <option value="0">Off</option>
+                            <option value="30">Every 30 minutes (:00 / :30)</option>
+                            <option value="15">Every 15 minutes (:00 / :15 / :30 / :45)</option>
+                            <option value="60">Every hour (:00)</option>
+                        </select>
+                    </div>
+                    <div class="inputContainer" style="flex: 1 1 260px;">
+                        <input is="emby-input" type="number" id="txtClockAlignMaxPadMinutes" label="Longest pad allowed (minutes)" min="1" max="60" />
+                    </div>
+                </div>
+                <div class="fieldDescription">After each program and its mid-roll breaks, extra commercials and bumpers fill the gap so the next show starts exactly on the grid in your schedule time zone. A wait longer than the limit is skipped, so a 22-minute show is never stretched into a long slot and no show is ever clipped.</div>
+
+                <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start;">
+                    <div class="inputContainer" style="flex: 1 1 200px;">
+                        <input is="emby-input" type="number" id="txtFillerCooldownCount" label="Filler cooldown (clips, 0 = off)" min="0" max="50" />
+                    </div>
+                    <div class="inputContainer" style="flex: 1 1 200px;">
+                        <input is="emby-input" type="number" id="txtFillerCooldownMinutes" label="Filler cooldown (minutes, 0 = off)" min="0" max="720" />
+                    </div>
+                    <div class="inputContainer" style="flex: 1 1 200px;">
+                        <input is="emby-input" type="number" id="txtFillerEraWeight" label="Era weight (1-10)" min="1" max="10" step="0.5" />
+                    </div>
+                </div>
+                <div class="fieldDescription">A commercial is not repeated until that many other clips have played (default 5). If your filler library is smaller than the cooldown, it relaxes by itself and plays the least recently used clip first. Era weight makes clips from the channel's decade play that many times as often (default 2; 1 = off). Tag or name a clip <code>weight:3</code> to make it play about three times as often.</div>
+
+                <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start;">
+                    <div class="inputContainer" style="flex: 1 1 260px;">
+                        <input is="emby-input" type="number" id="txtUnscannedFallbackBreakIntervalMinutes" label="Unscanned episode break interval (minutes, 0 = off)" min="0" max="30" />
+                    </div>
+                    <div class="inputContainer" style="flex: 1 1 260px;">
+                        <input is="emby-input" type="number" id="txtUnscannedFallbackMinDurationMinutes" label="Never cut episodes shorter than (minutes)" min="5" max="120" />
+                    </div>
+                </div>
+                <div class="fieldDescription">Off by default. When on (try 8-12), episodes the overnight scanner has not scanned yet get a break every N minutes (never within 2 minutes of the start or end). Scanned episodes keep their real break marks. Movies and short clips are never cut up.</div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableHolidayOverrides" />
+                        <span>Enable holiday / seasonal overrides</span>
+                    </label>
+                    <div class="fieldDescription">On by default, and nothing changes until you add rules. While a rule's date range is on (read in your schedule time zone), programs whose tags, title or genre match its keywords play first, along with matching commercials, bumpers and idents. With no matching media the channel just plays its normal schedule.</div>
+                </div>
+                <div class="inputContainer">
+                    <textarea is="emby-textarea" id="txtHolidayOverridesJson" label="Holiday overrides JSON (blank = none)" rows="6"></textarea>
+                    <div class="fieldDescription">A list of rules: {"name":"Christmas","startMonth":12,"startDay":15,"endMonth":12,"endDay":26,"tagKeywords":["christmas"],"programKeywords":["christmas","xmas"],"fillerKeywords":["christmas"],"priority":10,"enabled":true}. Ranges may wrap the year (Dec 31 - Jan 2). Higher priority wins; a tie goes to the shorter range. Add <code>holidayOverrides</code> to one channel in the Channels JSON for channel-only rules.</div>
+                </div>
+                <div style="display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0;">
+                    <button is="emby-button" type="button" class="raised" id="btnHolidayPresets"><span>Apply Classic Holiday Presets</span></button>
+                </div>
+                <div id="holidayStatus" class="fieldDescription" style="margin: 6px 0;"></div>
+                <div id="holidayActiveNow" class="fieldDescription" style="margin: 6px 0;"></div>
+
                 <h3>Curated FAST / IPTV Catalog (opt-in)</h3>
                 <div class="fieldDescription">Pick any free legal US FAST/IPTV sources to serve through the renumbering proxy (channels 1-99 stay reserved for locals). Nothing is enabled on fresh installs, and custom JSON entries above always take precedence for the same ID.</div>
                 <div id="catalogSourceList" style="margin: 12px 0;"></div>

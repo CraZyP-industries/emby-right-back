@@ -31,18 +31,23 @@ namespace RightBack.Core.LiveTv
         private readonly FillerBreakProvider _filler;
         private readonly FillerSlotProvider _slotFiller;
         private readonly TimeZoneInfo _zone;
+        private readonly SchedulerOptions _options;
 
         /// <param name="filler">Commercial break provider (null = no breaks).</param>
         /// <param name="slotFiller">Optional ident / sign-off provider (null = none are inserted).</param>
         /// <param name="zone">Time zone that dayparts and the sign-off window are read in. Null = the server's local zone.</param>
-        public VirtualChannelScheduler(FillerBreakProvider filler = null, FillerSlotProvider slotFiller = null, TimeZoneInfo zone = null)
+        /// <param name="options">v1.5 programming options (marathons, clock pacing, filler cooldown, break fallback, holidays). Null = the defaults.</param>
+        public VirtualChannelScheduler(FillerBreakProvider filler = null, FillerSlotProvider slotFiller = null, TimeZoneInfo zone = null, SchedulerOptions options = null)
         {
+            _options = options ?? new SchedulerOptions();
             _filler = filler;
             _slotFiller = slotFiller;
             _zone = zone ?? TimeZoneInfo.Local;
         }
 
         public TimeZoneInfo Zone => _zone;
+
+        public SchedulerOptions Options => _options;
 
         /// <summary>Converts a UTC time to the scheduler's local time (daypart / sign-off clock).</summary>
         public DateTimeOffset ToLocal(DateTime utc)
@@ -82,13 +87,19 @@ namespace RightBack.Core.LiveTv
                     return new List<FillerClip>();
                 }
                 var seed = StableHash((channel.Id ?? string.Empty) + "#" + breakIndex.ToString(CultureInfo.InvariantCulture));
-                var planner = new BreakPlanner(index, new Random(seed), 90, new InMemoryRecentClipTracker(cooldownMinutes));
+                // v1.5: the scheduler hands over a per-schedule tracker (deterministic, spans every break of the build). Without one
+                // each break gets its own, as in v1.4.
+                var ctx = channel.BreakContext;
+                IRecentClipTracker tracker = ctx != null && ctx.Cooldown != null ? ctx.Cooldown : new InMemoryRecentClipTracker(cooldownMinutes);
+                var planner = new BreakPlanner(index, new Random(seed), 90, tracker) { BumperCooldown = ctx?.BumperCooldown };
                 var plan = planner.Build(new BreakRequest
                 {
                     Seconds = (int)Math.Round(target),
                     Channel = channel.StationAlias,
                     Decade = channel.DecadeValue,
-                    IncludeBumps = channel.EnableBumpers
+                    IncludeBumps = channel.EnableBumpers,
+                    PreferKeywords = ctx?.SeasonalKeywords,
+                    EraWeight = ctx != null ? ctx.EraWeight : 1.0
                 });
                 return plan.Clips;
             };
@@ -104,17 +115,16 @@ namespace RightBack.Core.LiveTv
                     return null;
                 }
                 var random = new Random(key & 0x7fffffff);
-                var pick = kind == FillerKind.SignOff
-                    ? BumperSelector.SelectSignOff(index, channel.StationAlias, channel.DecadeValue, null, random)
-                    : BumperSelector.SelectIdent(index, channel.StationAlias, channel.DecadeValue, null, random);
+                var ctx = channel.BreakContext;
+                var pick = SeasonalFillerPicker.Pick(index, ctx?.SeasonalKeywords, ctx?.BumperCooldown, idx => kind == FillerKind.SignOff
+                    ? BumperSelector.SelectSignOff(idx, channel.StationAlias, channel.DecadeValue, null, random)
+                    : BumperSelector.SelectIdent(idx, channel.StationAlias, channel.DecadeValue, null, random));
+                if (pick.Clip != null && ctx?.BumperCooldown != null)
+                {
+                    ctx.BumperCooldown.MarkServed(new[] { pick.Clip.ItemId });
+                }
                 return pick.Clip;
             };
-        }
-
-        private sealed class DayCursor
-        {
-            public List<LiveTvContentItem> Order;
-            public int Next;
         }
 
         public List<BroadcastProgram> BuildSchedule(VirtualChannelDefinition channel, IList<LiveTvContentItem> items, DateTime fromUtc, DateTime toUtc)
@@ -136,6 +146,15 @@ namespace RightBack.Core.LiveTv
                 basePool = ChannelContentFilter.Apply(candidates.FindAll(i => DaypartMatcher.TypeMatches(i, channel.ContentType)), channel).Items;
             }
             var rulePools = new Dictionary<int, List<LiveTvContentItem>>();
+            var holidayPools = new Dictionary<string, List<LiveTvContentItem>>(StringComparer.Ordinal);
+
+            // v1.5 per-build state. Everything below starts fresh from the start of the first UTC day, so the schedule stays repeatable.
+            var globalHolidays = _options.ActiveGlobalHolidays;
+            bool holidaysPossible = SeasonalOverrideMatcher.HasAnyRules(channel, globalHolidays);
+            var cooldown = new ScheduleCooldownTracker(_options.ResolveCooldownCount(channel), _options.FillerCooldownMinutes);
+            var bumperCooldown = cooldown.IsEnabled ? new ScheduleCooldownTracker(2, 0) : null;
+            var pending = new Queue<SequencedProgram>();
+            string pendingKey = null;
 
             var day = fromUtc.Date;
             var cursor = day;
@@ -144,44 +163,84 @@ namespace RightBack.Core.LiveTv
             bool prevInSignOff = false;
             while (cursor < toUtc && guard++ < 20000)
             {
-                var cursors = new Dictionary<int, DayCursor>();
+                var sequencers = new Dictionary<string, ProgramSequencer>(StringComparer.Ordinal);
                 var nextDay = day.AddDays(1);
                 while (cursor < nextDay && cursor < toUtc && guard++ < 20000)
                 {
                     var local = ToLocal(cursor);
                     int ruleIndex = dayparts ? DaypartMatcher.ResolveIndex(channel.Dayparts, local) : -1;
                     var rule = ruleIndex >= 0 ? channel.Dayparts[ruleIndex] : null;
+                    var holiday = holidaysPossible ? SeasonalOverrideMatcher.Resolve(channel, globalHolidays, local) : null;
+                    string ctxKey = ruleIndex.ToString(CultureInfo.InvariantCulture) + "|" + (holiday != null ? holiday.Name + "@" + holiday.StartKey.ToString(CultureInfo.InvariantCulture) : string.Empty);
 
-                    List<LiveTvContentItem> pool = basePool;
-                    if (rule != null)
+                    // A marathon block that has not started its next episode yet is dropped when the daypart or holiday changes.
+                    // The remaining parts of a multi-part episode always play on, whatever the clock says.
+                    if (pending.Count > 0 && !pending.Peek().IsContinuation && pendingKey != ctxKey)
                     {
-                        if (!rulePools.TryGetValue(ruleIndex, out pool))
+                        pending.Clear();
+                    }
+
+                    if (pending.Count == 0)
+                    {
+                        List<LiveTvContentItem> pool = basePool;
+                        if (rule != null)
                         {
-                            pool = DaypartMatcher.FilterPool(channel, rule, candidates, basePool).Items;
-                            rulePools[ruleIndex] = pool;
+                            if (!rulePools.TryGetValue(ruleIndex, out pool))
+                            {
+                                pool = DaypartMatcher.FilterPool(channel, rule, candidates, basePool).Items;
+                                rulePools[ruleIndex] = pool;
+                            }
                         }
-                    }
-                    if (pool.Count == 0)
-                    {
-                        // Nothing to play in this block (strict filter, empty library): leave a gap and look again in 30 minutes.
-                        cursor = NextHalfHour(cursor);
-                        continue;
-                    }
+                        if (holiday != null)
+                        {
+                            List<LiveTvContentItem> hp;
+                            if (!holidayPools.TryGetValue(ctxKey, out hp))
+                            {
+                                hp = SeasonalOverrideMatcher.SelectPool(holiday, pool).Items;
+                                holidayPools[ctxKey] = hp;
+                            }
+                            pool = hp;
+                        }
+                        if (pool.Count == 0)
+                        {
+                            // Nothing to play in this block (strict filter, empty library): leave a gap and look again in 30 minutes.
+                            cursor = NextHalfHour(cursor);
+                            continue;
+                        }
 
-                    DayCursor dc;
-                    if (!cursors.TryGetValue(ruleIndex, out dc))
-                    {
-                        dc = new DayCursor { Order = DayOrder(pool, ruleIndex < 0 ? channel.Id : (channel.Id ?? string.Empty) + "~dp" + ruleIndex.ToString(CultureInfo.InvariantCulture), day) };
-                        cursors[ruleIndex] = dc;
+                        ProgramSequencer seq;
+                        if (!sequencers.TryGetValue(ctxKey, out seq))
+                        {
+                            var seedKey = (ruleIndex < 0 ? channel.Id : (channel.Id ?? string.Empty) + "~dp" + ruleIndex.ToString(CultureInfo.InvariantCulture))
+                                + (holiday != null ? "~hol" + holiday.Name : string.Empty)
+                                + "@" + day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                            seq = new ProgramSequencer(pool, seedKey, _options.ResolveMarathonBlockSize(channel, rule), _options.KeepMultiPartEpisodesTogether);
+                            sequencers[ctxKey] = seq;
+                        }
+                        foreach (var sp0 in seq.NextBlock())
+                        {
+                            pending.Enqueue(sp0);
+                        }
+                        pendingKey = ctxKey;
                     }
-                    var item = dc.Order[dc.Next % dc.Order.Count];
-                    dc.Next++;
+                    var sp = pending.Dequeue();
 
                     bool inSignOff = DaypartMatcher.InSignOffWindow(channel, local);
                     var slotKind = inSignOff && !prevInSignOff ? FillerKind.SignOff : FillerKind.Ident;
                     prevInSignOff = inSignOff;
 
-                    var program = BuildProgram(channel, DaypartMatcher.WithOverrides(channel, rule), item, cursor, ref breakCounter, rule, slotKind);
+                    // No pad after part 1 of a two-parter: part 2 follows straight away.
+                    bool allowPad = !(pending.Count > 0 && pending.Peek().IsContinuation);
+                    var breakChannel = DaypartMatcher.WithOverrides(channel, rule).ShallowCopy();
+                    breakChannel.BreakContext = new FillerBreakContext
+                    {
+                        Cooldown = cooldown.IsEnabled ? cooldown : null,
+                        BumperCooldown = bumperCooldown,
+                        SeasonalKeywords = holiday != null && holiday.HasFillerKeywords ? holiday.FillerKeywords : null,
+                        EraWeight = _options.FillerEraWeight
+                    };
+
+                    var program = BuildProgram(channel, breakChannel, sp, cursor, ref breakCounter, rule, slotKind, holiday, allowPad, cooldown);
                     if (program.TotalDurationSeconds <= 0.5)
                     {
                         break;
@@ -201,14 +260,27 @@ namespace RightBack.Core.LiveTv
             return result;
         }
 
+        /// <summary>The holiday / seasonal rule that is on for this channel at a UTC instant (channel rules and global rules), or null.</summary>
+        public HolidayOverrideRule ResolveHoliday(VirtualChannelDefinition channel, DateTime utc)
+        {
+            return SeasonalOverrideMatcher.Resolve(channel, _options.ActiveGlobalHolidays, ToLocal(utc));
+        }
+
+        /// <summary>True when the channel has at least one enabled, valid holiday rule (its own or a global one).</summary>
+        public bool HasHolidayOverrides(VirtualChannelDefinition channel)
+        {
+            return SeasonalOverrideMatcher.HasAnyRules(channel, _options.ActiveGlobalHolidays);
+        }
+
         private static DateTime NextHalfHour(DateTime utc)
         {
             long half = TimeSpan.TicksPerMinute * 30;
             return new DateTime((utc.Ticks / half + 1) * half, DateTimeKind.Utc);
         }
 
-        private BroadcastProgram BuildProgram(VirtualChannelDefinition channel, VirtualChannelDefinition breakChannel, LiveTvContentItem item, DateTime start, ref int breakCounter, DaypartRule rule, FillerKind slotKind)
+        private BroadcastProgram BuildProgram(VirtualChannelDefinition channel, VirtualChannelDefinition breakChannel, SequencedProgram sp, DateTime start, ref int breakCounter, DaypartRule rule, FillerKind slotKind, HolidayOverrideRule holiday, bool allowPad, ScheduleCooldownTracker cooldown)
         {
+            var item = sp.Item;
             var p = new BroadcastProgram
             {
                 ProgramItemId = item.ItemId,
@@ -218,7 +290,13 @@ namespace RightBack.Core.LiveTv
                 Overview = item.Overview,
                 StartUtc = start,
                 DaypartName = rule != null ? rule.Name : null,
-                BlockLabel = rule != null ? rule.EffectiveLabel : null
+                BlockLabel = rule != null ? rule.EffectiveLabel : null,
+                MarathonIndex = sp.MarathonIndex,
+                MarathonSize = sp.MarathonSize,
+                PartNumber = sp.PartNumber,
+                PartCount = sp.PartCount,
+                IsMultiEpisodeFile = MultiPartEpisodeDetector.IsMultiEpisodeFile(item),
+                ActiveHoliday = holiday != null ? holiday.Name : null
             };
             double duration = item.DurationSeconds;
             var cuts = new List<double>();
@@ -234,10 +312,22 @@ namespace RightBack.Core.LiveTv
             }
             cuts.Sort();
 
+            // v1.5: an episode with no scanned break marks gets fixed-interval breaks when the fallback is on.
+            if (cuts.Count == 0 && !item.IsMovie && _filler != null)
+            {
+                var fallback = UnscannedBreakFallback.Plan(duration, _options.ResolveFallbackIntervalMinutes(channel), _options.UnscannedFallbackMinDurationMinutes);
+                if (fallback.Count > 0)
+                {
+                    cuts = fallback;
+                    p.UsedFallbackBreaks = true;
+                }
+            }
+
             double offset = 0;
 
             // Between programs: a station ident, or the sign-off clip at the start of the sign-off window.
-            if (_slotFiller != null && (slotKind == FillerKind.SignOff || channel.EnableIdents))
+            // Part 2 of a multi-part episode follows part 1 directly, with no ident in between.
+            if (!sp.IsContinuation && _slotFiller != null && (slotKind == FillerKind.SignOff || channel.EnableIdents))
             {
                 int key = StableHash((channel.Id ?? string.Empty) + "|" + (item.ItemId ?? string.Empty) + "|slot|" + slotKind) & 0x7fffffff;
                 FillerClip slot = null;
@@ -251,17 +341,7 @@ namespace RightBack.Core.LiveTv
                 }
                 if (slot != null && slot.DurationSeconds > 0)
                 {
-                    p.Segments.Add(new BroadcastSegment
-                    {
-                        Kind = SegmentKind.Filler,
-                        ItemId = slot.ItemId,
-                        MediaPath = slot.FilePath,
-                        StartOffsetSeconds = 0,
-                        DurationSeconds = slot.DurationSeconds,
-                        ChannelStartOffsetSeconds = offset,
-                        Title = slot.Name
-                    });
-                    offset += slot.DurationSeconds;
+                    AddFiller(p, slot, ref offset, slot.DurationSeconds);
                 }
             }
 
@@ -291,6 +371,7 @@ namespace RightBack.Core.LiveTv
                 if (!isLast && _filler != null)
                 {
                     breakCounter++;
+                    cooldown.NowUtc = start.AddSeconds(offset);
                     var clips = _filler(breakChannel, StableHash((channel.Id ?? string.Empty) + "|" + (item.ItemId ?? string.Empty) + "|" + k.ToString(CultureInfo.InvariantCulture)) & 0x7fffffff, channel.BreakTargetSeconds);
                     if (clips != null)
                     {
@@ -300,24 +381,94 @@ namespace RightBack.Core.LiveTv
                             {
                                 continue;
                             }
-                            p.Segments.Add(new BroadcastSegment
-                            {
-                                Kind = SegmentKind.Filler,
-                                ItemId = c.ItemId,
-                                MediaPath = c.FilePath,
-                                StartOffsetSeconds = 0,
-                                DurationSeconds = c.DurationSeconds,
-                                ChannelStartOffsetSeconds = offset,
-                                Title = c.Name
-                            });
-                            offset += c.DurationSeconds;
+                            AddFiller(p, c, ref offset, c.DurationSeconds);
                         }
                     }
                 }
             }
+
+            // v1.5 clock-aligned pacing: fill the gap to the next :00 / :30 (or :15 / :60) line of the channel's local clock.
+            if (allowPad && _filler != null)
+            {
+                int grid = _options.ResolveClockAlignMinutes(channel);
+                if (grid > 0)
+                {
+                    var plan = ClockAlignPacer.Plan(start.AddSeconds(offset), _zone, grid, _options.ClockAlignMinPadSeconds, _options.ClockAlignMaxPadSeconds);
+                    if (plan.Decision == PadDecision.Pad)
+                    {
+                        double before = offset;
+                        FillPad(channel, breakChannel, item, p, start, ref offset, plan.PadSeconds, cooldown);
+                        p.PadSeconds = Math.Round(offset - before, 3);
+                    }
+                }
+            }
+
             p.TotalDurationSeconds = offset;
             p.EndUtc = start.AddSeconds(offset);
             return p;
+        }
+
+        private static void AddFiller(BroadcastProgram p, FillerClip clip, ref double offset, double seconds)
+        {
+            p.Segments.Add(new BroadcastSegment
+            {
+                Kind = SegmentKind.Filler,
+                ItemId = clip.ItemId,
+                MediaPath = clip.FilePath,
+                StartOffsetSeconds = 0,
+                DurationSeconds = seconds,
+                ChannelStartOffsetSeconds = offset,
+                Title = clip.Name
+            });
+            offset += seconds;
+        }
+
+        /// <summary>
+        /// Fills padSeconds with commercials from the filler provider, in breaks of at most 5 minutes (no we'll-be-right-back bumpers:
+        /// this is the end of the show). The last clip is trimmed so the pad ends on the grid line. If the library cannot fill it, the pad is short.
+        /// </summary>
+        private void FillPad(VirtualChannelDefinition channel, VirtualChannelDefinition breakChannel, LiveTvContentItem item, BroadcastProgram p, DateTime start, ref double offset, double padSeconds, ScheduleCooldownTracker cooldown)
+        {
+            var padChannel = breakChannel.ShallowCopy();
+            padChannel.EnableBumpers = false;
+            double remaining = padSeconds;
+            for (int n = 0; n < 16 && remaining > 0.25; n++)
+            {
+                double chunk = Math.Min(remaining, VirtualChannelDefinition.MaxBreakSeconds);
+                cooldown.NowUtc = start.AddSeconds(offset);
+                IList<FillerClip> clips = null;
+                try
+                {
+                    clips = _filler(padChannel, StableHash((channel.Id ?? string.Empty) + "|" + (item.ItemId ?? string.Empty) + "|pad|" + n.ToString(CultureInfo.InvariantCulture)) & 0x7fffffff, chunk);
+                }
+                catch (Exception)
+                {
+                    // A broken filler lookup must never break playback.
+                }
+                bool any = false;
+                if (clips != null)
+                {
+                    foreach (var c in clips)
+                    {
+                        if (c == null || c.DurationSeconds <= 0)
+                        {
+                            continue;
+                        }
+                        double take = Math.Min(c.DurationSeconds, remaining);
+                        AddFiller(p, c, ref offset, take);
+                        remaining -= take;
+                        any = true;
+                        if (remaining <= 0.001)
+                        {
+                            break;
+                        }
+                    }
+                }
+                if (!any)
+                {
+                    break;
+                }
+            }
         }
 
         /// <summary>Finds what is on at nowUtc and returns the live queue starting at the exact seek point.</summary>
@@ -384,20 +535,6 @@ namespace RightBack.Core.LiveTv
                 int c = string.CompareOrdinal(a.ItemId ?? string.Empty, b.ItemId ?? string.Empty);
                 return c != 0 ? c : string.CompareOrdinal(a.MediaPath, b.MediaPath);
             });
-            return list;
-        }
-
-        private static List<LiveTvContentItem> DayOrder(List<LiveTvContentItem> sorted, string channelId, DateTime day)
-        {
-            var list = new List<LiveTvContentItem>(sorted);
-            var rng = new Random(StableHash((channelId ?? string.Empty) + "@" + day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)) & 0x7fffffff);
-            for (int i = list.Count - 1; i > 0; i--)
-            {
-                int j = rng.Next(i + 1);
-                var t = list[i];
-                list[i] = list[j];
-                list[j] = t;
-            }
             return list;
         }
 

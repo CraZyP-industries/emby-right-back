@@ -95,14 +95,39 @@ namespace RightBack.Core.LiveTv
                     }
                     // v1.3: a matching daypart adds its label to the description and its name as a category. Titles never change.
                     var label = !string.IsNullOrWhiteSpace(p.BlockLabel) ? p.BlockLabel.Trim() : (string.IsNullOrWhiteSpace(p.DaypartName) ? null : p.DaypartName.Trim());
-                    if (!string.IsNullOrEmpty(p.Overview) || label != null)
+                    // v1.5: holiday, marathon and multi-part notes go into the description tags after the daypart label.
+                    var tags = new List<string>();
+                    if (label != null) tags.Add(label);
+                    if (p.IsHoliday) tags.Add(p.ActiveHoliday.Trim());
+                    if (p.IsMarathon) tags.Add(p.MarathonLabel);
+                    if (p.IsMultiPart) tags.Add(p.MultiPartLabel);
+                    if (!string.IsNullOrEmpty(p.Overview) || tags.Count > 0)
                     {
-                        string desc = label == null ? p.Overview : (string.IsNullOrEmpty(p.Overview) ? "[" + label + "]" : "[" + label + "] " + p.Overview);
+                        var prefix = new StringBuilder();
+                        foreach (var t in tags)
+                        {
+                            if (prefix.Length > 0) prefix.Append(' ');
+                            prefix.Append('[').Append(t).Append(']');
+                        }
+                        string desc = tags.Count == 0 ? p.Overview : (string.IsNullOrEmpty(p.Overview) ? prefix.ToString() : prefix + " " + p.Overview);
                         sb.Append("    <desc lang=\"en\">").Append(Esc(desc)).Append("</desc>\n");
                     }
-                    if (!string.IsNullOrWhiteSpace(p.DaypartName))
+                    var categories = new List<string>();
+                    if (!string.IsNullOrWhiteSpace(p.DaypartName)) categories.Add(p.DaypartName.Trim());
+                    if (p.IsHoliday)
                     {
-                        sb.Append("    <category lang=\"en\">").Append(Esc(p.DaypartName.Trim())).Append("</category>\n");
+                        categories.Add(p.ActiveHoliday.Trim());
+                        categories.Add("Holiday");
+                    }
+                    if (p.IsMarathon) categories.Add("Marathon");
+                    if (p.IsMultiPart) categories.Add("Multi-Part Episode");
+                    var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var cat in categories)
+                    {
+                        if (seen.Add(cat))
+                        {
+                            sb.Append("    <category lang=\"en\">").Append(Esc(cat)).Append("</category>\n");
+                        }
                     }
                     sb.Append("  </programme>\n");
                 }

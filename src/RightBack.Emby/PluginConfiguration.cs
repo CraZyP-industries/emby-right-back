@@ -255,6 +255,89 @@ namespace RightBack.Emby
             set { _liveTvVaapiDevicePath = RightBack.Core.LiveTv.HardwareAccelPlanner.NormalizeVaapiDevicePath(value); }
         }
 
+        // ---- v1.5 programming: marathons, clock-aligned break pacing, filler cooldown, break fallback, holidays ----
+
+        private int _marathonBlockSize = 1;
+
+        /// <summary>v1.5: default episodes per marathon block on virtual channels. 1 (default) = normal single episodes; 2-6 = that many in a row of one series. A channel or daypart can override it.</summary>
+        public int MarathonBlockSize
+        {
+            get { return _marathonBlockSize; }
+            set { _marathonBlockSize = Math.Max(1, Math.Min(6, value)); }
+        }
+
+        private int _clockAlignMinutes;
+
+        /// <summary>v1.5: clock-aligned break pacing grid in minutes: 0 = off (default), 15, 30 or 60. The next program starts on the :00 / :30 line of the schedule time zone.</summary>
+        public int ClockAlignMinutes
+        {
+            get { return _clockAlignMinutes; }
+            set { _clockAlignMinutes = RightBack.Core.LiveTv.ClockAlignPacer.NormalizeAlignMinutes(value); }
+        }
+
+        private int _clockAlignMaxPadMinutes = 15;
+
+        /// <summary>v1.5: longest pad allowed to reach the next grid line, in minutes (1-60). A longer wait is skipped so a short show is never stretched into a long slot.</summary>
+        public int ClockAlignMaxPadMinutes
+        {
+            get { return _clockAlignMaxPadMinutes; }
+            set { _clockAlignMaxPadMinutes = Math.Max(1, Math.Min(60, value)); }
+        }
+
+        private int _fillerCooldownCount = 5;
+
+        /// <summary>v1.5: a commercial is not repeated until this many other clips have played (0-50, default 5). 0 = off. Relaxes by itself when the filler library is smaller.</summary>
+        public int FillerCooldownCount
+        {
+            get { return _fillerCooldownCount; }
+            set { _fillerCooldownCount = Math.Max(0, Math.Min(50, value)); }
+        }
+
+        private int _fillerCooldownMinutes;
+
+        /// <summary>v1.5: a commercial is not repeated for this many minutes of schedule time (0-720). 0 (default) = use the clip count only.</summary>
+        public int FillerCooldownMinutes
+        {
+            get { return _fillerCooldownMinutes; }
+            set { _fillerCooldownMinutes = Math.Max(0, Math.Min(720, value)); }
+        }
+
+        private double _fillerEraWeight = 2.0;
+
+        /// <summary>v1.5: how much more often clips from the channel's decade are picked (1-10, default 2). 1 = no preference.</summary>
+        public double FillerEraWeight
+        {
+            get { return _fillerEraWeight; }
+            set { _fillerEraWeight = Math.Max(1.0, Math.Min(10.0, value)); }
+        }
+
+        private int _unscannedFallbackBreakIntervalMinutes;
+
+        /// <summary>v1.5: fixed mid-roll break interval for episodes the overnight scanner has not scanned yet. 0 (default) = off, otherwise 5-30 minutes.</summary>
+        public int UnscannedFallbackBreakIntervalMinutes
+        {
+            get { return _unscannedFallbackBreakIntervalMinutes; }
+            set { _unscannedFallbackBreakIntervalMinutes = RightBack.Core.LiveTv.UnscannedBreakFallback.NormalizeInterval(value); }
+        }
+
+        private int _unscannedFallbackMinDurationMinutes = RightBack.Core.LiveTv.UnscannedBreakFallback.DefaultMinDurationMinutes;
+
+        /// <summary>v1.5: episodes shorter than this never get fallback breaks (5-120, default 12), so short clips are not cut up.</summary>
+        public int UnscannedFallbackMinDurationMinutes
+        {
+            get { return _unscannedFallbackMinDurationMinutes; }
+            set { _unscannedFallbackMinDurationMinutes = Math.Max(5, Math.Min(120, value)); }
+        }
+
+        /// <summary>v1.5: keep linked multi-part episodes (Part 1 / Part 2, Pt. 1, (1), Part I, IndexNumberEnd) together and in order. Default on.</summary>
+        public bool KeepMultiPartEpisodesTogether { get; set; } = true;
+
+        /// <summary>v1.5: master switch for holiday / seasonal date overrides. Default on; nothing changes until holiday rules exist.</summary>
+        public bool EnableHolidayOverrides { get; set; } = true;
+
+        /// <summary>v1.5: global holiday / seasonal rules as a JSON array (name, startMonth, startDay, endMonth, endDay, tagKeywords, programKeywords, fillerKeywords, priority, enabled). Blank = none.</summary>
+        public string HolidayOverridesJson { get; set; } = string.Empty;
+
         /// <summary>Cable provider chosen for the Classic Cable preset dial (v1.2.1), for example "optimum-hudson". Blank = the home market's default provider.</summary>
         public string CableProviderId { get; set; } = string.Empty;
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using RightBack.Core.Abstractions;
+using RightBack.Core.LiveTv;
 using RightBack.Core.Models;
 
 namespace RightBack.Core.Filler
@@ -17,6 +18,9 @@ namespace RightBack.Core.Filler
         private readonly IRecentClipTracker _cooldown;
 
         /// <param name="cooldown">Optional 1-hour (configurable) commercial repeat cooldown shared across calls.</param>
+        /// <summary>v1.5: optional anti-repeat tracker for bumpers (the commercial cooldown is the constructor's tracker).</summary>
+        public IRecentClipTracker BumperCooldown { get; set; }
+
         public BreakPlanner(IFillerIndex index, Random random = null, int defaultSeconds = 180, IRecentClipTracker cooldown = null)
         {
             _cooldown = cooldown;
@@ -114,13 +118,15 @@ namespace RightBack.Core.Filler
             FillerClip post = null;
             if (request.IncludeBumps)
             {
-                var outPick = BumperSelector.SelectBumperOut(_index, channel, request.Decade, market, _random, used);
+                var outPick = SeasonalFillerPicker.Pick(_index, request.PreferKeywords, BumperCooldown,
+                    idx => BumperSelector.SelectBumperOut(idx, channel, request.Decade, market, _random, used));
                 pre = outPick.Clip;
                 if (pre != null)
                 {
                     used.Add(pre.ItemId ?? string.Empty);
                 }
-                var inPick = BumperSelector.SelectBumperIn(_index, channel, request.Decade, market, _random, used);
+                var inPick = SeasonalFillerPicker.Pick(_index, request.PreferKeywords, BumperCooldown,
+                    idx => BumperSelector.SelectBumperIn(idx, channel, request.Decade, market, _random, used));
                 post = inPick.Clip;
                 plan.BumperOutTier = outPick.Tier;
                 plan.BumperInTier = inPick.Tier;
@@ -174,7 +180,7 @@ namespace RightBack.Core.Filler
                 FillerClip pick = null;
                 if (fit.Count > 0)
                 {
-                    pick = fit[_random.Next(fit.Count)];
+                    pick = PickWeighted(PreferSeasonal(fit, request.PreferKeywords), request);
                 }
                 else if (fitCooling.Count > 0 && !HasFreshUnused(pool, used))
                 {
@@ -251,6 +257,13 @@ namespace RightBack.Core.Filler
             {
                 plan.Clips.Add(post);
             }
+            if (BumperCooldown != null)
+            {
+                var bumpIds = new List<string>();
+                if (pre != null) bumpIds.Add(pre.ItemId);
+                if (post != null) bumpIds.Add(post.ItemId);
+                BumperCooldown.MarkServed(bumpIds);
+            }
             plan.TotalSeconds = Math.Round(bumpTotal + middleTotal, 3);
             if (cooldownFallbacks > 0)
             {
@@ -303,6 +316,53 @@ namespace RightBack.Core.Filler
                 list.Add(c);
             }
             return list;
+        }
+
+        /// <summary>v1.5: clips that match the seasonal keywords, or the whole list when none match.</summary>
+        private static List<FillerClip> PreferSeasonal(List<FillerClip> fit, IList<string> keywords)
+        {
+            if (keywords == null || keywords.Count == 0)
+            {
+                return fit;
+            }
+            var matched = fit.FindAll(c => SeasonalOverrideMatcher.ClipMatches(keywords, c.Name, c.FilePath));
+            return matched.Count > 0 ? matched : fit;
+        }
+
+        /// <summary>v1.5: random pick, weighted by clip weight and (optionally) era. Equal weights use the plain v1.4 draw.</summary>
+        private FillerClip PickWeighted(List<FillerClip> clips, BreakRequest request)
+        {
+            var weights = new double[clips.Count];
+            bool uniform = true;
+            double total = 0;
+            for (int i = 0; i < clips.Count; i++)
+            {
+                double w = clips[i].Weight > 0 ? clips[i].Weight : 1.0;
+                if (request.EraWeight > 1.0 && request.Decade.HasValue && clips[i].Decade == request.Decade)
+                {
+                    w *= request.EraWeight;
+                }
+                weights[i] = w;
+                total += w;
+                if (Math.Abs(w - weights[0]) > 1e-9)
+                {
+                    uniform = false;
+                }
+            }
+            if (uniform)
+            {
+                return clips[_random.Next(clips.Count)];
+            }
+            double roll = _random.NextDouble() * total;
+            for (int i = 0; i < clips.Count; i++)
+            {
+                roll -= weights[i];
+                if (roll < 0)
+                {
+                    return clips[i];
+                }
+            }
+            return clips[clips.Count - 1];
         }
 
         private bool OnCooldown(FillerClip c)

@@ -52,6 +52,10 @@ namespace RightBack.Core.LiveTv
         [DataMember(Name = "blockLabel", Order = 9, EmitDefaultValue = false)]
         public string BlockLabel { get; set; }
 
+        /// <summary>v1.5: episodes per marathon block while this daypart is on (2-6). Null = the channel's setting.</summary>
+        [DataMember(Name = "marathonBlockSize", Order = 10, EmitDefaultValue = false)]
+        public int? MarathonBlockSize { get; set; }
+
         /// <summary>Hours are in range and the block is not empty. Invalid rules never match.</summary>
         public bool IsValid => StartHour >= 0 && StartHour <= 23 && EndHour >= 1 && EndHour <= 24 && StartHour != EndHour;
 
