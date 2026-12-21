@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.6.0
+
+### Added
+- Collection and playlist channel sources: `collectionNames`, `playlistNames` and `sourceCollectionIds` per channel. They combine with the genre, tag and studio filters, and they work in dayparts too.
+- XMLTV polish: `<sub-title>` (only when it differs from the series title), `<date>`, `<rating>`, `<icon>` for channel logos (`logoUrl`) and program thumbnails, and `xmltv_ns` plus `onscreen` `<episode-num>`. A "Sign Off" category marks sign-off programs.
+- Live state for clients on `/RightBack/Client/TopShelf` and `/RightBack/Client/Lineup`: `PlaybackSegmentKind`, `IsInCommercialBreak`, `SecondsUntilNextBreak`, `BreakSecondsRemaining`, `ProgramSecondsRemaining`, `ProgressPercent`, `ActiveDaypart`, `ActiveHoliday`, `MarathonEpisodeIndex`, `MarathonBlockSize`, `UpNextTitle` and `UpNextStartUtc`. It is worked out in `RightBack.Core` and is deterministic.
+- Multi-clip sign-off sequences (`signOffSequence`, alias `signOffClipOrder`, up to 8 steps). The intro steps play once and the last clip loops until sign-on. With no sequence set, sign-off works exactly like v1.3.0.
+- FieldStation42 exporter and sync: `GET /RightBack/LiveTv/FieldStation42/Export` (preview or one-file download) and `POST /RightBack/LiveTv/FieldStation42/Sync` (admin, `DryRun` defaults to true). It writes `station_conf` JSON, rejects unsafe file names, and never writes outside the configured folder or creates it.
+- Emby catalog prep: `meta/emby-catalog-entry.json`, `docs/EMBY-CATALOG.md` and package metadata (CraZyP Productions, MIT). The plugin Id and name are unchanged.
+- Settings page: per-channel sources, logo and sign-off sequence fields, and a FieldStation42 section with Preview, Dry Run and Write. Unsaved Channels JSON is kept.
+- 117 new unit tests (1094 in total).
+
+### Compatibility
+- All new fields are additive. Existing channel JSON loads and saves unchanged, and no existing field in any endpoint was renamed or removed.
+- The only visible XMLTV change is that `<sub-title>` is now left out when it equals the series title.
+- The new logic lives in the host-free `RightBack.Core` so a Jellyfin host can reuse it.
+
 ## 1.5.0
 
 ### Added

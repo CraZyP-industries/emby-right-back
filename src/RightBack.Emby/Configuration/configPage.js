@@ -330,6 +330,34 @@ define(['loading'], function (loading) {
         }
     }
 
+    // v1.6 helpers: comma / line separated text <-> list
+    function listToText(arr, sep) {
+        return Array.isArray(arr) ? arr.filter(function (x) { return typeof x === 'string' && x.trim(); }).join(sep || ', ') : '';
+    }
+
+    function textToList(text, splitter) {
+        return String(text || '').split(splitter).map(function (x) { return x.trim(); }).filter(function (x) { return x; });
+    }
+
+    function addTextField(parent, tag, cls, label, value, flex, rows) {
+        var w = document.createElement('div');
+        w.style.flex = flex || '1 1 260px';
+        var el = document.createElement(tag === 'textarea' ? 'textarea' : 'input');
+        if (tag === 'textarea') {
+            el.rows = rows || 3;
+            el.setAttribute('is', 'emby-textarea');
+        } else {
+            el.type = 'text';
+            el.setAttribute('is', 'emby-input');
+        }
+        el.className = cls;
+        el.setAttribute('label', label);
+        el.value = value || '';
+        w.appendChild(el);
+        parent.appendChild(w);
+        return el;
+    }
+
     function renderDaypartEditor(page) {
         var box = page.querySelector('#daypartChannelList');
         if (!box) return;
@@ -542,8 +570,30 @@ define(['loading'], function (loading) {
             prog.appendChild(holRow);
             wrap.appendChild(prog);
 
+            // v1.6: collection / playlist sources, channel logo and the multi-clip sign-off sequence.
+            var src = document.createElement('div');
+            src.className = 'wbrbSourcesRow';
+            src.style.margin = '6px 0';
+            var srcTitle = document.createElement('div');
+            srcTitle.className = 'fieldDescription';
+            srcTitle.textContent = 'Sources & sign-off (v1.6). Blank = the whole library, and the single sign-off clip from v1.3:';
+            src.appendChild(srcTitle);
+            var srcFields = document.createElement('div');
+            srcFields.style.display = 'flex';
+            srcFields.style.flexWrap = 'wrap';
+            srcFields.style.gap = '12px';
+            addTextField(srcFields, 'input', 'wbrbChCollections', 'Emby Collections (comma separated, e.g. 90s Nicktoons)', listToText(c.collectionNames));
+            addTextField(srcFields, 'input', 'wbrbChPlaylists', 'Emby Playlists (comma separated)', listToText(c.playlistNames));
+            addTextField(srcFields, 'input', 'wbrbChSourceIds', 'Collection / Playlist ids (optional, comma separated)', listToText(c.sourceCollectionIds), '1 1 200px');
+            addTextField(srcFields, 'input', 'wbrbChLogoUrl', 'Channel logo for the guide (http(s) URL or /path on this server)', c.logoUrl || '', '1 1 260px');
+            src.appendChild(srcFields);
+            var soBox = document.createElement('div');
+            soBox.style.marginTop = '4px';
+            addTextField(soBox, 'textarea', 'wbrbChSignOffSeq', 'Sign-off sequence, one step per line (needs a sign-off window). Example: station-id, anthem, color-bars. The last step loops until sign-on.', listToText(c.signOffSequence, '\n'), '1 1 100%', 3);
+            src.appendChild(soBox);
+            wrap.appendChild(src);
 
-                        var summary = document.createElement('div');
+            var summary = document.createElement('div');
             summary.className = 'fieldDescription wbrbDaypartSummary';
             var dps = Array.isArray(c.dayparts) ? c.dayparts : [];
             summary.textContent = dps.length ? ('Daypart schedule: ' + dps.map(describeDaypart).join(' | ')) : 'No dayparts: this channel plays its normal programming all day.';
@@ -654,7 +704,26 @@ define(['loading'], function (loading) {
                 if (holEl.checked) delete c.useHolidayOverrides; else c.useHolidayOverrides = false;
             }
             var progAfter = JSON.stringify([c.marathonBlockSize, c.fillerCooldownCount, c.unscannedFallbackBreakIntervalMinutes, c.clockAlignMinutes, c.useHolidayOverrides]);
-            var progChanged = progBefore !== progAfter;
+            // v1.6: sources, logo and sign-off sequence.
+            var srcBefore = JSON.stringify([c.collectionNames, c.playlistNames, c.sourceCollectionIds, c.signOffSequence, c.logoUrl]);
+            [['.wbrbChCollections', 'collectionNames'], ['.wbrbChPlaylists', 'playlistNames'], ['.wbrbChSourceIds', 'sourceCollectionIds']].forEach(function (f) {
+                var el = wraps[i].querySelector(f[0]);
+                if (!el) return;
+                var list = textToList(el.value, /[,;\n]+/);
+                if (list.length) c[f[1]] = list; else delete c[f[1]];
+            });
+            var logoEl = wraps[i].querySelector('.wbrbChLogoUrl');
+            if (logoEl) {
+                var logo = (logoEl.value || '').trim();
+                if (logo) c.logoUrl = logo; else delete c.logoUrl;
+            }
+            var soEl = wraps[i].querySelector('.wbrbChSignOffSeq');
+            if (soEl) {
+                var steps = textToList(soEl.value, /[\n;]+|->/);
+                if (steps.length) c.signOffSequence = steps; else delete c.signOffSequence;
+            }
+            var srcAfter = JSON.stringify([c.collectionNames, c.playlistNames, c.sourceCollectionIds, c.signOffSequence, c.logoUrl]);
+            var progChanged = progBefore !== progAfter || srcBefore !== srcAfter;
             if (progChanged || (c.enableBumpers !== false) !== bumpers || (c.enableIdents !== false) !== idents ||
                 JSON.stringify(c.dayparts || []) !== JSON.stringify(dps) ||
                 JSON.stringify(c.bug || null) !== JSON.stringify(nextBug)) {
@@ -797,7 +866,89 @@ define(['loading'], function (loading) {
         });
     }
 
+    // ---- v1.6: FieldStation42 export / sync ----
+
+    function readFs42Fields(page, config) {
+        config.Fs42ConfDirectory = (page.querySelector('#txtFs42ConfDirectory').value || '').trim();
+        config.Fs42ContentRoot = (page.querySelector('#txtFs42ContentRoot').value || '').trim() || 'content';
+        config.Fs42CommercialDir = (page.querySelector('#txtFs42CommercialDir').value || '').trim() || 'commercials';
+        config.Fs42BumpDir = (page.querySelector('#txtFs42BumpDir').value || '').trim() || 'bumps';
+        config.Fs42SignOffVideo = (page.querySelector('#txtFs42SignOffVideo').value || '').trim();
+        config.Fs42OffAirVideo = (page.querySelector('#txtFs42OffAirVideo').value || '').trim();
+        config.Fs42ScheduleIncrement = page.querySelector('#selFs42ScheduleIncrement').value === '60' ? 60 : 30;
+    }
+
+    // Saves the typed FS42 settings (and any edited Channels JSON) so the server builds the preview from what is on screen.
+    function saveForFs42(page) {
+        if (!syncDaypartEditor(page, true)) return Promise.reject(new Error('dayparts-invalid'));
+        return saveEditedChannelsJson(page).then(function (ok) {
+            if (!ok) throw new Error('channels-json-invalid');
+            return ApiClient.getPluginConfiguration(pluginId);
+        }).then(function (config) {
+            readFs42Fields(page, config);
+            return ApiClient.updatePluginConfiguration(pluginId, config);
+        });
+    }
+
+    function fs42Error(err) {
+        if (err && err.message === 'channels-json-invalid') return 'The Channels JSON above is not valid JSON, so nothing was done. Fix it first.';
+        if (err && err.message === 'dayparts-invalid') return 'Fix the daypart / channel edits above first (see the message there).';
+        return 'That did not work (admin login is needed for Sync).';
+    }
+
+    function previewFs42(page) {
+        var status = page.querySelector('#fs42Status');
+        var box = page.querySelector('#txtFs42Preview');
+        loading.show();
+        saveForFs42(page).then(function () {
+            return ApiClient.getJSON(ApiClient.getUrl('RightBack/LiveTv/FieldStation42/Export'));
+        }).then(function (resp) {
+            loading.hide();
+            box.value = JSON.stringify(resp, null, 2);
+            var stations = resp.stations || [];
+            var warns = resp.warnings || [];
+            status.textContent = 'Preview ready: ' + stations.length + ' station file(s)' + (warns.length ? ', ' + warns.length + ' note(s): ' + warns.join(' | ') : '') + '. Nothing was written. Copy a station\u2019s "config" into confs/<fileName>, or use the download link below.';
+            var link = page.querySelector('#lnkFs42Download');
+            if (link) link.textContent = ApiClient.getUrl('RightBack/LiveTv/FieldStation42/Export', { File: stations.length ? stations[0].fileName : 'channel.json' }).replace(/[?&]api_key=[^&]*/, '');
+        }).catch(function (err) {
+            loading.hide();
+            status.textContent = fs42Error(err);
+        });
+    }
+
+    function syncFs42(page, dryRun) {
+        var status = page.querySelector('#fs42Status');
+        var box = page.querySelector('#txtFs42Preview');
+        if (!dryRun && window.confirm && !window.confirm('Write the station config files into the FieldStation42 confs folder? Files that WBRB did not make are skipped.')) return;
+        loading.show();
+        saveForFs42(page).then(function () {
+            return ApiClient.ajax({
+                type: 'POST',
+                url: ApiClient.getUrl('RightBack/LiveTv/FieldStation42/Sync'),
+                data: JSON.stringify({ DryRun: dryRun }),
+                contentType: 'application/json',
+                dataType: 'json'
+            });
+        }).then(function (resp) {
+            loading.hide();
+            box.value = JSON.stringify(resp, null, 2);
+            var errs = resp.Errors || resp.errors || [];
+            var written = resp.Written !== undefined ? resp.Written : resp.written;
+            status.textContent = errs.length ? ('Sync stopped: ' + errs.join(' | ')) : (dryRun ? 'Dry run only: nothing was written. The list shows what would be created or updated.' : ('Done. ' + written + ' file(s) written.'));
+        }).catch(function (err) {
+            loading.hide();
+            status.textContent = fs42Error(err);
+        });
+    }
+
     function load(page, config) {
+        page.querySelector('#txtFs42ConfDirectory').value = config.Fs42ConfDirectory || '';
+        page.querySelector('#txtFs42ContentRoot').value = config.Fs42ContentRoot || 'content';
+        page.querySelector('#txtFs42CommercialDir').value = config.Fs42CommercialDir || 'commercials';
+        page.querySelector('#txtFs42BumpDir').value = config.Fs42BumpDir || 'bumps';
+        page.querySelector('#txtFs42SignOffVideo').value = config.Fs42SignOffVideo || '';
+        page.querySelector('#txtFs42OffAirVideo').value = config.Fs42OffAirVideo || '';
+        page.querySelector('#selFs42ScheduleIncrement').value = String(config.Fs42ScheduleIncrement === 60 ? 60 : 30);
         page.querySelector('#chkDryRunPreviewOnly').checked = !!config.DryRunPreviewOnly;
         page.querySelector('#chkEnableDebugEndpoints').checked = !!config.EnableDebugEndpoints;
         page.querySelector('#txtFillerLibraryName').value = config.FillerLibraryName || '';
@@ -857,6 +1008,7 @@ define(['loading'], function (loading) {
         page.querySelector('#lblCombinedGuide').textContent = base + '/RightBack/LiveTv/Combined/guide.xmltv';
         page.querySelector('#lblClientLineup').textContent = base + '/RightBack/Client/Lineup';
         page.querySelector('#lblClientTopShelf').textContent = base + '/RightBack/Client/TopShelf';
+        page.querySelector('#lblFs42Export').textContent = base + '/RightBack/LiveTv/FieldStation42/Export';
         page.querySelector('#lblClientHealth').textContent = base + '/RightBack/Client/Health';
 
         renderCatalog(page, fallbackCatalog, config.EnabledCatalogSourceIds || '');
@@ -929,6 +1081,16 @@ define(['loading'], function (loading) {
 
         view.querySelector('#btnHolidayPresets').addEventListener('click', function () {
             applyHolidayPresets(view);
+        });
+
+        view.querySelector('#btnFs42Preview').addEventListener('click', function () {
+            previewFs42(view);
+        });
+        view.querySelector('#btnFs42DryRun').addEventListener('click', function () {
+            syncFs42(view, true);
+        });
+        view.querySelector('#btnFs42Write').addEventListener('click', function () {
+            syncFs42(view, false);
         });
 
         view.querySelector('#btnDaypartApply').addEventListener('click', function () {
@@ -1005,6 +1167,7 @@ define(['loading'], function (loading) {
                 config.HolidayOverridesJson = page.querySelector('#txtHolidayOverridesJson').value;
                 holidayJsonToSave = config.HolidayOverridesJson;
 
+                readFs42Fields(page, config);
                 config.EnabledCatalogSourceIds = collectCatalogIds(page);
                 config.EnablePeriodicStreamHealthCheck = page.querySelector('#chkEnablePeriodicStreamHealthCheck').checked;
                 config.AutoHideOfflineStreams = page.querySelector('#chkAutoHideOfflineStreams').checked;

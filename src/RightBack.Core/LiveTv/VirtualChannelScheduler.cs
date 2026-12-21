@@ -32,13 +32,16 @@ namespace RightBack.Core.LiveTv
         private readonly FillerSlotProvider _slotFiller;
         private readonly TimeZoneInfo _zone;
         private readonly SchedulerOptions _options;
+        private readonly SignOffStepProvider _signOffSteps;
 
         /// <param name="filler">Commercial break provider (null = no breaks).</param>
         /// <param name="slotFiller">Optional ident / sign-off provider (null = none are inserted).</param>
         /// <param name="zone">Time zone that dayparts and the sign-off window are read in. Null = the server's local zone.</param>
         /// <param name="options">v1.5 programming options (marathons, clock pacing, filler cooldown, break fallback, holidays). Null = the defaults.</param>
-        public VirtualChannelScheduler(FillerBreakProvider filler = null, FillerSlotProvider slotFiller = null, TimeZoneInfo zone = null, SchedulerOptions options = null)
+        /// <param name="signOffSteps">v1.6: optional picker for the clips of a multi-clip sign-off sequence (null = channels always use the v1.3 single sign-off clip).</param>
+        public VirtualChannelScheduler(FillerBreakProvider filler = null, FillerSlotProvider slotFiller = null, TimeZoneInfo zone = null, SchedulerOptions options = null, SignOffStepProvider signOffSteps = null)
         {
+            _signOffSteps = signOffSteps;
             _options = options ?? new SchedulerOptions();
             _filler = filler;
             _slotFiller = slotFiller;
@@ -131,6 +134,11 @@ namespace RightBack.Core.LiveTv
         {
             var result = new List<BroadcastProgram>();
             var candidates = CleanCandidates(items);
+            if (channel != null && channel.HasDayparts && channel.HasSourceScope)
+            {
+                // v1.6: the host loads everything for a channel with dayparts; the collection / playlist source narrows it here.
+                candidates = ChannelContentFilter.ApplySourceScope(candidates, channel);
+            }
             if (channel == null || candidates.Count == 0 || toUtc <= fromUtc)
             {
                 return result;
@@ -161,6 +169,8 @@ namespace RightBack.Core.LiveTv
             int breakCounter = 0;
             int guard = 0;
             bool prevInSignOff = false;
+            var signOffDoneUntil = DateTime.MinValue;
+            bool signOffSequence = _signOffSteps != null && channel.HasSignOffSequence;
             while (cursor < toUtc && guard++ < 20000)
             {
                 var sequencers = new Dictionary<string, ProgramSequencer>(StringComparer.Ordinal);
@@ -168,6 +178,26 @@ namespace RightBack.Core.LiveTv
                 while (cursor < nextDay && cursor < toUtc && guard++ < 20000)
                 {
                     var local = ToLocal(cursor);
+
+                    // v1.6: multi-clip sign-off. The intro steps play once at the start of the window, then the last step loops until sign-on.
+                    if (signOffSequence && cursor >= signOffDoneUntil && DaypartMatcher.InSignOffWindow(channel, local)
+                        && !(pending.Count > 0 && pending.Peek().IsContinuation))
+                    {
+                        var windowStart = FindSignOffWindowStart(channel, cursor);
+                        var windowEnd = FindSignOffWindowEnd(channel, cursor);
+                        bool playIntro = !(cursor == day && windowStart < cursor);
+                        var signOffPrograms = BuildSignOffPrograms(channel, cursor, windowEnd, playIntro);
+                        signOffDoneUntil = windowEnd;
+                        if (signOffPrograms.Count > 0)
+                        {
+                            pending.Clear();
+                            result.AddRange(signOffPrograms);
+                            cursor = signOffPrograms[signOffPrograms.Count - 1].EndUtc;
+                            prevInSignOff = true;
+                            continue;
+                        }
+                    }
+
                     int ruleIndex = dayparts ? DaypartMatcher.ResolveIndex(channel.Dayparts, local) : -1;
                     var rule = ruleIndex >= 0 ? channel.Dayparts[ruleIndex] : null;
                     var holiday = holidaysPossible ? SeasonalOverrideMatcher.Resolve(channel, globalHolidays, local) : null;
@@ -288,6 +318,12 @@ namespace RightBack.Core.LiveTv
                 SeriesName = item.SeriesName,
                 EpisodeTitle = item.EpisodeTitle,
                 Overview = item.Overview,
+                SeasonNumber = item.SeasonNumber,
+                EpisodeNumber = item.EpisodeNumber,
+                EpisodeNumberEnd = item.EpisodeNumberEnd,
+                ProductionYear = item.ProductionYear,
+                OfficialRating = item.OfficialRating,
+                ImagePath = item.ImagePath,
                 StartUtc = start,
                 DaypartName = rule != null ? rule.Name : null,
                 BlockLabel = rule != null ? rule.EffectiveLabel : null,
@@ -408,11 +444,175 @@ namespace RightBack.Core.LiveTv
             return p;
         }
 
+        /// <summary>The first minute after the sign-off window that contains fromUtc (minute precision, the window edges are whole local hours).</summary>
+        private DateTime FindSignOffWindowEnd(VirtualChannelDefinition channel, DateTime fromUtc)
+        {
+            var t = TruncateToMinute(fromUtc).AddMinutes(1);
+            for (int i = 0; i < 1500 && DaypartMatcher.InSignOffWindow(channel, ToLocal(t)); i++)
+            {
+                t = t.AddMinutes(1);
+            }
+            return t;
+        }
+
+        /// <summary>The first minute of the sign-off window that contains fromUtc.</summary>
+        private DateTime FindSignOffWindowStart(VirtualChannelDefinition channel, DateTime fromUtc)
+        {
+            var t = TruncateToMinute(fromUtc);
+            for (int i = 0; i < 1500 && DaypartMatcher.InSignOffWindow(channel, ToLocal(t.AddMinutes(-1))); i++)
+            {
+                t = t.AddMinutes(-1);
+            }
+            return t;
+        }
+
+        private static DateTime TruncateToMinute(DateTime utc)
+        {
+            return new DateTime(utc.Year, utc.Month, utc.Day, utc.Hour, utc.Minute, 0, DateTimeKind.Utc);
+        }
+
+        /// <summary>Largest number of clip repeats in one off-air loop block, so one block never holds thousands of segments.</summary>
+        private const int MaxLoopSegmentsPerBlock = 240;
+
+        /// <summary>
+        /// v1.6: the sign-off sequence from start to end: each intro clip once (in order), then the final clip repeated until end.
+        /// Steps with no clip in the Filler library are skipped. When the final step has no clip, only the intro plays and normal programs follow.
+        /// Returns no programs when nothing could be found, so the caller falls back to the v1.3 behavior.
+        /// </summary>
+        private List<BroadcastProgram> BuildSignOffPrograms(VirtualChannelDefinition channel, DateTime start, DateTime end, bool playIntro)
+        {
+            var programs = new List<BroadcastProgram>();
+            var steps = SignOffSequenceParser.Parse(channel.SignOffSequence);
+            if (steps.Count == 0 || end <= start)
+            {
+                return programs;
+            }
+            string dayKey = ToLocal(start).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            var clips = new FillerClip[steps.Count];
+            for (int i = 0; i < steps.Count; i++)
+            {
+                try
+                {
+                    int key = StableHash((channel.Id ?? string.Empty) + "|signoff|" + dayKey + "|" + i.ToString(CultureInfo.InvariantCulture)) & 0x7fffffff;
+                    clips[i] = _signOffSteps(channel, key, steps[i]);
+                }
+                catch (Exception)
+                {
+                    // A broken sign-off lookup must never break playback.
+                }
+                if (clips[i] != null && clips[i].DurationSeconds <= 0)
+                {
+                    clips[i] = null;
+                }
+            }
+            int last = steps.Count - 1;
+            var loopClip = clips[last] != null && clips[last].DurationSeconds >= 1.0 ? clips[last] : null;
+            bool anyIntro = false;
+            if (playIntro)
+            {
+                for (int i = 0; i < last; i++)
+                {
+                    anyIntro |= clips[i] != null;
+                }
+            }
+            if (!anyIntro && loopClip == null)
+            {
+                return programs;
+            }
+
+            double limit = (end - start).TotalSeconds;
+            double used = 0;
+            BroadcastProgram cur = null;
+            double offset = 0;
+            DateTime curStart = start;
+
+            Action open = () =>
+            {
+                curStart = start.AddSeconds(used);
+                offset = 0;
+                cur = new BroadcastProgram
+                {
+                    ProgramItemId = "signoff:" + (channel.Id ?? string.Empty),
+                    Title = "Sign Off",
+                    Overview = "Off the air until sign-on.",
+                    StartUtc = curStart,
+                    IsSignOff = true
+                };
+            };
+            Action close = () =>
+            {
+                if (cur != null && cur.Segments.Count > 0)
+                {
+                    cur.TotalDurationSeconds = offset;
+                    cur.EndUtc = curStart.AddSeconds(offset);
+                    programs.Add(cur);
+                }
+                cur = null;
+            };
+            Action<FillerClip, int, bool, double> add = (clip, step, isLoop, take) =>
+            {
+                if (cur == null)
+                {
+                    open();
+                }
+                cur.Segments.Add(new BroadcastSegment
+                {
+                    Kind = SegmentKind.Filler,
+                    Role = FillerKind.SignOff,
+                    ItemId = clip.ItemId,
+                    MediaPath = clip.FilePath,
+                    StartOffsetSeconds = 0,
+                    DurationSeconds = take,
+                    ChannelStartOffsetSeconds = offset,
+                    Title = clip.Name,
+                    SignOffStep = step,
+                    IsSignOffLoop = isLoop
+                });
+                offset += take;
+                used += take;
+            };
+
+            if (playIntro)
+            {
+                for (int i = 0; i < last; i++)
+                {
+                    var c = clips[i];
+                    if (c == null)
+                    {
+                        continue;
+                    }
+                    double take = Math.Min(c.DurationSeconds, limit - used);
+                    if (take <= 0.05)
+                    {
+                        break;
+                    }
+                    add(c, i, false, take);
+                }
+            }
+            if (loopClip != null)
+            {
+                int inBlock = 0;
+                while (limit - used > 0.05)
+                {
+                    if (inBlock >= MaxLoopSegmentsPerBlock && cur != null)
+                    {
+                        close();
+                        inBlock = 0;
+                    }
+                    add(loopClip, last, true, Math.Min(loopClip.DurationSeconds, limit - used));
+                    inBlock++;
+                }
+            }
+            close();
+            return programs;
+        }
+
         private static void AddFiller(BroadcastProgram p, FillerClip clip, ref double offset, double seconds)
         {
             p.Segments.Add(new BroadcastSegment
             {
                 Kind = SegmentKind.Filler,
+                Role = clip.Role,
                 ItemId = clip.ItemId,
                 MediaPath = clip.FilePath,
                 StartOffsetSeconds = 0,

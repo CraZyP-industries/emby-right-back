@@ -218,6 +218,15 @@ See `release-pkg/INSTALL.txt` for details. `release-pkg/` is a local build folde
 - **Settings page.** A new "Marathons, Smart Break Pacing & Holiday Schedules" section, a per-channel Programming row, and the preset button. Unsaved Channels JSON is kept when you use it.
 - A scanned episode with no break marks looks the same as an unscanned one, so the fixed-break fallback also applies to it.
 
+### Guide polish, collections, live state, sign-off sequences and FieldStation42 (v1.6.0)
+
+- **Collection and playlist channels.** A channel can pull from Emby collections (`collectionNames`), playlists (`playlistNames`) or by id (`sourceCollectionIds`). These add to each other, then the genre, tag and studio filters narrow the result.
+- **Richer guide.** XMLTV now has `<sub-title>` (only when it is different from the title), `<date>`, `<rating>`, `<icon>` (channel logo from `logoUrl`, program thumbnail from Emby) and `<episode-num>` in `xmltv_ns` and `onscreen` form.
+- **Live state for clients.** `/RightBack/Client/TopShelf` and `/RightBack/Client/Lineup` add `PlaybackSegmentKind` (Program, CommercialBreak, BumperOut, BumperIn, Ident, SignOff, UpNext), `IsInCommercialBreak`, `SecondsUntilNextBreak`, `BreakSecondsRemaining`, `ProgramSecondsRemaining`, `ProgressPercent`, `ActiveDaypart`, `ActiveHoliday`, `MarathonEpisodeIndex`, `MarathonBlockSize`, `UpNextTitle` and `UpNextStartUtc`. Existing fields are unchanged.
+- **Sign-off sequences.** `signOffSequence` (or `signOffClipOrder`) lists clips such as `anthem; test-pattern; bars`. The first steps play once and the last one loops until sign-on. Leave it empty for the v1.3.0 behavior.
+- **FieldStation42 export and sync.** `GET /RightBack/LiveTv/FieldStation42/Export` shows the `station_conf` JSON for each enabled channel (add `?ChannelId=` to filter, or `&File=name.json` for one raw file). It works with no FieldStation42 box. `POST /RightBack/LiveTv/FieldStation42/Sync` (admin) is a dry run unless you send `DryRun=false`. It only writes safe `name.json` files inside `Fs42ConfDirectory`, never creates that folder, and skips files it did not write unless you send `Overwrite=true` (a `.bak` copy is kept).
+- **Emby catalog.** See [docs/EMBY-CATALOG.md](docs/EMBY-CATALOG.md) and `meta/emby-catalog-entry.json`.
+
 ## Building and testing from source
 
 Requires the .NET 8 SDK.
@@ -227,7 +236,7 @@ dotnet build -c Release
 dotnet test
 ```
 
-The test suite has 977 xUnit tests in `tests/RightBack.Core.Tests`.
+The test suite has 1094 xUnit tests in `tests/RightBack.Core.Tests`.
 
 ## Roadmap
 
@@ -237,7 +246,8 @@ The test suite has 977 xUnit tests in `tests/RightBack.Core.Tests`.
 - **tvOS HLS polish, five more classic cable markets and a 16-stream cap (done in v1.3.1).**
 - **Hardware-accelerated transcoding (VAAPI / NVENC / QSV with Software fallback) and on-screen channel bugs (done in v1.4.0).**
 - **Multi-part episodes, marathons, clock-aligned pacing, filler cooldown, unscanned-episode breaks and holiday overrides (done in v1.5.0).**
-- **Jellyfin v2 (next major milestone):** Add a thin Jellyfin plugin host on top of the existing host-free `RightBack.Core`.
+- **Collections, richer guide, live client state, sign-off sequences, FieldStation42 export and sync, and Emby catalog prep (done in v1.6.0).**
+- **Jellyfin v2.0 (next major milestone):** Add a thin Jellyfin plugin host on top of the existing host-free `RightBack.Core`.
 
 ## License
 

@@ -42,11 +42,75 @@ namespace RightBack.Core.LiveTv
         private static string Text(string s) => (s ?? string.Empty).Replace('\r', ' ').Replace('\n', ' ');
     }
 
+    /// <summary>v1.6: settings for the XMLTV guide. BaseUrl turns Emby-relative image paths (starting with /) into absolute icon URLs.</summary>
+    public sealed class XmltvGuideOptions
+    {
+        /// <summary>Absolute Emby base URL without a trailing slash, e.g. http://nas:8096/emby. Blank = relative image paths are left out.</summary>
+        public string BaseUrl { get; set; }
+
+        /// <summary>The absolute http(s) URL for a logo / thumbnail, or null when it cannot be made absolute.</summary>
+        public string ResolveUrl(string pathOrUrl)
+        {
+            if (string.IsNullOrWhiteSpace(pathOrUrl))
+            {
+                return null;
+            }
+            var t = pathOrUrl.Trim();
+            if (t.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || t.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                return t;
+            }
+            if (t.StartsWith("/") && !t.StartsWith("//") && !string.IsNullOrWhiteSpace(BaseUrl))
+            {
+                return BaseUrl.TrimEnd('/') + t;
+            }
+            return null;
+        }
+    }
+
+    /// <summary>v1.6: XMLTV episode numbers.</summary>
+    public static class XmltvEpisodeNumber
+    {
+        /// <summary>
+        /// xmltv_ns "season.episode.part", all zero-based: season 2 episode 5 is "1.4.". A known episode with an unknown season gives ".4.".
+        /// A multi-part episode adds the part as "0/2". Returns null when the episode number is unknown.
+        /// </summary>
+        public static string Format(int? season, int? episode, int partNumber = 0, int partCount = 0)
+        {
+            if (!episode.HasValue || episode.Value < 1)
+            {
+                return null;
+            }
+            string s = season.HasValue && season.Value >= 0 ? Math.Max(0, season.Value - 1).ToString(CultureInfo.InvariantCulture) : string.Empty;
+            // Season 0 (specials) is written as 0 as well: xmltv_ns cannot go below zero.
+            string e = (episode.Value - 1).ToString(CultureInfo.InvariantCulture);
+            string part = partCount > 1 && partNumber >= 1 ? (partNumber - 1).ToString(CultureInfo.InvariantCulture) + "/" + partCount.ToString(CultureInfo.InvariantCulture) : string.Empty;
+            return s + "." + e + "." + part;
+        }
+
+        /// <summary>"S01E03", or "S01E03-E04" for a file that holds several episodes. Null when season or episode is unknown.</summary>
+        public static string FormatOnScreen(int? season, int? episode, int? episodeEnd)
+        {
+            if (!season.HasValue || !episode.HasValue || season.Value < 0 || episode.Value < 1)
+            {
+                return null;
+            }
+            var sb = new StringBuilder();
+            sb.Append('S').Append(season.Value.ToString("00", CultureInfo.InvariantCulture)).Append('E').Append(episode.Value.ToString("00", CultureInfo.InvariantCulture));
+            if (episodeEnd.HasValue && episodeEnd.Value > episode.Value)
+            {
+                sb.Append("-E").Append(episodeEnd.Value.ToString("00", CultureInfo.InvariantCulture));
+            }
+            return sb.ToString();
+        }
+    }
+
     public static class XmltvGuideBuilder
     {
         /// <summary>Builds an XMLTV document. programmesByChannel maps channel Id to its scheduled programs.</summary>
-        public static string Build(IEnumerable<VirtualChannelDefinition> channels, IDictionary<string, List<BroadcastProgram>> programmesByChannel)
+        public static string Build(IEnumerable<VirtualChannelDefinition> channels, IDictionary<string, List<BroadcastProgram>> programmesByChannel, XmltvGuideOptions options = null)
         {
+            options = options ?? new XmltvGuideOptions();
             var sb = new StringBuilder();
             sb.Append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
             sb.Append("<!DOCTYPE tv SYSTEM \"xmltv.dtd\">\n");
@@ -70,6 +134,11 @@ namespace RightBack.Core.LiveTv
                 {
                     sb.Append("    <display-name>").Append(Esc(c.Number)).Append("</display-name>\n");
                 }
+                var logo = options.ResolveUrl(c.LogoUrl);
+                if (logo != null)
+                {
+                    sb.Append("    <icon src=\"").Append(Esc(logo)).Append("\" />\n");
+                }
                 sb.Append("  </channel>\n");
             }
             foreach (var c in enabled)
@@ -89,9 +158,11 @@ namespace RightBack.Core.LiveTv
                       .Append("\" channel=\"").Append(Esc(c.TvgId)).Append("\">\n");
                     bool episode = !string.IsNullOrEmpty(p.SeriesName);
                     sb.Append("    <title lang=\"en\">").Append(Esc(episode ? p.SeriesName : p.Title)).Append("</title>\n");
-                    if (episode && !string.IsNullOrEmpty(p.EpisodeTitle ?? p.Title))
+                    // v1.6: the sub-title is the episode title, and only when it says something the title does not.
+                    var subTitle = episode ? (p.EpisodeTitle ?? p.Title) : null;
+                    if (!string.IsNullOrWhiteSpace(subTitle) && !string.Equals(subTitle.Trim(), p.SeriesName.Trim(), StringComparison.OrdinalIgnoreCase))
                     {
-                        sb.Append("    <sub-title lang=\"en\">").Append(Esc(p.EpisodeTitle ?? p.Title)).Append("</sub-title>\n");
+                        sb.Append("    <sub-title lang=\"en\">").Append(Esc(subTitle.Trim())).Append("</sub-title>\n");
                     }
                     // v1.3: a matching daypart adds its label to the description and its name as a category. Titles never change.
                     var label = !string.IsNullOrWhiteSpace(p.BlockLabel) ? p.BlockLabel.Trim() : (string.IsNullOrWhiteSpace(p.DaypartName) ? null : p.DaypartName.Trim());
@@ -112,7 +183,13 @@ namespace RightBack.Core.LiveTv
                         string desc = tags.Count == 0 ? p.Overview : (string.IsNullOrEmpty(p.Overview) ? prefix.ToString() : prefix + " " + p.Overview);
                         sb.Append("    <desc lang=\"en\">").Append(Esc(desc)).Append("</desc>\n");
                     }
+                    // XMLTV element order (xmltv.dtd): title, sub-title, desc, date, category, icon, episode-num, rating.
+                    if (p.ProductionYear.HasValue && p.ProductionYear.Value >= 1850 && p.ProductionYear.Value <= 2200)
+                    {
+                        sb.Append("    <date>").Append(p.ProductionYear.Value.ToString(CultureInfo.InvariantCulture)).Append("</date>\n");
+                    }
                     var categories = new List<string>();
+                    if (p.IsSignOff) categories.Add("Sign Off");
                     if (!string.IsNullOrWhiteSpace(p.DaypartName)) categories.Add(p.DaypartName.Trim());
                     if (p.IsHoliday)
                     {
@@ -128,6 +205,25 @@ namespace RightBack.Core.LiveTv
                         {
                             sb.Append("    <category lang=\"en\">").Append(Esc(cat)).Append("</category>\n");
                         }
+                    }
+                    var icon = options.ResolveUrl(p.ImagePath);
+                    if (icon != null)
+                    {
+                        sb.Append("    <icon src=\"").Append(Esc(icon)).Append("\" />\n");
+                    }
+                    var ns = XmltvEpisodeNumber.Format(p.SeasonNumber, p.EpisodeNumber, p.PartNumber, p.PartCount);
+                    if (ns != null)
+                    {
+                        sb.Append("    <episode-num system=\"xmltv_ns\">").Append(Esc(ns)).Append("</episode-num>\n");
+                    }
+                    var onScreen = XmltvEpisodeNumber.FormatOnScreen(p.SeasonNumber, p.EpisodeNumber, p.EpisodeNumberEnd);
+                    if (onScreen != null)
+                    {
+                        sb.Append("    <episode-num system=\"onscreen\">").Append(Esc(onScreen)).Append("</episode-num>\n");
+                    }
+                    if (!string.IsNullOrWhiteSpace(p.OfficialRating))
+                    {
+                        sb.Append("    <rating><value>").Append(Esc(p.OfficialRating.Trim())).Append("</value></rating>\n");
                     }
                     sb.Append("  </programme>\n");
                 }

@@ -338,6 +338,35 @@ namespace RightBack.Emby
         /// <summary>v1.5: global holiday / seasonal rules as a JSON array (name, startMonth, startDay, endMonth, endDay, tagKeywords, programKeywords, fillerKeywords, priority, enabled). Blank = none.</summary>
         public string HolidayOverridesJson { get; set; } = string.Empty;
 
+        // ---- v1.6: FieldStation42 export / sync ----
+
+        /// <summary>v1.6: full path of FieldStation42's confs folder when it is reachable from this server (a mounted share). Blank = preview and download only; Sync is refused.</summary>
+        public string Fs42ConfDirectory { get; set; } = string.Empty;
+
+        /// <summary>v1.6: folder (relative to the FieldStation42 install) that holds one sub-folder of content per station. Default "content".</summary>
+        public string Fs42ContentRoot { get; set; } = "content";
+
+        /// <summary>v1.6: FieldStation42 commercial folder (commercial_dir). Default "commercials".</summary>
+        public string Fs42CommercialDir { get; set; } = "commercials";
+
+        /// <summary>v1.6: FieldStation42 bump folder (bump_dir). Default "bumps".</summary>
+        public string Fs42BumpDir { get; set; } = "bumps";
+
+        /// <summary>v1.6: video FieldStation42 plays at sign-off (sign_off_video). Blank = left out of the config.</summary>
+        public string Fs42SignOffVideo { get; set; } = string.Empty;
+
+        /// <summary>v1.6: video / test pattern FieldStation42 shows while off the air (off_air_video). Blank = left out of the config.</summary>
+        public string Fs42OffAirVideo { get; set; } = string.Empty;
+
+        private int _fs42ScheduleIncrement = 30;
+
+        /// <summary>v1.6: FieldStation42 schedule_increment in minutes: 30 (default) or 60.</summary>
+        public int Fs42ScheduleIncrement
+        {
+            get { return _fs42ScheduleIncrement; }
+            set { _fs42ScheduleIncrement = value == 60 ? 60 : 30; }
+        }
+
         /// <summary>Cable provider chosen for the Classic Cable preset dial (v1.2.1), for example "optimum-hudson". Blank = the home market's default provider.</summary>
         public string CableProviderId { get; set; } = string.Empty;
 

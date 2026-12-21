@@ -81,6 +81,7 @@ namespace RightBack.Emby.LiveTv
             var prefix = string.IsNullOrWhiteSpace(config?.BreakChapterLabel) ? BreakMark.DefaultLabel : config.BreakChapterLabel;
             bool filterActive = channel.AnyContentFilter;
             var seriesCache = new Dictionary<string, BaseItem>(StringComparer.Ordinal);
+            var sources = channel.HasSourceScope ? LoadSourceMembership(channel) : null;
 
             foreach (var item in items)
             {
@@ -100,7 +101,9 @@ namespace RightBack.Emby.LiveTv
                     Overview = item.Overview,
                     MediaPath = item.Path,
                     DurationSeconds = duration,
-                    IsMovie = item is Movie
+                    IsMovie = item is Movie,
+                    ProductionYear = item.ProductionYear ?? item.PremiereDate?.Year,
+                    OfficialRating = string.IsNullOrWhiteSpace(item.OfficialRating) ? null : item.OfficialRating
                 };
                 c.Genres = ToList(item.Genres);
                 c.Tags = ToList(item.Tags);
@@ -114,6 +117,15 @@ namespace RightBack.Emby.LiveTv
                     c.SeasonNumber = ep.ParentIndexNumber;
                     c.EpisodeNumber = ep.IndexNumber;
                     c.EpisodeNumberEnd = ep.IndexNumberEnd;
+                    if (c.ProductionYear == null || c.OfficialRating == null)
+                    {
+                        var parent = GetSeries(ep, seriesCache);
+                        if (parent != null)
+                        {
+                            c.ProductionYear = c.ProductionYear ?? parent.ProductionYear;
+                            c.OfficialRating = c.OfficialRating ?? (string.IsNullOrWhiteSpace(parent.OfficialRating) ? null : parent.OfficialRating);
+                        }
+                    }
                     if (filterActive)
                     {
                         var series = GetSeries(ep, seriesCache);
@@ -124,6 +136,11 @@ namespace RightBack.Emby.LiveTv
                             c.SeriesStudios = ToList(series.Studios);
                         }
                     }
+                }
+                c.ImagePath = ImagePathFor(item, ep, seriesCache);
+                if (sources != null)
+                {
+                    sources.Tag(c, item, ep);
                 }
                 try
                 {
@@ -146,6 +163,202 @@ namespace RightBack.Emby.LiveTv
                 result.Add(c);
             }
             return result;
+        }
+
+        /// <summary>Emby-relative thumbnail path (the guide builder adds the server address). Episodes without a picture use the series' one.</summary>
+        private static string ImagePathFor(BaseItem item, Episode ep, Dictionary<string, BaseItem> seriesCache)
+        {
+            try
+            {
+                if (item.HasImage(ImageType.Primary))
+                {
+                    return "/Items/" + item.InternalId.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/Images/Primary?maxWidth=400";
+                }
+                if (ep != null)
+                {
+                    var series = GetSeries(ep, seriesCache);
+                    if (series != null && series.HasImage(ImageType.Primary))
+                    {
+                        return "/Items/" + series.InternalId.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/Images/Primary?maxWidth=400";
+                    }
+                }
+            }
+            catch (Exception)
+            {
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// v1.6: finds the Collections (BoxSets) and Playlists the channel points at, and which library items they hold.
+        /// A Series inside a collection brings all of its episodes; a Season or other folder brings the movies and episodes under it.
+        /// </summary>
+        private SourceMembership LoadSourceMembership(VirtualChannelDefinition channel)
+        {
+            var result = new SourceMembership();
+            var collectionNames = ToLowerSet(channel.CollectionNames);
+            var playlistNames = ToLowerSet(channel.PlaylistNames);
+            var ids = ToLowerSet(channel.SourceCollectionIds);
+            try
+            {
+                var containers = _libraryManager.GetItemList(new InternalItemsQuery
+                {
+                    Recursive = true,
+                    IncludeItemTypes = new[] { "BoxSet", "Playlist" }
+                });
+                foreach (var container in containers)
+                {
+                    var folder = container as Folder;
+                    if (folder == null || string.IsNullOrWhiteSpace(container.Name))
+                    {
+                        continue;
+                    }
+                    bool isPlaylist = string.Equals(container.GetType().Name, "Playlist", StringComparison.Ordinal);
+                    string internalId = container.InternalId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    string name = container.Name.Trim().ToLowerInvariant();
+                    bool wanted = (isPlaylist ? playlistNames : collectionNames).Contains(name)
+                        || ids.Contains(internalId)
+                        || ids.Contains(container.Id.ToString("N"))
+                        || ids.Contains(container.Id.ToString("D"));
+                    if (!wanted)
+                    {
+                        continue;
+                    }
+                    var set = new HashSet<string>(StringComparer.Ordinal);
+                    foreach (var child in GetMembers(folder, isPlaylist))
+                    {
+                        if (child == null)
+                        {
+                            continue;
+                        }
+                        set.Add(child.InternalId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                        if (child is Folder && !(child is Series))
+                        {
+                            foreach (var inner in _libraryManager.GetItemList(new InternalItemsQuery
+                            {
+                                Recursive = true,
+                                ParentIds = new[] { child.InternalId },
+                                IncludeItemTypes = new[] { "Episode", "Movie" }
+                            }))
+                            {
+                                set.Add(inner.InternalId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                            }
+                        }
+                    }
+                    result.Add(new SourceContainer { Id = internalId, Name = container.Name.Trim(), IsPlaylist = isPlaylist, Members = set });
+                }
+            }
+            catch (Exception ex)
+            {
+                Plugin.Instance?.DebugLog.Warn("livetv", "Collection / playlist lookup failed for " + channel.Id + ": " + ex.Message);
+            }
+            if (result.Count == 0)
+            {
+                Plugin.Instance?.DebugLog.Info("livetv", channel.Id + ": none of its collections / playlists were found in Emby.");
+            }
+            return result;
+        }
+
+        /// <summary>The items a Collection or Playlist holds. Collections are asked two ways (their children, and the CollectionIds query) because Emby versions differ.</summary>
+        private List<BaseItem> GetMembers(Folder folder, bool isPlaylist)
+        {
+            var list = new List<BaseItem>();
+            var seen = new HashSet<long>();
+            try
+            {
+                foreach (var child in folder.GetChildren(new InternalItemsQuery()))
+                {
+                    if (child != null && seen.Add(child.InternalId))
+                    {
+                        list.Add(child);
+                    }
+                }
+            }
+            catch (Exception)
+            {
+            }
+            if (!isPlaylist)
+            {
+                try
+                {
+                    foreach (var child in _libraryManager.GetItemList(new InternalItemsQuery
+                    {
+                        Recursive = true,
+                        CollectionIds = new[] { folder.InternalId },
+                        IncludeItemTypes = new[] { "Movie", "Series", "Episode", "Season" }
+                    }))
+                    {
+                        if (child != null && seen.Add(child.InternalId))
+                        {
+                            list.Add(child);
+                        }
+                    }
+                }
+                catch (Exception)
+                {
+                }
+            }
+            return list;
+        }
+
+        private static HashSet<string> ToLowerSet(List<string> values)
+        {
+            var set = new HashSet<string>(StringComparer.Ordinal);
+            if (values != null)
+            {
+                foreach (var v in values)
+                {
+                    if (!string.IsNullOrWhiteSpace(v))
+                    {
+                        set.Add(v.Trim().ToLowerInvariant());
+                    }
+                }
+            }
+            return set;
+        }
+
+        private sealed class SourceContainer
+        {
+            public string Id;
+            public string Name;
+            public bool IsPlaylist;
+            public HashSet<string> Members;
+        }
+
+        private sealed class SourceMembership
+        {
+            private readonly List<SourceContainer> _containers = new List<SourceContainer>();
+
+            public int Count => _containers.Count;
+
+            public void Add(SourceContainer c)
+            {
+                _containers.Add(c);
+            }
+
+            /// <summary>Records the collections / playlists that hold the item itself or (for an episode) its series.</summary>
+            public void Tag(LiveTvContentItem c, BaseItem item, Episode ep)
+            {
+                string own = item.InternalId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                string series = ep != null && ep.SeriesId != 0 ? ep.SeriesId.ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
+                foreach (var s in _containers)
+                {
+                    if (!s.Members.Contains(own) && (series == null || !s.Members.Contains(series)))
+                    {
+                        continue;
+                    }
+                    if (s.IsPlaylist)
+                    {
+                        c.PlaylistNames.Add(s.Name);
+                        c.PlaylistIds.Add(s.Id);
+                    }
+                    else
+                    {
+                        c.CollectionNames.Add(s.Name);
+                        c.CollectionIds.Add(s.Id);
+                    }
+                }
+            }
         }
 
         private static List<string> ToList(string[] values)
@@ -189,7 +402,7 @@ namespace RightBack.Emby.LiveTv
             var config = Plugin.Instance?.Configuration;
             // Dayparts and the sign-off window use the configured time zone (blank = the server's own zone).
             var zone = VirtualChannelScheduler.ResolveZone(config?.LiveTvTimeZoneId);
-            return new VirtualChannelScheduler(VirtualChannelScheduler.FromPlanner(index), VirtualChannelScheduler.FromSlotPlanner(index), zone, BuildOptions(config));
+            return new VirtualChannelScheduler(VirtualChannelScheduler.FromPlanner(index), VirtualChannelScheduler.FromSlotPlanner(index), zone, BuildOptions(config), SignOffStepSelector.FromIndex(index));
         }
 
         /// <summary>The v1.5 scheduler options from the plugin settings (marathons, clock pacing, cooldown, break fallback, holidays).</summary>

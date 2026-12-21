@@ -76,6 +76,27 @@ namespace RightBack.Emby.Api
         public bool IsMultiPart { get; set; }
     }
 
+    /// <summary>
+    /// v1.6: live break / bumper / countdown state of a WBRB virtual channel. All fields are additive; clients that ignore them keep working.
+    /// </summary>
+    public sealed class ClientLiveStateDto
+    {
+        /// <summary>Program, CommercialBreak, BumperOut, BumperIn, Ident, SignOff or UpNext.</summary>
+        public string PlaybackSegmentKind { get; set; }
+        public bool IsInCommercialBreak { get; set; }
+        public int? SecondsUntilNextBreak { get; set; }
+        public int? BreakSecondsRemaining { get; set; }
+        public int ProgramSecondsRemaining { get; set; }
+        public int? MarathonEpisodeIndex { get; set; }
+        public int? MarathonBlockSize { get; set; }
+        public string UpNextTitle { get; set; }
+        public DateTime? UpNextStartUtc { get; set; }
+        /// <summary>For example "Commercial Break · Back in 0:45" or "Next Break in 4:12".</summary>
+        public string StatusText { get; set; }
+        /// <summary>For example "Nick at Nite · Marathon 2/3".</summary>
+        public string BadgeText { get; set; }
+    }
+
     public sealed class ClientChannelDto
     {
         public string Number { get; set; }
@@ -114,6 +135,17 @@ namespace RightBack.Emby.Api
         public bool IsWbrbVirtual { get; set; }
         public ClientProgramDto CurrentProgram { get; set; }
         public ClientProgramDto NextProgram { get; set; }
+        /// <summary>v1.6: live break / bumper / countdown state (WBRB virtual channels only; null for other channels).</summary>
+        public ClientLiveStateDto Live { get; set; }
+        /// <summary>v1.6: same as Live.PlaybackSegmentKind, flat for simple clients.</summary>
+        public string PlaybackSegmentKind { get; set; }
+        public bool IsInCommercialBreak { get; set; }
+        public int? SecondsUntilNextBreak { get; set; }
+        public int? BreakSecondsRemaining { get; set; }
+        public int ProgramSecondsRemaining { get; set; }
+        public int? MarathonEpisodeIndex { get; set; }
+        public string UpNextTitle { get; set; }
+        public DateTime? UpNextStartUtc { get; set; }
     }
 
     public sealed class ClientLineupResponse
@@ -145,6 +177,27 @@ namespace RightBack.Emby.Api
         public double ProgressPercent { get; set; }
         public string ArtworkUrl { get; set; }
         public string DeepLink { get; set; }
+
+        // ---- v1.6: live break / bumper / countdown state. Additive: every field above is unchanged. ----
+
+        /// <summary>Program, CommercialBreak, BumperOut, BumperIn, Ident, SignOff or UpNext. Null for non-WBRB channels.</summary>
+        public string PlaybackSegmentKind { get; set; }
+        public bool IsInCommercialBreak { get; set; }
+        public int? SecondsUntilNextBreak { get; set; }
+        public int? BreakSecondsRemaining { get; set; }
+        public int ProgramSecondsRemaining { get; set; }
+        public string ActiveDaypart { get; set; }
+        public string ActiveHoliday { get; set; }
+        /// <summary>1-based position in the current marathon, or null when not in a marathon.</summary>
+        public int? MarathonEpisodeIndex { get; set; }
+        /// <summary>Episodes in the current marathon, or null when not in a marathon.</summary>
+        public int? MarathonBlockSize { get; set; }
+        public string UpNextTitle { get; set; }
+        public DateTime? UpNextStartUtc { get; set; }
+        /// <summary>For example "Commercial Break · Back in 0:45" or "Next Break in 4:12".</summary>
+        public string StatusText { get; set; }
+        /// <summary>For example "Nick at Nite · Marathon 2/3".</summary>
+        public string BadgeText { get; set; }
     }
 
     public sealed class ClientTopShelfResponse
@@ -249,6 +302,7 @@ namespace RightBack.Emby.Api
             }
 
             string baseUrl = BaseUrl();
+            var guideOptions = new XmltvGuideOptions { BaseUrl = baseUrl };
             var scheduleSource = new LiveTvScheduleSource(_libraryManager, _itemRepository);
             var scheduler = scheduleSource.CreateScheduler();
             var now = DateTime.UtcNow;
@@ -270,6 +324,7 @@ namespace RightBack.Emby.Api
                     Health = StreamHealthStatus.Online.ToString(),
                     IsWbrbVirtual = true,
                     HasEpg = true,
+                    LogoUrl = guideOptions.ResolveUrl(c.LogoUrl),
                     ChannelId = c.Id,
                     Tier = c.EffectiveTier,
                     IsLocal = c.EffectiveTier == "local",
@@ -294,8 +349,9 @@ namespace RightBack.Emby.Api
                         var cur = schedule[idx];
                         var nn = new XmltvChannelNowNext
                         {
-                            Current = ToSnippet(cur, now),
-                            Next = idx + 1 < schedule.Count ? ToSnippet(schedule[idx + 1], now) : null
+                            Current = ToSnippet(cur, now, guideOptions),
+                            Next = idx + 1 < schedule.Count ? ToSnippet(schedule[idx + 1], now, guideOptions) : null,
+                            Live = ChannelLiveStateCalculator.Compute(schedule, now)
                         };
                         virtualNowNext[tvgId] = nn;
                     }
@@ -308,7 +364,7 @@ namespace RightBack.Emby.Api
             return list;
         }
 
-        private static XmltvProgramSnippet ToSnippet(BroadcastProgram p, DateTime now)
+        private static XmltvProgramSnippet ToSnippet(BroadcastProgram p, DateTime now, XmltvGuideOptions guideOptions = null)
         {
             double totalSec = (p.EndUtc - p.StartUtc).TotalSeconds;
             double progress = totalSec > 0 && now > p.StartUtc
@@ -322,6 +378,7 @@ namespace RightBack.Emby.Api
                 Description = p.Overview,
                 StartUtc = p.StartUtc,
                 EndUtc = p.EndUtc,
+                IconUrl = guideOptions?.ResolveUrl(p.ImagePath),
                 ProgressPercent = Math.Round(progress, 1),
                 MarathonLabel = p.MarathonLabel,
                 MultiPartLabel = p.MultiPartLabel,
@@ -428,7 +485,7 @@ namespace RightBack.Emby.Api
                     xmlSources.Add(new XmltvSourceInput
                     {
                         SourceId = "wbrb",
-                        XmlContent = XmltvGuideBuilder.Build(channels, map)
+                        XmlContent = XmltvGuideBuilder.Build(channels, map, new XmltvGuideOptions { BaseUrl = BaseUrl() })
                     });
                 }
                 catch (Exception ex)
@@ -542,6 +599,7 @@ namespace RightBack.Emby.Api
                     CurrentProgram = ToProgramDto(nn?.Current),
                     NextProgram = ToProgramDto(nn?.Next)
                 });
+                ApplyLive(response.Channels[response.Channels.Count - 1], nn, now);
             }
 
             return response;
@@ -574,7 +632,7 @@ namespace RightBack.Emby.Api
                     virtualNowNext.TryGetValue(ch.TvgId, out nn);
                 }
                 var cur = nn?.Current;
-                response.Items.Add(new ClientTopShelfItemDto
+                var item = new ClientTopShelfItemDto
                 {
                     ChannelNumber = ch.Number,
                     ChannelName = ch.Name,
@@ -591,7 +649,30 @@ namespace RightBack.Emby.Api
                     ProgressPercent = cur?.ProgressPercent ?? 0,
                     ArtworkUrl = !string.IsNullOrWhiteSpace(cur?.IconUrl) ? cur.IconUrl : ch.LogoUrl,
                     DeepLink = "wbrb://channel/" + Uri.EscapeDataString(ch.Number ?? string.Empty)
-                });
+                };
+                var live = nn?.Live;
+                item.ActiveDaypart = live?.ActiveDaypart ?? ch.ActiveDaypart;
+                item.ActiveHoliday = live?.ActiveHoliday ?? ch.ActiveHoliday;
+                if (cur != null)
+                {
+                    item.ProgramSecondsRemaining = (int)Math.Max(0, Math.Ceiling((cur.EndUtc - now).TotalSeconds));
+                }
+                if (live != null)
+                {
+                    item.PlaybackSegmentKind = live.SegmentKindName;
+                    item.IsInCommercialBreak = live.IsInCommercialBreak;
+                    item.SecondsUntilNextBreak = live.SecondsUntilNextBreak;
+                    item.BreakSecondsRemaining = live.BreakSecondsRemaining;
+                    item.ProgramSecondsRemaining = live.ProgramSecondsRemaining;
+                    item.ProgressPercent = live.ProgressPercent;
+                    item.MarathonEpisodeIndex = live.IsMarathon ? live.MarathonEpisodeIndex : (int?)null;
+                    item.MarathonBlockSize = live.IsMarathon ? live.MarathonBlockSize : (int?)null;
+                    item.UpNextTitle = live.UpNextTitle;
+                    item.UpNextStartUtc = live.UpNextStartUtc;
+                    item.StatusText = live.StatusText;
+                    item.BadgeText = live.BadgeText;
+                }
+                response.Items.Add(item);
             }
 
             return response;
@@ -652,6 +733,41 @@ namespace RightBack.Emby.Api
             }
 
             return response;
+        }
+
+        private static void ApplyLive(ClientChannelDto dto, XmltvChannelNowNext nn, DateTime now)
+        {
+            var live = nn?.Live;
+            if (live == null)
+            {
+                if (nn?.Current != null)
+                {
+                    dto.ProgramSecondsRemaining = (int)Math.Max(0, Math.Ceiling((nn.Current.EndUtc - now).TotalSeconds));
+                }
+                return;
+            }
+            dto.PlaybackSegmentKind = live.SegmentKindName;
+            dto.IsInCommercialBreak = live.IsInCommercialBreak;
+            dto.SecondsUntilNextBreak = live.SecondsUntilNextBreak;
+            dto.BreakSecondsRemaining = live.BreakSecondsRemaining;
+            dto.ProgramSecondsRemaining = live.ProgramSecondsRemaining;
+            dto.MarathonEpisodeIndex = live.IsMarathon ? live.MarathonEpisodeIndex : (int?)null;
+            dto.UpNextTitle = live.UpNextTitle;
+            dto.UpNextStartUtc = live.UpNextStartUtc;
+            dto.Live = new ClientLiveStateDto
+            {
+                PlaybackSegmentKind = live.SegmentKindName,
+                IsInCommercialBreak = live.IsInCommercialBreak,
+                SecondsUntilNextBreak = live.SecondsUntilNextBreak,
+                BreakSecondsRemaining = live.BreakSecondsRemaining,
+                ProgramSecondsRemaining = live.ProgramSecondsRemaining,
+                MarathonEpisodeIndex = live.IsMarathon ? live.MarathonEpisodeIndex : (int?)null,
+                MarathonBlockSize = live.IsMarathon ? live.MarathonBlockSize : (int?)null,
+                UpNextTitle = live.UpNextTitle,
+                UpNextStartUtc = live.UpNextStartUtc,
+                StatusText = live.StatusText,
+                BadgeText = live.BadgeText
+            };
         }
 
         private static ClientProgramDto ToProgramDto(XmltvProgramSnippet s)
