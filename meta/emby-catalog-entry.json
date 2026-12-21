@@ -3,7 +3,7 @@
   "_comment": "Data sheet for the Emby Plugin Catalog admin form (plugins.emby.tv/admin/packages.html). Emby has no self-hosted manifest.json; see docs/EMBY-CATALOG.md. Keep version and guid in sync with RightBack.Emby.csproj and Plugin.cs (a test checks this).",
   "name": "We'll Be Right Back",
   "guid": "b7d484d4-4e2a-45b2-af81-be8376a07cee",
-  "version": "1.6.0.0",
+  "version": "1.6.1.0",
   "releaseClass": "Release",
   "targetSystem": "Server",
   "packageType": "Userinstalled",
@@ -18,7 +18,7 @@
   "overview": "<p>We'll Be Right Back turns your Emby library into live, TV-style channels. An overnight, low-priority scanner finds the natural commercial breaks in your episodes and movies and saves them as chapter marks in Emby's database. Your own commercials, bumpers and station idents are then played at those marks, matched to the era and channel.</p><ul><li>Virtual channels from series, genres, tags, folders, Emby Collections or Playlists</li><li>Dayparts, marathons, clock-aligned breaks and holiday schedules</li><li>Multi-clip sign-off sequences (station ID, anthem, color bars)</li><li>XMLTV guide, M3U tuner playlist and native HLS for Emby Live TV, Nostalgex and RightBack TV</li><li>FieldStation42 station config export for CRT / analog setups</li><li>Hardware-accelerated transcoding with automatic software fallback; never upscales</li></ul><p>No cloud service, no account, no scraping. A single managed DLL.</p>",
   "requiredServerVersion": "4.8.0.0",
   "testedServerVersions": ["4.10.3.0"],
-  "changelog": "v1.6.0: Emby Collection / Playlist channel sources, richer guide data, live break and countdown fields for client apps, multi-clip sign-offs, FieldStation42 station config export and sync, catalog metadata. See CHANGELOG.md.",
+  "changelog": "v1.6.1: admin-only POST /RightBack/Diagnostics/SelfTest (six read-only checks inside Emby) and a remote live smoke-test script. No change to channels, streams or settings. See CHANGELOG.md.",
   "assets": {
     "thumbnail16x9": "https://raw.githubusercontent.com/crazyp83/emby-right-back/main/meta/assets/thumbnail-16x9.png",
     "previewImages": [
@@ -28,7 +28,7 @@
     "_note": "The 16:9 thumbnail and preview screenshots live in meta/assets/ and are ready to upload to plugins.emby.tv."
   },
   "download": {
-    "url": "https://github.com/crazyp83/emby-right-back/releases/download/v1.6.0/RightBack.Emby.dll",
-    "_note": "Published when the v1.6.0 GitHub Release is created. The catalog hosts the uploaded DLL itself; this URL is for manual installs."
+    "url": "https://github.com/crazyp83/emby-right-back/releases/download/v1.6.1/RightBack.Emby.dll",
+    "_note": "Published when the v1.6.1 GitHub Release is created. The catalog hosts the uploaded DLL itself; this URL is for manual installs."
   }
 }

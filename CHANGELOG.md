@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.6.1
+
+### Added
+- `POST /RightBack/Diagnostics/SelfTest` (admin, and only when `EnableDebugEndpoints` is on, like `/RightBack/Debug/*`; otherwise 403). It runs six fast, read-only checks inside Emby's own process and returns JSON (`overallPass`, `passedCount`, `warningCount`, `failedCount`, `durationMs`, `pluginVersion`, `serverTimeUtc`, `checks[]`):
+  - `HardwareAccelProbe`: configured and effective mode, ffmpeg path, VAAPI / NVIDIA devices, detected encoders.
+  - `FfmpegFiltergraphDryRun`: a 3 second null-output libx264 encode with Emby's ffmpeg. No file is written.
+  - `CollectionsAndPlaylistsLoader`: the same Collection (BoxSet) and Playlist query the channel sources use, with counts and any channel source names that were not found.
+  - `FillerIndexHealth`: filler clip counts (commercials, bumpers, idents, sign-offs, total).
+  - `FieldStation42MountAccess`: a "Not configured" warning, or a write test with a temporary `.wbrb-selftest-<guid>.tmp` file that is deleted right away.
+  - `ChannelsAndStreams`: channel, daypart and holiday preset counts, and active streams against `LiveTvMaxConcurrentStreams`.
+- `scripts/live-emby-smoke.py`: a Python 3 (standard library only) smoke test you can run from any machine that can reach Emby. It runs 10 end-to-end checks (plugin loaded, HardwareAccel, Channels, Holidays, Client Lineup and TopShelf, FieldStation42 export, M3U and XMLTV, live HLS tune with MPEG-TS sync bytes, live CRT stream, server SelfTest) and exits 1 if any check fails. The API key is read from `EMBY_API_KEY` and never printed.
+- 20 new unit tests (1114 in total) for the self test report, the runner and the check rules.
+
+### Compatibility
+- Nothing existing changed. The new endpoint does nothing unless `EnableDebugEndpoints` is on.
+- The self test logic lives in the host-free `RightBack.Core`.
+
 ## 1.6.0
 
 ### Added
