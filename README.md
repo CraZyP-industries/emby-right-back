@@ -227,6 +227,17 @@ See `release-pkg/INSTALL.txt` for details. `release-pkg/` is a local build folde
 - **FieldStation42 export and sync.** `GET /RightBack/LiveTv/FieldStation42/Export` shows the `station_conf` JSON for each enabled channel (add `?ChannelId=` to filter, or `&File=name.json` for one raw file). It works with no FieldStation42 box. `POST /RightBack/LiveTv/FieldStation42/Sync` (admin) is a dry run unless you send `DryRun=false`. It only writes safe `name.json` files inside `Fs42ConfDirectory`, never creates that folder, and skips files it did not write unless you send `Overwrite=true` (a `.bak` copy is kept).
 - **Emby catalog.** See [docs/EMBY-CATALOG.md](docs/EMBY-CATALOG.md) and `meta/emby-catalog-entry.json`.
 
+### Remote self test and live smoke test (v1.6.1)
+
+- **In-plugin self test.** `POST /RightBack/Diagnostics/SelfTest` (Emby admin, and `EnableDebugEndpoints` must be on, otherwise 403) runs six read-only checks inside Emby: `HardwareAccelProbe`, `FfmpegFiltergraphDryRun`, `CollectionsAndPlaylistsLoader`, `FillerIndexHealth`, `FieldStation42MountAccess` and `ChannelsAndStreams`. It returns `overallPass`, `passedCount`, `warningCount`, `failedCount`, `durationMs`, `pluginVersion`, `serverTimeUtc` and `checks[]` (`name`, `status` pass / warn / fail, `durationMs`, `message`, `details`). Warnings do not fail the run. The only thing it writes is a temporary `.wbrb-selftest-<guid>.tmp` file in the FieldStation42 folder (if you set one), and it deletes that right away.
+- **Remote smoke test.** `scripts/live-emby-smoke.py` needs only Python 3. Put an Emby admin API key in `EMBY_API_KEY` and run it from any machine that can reach Emby:
+
+```bash
+EMBY_API_KEY=... scripts/live-emby-smoke.py --base-url http://192.168.1.244:9096 --channel nickelodeon --expect-version 1.6.1.0
+```
+
+  Options: `--base-url`, `--channel`, `--expect-version`, `--skip-crt`, `--json`, `--require-selftest`. It checks the plugin, HardwareAccel, Channels, Holidays, Client Lineup and TopShelf, the FieldStation42 export, the M3U and XMLTV feeds, a live HLS tune (segments, UTC timestamps, MPEG-TS sync bytes) and the CRT stream, then runs the server self test. It prints a pass / warn / fail table and exits 1 if any check failed. The two stream checks each take one stream slot for a few seconds. The key is only sent in the `X-Emby-Token` header and is never printed.
+
 ## Building and testing from source
 
 Requires the .NET 8 SDK.
@@ -236,7 +247,7 @@ dotnet build -c Release
 dotnet test
 ```
 
-The test suite has 1094 xUnit tests in `tests/RightBack.Core.Tests`.
+The test suite has 1114 xUnit tests in `tests/RightBack.Core.Tests`.
 
 ## Roadmap
 
@@ -247,6 +258,7 @@ The test suite has 1094 xUnit tests in `tests/RightBack.Core.Tests`.
 - **Hardware-accelerated transcoding (VAAPI / NVENC / QSV with Software fallback) and on-screen channel bugs (done in v1.4.0).**
 - **Multi-part episodes, marathons, clock-aligned pacing, filler cooldown, unscanned-episode breaks and holiday overrides (done in v1.5.0).**
 - **Collections, richer guide, live client state, sign-off sequences, FieldStation42 export and sync, and Emby catalog prep (done in v1.6.0).**
+- **Remote self test and live smoke test script (done in v1.6.1).**
 - **Jellyfin v2.0 (next major milestone):** Add a thin Jellyfin plugin host on top of the existing host-free `RightBack.Core`.
 
 ## License
