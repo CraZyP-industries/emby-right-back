@@ -40,6 +40,16 @@ namespace RightBack.Core.Lineup
             t.Add("77002", 618, "Houston, TX");
             t.Add("02108", 506, "Boston, MA");
             t.Add("30303", 524, "Atlanta, GA");
+            // Detroit (505): downtown / Midtown Detroit, the Comcast Detroit lineup ZIP (48224) and Farmington Hills.
+            t.Add("48226", 505, "Detroit, MI");
+            t.Add("48201", 505, "Detroit, MI");
+            t.Add("48224", 505, "Detroit, MI");
+            t.Add("48331", 505, "Detroit, MI");
+            // Miami-Ft. Lauderdale (528): Miami, Miami Beach, Fort Lauderdale.
+            t.Add("33101", 528, "Miami-Ft. Lauderdale, FL");
+            t.Add("33131", 528, "Miami-Ft. Lauderdale, FL");
+            t.Add("33139", 528, "Miami-Ft. Lauderdale, FL");
+            t.Add("33301", 528, "Miami-Ft. Lauderdale, FL");
             // Markets with station lineups but no sample ZIP above still get names.
             t.NameDma(501, "New York, NY");
             return t;

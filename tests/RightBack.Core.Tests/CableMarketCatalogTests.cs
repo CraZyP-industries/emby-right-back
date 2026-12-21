@@ -134,8 +134,8 @@ public class CableMarketCatalogTests
     {
         var ny = Classic("12590", null);          // Classic Cablevision Hudson Valley (default)
         var chicago = Classic("60601", "xfinity-chicago");     // Xfinity Chicago (2026)
-        var boston = Classic("02108", null);      // Xfinity Boston
-        var dc = Classic("20001", null);          // Fios DC
+        var boston = Classic("02108", "xfinity-boston");      // Xfinity Boston (no longer the default)
+        var dc = Classic("20001", "fios-dc");          // Fios DC (no longer the default)
 
         Assert.Equal("53", ny["mtv"]);
         Assert.Equal("76", chicago["mtv"]);
@@ -143,7 +143,7 @@ public class CableMarketCatalogTests
         Assert.Equal("210", dc["mtv"]);
         Assert.Equal("54", chicago["nickelodeon"]);
         // Boston Xfinity dial has Nick on 25, but 25 is also a Boston local (WFXT) in the OTA lineup, so the resolved number moves.
-        Assert.Equal(25, CableMarketCatalog.ResolveProvider("506").ChannelNumbers["nickelodeon"]);
+        Assert.Equal(25, CableMarketCatalog.ResolveProvider("506", "xfinity-boston").ChannelNumbers["nickelodeon"]);
         Assert.NotEqual("25", boston["nickelodeon"]);
         Assert.Equal("3", chicago["classic-sports"]);
         Assert.Equal("49", boston["classic-sports"]);
@@ -194,7 +194,7 @@ public class CableMarketCatalogTests
     public void LocalCollision_StillShiftsRealDial()
     {
         // Boston Xfinity puts Nickelodeon on 25; pretend a local uses 25.
-        var provider = CableMarketCatalog.ResolveProvider("506");
+        var provider = CableMarketCatalog.ResolveProvider("506", "xfinity-boston");
         var a = CableChannelCatalog.Resolve(Ids, CableNumberingMode.ClassicCable, new[] { "25" }, null, provider)
             .First(x => x.Preset.Id == "nickelodeon");
         Assert.True(a.Shifted);
@@ -235,13 +235,13 @@ public class CableMarketCatalogTests
     {
         // Boston: MTV 28, VH1 29. The user puts VH1 on 28 and MTV on 99.
         var custom = new Dictionary<string, string> { ["vh1"] = "28", ["mtv"] = "99" };
-        var d = Classic("02108", null, custom);
+        var d = Classic("02108", "xfinity-boston", custom);
         Assert.Equal("28", d["vh1"]);
         Assert.Equal("99", d["mtv"]);
 
         // A provider slot taken by a custom number moves the provider preset instead of the user's number.
         var custom2 = new Dictionary<string, string> { ["vh1"] = "28" };
-        var d2 = Classic("02108", null, custom2);
+        var d2 = Classic("02108", "xfinity-boston", custom2);
         Assert.Equal("28", d2["vh1"]);
         Assert.NotEqual("28", d2["mtv"]);
         Assert.Equal(14, d2.Values.Distinct().Count());

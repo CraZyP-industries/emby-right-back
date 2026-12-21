@@ -220,7 +220,10 @@ namespace RightBack.Core.LiveTv
                     "Xfinity Chicago (Area 1) lineup, standard-definition column, checked Dec 18 2026. Classic Movies = HBO, Classic Sports = ESPN.",
                     76, 74, 54, 56, 55, 72, 39, 32, 33, 160, 46, 550, 3, 163),
 
-                // ---- Boston, DMA 506 ----
+                // ---- Boston, DMA 506. Classic AT&T Broadband 2000 is the primary (default) provider, then Xfinity (Somerville). ----
+                L("att-broadband-boston-classic", "AT&T Broadband Greater Boston (Classic 2000)", "506", "Boston, MA",
+                    "AT&T Broadband 'TV Guide AT&T Greater Boston edition' dated October 7 2000 (north-of-Boston suburb system: Lynn, Chelsea, Malden, Everett, Winthrop, Medford, Swampscott, Somerville, Salem, Wakefield, Melrose; not the City of Boston proper), as transcribed in the RadioDiscussions Retro Cable thread 'AT&T Greater Boston October 7 2000' (original scan: matthewsittel.com/tvg/cl/20001007_atgb_cl.jpg). Community transcription, not an official document. Comedy Central 29 is time-shared. All 14 networks listed. Classic Movies = HBO, Classic Sports = ESPN.",
+                    36, 49, 24, 50, 67, 29, 33, 32, 22, 55, 21, 62, 30, 72),
                 L("xfinity-boston", "Comcast Xfinity Boston", "506", "Boston, MA",
                     "Comcast Xfinity cable lineup published by the City of Somerville, MA (classic Expanded Basic / Digital Premium dial). Classic Movies = HBO, Classic Sports = ESPN.",
                     28, 29, 25, 60, 24, 61, 35, 33, 31, 62, 39, 301, 49, 64),
@@ -235,9 +238,36 @@ namespace RightBack.Core.LiveTv
                     "Time Warner Cable channel line-up (ex-Adelphia 'Adelphia Channel' on 12) for the Conejo Valley / Thousand Oaks system, Ventura County, inside the LA DMA, published by Cal Lutheran ITS (callutheran.edu/its/technology/timewarner_channelineup.html, undated, mid-2000s). It is one LA-area system, not the whole market. HBO is premium and not in that table, so Classic Movies keeps the National Classic Cable number (55). Classic Sports = ESPN.",
                     37, 38, 63, 66, 65, 62, 58, 51, 52, 59, 67, 0, 39, 75),
 
-                // ---- Washington, DC, DMA 511 ----
+                // ---- Washington, DC, DMA 511. Classic Comcast DC 2002 is the primary (default) provider, then two more classic systems, then Fios 2017. ----
+                L("comcast-dc-classic", "Comcast Washington DC (Classic 2002)", "511", "Washington, DC",
+                    "Comcast District of Columbia lineup dated May 26 2002, as transcribed in the RadioDiscussions Retro Cable thread 'Comcast DC May 26 2002' (original source not named by the transcriber). Community transcription, not an official document. All 14 networks listed; HBO is on 3. Classic Movies = HBO, Classic Sports = ESPN.",
+                    37, 38, 48, 46, 45, 69, 35, 49, 50, 75, 52, 3, 36, 67),
+                L("comcast-montgomery-classic", "Comcast Montgomery County MD (Classic 2003)", "511", "Washington, DC",
+                    "Comcast Montgomery County, Maryland lineup dated July 13 2003 (from a Washington Post listing), as transcribed in the RadioDiscussions Retro Cable thread 'Comcast Montgomery County MD July 13 2003'. Community transcription, not an official document. Digital-tier numbers ignored; all 14 networks listed. Classic Movies = HBO, Classic Sports = ESPN.",
+                    72, 73, 59, 58, 56, 69, 47, 48, 12, 75, 53, 38, 42, 74),
+                L("cox-fairfax-classic", "Cox Fairfax VA (Classic 2000)", "511", "Washington, DC",
+                    "Cox Cable Fairfax, Virginia 'Full Service' lineup dated June 1 2000 (Northern Virginia), as transcribed in the RadioDiscussions Retro Cable thread 'Cox Cable Fairfax VA June 1 2000'. Community transcription, not an official document. All 14 networks listed. Classic Movies = HBO, Classic Sports = ESPN.",
+                    112, 110, 64, 62, 65, 63, 75, 100, 17, 99, 96, 74, 85, 48),
                 L("fios-dc", "Verizon Fios Washington DC", "511", "Washington, DC", fios,
-                    210, 217, 252, 257, 250, 190, 50, 51, 52, 180, 120, 400, 70, 241)
+                    210, 217, 252, 257, 250, 190, 50, 51, 52, 180, 120, 400, 70, 241),
+
+                // ---- San Francisco Bay Area, DMA 807 ----
+                L("att-cable-sf-classic", "AT&T Cable San Francisco (Classic 2000)", "807", "San Francisco, CA",
+                    "AT&T Cable San Francisco and the Presidio lineup, archived page captured April 7 2000 (web.archive.org/web/20000407062257/http://www.cable.att.com:80/lineups/2069.html), cross-checked with the RadioDiscussions Retro Cable transcription 'AT&T Cable San Francisco CA 2000'. Cartoon Network is not in that lineup, so it keeps the National Classic Cable number. TV Land is listed only on 163 (Digital Basic tier). Comedy Central shares channel 53 with CNBC. Classic Movies = HBO (a premium row), Classic Sports = ESPN.",
+                    43, 44, 45, 0, 39, 53, 42, 37, 41, 54, 15, 33, 38, 163),
+
+                // ---- Detroit, DMA 505. Classic Comcast Detroit 2000 is the primary (default) provider. ----
+                L("comcast-detroit-classic", "Comcast Detroit (Classic May 2000)", "505", "Detroit, MI",
+                    "Comcast Detroit lineup from May 2000, as transcribed in the RadioDiscussions Retro Cable thread 'Comcast Detroit MI May 2000' (the transcriber cites the archived Comcast channel list for ZIP 48224). Community transcription, not an official document. TV Land (1) and Comedy Central (13) are on the Motown Pak tier. ESPN is 11 (ESPN Classic is 32). All 14 networks listed. Classic Movies = HBO, Classic Sports = ESPN.",
+                    55, 56, 46, 47, 19, 13, 49, 26, 24, 69, 25, 20, 11, 1),
+                L("twc-farmington-hills-classic", "Time Warner Cable Farmington Hills (Classic 2003)", "505", "Detroit, MI",
+                    "Time Warner Cable Farmington Hills, Michigan lineup dated March 29 2003 (before the Bright House Networks era), as transcribed in the RadioDiscussions Retro Cable thread 'Farmington Hills MI March 29 2003'. Community transcription, not an official document. VH1 is listed as 'Video Hits 1'. HBO is not in the list, so Classic Movies keeps the National Classic Cable number. Classic Sports = ESPN.",
+                    52, 54, 57, 58, 72, 63, 60, 35, 36, 56, 44, 0, 29, 64),
+
+                // ---- Miami-Fort Lauderdale, DMA 528 ----
+                L("adelphia-south-dade-classic", "Adelphia South Dade (Classic 1998)", "528", "Miami, FL",
+                    "Adelphia Dade County 'TV Guide' edition dated March 7 1998, South Dade sub-system (the edition has three sub-systems; North Dade and Key Biscayne use different numbers and are not mapped), as transcribed in the RadioDiscussions Retro Cable thread 'Adelphia Dade County FL March 7 1998' (original scan: matthewsittel.com/tvg/cl/19980307_addc_cl.jpg). Community transcription, not an official document. Sci-Fi Channel and TV Land are not listed, so they keep the National Classic Cable numbers. Classic Movies = HBO, Classic Sports = ESPN.",
+                    62, 63, 59, 60, 20, 61, 55, 54, 14, 0, 57, 2, 44, 0)
             };
         }
     }

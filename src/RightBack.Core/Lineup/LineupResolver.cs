@@ -199,6 +199,20 @@ namespace RightBack.Core.Lineup
                 new LocalStation("11", "WXIA", "NBC"),
                 new LocalStation("17", "WPCH", "IND"),
                 new LocalStation("46", "WGCL", "CBS"));
+            Add(d, 505,
+                new LocalStation("2", "WJBK", "FOX"),
+                new LocalStation("4", "WDIV", "NBC"),
+                new LocalStation("7", "WXYZ", "ABC"),
+                new LocalStation("20", "WMYD", "MNT"),
+                new LocalStation("56", "WTVS", "PBS"),
+                new LocalStation("62", "WWJ", "CBS"));
+            Add(d, 528,
+                new LocalStation("2", "WPBT", "PBS"),
+                new LocalStation("4", "WFOR", "CBS"),
+                new LocalStation("6", "WTVJ", "NBC"),
+                new LocalStation("7", "WSVN", "FOX"),
+                new LocalStation("10", "WPLG", "ABC"),
+                new LocalStation("33", "WBFS", "MNT"));
             return d;
         }
     }

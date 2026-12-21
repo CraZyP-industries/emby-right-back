@@ -202,11 +202,11 @@ namespace RightBack.Emby
 
         private int _liveTvMaxConcurrentStreams = 2;
 
-        /// <summary>Maximum simultaneous Live TV streams. Clamped to 1-8.</summary>
+        /// <summary>Maximum simultaneous Live TV streams. Clamped to 1-16.</summary>
         public int LiveTvMaxConcurrentStreams
         {
             get { return _liveTvMaxConcurrentStreams; }
-            set { _liveTvMaxConcurrentStreams = Math.Max(1, Math.Min(8, value)); }
+            set { _liveTvMaxConcurrentStreams = Math.Max(1, Math.Min(16, value)); }
         }
 
         private int _liveTvContentCacheSeconds = ChannelContentCacheDefault;

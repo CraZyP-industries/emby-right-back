@@ -218,6 +218,11 @@ public class ClassicMarketV122Tests
     [InlineData("19102")]
     [InlineData("90028")]
     [InlineData("60601")]
+    [InlineData("02108")]
+    [InlineData("20001")]
+    [InlineData("94102")]
+    [InlineData("48226")]
+    [InlineData("33101")]
     public void NewMarkets_ClassicResolve_IsCollisionFree_AgainstLocals(string zip)
     {
         var l = new LineupResolver().Resolve(zip);
@@ -233,9 +238,7 @@ public class ClassicMarketV122Tests
     [Theory]
     [InlineData("75201")] // Dallas 623
     [InlineData("30303")] // Atlanta 524
-    [InlineData("94102")] // San Francisco 807
     [InlineData("77002")] // Houston 618
-    [InlineData("33101")] // Miami 528
     public void UnverifiedMarkets_StayOnNationalClassicCable(string zip)
     {
         var l = new LineupResolver().Resolve(zip);

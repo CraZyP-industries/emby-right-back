@@ -631,7 +631,7 @@ define(['loading'], function (loading) {
                 config.FillerQuarantineFolder = page.querySelector('#txtFillerQuarantineFolder').value;
                 config.FfprobePath = page.querySelector('#txtFfprobePath').value;
                 config.EnableLiveTvChannels = page.querySelector('#chkEnableLiveTvChannels').checked;
-                config.LiveTvMaxConcurrentStreams = Math.max(1, Math.min(8, Math.round(num(page, '#txtLiveTvMaxConcurrentStreams', config.LiveTvMaxConcurrentStreams))));
+                config.LiveTvMaxConcurrentStreams = Math.max(1, Math.min(16, Math.round(num(page, '#txtLiveTvMaxConcurrentStreams', config.LiveTvMaxConcurrentStreams))));
                 config.LiveTvDefaultBreakSeconds = Math.max(15, Math.min(300, Math.round(num(page, '#txtLiveTvDefaultBreakSeconds', config.LiveTvDefaultBreakSeconds))));
                 config.LiveTvChannelsJson = page.querySelector('#txtLiveTvChannelsJson').value;
                 channelsJsonToSave = config.LiveTvChannelsJson;

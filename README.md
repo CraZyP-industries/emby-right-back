@@ -76,7 +76,7 @@
   - `GET /RightBack/LiveTv/guide.xmltv` (or `/RightBack/LiveTv/guide`): XMLTV guide for the next 24 hours. Emby strips a `.xml` ending before matching routes, so use `.xmltv` or `/guide` rather than `/guide.xml`.
   - `GET /RightBack/LiveTv/stream/{channelId}`: live MPEG-TS stream. Tuning in mid-show starts at the right point on the live clock.
 - Streaming runs one ffmpeg per segment, normalizes to H.264 + AAC stereo 48 kHz MPEG-TS, and moves on to the next slice, break or show. Since v1.1.1 pacing is done by the plugin (see below) instead of ffmpeg's `-re`. ffmpeg is stopped when the client disconnects. Simultaneous streams are capped by `LiveTvMaxConcurrentStreams` (default 2).
-- Settings: `EnableLiveTvChannels` (default true), `LiveTvMaxConcurrentStreams` (1-8), `LiveTvDefaultBreakSeconds` (15-300), `LiveTvChannelsJson`.
+- Settings: `EnableLiveTvChannels` (default true), `LiveTvMaxConcurrentStreams` (1-16), `LiveTvDefaultBreakSeconds` (15-300), `LiveTvChannelsJson`.
 - Quick setup in Emby:
   1. Dashboard > Live TV > add a **Tuner** of type **M3U**, URL `http://<emby-host>:8096/RightBack/LiveTv/channels.m3u?api_key=<your Emby API key>`.
   2. Add a **TV Guide** provider of type **XMLTV**, URL `http://<emby-host>:8096/RightBack/LiveTv/guide.xmltv?api_key=<your Emby API key>`.
@@ -115,10 +115,13 @@
 | Chicago (602) | Comcast Chicago (Classic 2004), Comcast Xfinity Chicago (2026) | Comcast Chicago-area lineup effective 01/13/2004 (chronomaddox.com model table; community-hosted copy; HBO not in the table, so Classic Movies uses the national number); Xfinity Chicago Area 1 lineup, SD column (Dec 18 2026) |
 | Philadelphia (504) | Comcast Philadelphia (Classic mid-2005) | Comcast Philadelphia lineup mid-2005 as transcribed in the RadioDiscussions Retro Cable thread (community transcription, not an official document); all 14 networks listed |
 | Los Angeles (803) | Time Warner Cable Conejo Valley (ex-Adelphia, Classic mid-2000s) | Cal Lutheran ITS "Time Warner Cable & Channel Line-Up" (Thousand Oaks / Conejo Valley system inside the LA DMA, undated mid-2000s); HBO not in the table, so Classic Movies uses the national number |
-| Boston (506) | Comcast Xfinity Boston | Comcast lineup published by the City of Somerville, MA |
-| Washington, DC (511) | Verizon Fios DC | Verizon Fios official channel guide (Aug 2017, Washington Metro) |
+| Boston (506) | AT&T Broadband Greater Boston (Classic 2000), Comcast Xfinity Boston | TV Guide "AT&T Greater Boston" edition of Oct 7 2000 (north-of-Boston suburbs), community transcription, not an official document; Comcast lineup published by the City of Somerville, MA |
+| Washington, DC (511) | Comcast Washington DC (Classic 2002), Comcast Montgomery County MD (Classic 2003), Cox Fairfax VA (Classic 2000), Verizon Fios DC | Comcast DC lineup of May 26 2002, Comcast Montgomery County lineup of Jul 13 2003 (from a Washington Post listing) and Cox Fairfax "Full Service" lineup of Jun 1 2000, all community transcriptions on RadioDiscussions Retro Cable, not official documents; Verizon Fios official channel guide (Aug 2017, Washington Metro) |
+| San Francisco Bay Area (807) | AT&T Cable San Francisco (Classic 2000) | AT&T Cable San Francisco / Presidio lineup, archived page of Apr 7 2000 (web.archive.org), cross-checked with a RadioDiscussions transcription. Cartoon Network is not in that lineup (national number); TV Land is only on 163 (Digital Basic) |
+| Detroit (505) | Comcast Detroit (Classic May 2000), Time Warner Cable Farmington Hills (Classic 2003) | Comcast Detroit lineup of May 2000 and Time Warner Cable Farmington Hills lineup of Mar 29 2003, community transcriptions on RadioDiscussions Retro Cable, not official documents. HBO is not in the TWC list (national number) |
+| Miami-Fort Lauderdale (528) | Adelphia South Dade (Classic 1998) | TV Guide "Adelphia Dade County" edition of Mar 7 1998, South Dade sub-system, community transcription, not an official document. Sci-Fi and TV Land are not listed (national numbers) |
 
-  Every other ZIP / DMA (including Dallas, Atlanta, San Francisco Bay Area, Houston, Miami and Comcast DC until a real classic lineup is verified) uses **National Classic Cable**, which is always the last entry in the provider list. Classic Movies is the HBO slot and Classic Sports is the ESPN slot.
+  Every other ZIP / DMA (including Dallas-Fort Worth, Atlanta, Seattle and Houston until a real classic lineup is verified) uses **National Classic Cable**, which is always the last entry in the provider list. Classic Movies is the HBO slot and Classic Sports is the ESPN slot.
 - **API.** `GET /RightBack/LiveTv/CablePresets?zip=12590&mode=classic-cable&provider=spectrum-nyc` also returns `AvailableProviders` (`ProviderId`, `ProviderName`, `MarketName`, `IsDefault`), `SelectedProviderId`, `SelectedProviderName` and a per-preset `ProviderClassicNumber`. `POST /RightBack/LiveTv/CablePresets/Apply` accepts an optional `ProviderId`.
 - **Fix.** `ReservedNumbers` and `MarketLocalNumbers` no longer repeat a number.
 
@@ -155,7 +158,10 @@
 
 - **Program date time on every live playlist.** Apple's HLS authoring rules say every live (linear) media playlist must carry `#EXT-X-PROGRAM-DATE-TIME`. The WBRB playlist did not, so tvOS `AVPlayer` kept logging CoreMedia `err -15514` (playlist type cannot be determined) about every 2 seconds, once per playlist reload, even though playback worked. The packager now runs with `-hls_flags ...+program_date_time`, and the endpoint rewrites ffmpeg's local-zone stamps (for example `-0500` or `+0000`) to canonical UTC (`2026-12-21T02:09:37.951Z`). The URL is unchanged (`/RightBack/LiveTv/hls/<channel>/live.m3u8`), existing clients ignore the extra tag, and a playlist without date tags is served exactly as in v1.3.0. Please re-test on an Apple TV to confirm the log line is gone.
 - **Settings page.** The audit found every element id, `PluginConfiguration` property and API route consistent. It fixed one data-loss bug: **Apply Cable Presets** and **Add / Reset Classic Dayparts** work on the *saved* channel list, then replace the Channels JSON box, so unsaved edits in that box (including daypart edits) were silently discarded. The page now saves a valid, edited Channels JSON first (invalid JSON stops the action with a message). It also keeps `weekdays` / `weekend` readable in the daypart summary and stores hours typed as `"9"` as real numbers.
-- **Tests.** New tests guard the HLS playlist changes and check the settings page against the HTML, `PluginConfiguration.cs` and the API routes.
+- **Five more classic US cable markets (8 provider dials).** Boston (AT&T Broadband Greater Boston, Oct 2000), Washington DC (Comcast DC 2002, Comcast Montgomery County MD 2003, Cox Fairfax VA 2000), San Francisco (AT&T Cable San Francisco, Apr 2000), Detroit (Comcast Detroit, May 2000, and Time Warner Cable Farmington Hills, Mar 2003) and Miami (Adelphia South Dade, Mar 1998) now have real classic dials. The first provider listed for each market is its default (Boston and DC now default to their classic dials; the Xfinity Boston and Verizon Fios DC entries are still one click away in the provider dropdown). Every number comes from a dated, named lineup (see the market table above); a network a source did not list keeps the National Classic Cable number and appears in the provider's `FallbackPresetIds`. Seattle, Dallas-Fort Worth and Atlanta stay on National Classic Cable because no clean 1990s/2000s lineup was verified.
+- **Detroit and Miami ZIPs and local stations.** The built-in ZIP table now maps Detroit (505: 48226, 48201, 48224, 48331) and Miami-Fort Lauderdale (528: 33101, 33131, 33139, 33301) and the local lineups include WJBK 2, WDIV 4, WXYZ 7, WMYD 20, WTVS 56 and WWJ 62 for Detroit, and WPBT 2, WFOR 4, WTVJ 6, WSVN 7, WPLG 10 and WBFS 33 for Miami. Load the full ZIP-to-DMA file for complete coverage.
+- **Up to 16 simultaneous Live TV streams.** `LiveTvMaxConcurrentStreams` now accepts 1 to 16 (the default stays 2), in the plugin, the settings page and the saved-settings clamp.
+- **Tests.** New tests guard the HLS playlist changes, the eight new dials (every number pinned), the Detroit/Miami ZIPs and stations, the stream cap, and check the settings page against the HTML, `PluginConfiguration.cs` and the API routes.
 
 ### Curated FAST/IPTV Catalog, Stream Health Verification & Native Client API (v1.1)
 - **User-selectable FAST/IPTV catalog:** Ships a curated catalog of 12 verified free legal US FAST/IPTV sources (`pluto`, `plex`, `xumo`, `tubi`, `tcl`, `localnow`, `pbs`, `lg`, `vizio`, `stirr`, `firetv`, `airy`) with non-overlapping channel bands (`5000+` through `29000+`), `broadcast` reservation (`1-99` protected for local channels), and matching XMLTV guide URLs. Disabled by default on fresh installs so users opt in via Settings (`EnabledCatalogSourceIds`); custom `M3uProxySourcesJson` entries always take precedence for the same ID.
@@ -202,14 +208,14 @@ dotnet build -c Release
 dotnet test
 ```
 
-The test suite has 762 xUnit tests in `tests/RightBack.Core.Tests`.
+The test suite has 811 xUnit tests in `tests/RightBack.Core.Tests`.
 
 ## Roadmap
 
 - **Emby Live TV virtual channels (done in v1.2):** M3U tuner playlist, XMLTV guide and live MPEG-TS streams that play shows with commercial breaks at the saved `WBRB Break` marks.
 - **Filler format compatibility (done in v1.1, opt-in):** Audit, overnight low-priority converter, verification before replace, and quarantine are available through `/RightBack/Filler/Audit`, `/RightBack/Filler/Convert`, and the `filler-audit` / `filler-convert` CLI commands. The `+faststart` (moov atom position) check was added in v1.2.
 - **Bumpers, idents and daypart schedules (done in v1.3.0):** era-matched "we'll be right back" bumpers, station idents and sign-offs, plus optional time blocks per channel.
-- **tvOS HLS polish and settings page audit (done in v1.3.1).**
+- **tvOS HLS polish, five more classic cable markets and a 16-stream cap (done in v1.3.1).**
 - **Jellyfin v2 (next major milestone):** Add a thin Jellyfin plugin host on top of the existing host-free `RightBack.Core`.
 
 ## License
