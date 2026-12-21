@@ -151,7 +151,7 @@ namespace RightBack.Core.LiveTv
             sb.Append(" -map 0:v:0 -map 0:a:0? -c copy");
             sb.Append(" -f hls -hls_time ").Append(Math.Max(1, segmentSeconds).ToString(ci));
             sb.Append(" -hls_list_size ").Append(Math.Max(3, listSize).ToString(ci));
-            sb.Append(" -hls_flags delete_segments+independent_segments+omit_endlist");
+            sb.Append(" -hls_flags delete_segments+independent_segments+omit_endlist+program_date_time");
             if (discontinuityAtStart)
             {
                 sb.Append("+discont_start");

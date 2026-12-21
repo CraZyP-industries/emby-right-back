@@ -122,7 +122,7 @@ namespace RightBack.Emby.Api
             }
             session.Touch();
             var apiKey = Request?.QueryString?["api_key"];
-            var result = new StreamingHttpResult(LiveTvHls.RewritePlaylist(text, apiKey), LiveTvHls.PlaylistContentType);
+            var result = new StreamingHttpResult(LiveTvHls.PreparePlaylist(text, apiKey), LiveTvHls.PlaylistContentType);
             result.Headers["Cache-Control"] = "no-cache, no-store";
             return result;
         }

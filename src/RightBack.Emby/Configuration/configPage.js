@@ -92,6 +92,32 @@ define(['loading'], function (loading) {
 
     var cableState = { presets: [], providerId: '' };
 
+    // The Channels JSON exactly as the server has it saved. The Apply buttons below work on the SAVED channel list
+    // on the server and then replace the text box with the result, so any unsaved edit in the box has to be saved
+    // first (v1.3.1) or it would be lost.
+    var savedChannelsJson = '';
+
+    // Resolves true when the text box matches the server (or was just saved), false when it holds invalid JSON.
+    function saveEditedChannelsJson(page) {
+        var current = page.querySelector('#txtLiveTvChannelsJson').value || '';
+        if (current === savedChannelsJson) return Promise.resolve(true);
+        var trimmed = current.trim();
+        if (trimmed) {
+            try {
+                if (!Array.isArray(JSON.parse(trimmed))) return Promise.resolve(false);
+            } catch (e) {
+                return Promise.resolve(false);
+            }
+        }
+        return ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+            config.LiveTvChannelsJson = current;
+            return ApiClient.updatePluginConfiguration(pluginId, config);
+        }).then(function () {
+            savedChannelsJson = current;
+            return true;
+        });
+    }
+
     function cableUrl(page) {
         var mode = page.querySelector('#selCableNumberingMode').value || 'digital';
         var provider = page.querySelector('#selCableProvider').value || '';
@@ -226,24 +252,38 @@ define(['loading'], function (loading) {
         if (zip) body.Zip = zip;
         else if (dma && !isNaN(parseInt(dma, 10))) body.Dma = parseInt(dma, 10);
         var status = page.querySelector('#cableApplyStatus');
+        if (!syncDaypartEditor(page, true)) {
+            if (status) status.textContent = 'Fix the daypart JSON first (see the message under the daypart editor).';
+            return;
+        }
         loading.show();
-        ApiClient.ajax({
-            type: 'POST',
-            url: ApiClient.getUrl('RightBack/LiveTv/CablePresets/Apply'),
-            data: JSON.stringify(body),
-            contentType: 'application/json',
-            dataType: 'json'
+        saveEditedChannelsJson(page).then(function (ok) {
+            if (!ok) {
+                throw new Error('channels-json-invalid');
+            }
+            return ApiClient.ajax({
+                type: 'POST',
+                url: ApiClient.getUrl('RightBack/LiveTv/CablePresets/Apply'),
+                data: JSON.stringify(body),
+                contentType: 'application/json',
+                dataType: 'json'
+            });
         }).then(function (resp) {
             loading.hide();
-            page.querySelector('#txtLiveTvChannelsJson').value = resp.LiveTvChannelsJson || '';
+            savedChannelsJson = resp.LiveTvChannelsJson || '';
+            page.querySelector('#txtLiveTvChannelsJson').value = savedChannelsJson;
             renderDaypartEditor(page);
             var msg = 'Saved. Added ' + (resp.AddedIds || []).length + ', updated ' + (resp.UpdatedIds || []).length + ', removed ' + (resp.RemovedIds || []).length + '.';
             if ((resp.Notes || []).length) msg += ' ' + resp.Notes.join(' ');
             if (status) status.textContent = msg;
             loadCablePresets(page);
-        }).catch(function () {
+        }).catch(function (err) {
             loading.hide();
-            if (status) status.textContent = 'Could not apply the cable presets.';
+            if (status) {
+                status.textContent = (err && err.message === 'channels-json-invalid')
+                    ? 'The Channels JSON above is not valid JSON, so nothing was applied. Fix it first.'
+                    : 'Could not apply the cable presets.';
+            }
         });
     }
 
@@ -254,7 +294,11 @@ define(['loading'], function (loading) {
 
     function describeDaypart(d) {
         if (!d) return '';
-        var days = (d.daysOfWeek && d.daysOfWeek.length) ? d.daysOfWeek.map(function (x) { return String(x).substring(0, 3); }).join('/') : 'Every day';
+        var days = (d.daysOfWeek && d.daysOfWeek.length) ? d.daysOfWeek.map(function (x) {
+            var name = String(x);
+            // Full day names shorten to three letters; "weekdays" / "weekend" stay as written.
+            return DAYPART_DAY_NAMES.indexOf(name.charAt(0).toUpperCase() + name.substring(1).toLowerCase()) >= 0 ? name.substring(0, 3) : name;
+        }).join('/') : 'Every day';
         function hh(n) { n = parseInt(n, 10); if (isNaN(n)) return '??'; n = n % 24; return (n < 10 ? '0' : '') + n; }
         var text = (d.name || 'Block') + ': ' + days + ' ' + hh(d.startHour) + ':00-' + hh(d.endHour) + ':00';
         var extra = [];
@@ -379,6 +423,11 @@ define(['loading'], function (loading) {
                     return false;
                 }
                 for (var k = 0; k < dps.length; k++) {
+                    // Hours typed as "9" or "21" would not load as whole numbers on the server, so store real numbers.
+                    if (dps[k] && typeof dps[k] === 'object') {
+                        if (typeof dps[k].startHour === 'string' && !isNaN(parseInt(dps[k].startHour, 10))) dps[k].startHour = parseInt(dps[k].startHour, 10);
+                        if (typeof dps[k].endHour === 'string' && !isNaN(parseInt(dps[k].endHour, 10))) dps[k].endHour = parseInt(dps[k].endHour, 10);
+                    }
                     var problem = validateDaypart(dps[k]);
                     if (problem) {
                         if (status) status.textContent = 'Dayparts for ' + (c.name || id) + ', block ' + (k + 1) + ': ' + problem + '.';
@@ -407,21 +456,34 @@ define(['loading'], function (loading) {
         var status = page.querySelector('#daypartStatus');
         if (!syncDaypartEditor(page, true)) return;
         loading.show();
-        ApiClient.ajax({
-            type: 'POST',
-            url: ApiClient.getUrl('RightBack/LiveTv/Dayparts/ApplyDefaults'),
-            data: JSON.stringify({ Overwrite: !!overwrite }),
-            contentType: 'application/json',
-            dataType: 'json'
+        saveEditedChannelsJson(page).then(function (ok) {
+            if (!ok) {
+                throw new Error('channels-json-invalid');
+            }
+            return ApiClient.ajax({
+                type: 'POST',
+                url: ApiClient.getUrl('RightBack/LiveTv/Dayparts/ApplyDefaults'),
+                data: JSON.stringify({ Overwrite: !!overwrite }),
+                contentType: 'application/json',
+                dataType: 'json'
+            });
         }).then(function (resp) {
             loading.hide();
-            var ids = resp.ChangedIds || [];
-            if (resp.LiveTvChannelsJson) page.querySelector('#txtLiveTvChannelsJson').value = resp.LiveTvChannelsJson;
+            var ids = resp.ChangedIds || resp.changedIds || [];
+            var json = resp.LiveTvChannelsJson || resp.liveTvChannelsJson;
+            if (json) {
+                savedChannelsJson = json;
+                page.querySelector('#txtLiveTvChannelsJson').value = json;
+            }
             renderDaypartEditor(page);
             if (status) status.textContent = ids.length ? ('Saved. Added classic dayparts to ' + ids.length + ' channel(s): ' + ids.join(', ') + '.') : 'Nothing to add: every local and cable channel that has a default already has dayparts.';
-        }).catch(function () {
+        }).catch(function (err) {
             loading.hide();
-            if (status) status.textContent = 'Could not add the default dayparts (admin login required).';
+            if (status) {
+                status.textContent = (err && err.message === 'channels-json-invalid')
+                    ? 'The Channels JSON above is not valid JSON, so nothing was changed. Fix it first.'
+                    : 'Could not add the default dayparts (admin login required).';
+            }
         });
     }
 
@@ -450,7 +512,8 @@ define(['loading'], function (loading) {
         page.querySelector('#chkEnableLiveTvChannels').checked = config.EnableLiveTvChannels !== false;
         page.querySelector('#txtLiveTvMaxConcurrentStreams').value = config.LiveTvMaxConcurrentStreams;
         page.querySelector('#txtLiveTvDefaultBreakSeconds').value = config.LiveTvDefaultBreakSeconds;
-        page.querySelector('#txtLiveTvChannelsJson').value = config.LiveTvChannelsJson || '';
+        savedChannelsJson = config.LiveTvChannelsJson || '';
+        page.querySelector('#txtLiveTvChannelsJson').value = savedChannelsJson;
         page.querySelector('#txtLiveTvTimeZoneId').value = config.LiveTvTimeZoneId || '';
         page.querySelector('#txtM3uProxySourcesJson').value = config.M3uProxySourcesJson || '';
         renderDaypartEditor(page);
@@ -543,6 +606,7 @@ define(['loading'], function (loading) {
                 }
                 return false;
             }
+            var channelsJsonToSave = '';
             loading.show();
             ApiClient.getPluginConfiguration(pluginId).then(function (config) {
                 config.DryRunPreviewOnly = page.querySelector('#chkDryRunPreviewOnly').checked;
@@ -567,9 +631,10 @@ define(['loading'], function (loading) {
                 config.FillerQuarantineFolder = page.querySelector('#txtFillerQuarantineFolder').value;
                 config.FfprobePath = page.querySelector('#txtFfprobePath').value;
                 config.EnableLiveTvChannels = page.querySelector('#chkEnableLiveTvChannels').checked;
-                config.LiveTvMaxConcurrentStreams = Math.max(1, Math.min(8, Math.round(num(page, '#txtLiveTvMaxConcurrentStreams', config.LiveTvMaxConcurrentStreams))));
+                config.LiveTvMaxConcurrentStreams = Math.max(1, Math.min(16, Math.round(num(page, '#txtLiveTvMaxConcurrentStreams', config.LiveTvMaxConcurrentStreams))));
                 config.LiveTvDefaultBreakSeconds = Math.max(15, Math.min(300, Math.round(num(page, '#txtLiveTvDefaultBreakSeconds', config.LiveTvDefaultBreakSeconds))));
                 config.LiveTvChannelsJson = page.querySelector('#txtLiveTvChannelsJson').value;
+                channelsJsonToSave = config.LiveTvChannelsJson;
                 config.LiveTvTimeZoneId = (page.querySelector('#txtLiveTvTimeZoneId').value || '').trim();
                 config.M3uProxySourcesJson = page.querySelector('#txtM3uProxySourcesJson').value;
 
@@ -583,6 +648,7 @@ define(['loading'], function (loading) {
 
                 return ApiClient.updatePluginConfiguration(pluginId, config);
             }).then(function () {
+                savedChannelsJson = channelsJsonToSave;
                 loading.hide();
                 if (window.Dashboard && Dashboard.alert) {
                     Dashboard.alert('Settings saved.');
