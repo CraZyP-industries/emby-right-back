@@ -32,6 +32,7 @@ namespace RightBack.Emby.LiveTv
         private readonly MpegTsPacer _pacer;
         private readonly LiveTvStreamProfile _profile;
         private readonly ChannelBugConfig _bug;
+        private readonly HdCrtSettings _hdCrt;
 
         private HardwareAccelResolution _hwAccel;
         private int _index;
@@ -52,9 +53,11 @@ namespace RightBack.Emby.LiveTv
             RollingDebugLog log,
             LiveTvStreamProfile profile = LiveTvStreamProfile.Default,
             HardwareAccelResolution hwAccel = null,
-            ChannelBugConfig bug = null)
+            ChannelBugConfig bug = null,
+            HdCrtSettings hdCrt = null)
         {
             _profile = profile;
+            _hdCrt = hdCrt ?? HdCrtSettings.Default;
             _hwAccel = hwAccel ?? HardwareAccelResolution.SoftwareDefault;
             _bug = bug;
             _queue = plan.Queue ?? new List<BroadcastSegment>();
@@ -106,6 +109,18 @@ namespace RightBack.Emby.LiveTv
                 StopProcess();
                 if (!_segmentProducedOutput)
                 {
+                    // v1.7.0: if GPU decode is on, first retry the segment with software decode and the same GPU encoder.
+                    if (_hwAccel != null && _hwAccel.EnableHardwareDecode)
+                    {
+                        _log?.Warn("livetv", "Hardware decode with " + HardwareAccelPlanner.FormatMode(_hwAccel.EffectiveMode) + " produced no output; retrying with software decode.");
+                        _hwAccel = _hwAccel.WithHardwareDecode(false);
+                        if (_index > 0)
+                        {
+                            _index--;
+                            _timeline = Math.Max(0, _timeline - _lastSegmentDuration);
+                        }
+                        continue;
+                    }
                     // Runtime safety net: if hardware encoding produced 0 bytes, fall back cleanly to Software and retry this segment once.
                     if (_hwAccel != null && _hwAccel.EffectiveMode != HardwareAccelMode.Software)
                     {
@@ -188,7 +203,8 @@ namespace RightBack.Emby.LiveTv
                 _hwAccel,
                 _bug,
                 seg.Kind,
-                File.Exists);
+                File.Exists,
+                _hdCrt);
 
             var psi = new ProcessStartInfo
             {

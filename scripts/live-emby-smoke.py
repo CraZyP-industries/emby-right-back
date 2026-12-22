@@ -10,7 +10,7 @@ stream slot for a few seconds each.
 
 Usage:
   EMBY_API_KEY=... scripts/live-emby-smoke.py [--base-url URL] [--channel ID]
-                   [--expect-version 1.6.1.0] [--skip-crt] [--json] [--require-selftest]
+                   [--expect-version 1.7.0.0] [--skip-crt] [--json] [--require-selftest]
 
 Exit code: 0 when no check failed (warnings are fine), 1 when any check failed, 2 on bad setup.
 """
@@ -381,7 +381,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="Live smoke tests for the We'll Be Right Back Emby plugin.")
     ap.add_argument("--base-url", default=DEFAULT_BASE_URL, help="Emby server URL (default %(default)s)")
     ap.add_argument("--channel", default="nickelodeon", help="channel id to tune (default %(default)s)")
-    ap.add_argument("--expect-version", help="fail unless the plugin reports exactly this version, e.g. 1.6.1.0")
+    ap.add_argument("--expect-version", help="fail unless the plugin reports exactly this version, e.g. 1.7.0.0")
     ap.add_argument("--skip-crt", action="store_true", help="skip the CRT stream check")
     ap.add_argument("--json", action="store_true", help="print JSON instead of a table")
     ap.add_argument("--require-selftest", action="store_true", help="fail (not warn) when the server SelfTest endpoint is disabled")

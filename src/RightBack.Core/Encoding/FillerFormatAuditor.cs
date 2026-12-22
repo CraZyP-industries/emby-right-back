@@ -383,10 +383,36 @@ namespace RightBack.Core.Encoding
         /// </summary>
         public static string BuildConvertArguments(MediaProbeInfo probe, FillerAuditResult audit, FillerEncodingProfile profile, string outputPath)
         {
+            return BuildConvertArguments(probe, audit, profile, outputPath, null);
+        }
+
+        /// <summary>
+        /// v1.7.0: same as the overload above, but the H.264 encode can run on the GPU (NVENC, QSV or VAAPI) when
+        /// <paramref name="hwAccel"/> resolves to one. The size rules are identical (filters run on the CPU first, so
+        /// the clip is never upscaled); with <c>null</c>, Software or Auto it is the old libx264 command.
+        /// </summary>
+        public static string BuildConvertArguments(MediaProbeInfo probe, FillerAuditResult audit, FillerEncodingProfile profile, string outputPath, RightBack.Core.LiveTv.HardwareAccelResolution hwAccel)
+        {
             profile = profile ?? FillerCompatProfiles.UniversalMp4();
             var q = (char)34;
             var sb = new StringBuilder();
-            sb.Append("-hide_banner -nostdin -y -threads 1 -i ").Append(Quote(probe.Path));
+            var hw = hwAccel != null ? hwAccel.EffectiveMode : RightBack.Core.LiveTv.HardwareAccelMode.Software;
+            if (audit.Status == FillerAuditStatus.NeedsRemux || hw == RightBack.Core.LiveTv.HardwareAccelMode.Auto)
+            {
+                hw = RightBack.Core.LiveTv.HardwareAccelMode.Software;
+            }
+            var device = RightBack.Core.LiveTv.HardwareAccelPlanner.NormalizeVaapiDevicePath(hwAccel?.VaapiDevicePath);
+            sb.Append("-hide_banner -nostdin -y -threads 1");
+            if (hw == RightBack.Core.LiveTv.HardwareAccelMode.Vaapi)
+            {
+                sb.Append(" -vaapi_device ").Append(Quote(device));
+            }
+            else if (hw == RightBack.Core.LiveTv.HardwareAccelMode.Qsv)
+            {
+                sb.Append(" -init_hw_device vaapi=va:").Append(Quote(device));
+                sb.Append(" -init_hw_device qsv=hw@va -filter_hw_device hw");
+            }
+            sb.Append(" -i ").Append(Quote(probe.Path));
             sb.Append(" -map 0:v:0 -map 0:a:0?");
             if (audit.Status == FillerAuditStatus.NeedsRemux)
             {
@@ -409,11 +435,17 @@ namespace RightBack.Core.Encoding
                 filters.Add("scale=" + w.ToString(CultureInfo.InvariantCulture) + ":" + h.ToString(CultureInfo.InvariantCulture));
                 filters.Add("setsar=1");
             }
+            var uploadTail = RightBack.Core.LiveTv.ChannelBugFilterBuilder.GetHardwareUploadFilterTail(hw);
+            if (!string.IsNullOrEmpty(uploadTail))
+            {
+                filters.Add(uploadTail);
+            }
             if (filters.Count > 0)
             {
                 sb.Append(" -vf ").Append(q).Append(string.Join(",", filters)).Append(q);
             }
-            sb.Append(" -c:v libx264 -preset veryfast -crf ").Append(profile.Crf.ToString(CultureInfo.InvariantCulture)).Append(" -pix_fmt yuv420p -threads 1");
+            sb.Append(BuildFillerVideoEncoderArguments(hw, profile.Crf));
+            sb.Append(" -threads 1");
             if (probe.HasAudio)
             {
                 sb.Append(" -c:a aac -b:a 160k -ac 2 -ar 48000");
@@ -424,6 +456,26 @@ namespace RightBack.Core.Encoding
             }
             sb.Append(" -movflags +faststart ").Append(Quote(outputPath));
             return sb.ToString();
+        }
+
+        /// <summary>
+        /// Video encoder arguments of the Filler converter. Software keeps the exact v1.1 text
+        /// (libx264 veryfast, CRF, yuv420p); the GPU encoders map the same CRF to their constant-quality setting.
+        /// </summary>
+        public static string BuildFillerVideoEncoderArguments(RightBack.Core.LiveTv.HardwareAccelMode hw, int crf)
+        {
+            var c = crf.ToString(CultureInfo.InvariantCulture);
+            switch (hw)
+            {
+                case RightBack.Core.LiveTv.HardwareAccelMode.Nvenc:
+                    return " -c:v h264_nvenc -preset p4 -rc vbr -cq " + c + " -b:v 0 -pix_fmt yuv420p";
+                case RightBack.Core.LiveTv.HardwareAccelMode.Qsv:
+                    return " -c:v h264_qsv -preset medium -global_quality " + c;
+                case RightBack.Core.LiveTv.HardwareAccelMode.Vaapi:
+                    return " -c:v h264_vaapi -qp " + c;
+                default:
+                    return " -c:v libx264 -preset veryfast -crf " + c + " -pix_fmt yuv420p";
+            }
         }
 
         /// <summary>Quotes one argument with Windows/CommandLineToArgvW rules (trailing backslashes doubled).</summary>

@@ -93,6 +93,14 @@
                     <div class="fieldDescription">Off by default. Corrupt files are moved, never deleted.</div>
                 </div>
 
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkFillerConvertUseHardwareAccel" />
+                        <span>Use the GPU for filler conversions when one is available</span>
+                    </label>
+                    <div class="fieldDescription">On by default. Uses NVENC, QSV or VAAPI (the mode set under Live TV hardware acceleration) and falls back to CPU libx264 when there is no GPU or the GPU encode fails. Clips are never upscaled.</div>
+                </div>
+
                 <div class="inputContainer">
                     <input is="emby-input" type="number" id="txtFillerConvertMaxItemsPerRun" label="Filler conversions per overnight run (0-500)" min="0" max="500" />
                 </div>
@@ -163,6 +171,31 @@
                     </div>
                 </div>
                 <div class="fieldDescription" id="lblLiveTvHardwareAccelStatus">Checking hardware acceleration capabilities...</div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkLiveTvEnableHardwareDecode" />
+                        <span>Also decode Live TV video on the GPU</span>
+                    </label>
+                    <div class="fieldDescription">On by default. Adds -hwaccel cuda, qsv or vaapi when the GPU mode is NVENC, QSV or VAAPI. Software mode never uses it, and a failed GPU decode falls back to software decode.</div>
+                </div>
+
+                <h3>HD CRT stream profile</h3>
+                <div class="fieldDescription">For HD CRTs on HDMI, component or an ATSC / QAM board. Use <code>?profile=hd-crt</code> (alias <code>crt-hd</code>) on the stream or HLS URL of a channel. The standard-definition <code>?profile=crt</code> is not changed.</div>
+                <div class="selectContainer">
+                    <select is="emby-select" id="selHdCrtResolutionMode" label="HD CRT output size">
+                        <option value="1080i">1080i (1920x1080 interlaced, 29.97 fps, about 7 Mbps)</option>
+                        <option value="720p">720p (1280x720 progressive, 59.94 fps, about 5 Mbps)</option>
+                        <option value="480p">480p (720x480 progressive 16:9, 29.97 fps, about 3.5 Mbps)</option>
+                    </select>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkHdCrtAvoidUpscalingSd" />
+                        <span>Do not upscale standard-definition sources on the HD CRT profile</span>
+                    </label>
+                    <div class="fieldDescription">On by default. An SD show or commercial keeps its own size and sits centered with black borders. Turn off to scale SD up to fill the HD frame (4:3 is still pillarboxed, never stretched). Only the GPU-free software encoder writes true interlaced 1080i; GPU encoders send 1080 at 29.97 fps progressive.</div>
+                </div>
 
                 <div class="inputContainer">
                     <textarea is="emby-textarea" id="txtM3uProxySourcesJson" label="M3U proxy sources JSON (blank = none)" rows="4"></textarea>

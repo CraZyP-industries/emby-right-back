@@ -255,6 +255,36 @@ namespace RightBack.Emby
             set { _liveTvVaapiDevicePath = RightBack.Core.LiveTv.HardwareAccelPlanner.NormalizeVaapiDevicePath(value); }
         }
 
+        // ---- v1.7.0: HD CRT profile, hardware decode, GPU Filler converter ----
+
+        private string _hdCrtResolutionMode = RightBack.Core.LiveTv.HdCrtProfile.ModeAuto1080i;
+
+        /// <summary>v1.7.0: output size of ?profile=hd-crt (alias crt-hd): "1080i" (default, 1920x1080 interlaced 29.97 fps), "720p" (1280x720, 59.94 fps) or "480p" (720x480 16:9, 29.97 fps).</summary>
+        public string HdCrtResolutionMode
+        {
+            get { return _hdCrtResolutionMode; }
+            set { _hdCrtResolutionMode = RightBack.Core.LiveTv.HdCrtProfile.FormatMode(RightBack.Core.LiveTv.HdCrtProfile.ParseMode(value)); }
+        }
+
+        /// <summary>v1.7.0: never scale a standard-definition source (576 lines or fewer) above its own size on ?profile=hd-crt. Default true.</summary>
+        public bool HdCrtAvoidUpscalingSd { get; set; } = true;
+
+        /// <summary>v1.7.0: also decode Live TV video on the GPU (-hwaccel cuda / qsv / vaapi) when the effective hardware mode is NVENC, QSV or VAAPI. Falls back to software decode on failure. Default true.</summary>
+        public bool LiveTvEnableHardwareDecode { get; set; } = true;
+
+        /// <summary>v1.7.0: let the overnight Filler converter use the GPU (NVENC, QSV or VAAPI, chosen by LiveTvHardwareAccelMode) and fall back to libx264. Default true.</summary>
+        public bool FillerConvertUseHardwareAccel { get; set; } = true;
+
+        /// <summary>The HD CRT settings as the Core type.</summary>
+        public RightBack.Core.LiveTv.HdCrtSettings GetHdCrtSettings()
+        {
+            return new RightBack.Core.LiveTv.HdCrtSettings
+            {
+                Mode = RightBack.Core.LiveTv.HdCrtProfile.ParseMode(_hdCrtResolutionMode),
+                AvoidUpscalingSd = HdCrtAvoidUpscalingSd
+            };
+        }
+
         // ---- v1.5 programming: marathons, clock-aligned break pacing, filler cooldown, break fallback, holidays ----
 
         private int _marathonBlockSize = 1;

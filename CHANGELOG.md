@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.7.0
+
+### Added
+- **HD CRT stream profile.** `?profile=hd-crt` (alias `crt-hd`) on `GET /RightBack/LiveTv/stream/{channelId}` and on the native HLS playlist (`/RightBack/LiveTv/hls/{channelId}/live.m3u8`, which now also honours `?profile=crt`). It is a fixed 16:9 frame for HD CRTs on HDMI, component or an ATSC / QAM board. 4:3 pictures are pillarboxed, never stretched or cropped. Each profile has its own HLS session, and the playlist adds `profile=` to every segment line.
+  - `HdCrtResolutionMode` (default `1080i`): `1080i` = 1920x1080 interlaced (top field first), 29.97 fps, H.264 Main L4.0, about 7 Mbps; `720p` = 1280x720 progressive, 59.94 fps, Main L3.2, about 5 Mbps; `480p` = 720x480 progressive, 16:9 anamorphic (SAR 32:27), 29.97 fps, Main L3.1, about 3.5 Mbps. AAC stereo 48 kHz 192 kbps.
+  - `HdCrtAvoidUpscalingSd` (default `true`): a source of 576 lines or fewer is never scaled above its own size. It sits centered, with black borders, in the HD frame. Turn it off to scale SD sources up to fill the frame.
+  - True interlaced 1080i is written by the software encoder (libx264). NVENC, QSV and VAAPI send 1080 at 29.97 fps progressive instead.
+  - `GET /RightBack/LiveTv/Channels` adds `HdCrtStreamPath` and `HdCrtStreamUrl`. The channel bug works on this profile too (the fields are woven after the overlay).
+- **GPU decode for Live TV.** `LiveTvEnableHardwareDecode` (default `true`). When the effective hardware mode is NVENC, QSV or VAAPI, the input gets `-hwaccel cuda`, `-hwaccel qsv` or `-hwaccel vaapi -hwaccel_device <LiveTvVaapiDevicePath>`. Frames come back to system memory, so the scaling, overlay and upload filters are unchanged. Software mode never gets these flags. If a segment produces no output, the stream retries with software decode and the same GPU encoder, and then with full Software (libx264).
+- **GPU Filler converter.** `FillerConvertUseHardwareAccel` (default `true`). The overnight Filler compatibility converter now encodes with `h264_nvenc`, `h264_qsv` or `h264_vaapi` when `LiveTvHardwareAccelMode` resolves to a GPU (probe order NVENC, QSV, VAAPI, Software). The no-upscale and resolution rules are unchanged, remuxes never use the GPU, and a failed GPU encode is retried once with `libx264`. With no GPU it is the same `libx264` command as before.
+- Settings page: new options for all four settings.
+
+### Unchanged
+- `?profile=crt` (720x480 NTSC 4:3), the default profile, and all existing settings.
+
 ## 1.6.1
 
 ### Added

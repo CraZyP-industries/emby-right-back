@@ -81,9 +81,10 @@ namespace RightBack.Emby.LiveTv
         }
 
         /// <summary>Returns the live session for a channel, starting one (and taking a stream slot) if needed.</summary>
-        public HlsStartStatus GetOrStart(string channelId, Func<LivePlaybackPlan> planFactory, string ffmpegPath, int maxStreams, RollingDebugLog log, out LiveTvHlsSession session, HardwareAccelResolution hwAccel = null, ChannelBugConfig bug = null)
+        public HlsStartStatus GetOrStart(string channelId, Func<LivePlaybackPlan> planFactory, string ffmpegPath, int maxStreams, RollingDebugLog log, out LiveTvHlsSession session, HardwareAccelResolution hwAccel = null, ChannelBugConfig bug = null, LiveTvStreamProfile profile = LiveTvStreamProfile.Default, HdCrtSettings hdCrt = null)
         {
             session = null;
+            var key = SessionKey(channelId, profile);
             lock (_sync)
             {
                 if (_disposed)
@@ -92,7 +93,7 @@ namespace RightBack.Emby.LiveTv
                 }
                 LiveTvHlsSession existing;
                 bool restart = false;
-                if (_sessions.TryGetValue(channelId, out existing))
+                if (_sessions.TryGetValue(key, out existing))
                 {
                     if (existing.IsAlive)
                     {
@@ -101,8 +102,8 @@ namespace RightBack.Emby.LiveTv
                         return HlsStartStatus.Ok;
                     }
                     // The packager or the schedule queue ended. Keep segment numbers rising for the player.
-                    _nextStartNumber[channelId] = existing.HighestSegmentNumber() + 1;
-                    _sessions.Remove(channelId);
+                    _nextStartNumber[key] = existing.HighestSegmentNumber() + 1;
+                    _sessions.Remove(key);
                     existing.Dispose();
                     restart = true;
                 }
@@ -124,11 +125,11 @@ namespace RightBack.Emby.LiveTv
                         return HlsStartStatus.NothingScheduled;
                     }
                     int start;
-                    _nextStartNumber.TryGetValue(channelId, out start);
+                    _nextStartNumber.TryGetValue(key, out start);
                     var dir = Path.Combine(_baseDirectory, channelId + "-" + Guid.NewGuid().ToString("N"));
-                    created = new LiveTvHlsSession(channelId, dir, ffmpegPath, plan, start, restart || start > 0, release, log, hwAccel, bug);
+                    created = new LiveTvHlsSession(channelId, dir, ffmpegPath, plan, start, restart || start > 0, release, log, hwAccel, bug, profile, hdCrt);
                     created.Start();
-                    _sessions[channelId] = created;
+                    _sessions[key] = created;
                     log?.Info("livetv-hls", "HLS session started on " + channelId + " (segment " + start + ")");
                     session = created;
                     return HlsStartStatus.Ok;
@@ -149,13 +150,23 @@ namespace RightBack.Emby.LiveTv
             }
         }
 
+        /// <summary>
+        /// One session per channel and output profile (v1.7.0): the default profile keeps the plain channel id, other profiles
+        /// (crt, hd-crt) add "|profile", so a CRT viewer and an Apple TV viewer never share one encode.
+        /// </summary>
+        public static string SessionKey(string channelId, LiveTvStreamProfile profile)
+        {
+            var q = LiveTvFfmpegArgs.ProfileQueryValue(profile);
+            return q == null ? channelId : channelId + "|" + q;
+        }
+
         /// <summary>Finds a running session without starting one, and marks it as used.</summary>
-        public LiveTvHlsSession Find(string channelId)
+        public LiveTvHlsSession Find(string channelId, LiveTvStreamProfile profile = LiveTvStreamProfile.Default)
         {
             lock (_sync)
             {
                 LiveTvHlsSession s;
-                if (channelId != null && _sessions.TryGetValue(channelId, out s))
+                if (channelId != null && _sessions.TryGetValue(SessionKey(channelId, profile), out s))
                 {
                     s.Touch();
                     return s;
@@ -184,8 +195,8 @@ namespace RightBack.Emby.LiveTv
                 }
                 foreach (var s in stale)
                 {
-                    _sessions.Remove(s.ChannelId);
-                    _nextStartNumber.Remove(s.ChannelId);
+                    _sessions.Remove(s.SessionKey);
+                    _nextStartNumber.Remove(s.SessionKey);
                 }
             }
             foreach (var s in stale)

@@ -112,7 +112,37 @@ namespace RightBack.Core.LiveTv
         /// </summary>
         public static string PreparePlaylist(string playlist, string apiKey)
         {
-            return RewritePlaylist(NormalizeProgramDateTime(playlist), apiKey);
+            return PreparePlaylist(playlist, apiKey, null);
+        }
+
+        /// <summary>
+        /// v1.7.0: like the overload above, and also adds <c>profile=...</c> to every segment line when
+        /// <paramref name="profileQueryValue"/> is set (crt, hd-crt), so each segment request finds the right session.
+        /// </summary>
+        public static string PreparePlaylist(string playlist, string apiKey, string profileQueryValue)
+        {
+            var text = RewritePlaylist(NormalizeProgramDateTime(playlist), apiKey);
+            return AppendQueryToSegmentLines(text, "profile", profileQueryValue);
+        }
+
+        /// <summary>Adds ?name=value (or &amp;name=value) to every media line of a playlist. Blank value returns the playlist unchanged.</summary>
+        public static string AppendQueryToSegmentLines(string playlist, string name, string value)
+        {
+            if (string.IsNullOrEmpty(playlist) || string.IsNullOrWhiteSpace(value))
+            {
+                return playlist;
+            }
+            var pair = name + "=" + Uri.EscapeDataString(value.Trim());
+            var lines = playlist.Replace("\r\n", "\n").Split('\n');
+            for (int i = 0; i < lines.Length; i++)
+            {
+                var trimmed = lines[i].Trim();
+                if (trimmed.Length > 0 && trimmed[0] != '#' && trimmed.IndexOf(name + "=", StringComparison.OrdinalIgnoreCase) < 0)
+                {
+                    lines[i] = trimmed + (trimmed.IndexOf('?') >= 0 ? "&" : "?") + pair;
+                }
+            }
+            return string.Join("\n", lines);
         }
 
         /// <summary>
