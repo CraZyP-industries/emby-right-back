@@ -500,7 +500,7 @@ public class V170HdCrtAndGpuTests
         Assert.Contains("_config.FillerConvertUseHardwareAccel", c);
         Assert.Contains("HardwareAccelProbe.Shared.Resolve(ffmpeg, _config.LiveTvHardwareAccelMode, _config.LiveTvVaapiDevicePath)", c);
         Assert.Contains("retrying with libx264", c);
-        Assert.Contains("BuildConvertArguments(probe, audit, profile, paths.TempPath, null)", c);
+        Assert.Contains("BuildConvertArguments(probe, audit, profile, paths.TempPath, null, loudness)", c);
     }
 
     // ---------------------------------------------------------------- config, UI, version
@@ -539,12 +539,12 @@ public class V170HdCrtAndGpuTests
     [Fact]
     public void VersionAndDocs_Are171()
     {
-        Assert.Equal(new Version(1, 7, 1, 0), typeof(HdCrtProfile).Assembly.GetName().Version);
+        Assert.Equal(new Version(1, 8, 0, 0), typeof(HdCrtProfile).Assembly.GetName().Version);
         var emby = Repo("src", "RightBack.Emby", "RightBack.Emby.csproj");
-        Assert.Contains("<Version>1.7.1</Version>", emby);
-        Assert.Contains("<AssemblyVersion>1.7.1.0</AssemblyVersion>", emby);
+        Assert.Contains("<Version>1.8.0</Version>", emby);
+        Assert.Contains("<AssemblyVersion>1.8.0.0</AssemblyVersion>", emby);
         var meta = Repo("meta", "emby-catalog-entry.json");
-        Assert.Contains("\"version\": \"1.7.1.0\"", meta);
+        Assert.Contains("\"version\": \"1.8.0.0\"", meta);
         Assert.Contains("hd-crt", meta);
         var readme = Repo("README.md");
         Assert.Contains("HdCrtResolutionMode", readme);

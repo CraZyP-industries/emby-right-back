@@ -657,7 +657,8 @@ namespace RightBack.Emby.Encoding
                     gpu = null;
                 }
             }
-            var args = FillerFormatAuditor.BuildConvertArguments(probe, audit, profile, paths.TempPath, gpu);
+            var loudness = _config.GetFillerLoudnessSettings();
+            var args = FillerFormatAuditor.BuildConvertArguments(probe, audit, profile, paths.TempPath, gpu, loudness);
             item.PlannedCommand = FillerFormatAuditor.Quote(ffmpeg) + " " + args;
 
             if (!paths.OriginalIsMp4 && File.Exists(paths.FinalPath))
@@ -678,7 +679,7 @@ namespace RightBack.Emby.Encoding
                 // Clean fallback: the GPU encode failed, so redo this one clip with libx264.
                 _log?.Warn("filler-compat", "GPU encode (" + RightBack.Core.LiveTv.HardwareAccelPlanner.FormatMode(gpu.EffectiveMode) + ") failed; retrying with libx264.", clip.ItemId);
                 TryDelete(paths.TempPath);
-                args = FillerFormatAuditor.BuildConvertArguments(probe, audit, profile, paths.TempPath, null);
+                args = FillerFormatAuditor.BuildConvertArguments(probe, audit, profile, paths.TempPath, null, loudness);
                 item.PlannedCommand = FillerFormatAuditor.Quote(ffmpeg) + " " + args;
                 enc = await LowPriorityProcess.RunAsync(ffmpeg, args, ConvertTimeout, belowNormal: true, ct).ConfigureAwait(false);
             }

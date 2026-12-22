@@ -157,7 +157,8 @@ namespace RightBack.Core.LiveTv
             ChannelBugConfig bug = null,
             SegmentKind segmentKind = SegmentKind.Content,
             Func<string, bool> fileExists = null,
-            HdCrtSettings hdCrt = null)
+            HdCrtSettings hdCrt = null,
+            FillerLoudnessSettings fillerLoudness = null)
         {
             var ci = CultureInfo.InvariantCulture;
             var sb = new StringBuilder();
@@ -245,6 +246,12 @@ namespace RightBack.Core.LiveTv
             else
             {
                 sb.Append(" -c:a aac -b:a 160k -ac 2 -ar 48000");
+            }
+
+            var fillerAudioFilter = FillerLoudnessFilter.BuildLiveTvAudioFilter(fillerLoudness, segmentKind);
+            if (!string.IsNullOrEmpty(fillerAudioFilter))
+            {
+                sb.Append(" -af \"").Append(fillerAudioFilter).Append('"');
             }
 
             if (timelineOffsetSeconds > 0)

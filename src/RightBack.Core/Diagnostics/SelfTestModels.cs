@@ -24,11 +24,12 @@ namespace RightBack.Core.Diagnostics
         public const string FillerIndexHealth = "FillerIndexHealth";
         public const string FieldStation42MountAccess = "FieldStation42MountAccess";
         public const string ChannelsAndStreams = "ChannelsAndStreams";
+        public const string BreakPacingAudit = "BreakPacingAudit";
 
         public static readonly string[] All =
         {
             HardwareAccelProbe, FfmpegFiltergraphDryRun, CollectionsAndPlaylistsLoader,
-            FillerIndexHealth, FieldStation42MountAccess, ChannelsAndStreams
+            FillerIndexHealth, FieldStation42MountAccess, ChannelsAndStreams, BreakPacingAudit
         };
     }
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.8.0
+
+### Added
+- **Filler loudness control.** Configurable EBU R128 loudness normalization (`EnableFillerLoudnessNormalization`, default `true`; `FillerTargetLufs`, default `-16.0`, clamped `-30.0..-10.0`) and relative commercial volume trim (`FillerVolumeDb`, default `-2.0` dB, clamped `-12.0..+6.0`) applied only to Live TV filler segments (commercials, bumpers, idents, sign-offs) without altering main show audio. Also adds `FillerConvertNormalizeAudio` (default `true`) so the overnight Filler converter applies `loudnorm` whenever it is already re-encoding audio (never forcing remux-only clips to re-encode).
+- **Channel Pack export & import.** Portable versioned JSON Channel Packs (`schemaVersion: 1`) containing channels, dayparts, holiday presets, and break/loudness settings — never secrets, API keys, or server tokens. New endpoints `GET /RightBack/ChannelPack/Export` and `POST /RightBack/ChannelPack/Import` (supporting `mode=merge` default or `mode=replace`, `dryRun=true` preview, and channel-number collision protection), plus Export / Preview / Apply controls on the settings page.
+- **FieldStation42 Station API (`:4242` / `X-API-Key`) & `streaming` station export.** Extends `GET /RightBack/LiveTv/FieldStation42/Export` with `?Mode=streaming&Profile=crt` to export FS42 `network_type: "streaming"` station configs pointing at WBRB's HLS playlists, adds `Fs42ApiBaseUrl` and `Fs42ApiKey` (never logged or exported), and adds `POST /RightBack/FieldStation42/Push` (with `dryRun` support) to create/update stations directly on FieldStation42's Station Configuration API.
+- **Break-pacing & dead-air audit.** Pure-Core analyzer flagging enabled channels with empty program pools, thin filler pools, missing sign-off clips, long unbroken runs without break marks, or schedule gaps. Exposed via `GET /RightBack/Diagnostics/BreakAudit` and integrated as a non-fatal `BreakPacingAudit` check (`pass` or `warn`, never `fail`) in `POST /RightBack/Diagnostics/SelfTest`.
+
 ## 1.7.1
 
 ### Changed

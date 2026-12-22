@@ -239,13 +239,20 @@ See `release-pkg/INSTALL.txt` for details. `release-pkg/` is a local build folde
 - **FieldStation42 export and sync.** `GET /RightBack/LiveTv/FieldStation42/Export` shows the `station_conf` JSON for each enabled channel (add `?ChannelId=` to filter, or `&File=name.json` for one raw file). It works with no FieldStation42 box. `POST /RightBack/LiveTv/FieldStation42/Sync` (admin) is a dry run unless you send `DryRun=false`. It only writes safe `name.json` files inside `Fs42ConfDirectory`, never creates that folder, and skips files it did not write unless you send `Overwrite=true` (a `.bak` copy is kept).
 - **Emby catalog.** See [docs/EMBY-CATALOG.md](docs/EMBY-CATALOG.md) and `meta/emby-catalog-entry.json`.
 
+### Interop, filler loudness, Channel Packs, and break audit (v1.8.0)
+
+- **Filler loudness control.** `EnableFillerLoudnessNormalization` (default `true`), `FillerTargetLufs` (default `-16.0`, clamped `-30.0..-10.0`), and `FillerVolumeDb` (default `-2.0` dB, clamped `-12.0..+6.0`) normalize commercials, bumpers, idents, and sign-offs in Live TV streams without altering main program audio. `FillerConvertNormalizeAudio` (default `true`) applies `loudnorm` when the overnight Filler converter re-encodes audio (never forcing remux-only clips to re-encode).
+- **Channel Pack export & import.** `GET /RightBack/ChannelPack/Export` exports channels, dayparts, holiday presets, and break/loudness settings as a portable `schemaVersion: 1` JSON file (never exporting secrets or API keys). `POST /RightBack/ChannelPack/Import` supports `mode=merge` (default, skipping channel-number collisions) or `mode=replace` with `dryRun=true` preview.
+- **FieldStation42 Station API (`:4242`) & `streaming` station export.** `GET /RightBack/LiveTv/FieldStation42/Export?Mode=streaming&Profile=crt` outputs FS42 `network_type: "streaming"` configs pointing at WBRB HLS playlists. Set `Fs42ApiBaseUrl` and optional `Fs42ApiKey` (sent via `X-API-Key`, never logged or exported) to push directly with `POST /RightBack/FieldStation42/Push`.
+- **Break-pacing & dead-air audit.** `GET /RightBack/Diagnostics/BreakAudit` (and the non-fatal `BreakPacingAudit` check inside `POST /RightBack/Diagnostics/SelfTest`) flags channels with empty program pools, thin filler pools, long unbroken runs without break marks, or schedule gaps.
+
 ### Remote self test and live smoke test (v1.6.1)
 
 - **In-plugin self test.** `POST /RightBack/Diagnostics/SelfTest` (Emby admin, and `EnableDebugEndpoints` must be on, otherwise 403) runs six read-only checks inside Emby: `HardwareAccelProbe`, `FfmpegFiltergraphDryRun`, `CollectionsAndPlaylistsLoader`, `FillerIndexHealth`, `FieldStation42MountAccess` and `ChannelsAndStreams`. It returns `overallPass`, `passedCount`, `warningCount`, `failedCount`, `durationMs`, `pluginVersion`, `serverTimeUtc` and `checks[]` (`name`, `status` pass / warn / fail, `durationMs`, `message`, `details`). Warnings do not fail the run. The only thing it writes is a temporary `.wbrb-selftest-<guid>.tmp` file in the FieldStation42 folder (if you set one), and it deletes that right away.
 - **Remote smoke test.** `scripts/live-emby-smoke.py` needs only Python 3. Put an Emby admin API key in `EMBY_API_KEY` and run it from any machine that can reach Emby:
 
 ```bash
-EMBY_API_KEY=... scripts/live-emby-smoke.py --base-url http://192.168.1.244:9096 --channel nickelodeon --expect-version 1.7.1.0
+EMBY_API_KEY=... scripts/live-emby-smoke.py --base-url http://192.168.1.244:9096 --channel nickelodeon --expect-version 1.8.0.0
 ```
 
   Options: `--base-url`, `--channel`, `--expect-version`, `--skip-crt`, `--json`, `--require-selftest`. It checks the plugin, HardwareAccel, Channels, Holidays, Client Lineup and TopShelf, the FieldStation42 export, the M3U and XMLTV feeds, a live HLS tune (segments, UTC timestamps, MPEG-TS sync bytes) and the CRT stream, then runs the server self test. It prints a pass / warn / fail table and exits 1 if any check failed. The two stream checks each take one stream slot for a few seconds. The key is only sent in the `X-Emby-Token` header and is never printed.
@@ -285,7 +292,7 @@ dotnet build -c Release
 dotnet test
 ```
 
-The test suite has 1177 xUnit tests in `tests/RightBack.Core.Tests`.
+The test suite has 1203 xUnit tests in `tests/RightBack.Core.Tests`.
 
 ## Roadmap
 

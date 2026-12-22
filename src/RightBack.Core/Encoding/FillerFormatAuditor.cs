@@ -391,7 +391,7 @@ namespace RightBack.Core.Encoding
         /// <paramref name="hwAccel"/> resolves to one. The size rules are identical (filters run on the CPU first, so
         /// the clip is never upscaled); with <c>null</c>, Software or Auto it is the old libx264 command.
         /// </summary>
-        public static string BuildConvertArguments(MediaProbeInfo probe, FillerAuditResult audit, FillerEncodingProfile profile, string outputPath, RightBack.Core.LiveTv.HardwareAccelResolution hwAccel)
+        public static string BuildConvertArguments(MediaProbeInfo probe, FillerAuditResult audit, FillerEncodingProfile profile, string outputPath, RightBack.Core.LiveTv.HardwareAccelResolution hwAccel, RightBack.Core.LiveTv.FillerLoudnessSettings fillerLoudness = null)
         {
             profile = profile ?? FillerCompatProfiles.UniversalMp4();
             var q = (char)34;
@@ -448,6 +448,11 @@ namespace RightBack.Core.Encoding
             sb.Append(" -threads 1");
             if (probe.HasAudio)
             {
+                var af = RightBack.Core.LiveTv.FillerLoudnessFilter.BuildFillerConvertAudioFilter(fillerLoudness);
+                if (!string.IsNullOrEmpty(af))
+                {
+                    sb.Append(" -af ").Append(q).Append(af).Append(q);
+                }
                 sb.Append(" -c:a aac -b:a 160k -ac 2 -ar 48000");
             }
             else

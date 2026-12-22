@@ -3,7 +3,7 @@
   "_comment": "Data sheet for the Emby Plugin Catalog admin form (plugins.emby.tv/admin/packages.html). Emby has no self-hosted manifest.json; see docs/EMBY-CATALOG.md. Keep version and guid in sync with RightBack.Emby.csproj and Plugin.cs (a test checks this).",
   "name": "We'll Be Right Back",
   "guid": "b7d484d4-4e2a-45b2-af81-be8376a07cee",
-  "version": "1.7.1.0",
+  "version": "1.8.0.0",
   "releaseClass": "Release",
   "targetSystem": "Server",
   "packageType": "Userinstalled",
@@ -28,7 +28,7 @@
     "_note": "The 16:9 thumbnail and preview screenshots live in meta/assets/ and are ready to upload to plugins.emby.tv."
   },
   "download": {
-    "url": "https://github.com/crazyp83/emby-right-back/releases/download/v1.7.1/RightBack.Emby.dll",
+    "url": "https://github.com/crazyp83/emby-right-back/releases/download/v1.8.0/RightBack.Emby.dll",
     "_note": "Published when the v1.7.0 GitHub Release is created. The catalog hosts the uploaded DLL itself; this URL is for manual installs."
   }
 }

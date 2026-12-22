@@ -121,7 +121,7 @@ public class SelfTestTests
         Assert.Equal(new[]
         {
             "HardwareAccelProbe", "FfmpegFiltergraphDryRun", "CollectionsAndPlaylistsLoader",
-            "FillerIndexHealth", "FieldStation42MountAccess", "ChannelsAndStreams"
+            "FillerIndexHealth", "FieldStation42MountAccess", "ChannelsAndStreams", "BreakPacingAudit"
         }, SelfTestNames.All);
     }
 

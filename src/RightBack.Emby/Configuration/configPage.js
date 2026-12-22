@@ -876,6 +876,8 @@ define(['loading'], function (loading) {
         config.Fs42SignOffVideo = (page.querySelector('#txtFs42SignOffVideo').value || '').trim();
         config.Fs42OffAirVideo = (page.querySelector('#txtFs42OffAirVideo').value || '').trim();
         config.Fs42ScheduleIncrement = page.querySelector('#selFs42ScheduleIncrement').value === '60' ? 60 : 30;
+        config.Fs42ApiBaseUrl = (page.querySelector('#txtFs42ApiBaseUrl').value || '').trim();
+        config.Fs42ApiKey = (page.querySelector('#txtFs42ApiKey').value || '').trim();
     }
 
     // Saves the typed FS42 settings (and any edited Channels JSON) so the server builds the preview from what is on screen.
@@ -894,6 +896,125 @@ define(['loading'], function (loading) {
         if (err && err.message === 'channels-json-invalid') return 'The Channels JSON above is not valid JSON, so nothing was done. Fix it first.';
         if (err && err.message === 'dayparts-invalid') return 'Fix the daypart / channel edits above first (see the message there).';
         return 'That did not work (admin login is needed for Sync).';
+    }
+
+    function previewFs42Streaming(page) {
+        var status = page.querySelector('#fs42Status');
+        var box = page.querySelector('#txtFs42Preview');
+        loading.show();
+        saveForFs42(page).then(function () {
+            return ApiClient.getJSON(ApiClient.getUrl('RightBack/LiveTv/FieldStation42/Export', { Mode: 'streaming', Profile: 'crt' }));
+        }).then(function (resp) {
+            loading.hide();
+            box.value = JSON.stringify(resp, null, 2);
+            var stations = resp.stations || [];
+            status.textContent = 'Streaming preview ready: ' + stations.length + ' FS42 streaming station(s) pointing at WBRB HLS CRT feeds.';
+        }).catch(function (err) {
+            loading.hide();
+            status.textContent = fs42Error(err);
+        });
+    }
+
+    function pushFs42Api(page, dryRun) {
+        var status = page.querySelector('#fs42Status');
+        var box = page.querySelector('#txtFs42Preview');
+        if (!dryRun && window.confirm && !window.confirm('Push streaming station configs to FieldStation42 Station API?')) return;
+        loading.show();
+        saveForFs42(page).then(function () {
+            return ApiClient.ajax({
+                type: 'POST',
+                url: ApiClient.getUrl('RightBack/FieldStation42/Push'),
+                data: JSON.stringify({ DryRun: dryRun, Mode: 'streaming', Profile: 'crt' }),
+                contentType: 'application/json',
+                dataType: 'json'
+            });
+        }).then(function (resp) {
+            loading.hide();
+            box.value = JSON.stringify(resp, null, 2);
+            if (!resp.success) {
+                status.textContent = 'Station API push failed: ' + (resp.error || 'see details below.');
+            } else if (dryRun) {
+                status.textContent = 'Dry run: ' + (resp.planned || 0) + ' station(s) planned for ' + (resp.baseUrl || '') + ' (API key configured: ' + (resp.apiKeyConfigured ? 'yes' : 'no') + ').';
+            } else {
+                status.textContent = 'Pushed to FieldStation42: ' + (resp.created || 0) + ' created, ' + (resp.updated || 0) + ' updated, ' + (resp.failed || 0) + ' failed.';
+            }
+        }).catch(function (err) {
+            loading.hide();
+            status.textContent = fs42Error(err);
+        });
+    }
+
+    function exportChannelPack(page) {
+        var status = page.querySelector('#channelPackStatus');
+        loading.show();
+        ApiClient.getJSON(ApiClient.getUrl('RightBack/ChannelPack/Export')).then(function (pack) {
+            loading.hide();
+            var json = JSON.stringify(pack, null, 2);
+            var blob = new Blob([json], { type: 'application/json' });
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement('a');
+            a.href = url;
+            a.download = 'wbrb-channel-pack.json';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            status.textContent = 'Exported ' + ((pack.channels || []).length) + ' channel(s) and ' + ((pack.holidayPresets || []).length) + ' holiday preset(s) (no secrets included).';
+        }).catch(function () {
+            loading.hide();
+            status.textContent = 'Could not export Channel Pack.';
+        });
+    }
+
+    function importChannelPack(page, dryRun) {
+        var status = page.querySelector('#channelPackStatus');
+        var raw = (page.querySelector('#txtChannelPackImportJson').value || '').trim();
+        var mode = page.querySelector('#selChannelPackMode').value || 'merge';
+        if (!raw) {
+            status.textContent = 'Paste a Channel Pack JSON document first.';
+            return;
+        }
+        if (!dryRun && window.confirm && !window.confirm('Apply this Channel Pack import (' + mode + ' mode)?')) return;
+        loading.show();
+        ApiClient.ajax({
+            type: 'POST',
+            url: ApiClient.getUrl('RightBack/ChannelPack/Import'),
+            data: JSON.stringify({ Mode: mode, DryRun: dryRun, PackJson: raw }),
+            contentType: 'application/json',
+            dataType: 'json'
+        }).then(function (resp) {
+            loading.hide();
+            if (!resp.success) {
+                status.textContent = 'Import failed: ' + (resp.error || 'invalid channel pack.');
+                return;
+            }
+            var warns = resp.warnings || [];
+            var prefix = dryRun ? 'Preview (dry run, ' + resp.mode + '): ' : 'Imported (' + resp.mode + '): ';
+            status.textContent = prefix + (resp.added || 0) + ' added, ' + (resp.updated || 0) + ' updated, ' + (resp.skipped || 0) + ' skipped (total ' + (resp.channelsTotal || 0) + ' channels, ' + (resp.holidaysTotal || 0) + ' holidays)' + (warns.length ? '. Warnings: ' + warns.join(' | ') : '.');
+            if (!dryRun) {
+                ApiClient.getPluginConfiguration(pluginId).then(function (cfg) {
+                    page.rightBackConfig = cfg;
+                    load(page, cfg);
+                });
+            }
+        }).catch(function () {
+            loading.hide();
+            status.textContent = 'Channel Pack import failed (admin login required and valid schemaVersion 1 JSON).';
+        });
+    }
+
+    function runBreakAudit(page) {
+        var status = page.querySelector('#breakAuditStatus');
+        var box = page.querySelector('#txtBreakAuditResult');
+        loading.show();
+        ApiClient.getJSON(ApiClient.getUrl('RightBack/Diagnostics/BreakAudit')).then(function (resp) {
+            loading.hide();
+            box.value = JSON.stringify(resp, null, 2);
+            status.textContent = 'Audited ' + (resp.channelsAudited || 0) + ' channel(s): ' + (resp.healthyChannels || 0) + ' healthy, ' + (resp.channelsWithWarnings || 0) + ' with warnings (' + (resp.totalFindings || 0) + ' finding(s)).';
+        }).catch(function () {
+            loading.hide();
+            status.textContent = 'Could not run break-pacing audit (admin login required).';
+        });
     }
 
     function previewFs42(page) {
@@ -949,6 +1070,8 @@ define(['loading'], function (loading) {
         page.querySelector('#txtFs42SignOffVideo').value = config.Fs42SignOffVideo || '';
         page.querySelector('#txtFs42OffAirVideo').value = config.Fs42OffAirVideo || '';
         page.querySelector('#selFs42ScheduleIncrement').value = String(config.Fs42ScheduleIncrement === 60 ? 60 : 30);
+        page.querySelector('#txtFs42ApiBaseUrl').value = config.Fs42ApiBaseUrl || '';
+        page.querySelector('#txtFs42ApiKey').value = config.Fs42ApiKey || '';
         page.querySelector('#chkDryRunPreviewOnly').checked = !!config.DryRunPreviewOnly;
         page.querySelector('#chkEnableDebugEndpoints').checked = !!config.EnableDebugEndpoints;
         page.querySelector('#txtFillerLibraryName').value = config.FillerLibraryName || '';
@@ -967,6 +1090,10 @@ define(['loading'], function (loading) {
         page.querySelector('#chkFillerQuarantineCorruptFiles').checked = !!config.FillerQuarantineCorruptFiles;
         page.querySelector('#txtFillerConvertMaxItemsPerRun').value = config.FillerConvertMaxItemsPerRun;
         page.querySelector('#chkFillerConvertUseHardwareAccel').checked = config.FillerConvertUseHardwareAccel !== false;
+        page.querySelector('#chkEnableFillerLoudnessNormalization').checked = config.EnableFillerLoudnessNormalization !== false;
+        page.querySelector('#txtFillerTargetLufs').value = config.FillerTargetLufs !== undefined ? config.FillerTargetLufs : -16;
+        page.querySelector('#txtFillerVolumeDb').value = config.FillerVolumeDb !== undefined ? config.FillerVolumeDb : -2;
+        page.querySelector('#chkFillerConvertNormalizeAudio').checked = config.FillerConvertNormalizeAudio !== false;
         page.querySelector('#chkLiveTvEnableHardwareDecode').checked = config.LiveTvEnableHardwareDecode !== false;
         page.querySelector('#selHdCrtResolutionMode').value = config.HdCrtResolutionMode || '1080i';
         page.querySelector('#chkHdCrtAvoidUpscalingSd').checked = config.HdCrtAvoidUpscalingSd === true;
@@ -1096,6 +1223,27 @@ define(['loading'], function (loading) {
         view.querySelector('#btnFs42Write').addEventListener('click', function () {
             syncFs42(view, false);
         });
+        view.querySelector('#btnFs42StreamingPreview').addEventListener('click', function () {
+            previewFs42Streaming(view);
+        });
+        view.querySelector('#btnFs42PushDryRun').addEventListener('click', function () {
+            pushFs42Api(view, true);
+        });
+        view.querySelector('#btnFs42PushLive').addEventListener('click', function () {
+            pushFs42Api(view, false);
+        });
+        view.querySelector('#btnChannelPackExport').addEventListener('click', function () {
+            exportChannelPack(view);
+        });
+        view.querySelector('#btnChannelPackPreview').addEventListener('click', function () {
+            importChannelPack(view, true);
+        });
+        view.querySelector('#btnChannelPackApply').addEventListener('click', function () {
+            importChannelPack(view, false);
+        });
+        view.querySelector('#btnBreakAuditRun').addEventListener('click', function () {
+            runBreakAudit(view);
+        });
 
         view.querySelector('#btnDaypartApply').addEventListener('click', function () {
             syncDaypartEditor(view, false);
@@ -1145,6 +1293,10 @@ define(['loading'], function (loading) {
                 config.FillerConvertDryRun = page.querySelector('#chkFillerConvertDryRun').checked;
                 config.FillerQuarantineCorruptFiles = page.querySelector('#chkFillerQuarantineCorruptFiles').checked;
                 config.FillerConvertUseHardwareAccel = page.querySelector('#chkFillerConvertUseHardwareAccel').checked;
+                config.EnableFillerLoudnessNormalization = page.querySelector('#chkEnableFillerLoudnessNormalization').checked;
+                config.FillerTargetLufs = Math.max(-30, Math.min(-10, num(page, '#txtFillerTargetLufs', -16)));
+                config.FillerVolumeDb = Math.max(-12, Math.min(6, num(page, '#txtFillerVolumeDb', -2)));
+                config.FillerConvertNormalizeAudio = page.querySelector('#chkFillerConvertNormalizeAudio').checked;
                 config.LiveTvEnableHardwareDecode = page.querySelector('#chkLiveTvEnableHardwareDecode').checked;
                 config.HdCrtResolutionMode = page.querySelector('#selHdCrtResolutionMode').value || '1080i';
                 config.HdCrtAvoidUpscalingSd = page.querySelector('#chkHdCrtAvoidUpscalingSd').checked;
