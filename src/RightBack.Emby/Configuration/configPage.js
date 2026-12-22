@@ -1096,6 +1096,25 @@ define(['loading'], function (loading) {
         page.querySelector('#chkFillerConvertNormalizeAudio').checked = config.FillerConvertNormalizeAudio !== false;
         page.querySelector('#chkLiveTvEnableHardwareDecode').checked = config.LiveTvEnableHardwareDecode !== false;
         page.querySelector('#selHdCrtResolutionMode').value = config.HdCrtResolutionMode || '1080i';
+        page.querySelector('#chkEnableLocalWeather').checked = !!config.EnableLocalWeather;
+        page.querySelector('#txtWeatherRefreshMinutes').value = config.WeatherRefreshMinutes !== undefined ? config.WeatherRefreshMinutes : 30;
+        page.querySelector('#chkEnableWeatherChannel').checked = !!config.EnableWeatherChannel;
+        page.querySelector('#txtWeatherChannelNumber').value = config.WeatherChannelNumber || '36';
+        page.querySelector('#chkEnableWeatherBumpers').checked = !!config.EnableWeatherBumpers;
+        page.querySelector('#chkEnableTvGuideChannel').checked = !!config.EnableTvGuideChannel;
+        page.querySelector('#txtTvGuideChannelNumber').value = config.TvGuideChannelNumber || '99';
+        page.querySelector('#txtTvGuideChannelName').value = config.TvGuideChannelName || 'TV Guide';
+        page.querySelector('#chkEnableClosedCaptions608').checked = !!config.EnableClosedCaptions608;
+        page.querySelector('#wizZipCode').value = config.DefaultZipCode || '';
+        page.querySelector('#wizFillerLibraryName').value = config.FillerLibraryName || 'Filler';
+        page.querySelector('#wizOvernightScanHour').value = config.OvernightScanHour !== undefined ? config.OvernightScanHour : 3;
+        page.querySelector('#wizDisplayProfile').value = config.SetupWizardDisplayProfile || 'modern-hd';
+        page.querySelector('#wizEnableTvGuide').checked = config.EnableTvGuideChannel !== false;
+        page.querySelector('#wizEnableLocalWeather').checked = !!config.EnableLocalWeather;
+        if (config.HasCompletedSetupWizard) {
+            page.querySelector('#setupWizardBannerText').textContent = 'Setup wizard completed. You can re-run it anytime to update your lineup or display profile.';
+            page.querySelector('#btnOpenSetupWizard span').textContent = 'Re-run Setup Wizard';
+        }
         page.querySelector('#chkHdCrtAvoidUpscalingSd').checked = config.HdCrtAvoidUpscalingSd === true;
         page.querySelector('#selFillerConvertProfile').value = config.FillerConvertProfile || 'UniversalMp4';
         page.querySelector('#txtFillerConvertHour').value = config.FillerConvertHour;
@@ -1299,6 +1318,15 @@ define(['loading'], function (loading) {
                 config.FillerConvertNormalizeAudio = page.querySelector('#chkFillerConvertNormalizeAudio').checked;
                 config.LiveTvEnableHardwareDecode = page.querySelector('#chkLiveTvEnableHardwareDecode').checked;
                 config.HdCrtResolutionMode = page.querySelector('#selHdCrtResolutionMode').value || '1080i';
+                config.EnableLocalWeather = page.querySelector('#chkEnableLocalWeather').checked;
+                config.WeatherRefreshMinutes = Math.max(5, Math.min(240, Math.round(num(page, '#txtWeatherRefreshMinutes', 30))));
+                config.EnableWeatherChannel = page.querySelector('#chkEnableWeatherChannel').checked;
+                config.WeatherChannelNumber = (page.querySelector('#txtWeatherChannelNumber').value || '36').trim();
+                config.EnableWeatherBumpers = page.querySelector('#chkEnableWeatherBumpers').checked;
+                config.EnableTvGuideChannel = page.querySelector('#chkEnableTvGuideChannel').checked;
+                config.TvGuideChannelNumber = (page.querySelector('#txtTvGuideChannelNumber').value || '99').trim();
+                config.TvGuideChannelName = (page.querySelector('#txtTvGuideChannelName').value || 'TV Guide').trim();
+                config.EnableClosedCaptions608 = page.querySelector('#chkEnableClosedCaptions608').checked;
                 config.HdCrtAvoidUpscalingSd = page.querySelector('#chkHdCrtAvoidUpscalingSd').checked;
                 config.FillerConvertMaxItemsPerRun = Math.max(0, Math.min(500, Math.round(num(page, '#txtFillerConvertMaxItemsPerRun', config.FillerConvertMaxItemsPerRun))));
                 config.FillerConvertProfile = page.querySelector('#selFillerConvertProfile').value || 'UniversalMp4';
@@ -1352,6 +1380,116 @@ define(['loading'], function (loading) {
                 }
             });
             return false;
+        });
+
+        function loadSetupWizardPreview(pageEl) {
+            var zip = (pageEl.querySelector('#wizZipCode').value || '').trim();
+            var prof = pageEl.querySelector('#wizDisplayProfile').value || 'modern-hd';
+            var incW = pageEl.querySelector('#wizEnableLocalWeather').checked;
+            var incG = pageEl.querySelector('#wizEnableTvGuide').checked;
+            var q = 'DisplayProfile=' + encodeURIComponent(prof) + '&IncludeLocalWeather=' + (incW ? 'true' : 'false') + '&IncludeTvGuideChannel=' + (incG ? 'true' : 'false');
+            if (zip) q += '&ZipCode=' + encodeURIComponent(zip);
+            ApiClient.getJSON(ApiClient.getUrl('RightBack/SetupWizard/Status?' + q)).then(function (data) {
+                if (!data) return;
+                pageEl.querySelector('#wizHealthBadge').textContent = 'Detected libraries: ' + (data.VideoLibraryCount || 0) + ' · Filler clips: ' + (data.FillerClipCount || 0) + ' · Existing channels: ' + (data.ExistingChannelCount || 0);
+                var rec = data.Recommendation || {};
+                var lines = (rec.summarySteps || rec.SummarySteps || []).slice();
+                var warns = rec.warnings || rec.Warnings || [];
+                if (warns.length) {
+                    lines.push('Notes: ' + warns.join(' | '));
+                }
+                pageEl.querySelector('#wizPreviewText').textContent = lines.join('\n');
+            }).catch(function () {
+                pageEl.querySelector('#wizPreviewText').textContent = 'Could not load Setup Wizard preview.';
+            });
+        }
+
+        view.querySelector('#btnOpenSetupWizard').addEventListener('click', function () {
+            var panel = view.querySelector('#setupWizardPanel');
+            panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+            if (panel.style.display === 'block') {
+                loadSetupWizardPreview(view);
+            }
+        });
+
+        view.querySelector('#btnCloseSetupWizard').addEventListener('click', function () {
+            view.querySelector('#setupWizardPanel').style.display = 'none';
+        });
+
+        view.querySelector('#btnDismissSetupWizard').addEventListener('click', function () {
+            view.querySelector('#setupWizardPanel').style.display = 'none';
+            ApiClient.getPluginConfiguration(pluginId).then(function (cfg) {
+                cfg.HasCompletedSetupWizard = true;
+                return ApiClient.updatePluginConfiguration(pluginId, cfg);
+            }).then(function () {
+                view.querySelector('#setupWizardBannerText').textContent = 'Setup wizard dismissed. You can re-run it anytime.';
+            });
+        });
+
+        view.querySelector('#btnPreviewSetupWizard').addEventListener('click', function () {
+            loadSetupWizardPreview(view);
+        });
+
+        view.querySelector('#btnApplySetupWizard').addEventListener('click', function () {
+            var statusEl = view.querySelector('#wizApplyStatus');
+            statusEl.textContent = 'Applying setup wizard settings...';
+            var payload = {
+                ZipCode: (view.querySelector('#wizZipCode').value || '').trim(),
+                DisplayProfile: view.querySelector('#wizDisplayProfile').value || 'modern-hd',
+                FillerLibraryName: (view.querySelector('#wizFillerLibraryName').value || 'Filler').trim(),
+                OvernightScanHour: Math.max(0, Math.min(23, Math.round(num(view, '#wizOvernightScanHour', 3)))),
+                IncludeLocalStations: view.querySelector('#wizIncludeLocalStations').checked,
+                IncludeClassicCablePresets: view.querySelector('#wizIncludeCablePresets').checked,
+                EnableTvGuideChannel: view.querySelector('#wizEnableTvGuide').checked,
+                EnableLocalWeather: view.querySelector('#wizEnableLocalWeather').checked,
+                EnableWeatherChannel: view.querySelector('#wizEnableLocalWeather').checked,
+                MarkCompleted: true
+            };
+            ApiClient.ajax({
+                type: 'POST',
+                url: ApiClient.getUrl('RightBack/SetupWizard/Apply'),
+                data: JSON.stringify(payload),
+                contentType: 'application/json',
+                dataType: 'json'
+            }).then(function (res) {
+                statusEl.textContent = 'Applied! Added ' + (res.ChannelsAdded || 0) + ' channels (total ' + (res.TotalChannels || 0) + '). Reloading settings...';
+                return ApiClient.getPluginConfiguration(pluginId);
+            }).then(function (cfg) {
+                if (cfg) {
+                    view.querySelector('#txtDefaultZipCode').value = cfg.DefaultZipCode || '';
+                    view.querySelector('#txtLiveTvChannelsJson').value = cfg.LiveTvChannelsJson || '';
+                    savedChannelsJson = cfg.LiveTvChannelsJson || '';
+                    view.querySelector('#chkEnableTvGuideChannel').checked = !!cfg.EnableTvGuideChannel;
+                    view.querySelector('#chkEnableLocalWeather').checked = !!cfg.EnableLocalWeather;
+                    view.querySelector('#chkEnableWeatherChannel').checked = !!cfg.EnableWeatherChannel;
+                    view.querySelector('#chkEnableClosedCaptions608').checked = !!cfg.EnableClosedCaptions608;
+                }
+            }).catch(function () {
+                statusEl.textContent = 'Could not apply setup wizard settings.';
+            });
+        });
+
+        view.querySelector('#btnPreviewWeather').addEventListener('click', function () {
+            var statusEl = view.querySelector('#weatherPreviewStatus');
+            statusEl.textContent = 'Fetching NOAA/NWS local forecast...';
+            var zip = (view.querySelector('#txtDefaultZipCode').value || '').trim();
+            var url = ApiClient.getUrl('RightBack/Weather/Current' + (zip ? '?Zip=' + encodeURIComponent(zip) : ''));
+            ApiClient.getJSON(url).then(function (snap) {
+                if (!snap) {
+                    statusEl.textContent = 'No weather data returned.';
+                    return;
+                }
+                var label = snap.locationLabel || snap.LocationLabel || zip || 'Local Area';
+                var temp = snap.currentTemperature !== undefined ? snap.currentTemperature : snap.CurrentTemperature;
+                var unit = snap.temperatureUnit || snap.TemperatureUnit || 'F';
+                var cond = snap.shortConditions || snap.ShortConditions || '';
+                var msg = snap.statusMessage || snap.StatusMessage || '';
+                statusEl.textContent = (temp !== null && temp !== undefined)
+                    ? (label + ': ' + temp + '°' + unit + ' · ' + cond + ' (' + msg + ')')
+                    : (label + ': ' + msg);
+            }).catch(function () {
+                statusEl.textContent = 'Could not reach /RightBack/Weather/Current.';
+            });
         });
     };
 });

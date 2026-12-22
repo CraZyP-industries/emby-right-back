@@ -9,6 +9,7 @@ using MediaBrowser.Model.Entities;
 using RightBack.Core.Chapters;
 using RightBack.Core.LiveTv;
 using RightBack.Core.Models;
+using RightBack.Core.Weather;
 using RightBack.Emby.Filler;
 
 namespace RightBack.Emby.LiveTv
@@ -28,6 +29,157 @@ namespace RightBack.Emby.LiveTv
         public static List<VirtualChannelDefinition> Channels(PluginConfiguration config)
         {
             return VirtualChannelStore.Parse(config?.LiveTvChannelsJson);
+        }
+
+        /// <summary>v1.9.0: returns configured virtual channels plus any enabled synthetic channels (TV Guide, Local Weather).</summary>
+        public static List<VirtualChannelDefinition> ChannelsWithSynthetic(PluginConfiguration config)
+        {
+            var list = Channels(config);
+            if (config == null) return list;
+
+            if (config.EnableTvGuideChannel && !ContainsChannelId(list, TvGuideChannelBuilder.ChannelId))
+            {
+                list.Add(TvGuideChannelBuilder.CreateChannelDefinition(config.TvGuideChannelNumber, config.TvGuideChannelName, list));
+            }
+            if (config.EnableLocalWeather && config.EnableWeatherChannel && !ContainsChannelId(list, WeatherSlideRenderer.WeatherChannelId))
+            {
+                list.Add(WeatherSlideRenderer.CreateChannelDefinition(config.WeatherChannelNumber, list));
+            }
+            return list;
+        }
+
+        public static bool IsSyntheticChannel(string channelId)
+        {
+            return string.Equals(channelId, TvGuideChannelBuilder.ChannelId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(channelId, WeatherSlideRenderer.WeatherChannelId, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool ContainsChannelId(List<VirtualChannelDefinition> list, string id)
+        {
+            foreach (var c in list)
+            {
+                if (c != null && string.Equals(c.Id, id, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>v1.9.0: builds synthetic XMLTV programs (30-minute blocks) for TV Guide or Local Weather.</summary>
+        public static List<BroadcastProgram> BuildSyntheticGuidePrograms(VirtualChannelDefinition channel, DateTime startUtc, DateTime endUtc)
+        {
+            var programs = new List<BroadcastProgram>();
+            if (channel == null) return programs;
+            bool isWeather = string.Equals(channel.Id, WeatherSlideRenderer.WeatherChannelId, StringComparison.OrdinalIgnoreCase);
+            var cursor = new DateTime(startUtc.Year, startUtc.Month, startUtc.Day, startUtc.Hour, startUtc.Minute < 30 ? 0 : 30, 0, DateTimeKind.Utc);
+            while (cursor < endUtc)
+            {
+                var next = cursor.AddMinutes(30);
+                programs.Add(new BroadcastProgram
+                {
+                    ProgramItemId = channel.Id + "-" + cursor.ToString("yyyyMMddHHmm", System.Globalization.CultureInfo.InvariantCulture),
+                    Title = isWeather ? "Local on the 8s Weather" : "Live Channel Listings",
+                    Overview = isWeather
+                        ? "Current conditions and 3-day local forecast from NOAA/NWS."
+                        : "Rolling Now & Next program guide across your We'll Be Right Back lineup.",
+                    StartUtc = cursor,
+                    EndUtc = next
+                });
+                cursor = next;
+            }
+            return programs;
+        }
+
+        /// <summary>v1.9.0: builds a continuous synthetic LivePlaybackPlan for tv-guide or weather-local.</summary>
+        public LivePlaybackPlan BuildSyntheticPlaybackPlan(
+            VirtualChannelDefinition channel,
+            PluginConfiguration config,
+            LiveTvStreamProfile profile,
+            DateTime utcNow)
+        {
+            var hdCrt = config?.GetHdCrtSettings() ?? HdCrtSettings.Default;
+            var localNow = utcNow.ToLocalTime();
+            bool isWeather = string.Equals(channel.Id, WeatherSlideRenderer.WeatherChannelId, StringComparison.OrdinalIgnoreCase);
+            double segSeconds = isWeather ? WeatherSlideRenderer.DefaultChannelSegmentSeconds : TvGuideChannelBuilder.DefaultSegmentSeconds;
+
+            string ffmpegArgs;
+            string segTitle;
+            if (isWeather)
+            {
+                var snap = LocalWeatherService.Shared.GetForecastAsync(
+                    config?.DefaultZipCode,
+                    LocalWeatherService.ClampRefreshMinutes(config?.WeatherRefreshMinutes ?? LocalWeatherService.DefaultRefreshMinutes))
+                    .GetAwaiter().GetResult();
+                ffmpegArgs = WeatherSlideRenderer.BuildWeatherStreamArguments(snap, localNow, segSeconds, 0, profile, hdCrt);
+                segTitle = "Local on the 8s Weather";
+            }
+            else
+            {
+                var rows = BuildTvGuideRows(config, utcNow);
+                ffmpegArgs = TvGuideChannelBuilder.BuildFfmpegArguments(rows, localNow, segSeconds, 0, profile, hdCrt, null, channel.Name);
+                segTitle = channel.Name ?? TvGuideChannelBuilder.DefaultChannelName;
+            }
+
+            var queue = new List<BroadcastSegment>();
+            for (int i = 0; i < 60; i++)
+            {
+                queue.Add(new BroadcastSegment
+                {
+                    Kind = SegmentKind.Content,
+                    ItemId = channel.Id + "-" + i,
+                    Title = segTitle,
+                    DurationSeconds = segSeconds,
+                    StartOffsetSeconds = 0,
+                    ChannelStartOffsetSeconds = i * segSeconds,
+                    SyntheticFfmpegArgs = ffmpegArgs
+                });
+            }
+
+            return new LivePlaybackPlan
+            {
+                CurrentSegment = queue[0],
+                Queue = queue,
+                SeekSeconds = 0,
+                CurrentSegmentRemainingSeconds = segSeconds
+            };
+        }
+
+        private List<TvGuideListingRow> BuildTvGuideRows(PluginConfiguration config, DateTime utcNow)
+        {
+            var rows = new List<TvGuideListingRow>();
+            var scheduler = CreateScheduler();
+            foreach (var c in Channels(config))
+            {
+                if (!c.Enabled) continue;
+                string nowTitle = "On Air";
+                string nextTitle = "Up Next";
+                try
+                {
+                    var items = LoadContent(c, config);
+                    var sched = scheduler.BuildSchedule(c, items, utcNow, utcNow.AddHours(3));
+                    int idx = sched.FindIndex(p => p.StartUtc <= utcNow && utcNow < p.EndUtc);
+                    if (idx >= 0)
+                    {
+                        nowTitle = sched[idx].Title;
+                        if (idx + 1 < sched.Count) nextTitle = sched[idx + 1].Title;
+                    }
+                    else if (sched.Count > 0)
+                    {
+                        nowTitle = sched[0].Title;
+                        if (sched.Count > 1) nextTitle = sched[1].Title;
+                    }
+                }
+                catch (Exception)
+                {
+                }
+                rows.Add(new TvGuideListingRow
+                {
+                    ChannelId = c.Id,
+                    ChannelNumber = c.Number,
+                    ChannelName = c.Name,
+                    NowPlaying = nowTitle,
+                    NextUp = nextTitle
+                });
+            }
+            return rows;
         }
 
         /// <summary>Shared 60-second per-channel content cache (setting: LiveTvContentCacheSeconds).</summary>

@@ -3,7 +3,7 @@
   "_comment": "Data sheet for the Emby Plugin Catalog admin form (plugins.emby.tv/admin/packages.html). Emby has no self-hosted manifest.json; see docs/EMBY-CATALOG.md. Keep version and guid in sync with RightBack.Emby.csproj and Plugin.cs (a test checks this).",
   "name": "We'll Be Right Back",
   "guid": "b7d484d4-4e2a-45b2-af81-be8376a07cee",
-  "version": "1.8.0.0",
+  "version": "1.9.0.0",
   "releaseClass": "Release",
   "targetSystem": "Server",
   "packageType": "Userinstalled",
@@ -18,7 +18,7 @@
   "overview": "<p>We'll Be Right Back turns your Emby library into live, TV-style channels. An overnight, low-priority scanner finds the natural commercial breaks in your episodes and movies and saves them as chapter marks in Emby's database. Your own commercials, bumpers and station idents are then played at those marks, matched to the era and channel.</p><ul><li>Virtual channels from series, genres, tags, folders, Emby Collections or Playlists</li><li>Dayparts, marathons, clock-aligned breaks and holiday schedules</li><li>Multi-clip sign-off sequences (station ID, anthem, color bars)</li><li>XMLTV guide, M3U tuner playlist and native HLS for Emby Live TV, Nostalgex and RightBack TV</li><li>FieldStation42 station config export for CRT / analog setups</li><li>Hardware-accelerated transcoding with automatic software fallback; never upscales</li></ul><p>No cloud service, no account, no scraping. A single managed DLL.</p>",
   "requiredServerVersion": "4.8.0.0",
   "testedServerVersions": ["4.10.3.0"],
-  "changelog": "v1.7.0: new ?profile=hd-crt stream and HLS profile for HD CRTs (1080i, 720p or 480p, 16:9, 4:3 pillarboxed, SD never upscaled by default); optional GPU decode for Live TV (-hwaccel cuda/qsv/vaapi, automatic software fallback); the overnight Filler converter can now encode on the GPU (NVENC/QSV/VAAPI) and falls back to libx264. See CHANGELOG.md.",
+  "changelog": "v1.9.0: First-Run Setup Wizard (ZIP/market lineup, filler health check, modern-hd/crt/hd-crt display profile), free NOAA/NWS Local Weather bumper & Local on the 8s channel (api.weather.gov, no API key), rolling Prevue / TV Guide channel, per-channel multi-audio/subtitle language & year-range filtering, and opt-in CEA-608 closed-caption pass-through (-a53cc 1). See CHANGELOG.md.",
   "assets": {
     "thumbnail16x9": "https://raw.githubusercontent.com/crazyp83/emby-right-back/main/meta/assets/thumbnail-16x9.png",
     "previewImages": [
@@ -28,7 +28,7 @@
     "_note": "The 16:9 thumbnail and preview screenshots live in meta/assets/ and are ready to upload to plugins.emby.tv."
   },
   "download": {
-    "url": "https://github.com/crazyp83/emby-right-back/releases/download/v1.8.0/RightBack.Emby.dll",
-    "_note": "Published when the v1.7.0 GitHub Release is created. The catalog hosts the uploaded DLL itself; this URL is for manual installs."
+    "url": "https://github.com/crazyp83/emby-right-back/releases/download/v1.9.0/RightBack.Emby.dll",
+    "_note": "Published when the v1.9.0 GitHub Release is created. The catalog hosts the uploaded DLL itself; this URL is for manual installs."
   }
 }

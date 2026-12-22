@@ -34,6 +34,7 @@ namespace RightBack.Emby.LiveTv
         private readonly ChannelBugConfig _bug;
         private readonly HdCrtSettings _hdCrt;
         private readonly FillerLoudnessSettings _fillerLoudness;
+        private readonly LiveTvTrackOptions _trackOptions;
 
         private HardwareAccelResolution _hwAccel;
         private int _index;
@@ -56,11 +57,13 @@ namespace RightBack.Emby.LiveTv
             HardwareAccelResolution hwAccel = null,
             ChannelBugConfig bug = null,
             HdCrtSettings hdCrt = null,
-            FillerLoudnessSettings fillerLoudness = null)
+            FillerLoudnessSettings fillerLoudness = null,
+            LiveTvTrackOptions trackOptions = null)
         {
             _profile = profile;
             _hdCrt = hdCrt ?? HdCrtSettings.Default;
             _fillerLoudness = fillerLoudness ?? FillerLoudnessSettings.Default;
+            _trackOptions = trackOptions ?? LiveTvTrackOptions.Default;
             _hwAccel = hwAccel ?? HardwareAccelResolution.SoftwareDefault;
             _bug = bug;
             _queue = plan.Queue ?? new List<BroadcastSegment>();
@@ -169,7 +172,7 @@ namespace RightBack.Emby.LiveTv
             {
                 int i = _index++;
                 var seg = _queue[i];
-                if (seg == null || string.IsNullOrEmpty(seg.MediaPath) || !File.Exists(seg.MediaPath))
+                if (seg == null || (!seg.IsSynthetic && (string.IsNullOrEmpty(seg.MediaPath) || !File.Exists(seg.MediaPath))))
                 {
                     _failedInARow++;
                     continue;
@@ -197,18 +200,21 @@ namespace RightBack.Emby.LiveTv
 
         private bool StartProcess(BroadcastSegment seg, double seek, double duration)
         {
-            var args = LiveTvFfmpegArgs.BuildSegmentArguments(
-                seg.MediaPath,
-                seek,
-                duration,
-                _timeline,
-                _profile,
-                _hwAccel,
-                _bug,
-                seg.Kind,
-                File.Exists,
-                _hdCrt,
-                _fillerLoudness);
+            var args = seg.IsSynthetic
+                ? seg.SyntheticFfmpegArgs
+                : LiveTvFfmpegArgs.BuildSegmentArguments(
+                    seg.MediaPath,
+                    seek,
+                    duration,
+                    _timeline,
+                    _profile,
+                    _hwAccel,
+                    _bug,
+                    seg.Kind,
+                    File.Exists,
+                    _hdCrt,
+                    _fillerLoudness,
+                    _trackOptions);
 
             var psi = new ProcessStartInfo
             {

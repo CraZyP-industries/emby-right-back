@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.9.0
+
+### Added
+- **First-Run Setup Wizard (Onboarding).** Host-free `SetupWizardPlanner` in `RightBack.Core`, Emby endpoints `GET /RightBack/SetupWizard/Status` and `POST /RightBack/SetupWizard/Apply`, and a guided 4-step Setup Wizard banner/panel at the top of the Emby settings page (ZIP & market lineup, Filler pool check, display profile `modern-hd` / `sd-crt` / `hd-crt` / `mixed`, safe channel merge).
+- **Free NOAA/NWS Local Weather & "Local on the 8s" Channel.** Built-in US ZIP coordinate lookup and `LocalWeatherService` (`api.weather.gov`, no API key, 30-minute cache, offline/non-US graceful fallback), `GET /RightBack/Weather/Current`, and retro `WeatherSlideRenderer` supporting short weather bumpers and the optional `weather-local` virtual channel (default slot `36`, auto-shifted on conflict).
+- **Rolling TV Guide / Prevue Channel.** Synthetic `tv-guide` virtual channel (default slot `99`, auto-shifted on conflict) wired into `Channels`, `channels.m3u`, `guide.xml`, MPEG-TS, and HLS, rendering live "Now & Next" listings across enabled WBRB channels for Default, `?profile=crt`, and `?profile=hd-crt`.
+- **Multi-Audio, Subtitle Selection & Date-Range Content Filtering.** Added `PreferredAudioLanguage`, `PreferredSubtitleLanguage`, `BurnInSubtitles`, `MinYear`, and `MaxYear` to `VirtualChannelDefinition`, `ChannelContentFilter`, `ChannelPackExchange`, and `LiveTvFfmpegArgs` (using ffmpeg's safe optional `-map 0:a:m:language:<lang>:? -map 0:a:0?` fallback).
+- **CEA-608 Closed-Caption Pass-Through (opt-in).** Added `EnableClosedCaptions608` (default `false`) and `ClosedCaptionArgs` to pass through ATSC A/53 closed-caption SEI data (`-a53cc 1` on `libx264`/NVENC) and preserve caption/subtitle tracks or sidecar `.srt`/`.scc` streams in MPEG-TS.
+- **Verification.** 1,215 xUnit tests passing (12 new in `V190WizardWeatherCrtTests`), including real `ffmpeg` MPEG-TS render checks for the TV Guide grid, Weather card, multi-audio fallback, and `-a53cc 1`.
+
 ## 1.8.0
 
 ### Added
