@@ -532,5 +532,33 @@ namespace RightBack.Emby
 
         /// <summary>v1.9.0: opt-in ATSC A/53 CEA-608/708 closed-caption pass-through (-a53cc 1 on libx264/NVENC + caption stream copy). Default false.</summary>
         public bool EnableClosedCaptions608 { get; set; } = false;
+
+        // ---- v1.9.1: OSD Theme & Era-Authentic Weather Channel Themes ----
+
+        private string _osdTheme = RightBack.Core.Weather.WeatherChannelThemeResolver.DefaultOsdTheme;
+
+        /// <summary>v1.9.1: selected OSD visual era theme (80s-crt, 90s-cable, 2000s-digital, modern-hd, monochrome). Default 90s-cable.</summary>
+        public string OsdTheme
+        {
+            get { return _osdTheme; }
+            set { _osdTheme = RightBack.Core.Weather.WeatherChannelThemeResolver.NormalizeOsdTheme(value); }
+        }
+
+        private string _weatherThemeMode = RightBack.Core.Weather.WeatherChannelThemeResolver.ModeAuto;
+
+        /// <summary>v1.9.1: Weather Channel era theme mode ("auto" follows OsdTheme, or explicit weatherstar-3000, weatherstar-4000, intellistar, modern-hd).</summary>
+        public string WeatherThemeMode
+        {
+            get { return _weatherThemeMode; }
+            set { _weatherThemeMode = RightBack.Core.Weather.WeatherChannelThemeResolver.NormalizeWeatherThemeMode(value); }
+        }
+
+        /// <summary>v1.9.1: resolves the active Weather Channel era theme from WeatherThemeMode + OsdTheme (with optional request overrides).</summary>
+        public RightBack.Core.Weather.WeatherChannelThemeDefinition GetResolvedWeatherTheme(string overrideMode = null, string overrideOsdTheme = null)
+        {
+            return RightBack.Core.Weather.WeatherChannelThemeResolver.Resolve(
+                string.IsNullOrWhiteSpace(overrideMode) ? WeatherThemeMode : overrideMode,
+                string.IsNullOrWhiteSpace(overrideOsdTheme) ? OsdTheme : overrideOsdTheme);
+        }
     }
 }

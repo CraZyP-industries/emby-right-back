@@ -8,7 +8,7 @@ namespace RightBack.Core.Weather
 {
     /// <summary>
     /// Builds retro "Local on the 8s" weather card text and self-contained ffmpeg lavfi MPEG-TS command lines
-    /// for both short weather bumpers and the dedicated Local Weather channel (v1.9.0).
+    /// for both short weather bumpers and the dedicated Local Weather channel (v1.9.0; era themes added v1.9.1).
     /// </summary>
     public static class WeatherSlideRenderer
     {
@@ -37,9 +37,13 @@ namespace RightBack.Core.Weather
             };
         }
 
-        /// <summary>Formats human-readable "Local on the 8s" card lines from a <see cref="LocalWeatherSnapshot"/>.</summary>
-        public static List<string> BuildCardLines(LocalWeatherSnapshot snapshot, DateTime localNow)
+        /// <summary>Formats human-readable Weather Channel card lines from a <see cref="LocalWeatherSnapshot"/>.</summary>
+        public static List<string> BuildCardLines(
+            LocalWeatherSnapshot snapshot,
+            DateTime localNow,
+            WeatherChannelThemeDefinition theme = null)
         {
+            var activeTheme = theme ?? WeatherChannelThemeResolver.Default;
             var lines = new List<string>();
             var loc = snapshot != null && !string.IsNullOrWhiteSpace(snapshot.LocationLabel)
                 ? snapshot.LocationLabel.Trim()
@@ -48,7 +52,10 @@ namespace RightBack.Core.Weather
                 ? " (" + snapshot.ZipCode.Trim() + ")"
                 : string.Empty;
 
-            lines.Add("LOCAL ON THE 8s  -  " + loc.ToUpperInvariant() + zipPart);
+            var banner = string.IsNullOrWhiteSpace(activeTheme.BannerTitle)
+                ? "LOCAL ON THE 8s"
+                : activeTheme.BannerTitle.Trim();
+            lines.Add(banner + "  -  " + loc.ToUpperInvariant() + zipPart);
             lines.Add("UPDATED " + localNow.ToString("ddd MMM d  h:mm tt", CultureInfo.InvariantCulture).ToUpperInvariant());
 
             if (snapshot == null || !snapshot.CurrentTemperature.HasValue)
@@ -84,8 +91,9 @@ namespace RightBack.Core.Weather
         }
 
         /// <summary>
-        /// Builds an ffmpeg command line that renders a retro "Local on the 8s" MPEG-TS video + silent AAC stream.
-        /// Supports Default (1280x720), CRT NTSC (720x480 4:3 SAR 8:9 29.97 fps), and HD CRT (1080i/720p/480p).
+        /// Builds an ffmpeg command line that renders an era-themed Weather Channel MPEG-TS video + silent AAC stream.
+        /// Supports Default (1280x720), CRT NTSC (720x480 4:3 SAR 8:9 29.97 fps), and HD CRT (1080i/720p/480p),
+        /// plus WeatherStar 3000 (1980s), WeatherStar 4000 (1990s), IntelliStar (2000s), and Modern HD palettes.
         /// </summary>
         public static string BuildWeatherStreamArguments(
             LocalWeatherSnapshot snapshot,
@@ -94,11 +102,13 @@ namespace RightBack.Core.Weather
             double timelineOffsetSeconds = 0,
             LiveTvStreamProfile profile = LiveTvStreamProfile.Default,
             HdCrtSettings hdCrt = null,
-            string fontFile = null)
+            string fontFile = null,
+            WeatherChannelThemeDefinition theme = null)
         {
             var ci = CultureInfo.InvariantCulture;
             double dur = Math.Max(1.0, durationSeconds);
-            var lines = BuildCardLines(snapshot, localNow);
+            var activeTheme = theme ?? snapshot?.WeatherTheme ?? WeatherChannelThemeResolver.Default;
+            var lines = BuildCardLines(snapshot, localNow, activeTheme);
 
             int width = 1280;
             int height = 720;
@@ -117,19 +127,52 @@ namespace RightBack.Core.Weather
                 height = HdCrtProfile.Height(hdCrt.Mode);
             }
 
+            string bgHex = SafeHex(activeTheme.BackgroundHex, "#0b2d6b");
+            string headerHex = SafeHex(activeTheme.HeaderHex, "#16468c");
+            string accentHex = SafeHex(activeTheme.AccentHex, "#f5c518");
+            string secondaryHex = SafeHex(activeTheme.SecondaryAccentHex, accentHex);
+            string footerHex = SafeHex(activeTheme.FooterHex, "#071a40");
+            string cardHex = SafeHex(activeTheme.CardPanelHex, "#143e82");
+            string titleHex = SafeHex(activeTheme.TitleTextHex, "#f5c518");
+            string bodyHex = SafeHex(activeTheme.BodyTextHex, "#ffffff");
+            string rowHex = SafeHex(activeTheme.RowTextHex, "#e8f1ff");
+            string footerTextHex = SafeHex(activeTheme.FooterTextHex, "#b8d4ff");
+            string layout = (activeTheme.LayoutStyle ?? "ws4000").Trim().ToLowerInvariant();
+
             var vf = new StringBuilder();
             int headerH = (int)(height * 0.14);
-            int footerH = (int)(height * 0.08);
-            vf.Append("drawbox=x=0:y=0:w=").Append(width).Append(":h=").Append(headerH).Append(":color=#163b7a@1.0:t=fill");
-            vf.Append(",drawbox=x=0:y=").Append(headerH).Append(":w=").Append(width).Append(":h=4:color=#f2b705@1.0:t=fill");
-            vf.Append(",drawbox=x=0:y=").Append(height - footerH).Append(":w=").Append(width).Append(":h=").Append(footerH).Append(":color=#071633@1.0:t=fill");
+            int footerH = (int)(height * (layout == "intellistar" ? 0.11 : 0.08));
+
+            // Header bar + era-specific accent framing.
+            vf.Append("drawbox=x=0:y=0:w=").Append(width).Append(":h=").Append(headerH).Append(":color=").Append(headerHex).Append("@1.0:t=fill");
+            vf.Append(",drawbox=x=0:y=").Append(headerH).Append(":w=").Append(width).Append(":h=4:color=").Append(accentHex).Append("@1.0:t=fill");
+
+            if (layout == "ws3000")
+            {
+                // 1980s WeatherStar 3000: classic double-rule retro border + ticker divider.
+                vf.Append(",drawbox=x=0:y=").Append(headerH + 6).Append(":w=").Append(width).Append(":h=2:color=").Append(secondaryHex).Append("@0.85:t=fill");
+                vf.Append(",drawbox=x=0:y=").Append(height - footerH - 3).Append(":w=").Append(width).Append(":h=3:color=").Append(accentHex).Append("@1.0:t=fill");
+            }
+            else if (layout == "intellistar")
+            {
+                // 2000s IntelliStar: sleek broadcast lower-third accent stripe.
+                vf.Append(",drawbox=x=0:y=").Append(height - footerH - 4).Append(":w=").Append(width).Append(":h=4:color=").Append(secondaryHex).Append("@0.95:t=fill");
+            }
+            else if (layout == "ws4000")
+            {
+                // 1990s WeatherStar 4000: subtle secondary cobalt rule above the footer.
+                vf.Append(",drawbox=x=0:y=").Append(height - footerH - 2).Append(":w=").Append(width).Append(":h=2:color=").Append(secondaryHex).Append("@0.9:t=fill");
+            }
+
+            // Footer bar.
+            vf.Append(",drawbox=x=0:y=").Append(height - footerH).Append(":w=").Append(width).Append(":h=").Append(footerH).Append(":color=").Append(footerHex).Append("@1.0:t=fill");
 
             string fontOpt = string.IsNullOrWhiteSpace(fontFile)
                 ? string.Empty
                 : "fontfile='" + EscapeDrawtextValue(fontFile) + "':";
 
             int padX = (int)(width * 0.045);
-            int titleSize = Math.Max(18, (int)(height * 0.046));
+            int titleSize = Math.Max(18, (int)(height * 0.044));
             int subSize = Math.Max(14, (int)(height * 0.030));
             int bodySize = Math.Max(16, (int)(height * 0.036));
             int rowSize = Math.Max(14, (int)(height * 0.031));
@@ -138,15 +181,15 @@ namespace RightBack.Core.Weather
             {
                 vf.Append(",drawtext=").Append(fontOpt)
                   .Append("text='").Append(EscapeDrawtextText(lines[0])).Append("'")
-                  .Append(":x=").Append(padX).Append(":y=").Append((int)(headerH * 0.24))
-                  .Append(":fontsize=").Append(titleSize).Append(":fontcolor=#ffd54f");
+                  .Append(":x=").Append(padX).Append(":y=").Append((int)(headerH * 0.25))
+                  .Append(":fontsize=").Append(titleSize).Append(":fontcolor=").Append(titleHex);
             }
             if (lines.Count > 1)
             {
                 vf.Append(",drawtext=").Append(fontOpt)
                   .Append("text='").Append(EscapeDrawtextText(lines[1])).Append("'")
                   .Append(":x=").Append(padX).Append(":y=").Append(height - footerH + (int)(footerH * 0.28))
-                  .Append(":fontsize=").Append(subSize).Append(":fontcolor=#b8d4ff");
+                  .Append(":fontsize=").Append(subSize).Append(":fontcolor=").Append(footerTextHex);
             }
             if (lines.Count > 2)
             {
@@ -154,11 +197,18 @@ namespace RightBack.Core.Weather
                 int boxH = (int)(height * 0.14);
                 vf.Append(",drawbox=x=").Append(padX - 10).Append(":y=").Append(boxY)
                   .Append(":w=").Append(width - (padX - 10) * 2).Append(":h=").Append(boxH)
-                  .Append(":color=#112d60@0.92:t=fill");
+                  .Append(":color=").Append(cardHex).Append("@0.92:t=fill");
+                if (layout == "modern-hd" || layout == "intellistar")
+                {
+                    // Left accent stripe on current conditions card.
+                    vf.Append(",drawbox=x=").Append(padX - 10).Append(":y=").Append(boxY)
+                      .Append(":w=6:h=").Append(boxH)
+                      .Append(":color=").Append(accentHex).Append("@1.0:t=fill");
+                }
                 vf.Append(",drawtext=").Append(fontOpt)
                   .Append("text='").Append(EscapeDrawtextText(lines[2])).Append("'")
                   .Append(":x=").Append(padX + 8).Append(":y=").Append(boxY + (int)(boxH * 0.30))
-                  .Append(":fontsize=").Append(bodySize).Append(":fontcolor=white");
+                  .Append(":fontsize=").Append(bodySize).Append(":fontcolor=").Append(bodyHex);
             }
 
             int yStart = headerH + (int)(height * 0.24);
@@ -170,7 +220,7 @@ namespace RightBack.Core.Weather
                 vf.Append(",drawtext=").Append(fontOpt)
                   .Append("text='").Append(EscapeDrawtextText(lines[i])).Append("'")
                   .Append(":x=").Append(padX).Append(":y=").Append(y)
-                  .Append(":fontsize=").Append(rowSize).Append(":fontcolor=#e8f1ff");
+                  .Append(":fontsize=").Append(rowSize).Append(":fontcolor=").Append(rowHex);
             }
 
             if (crt)
@@ -188,7 +238,7 @@ namespace RightBack.Core.Weather
 
             var sb = new StringBuilder();
             sb.Append("-hide_banner -nostdin -nostats -loglevel error");
-            sb.Append(" -f lavfi -i \"color=c=#0b2249:s=").Append(width).Append('x').Append(height).Append(":r=30000/1001:d=").Append(dur.ToString("0.###", ci)).Append('"');
+            sb.Append(" -f lavfi -i \"color=c=").Append(bgHex).Append(":s=").Append(width).Append('x').Append(height).Append(":r=30000/1001:d=").Append(dur.ToString("0.###", ci)).Append('"');
             sb.Append(" -f lavfi -i \"anullsrc=channel_layout=stereo:sample_rate=48000\"");
             sb.Append(" -t ").Append(dur.ToString("0.###", ci));
             sb.Append(" -map 0:v:0 -map 1:a:0 -threads 2");
@@ -222,6 +272,14 @@ namespace RightBack.Core.Weather
             sb.Append(" -sdt_period ").Append(LiveTvFfmpegArgs.PatPeriodSeconds.ToString("0.###", ci));
             sb.Append(" -f mpegts pipe:1");
             return sb.ToString();
+        }
+
+        private static string SafeHex(string hex, string fallback)
+        {
+            if (string.IsNullOrWhiteSpace(hex)) return fallback;
+            var t = hex.Trim();
+            if (t.Length == 7 && t[0] == '#') return t;
+            return fallback;
         }
 
         internal static string EscapeDrawtextText(string text)

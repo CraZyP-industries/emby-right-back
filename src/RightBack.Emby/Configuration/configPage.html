@@ -561,11 +561,31 @@
                     <div class="fieldDescription">Off by default. Uses api.weather.gov with a 30-minute cache and zero API keys.</div>
                 </div>
                 <div style="display: flex; flex-wrap: wrap; gap: 12px;">
-                    <div class="inputContainer" style="flex: 1 1 200px;">
+                    <div class="inputContainer" style="flex: 1 1 180px;">
                         <input is="emby-input" type="number" id="txtWeatherRefreshMinutes" label="Weather cache refresh (5-240 min)" min="5" max="240" />
                     </div>
-                    <div class="inputContainer" style="flex: 1 1 200px;">
+                    <div class="inputContainer" style="flex: 1 1 180px;">
                         <input is="emby-input" type="text" id="txtWeatherChannelNumber" label="Weather channel number (default 36)" />
+                    </div>
+                    <div class="selectContainer" style="flex: 1 1 200px;">
+                        <label class="selectLabel" for="selOsdTheme">OSD Theme</label>
+                        <select is="emby-select" id="selOsdTheme" class="emby-select-withcolor emby-select">
+                            <option value="80s-crt">1980s CRT (Retro)</option>
+                            <option value="90s-cable">1990s Classic Cable (Default)</option>
+                            <option value="2000s-digital">2000s Digital Cable</option>
+                            <option value="modern-hd">Modern HD</option>
+                            <option value="monochrome">Monochrome / Phosphor</option>
+                        </select>
+                    </div>
+                    <div class="selectContainer" style="flex: 1 1 220px;">
+                        <label class="selectLabel" for="selWeatherThemeMode">Weather Channel Era Theme</label>
+                        <select is="emby-select" id="selWeatherThemeMode" class="emby-select-withcolor emby-select">
+                            <option value="auto">Auto (Match Selected OSD Theme)</option>
+                            <option value="weatherstar-3000">1980s WeatherStar 3000</option>
+                            <option value="weatherstar-4000">1990s WeatherStar 4000</option>
+                            <option value="intellistar">2000s WeatherStar XL / IntelliStar</option>
+                            <option value="modern-hd">Modern HD Broadcast</option>
+                        </select>
                     </div>
                 </div>
                 <div class="checkboxContainer checkboxContainer-withDescription">

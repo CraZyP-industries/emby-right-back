@@ -1101,6 +1101,8 @@ define(['loading'], function (loading) {
         page.querySelector('#chkEnableWeatherChannel').checked = !!config.EnableWeatherChannel;
         page.querySelector('#txtWeatherChannelNumber').value = config.WeatherChannelNumber || '36';
         page.querySelector('#chkEnableWeatherBumpers').checked = !!config.EnableWeatherBumpers;
+                page.querySelector('#selOsdTheme').value = config.OsdTheme || '90s-cable';
+                page.querySelector('#selWeatherThemeMode').value = config.WeatherThemeMode || 'auto';
         page.querySelector('#chkEnableTvGuideChannel').checked = !!config.EnableTvGuideChannel;
         page.querySelector('#txtTvGuideChannelNumber').value = config.TvGuideChannelNumber || '99';
         page.querySelector('#txtTvGuideChannelName').value = config.TvGuideChannelName || 'TV Guide';
@@ -1323,6 +1325,8 @@ define(['loading'], function (loading) {
                 config.EnableWeatherChannel = page.querySelector('#chkEnableWeatherChannel').checked;
                 config.WeatherChannelNumber = (page.querySelector('#txtWeatherChannelNumber').value || '36').trim();
                 config.EnableWeatherBumpers = page.querySelector('#chkEnableWeatherBumpers').checked;
+                    config.OsdTheme = page.querySelector('#selOsdTheme').value || '90s-cable';
+                    config.WeatherThemeMode = page.querySelector('#selWeatherThemeMode').value || 'auto';
                 config.EnableTvGuideChannel = page.querySelector('#chkEnableTvGuideChannel').checked;
                 config.TvGuideChannelNumber = (page.querySelector('#txtTvGuideChannelNumber').value || '99').trim();
                 config.TvGuideChannelName = (page.querySelector('#txtTvGuideChannelName').value || 'TV Guide').trim();
@@ -1473,7 +1477,13 @@ define(['loading'], function (loading) {
             var statusEl = view.querySelector('#weatherPreviewStatus');
             statusEl.textContent = 'Fetching NOAA/NWS local forecast...';
             var zip = (view.querySelector('#txtDefaultZipCode').value || '').trim();
-            var url = ApiClient.getUrl('RightBack/Weather/Current' + (zip ? '?Zip=' + encodeURIComponent(zip) : ''));
+            var osd = view.querySelector('#selOsdTheme').value || '90s-cable';
+                    var wTheme = view.querySelector('#selWeatherThemeMode').value || 'auto';
+                    var qParts = [];
+                    if (zip) qParts.push('Zip=' + encodeURIComponent(zip));
+                    qParts.push('OsdTheme=' + encodeURIComponent(osd));
+                    qParts.push('Theme=' + encodeURIComponent(wTheme));
+                    var url = ApiClient.getUrl('RightBack/Weather/Current?' + qParts.join('&'));
             ApiClient.getJSON(url).then(function (snap) {
                 if (!snap) {
                     statusEl.textContent = 'No weather data returned.';
@@ -1484,9 +1494,11 @@ define(['loading'], function (loading) {
                 var unit = snap.temperatureUnit || snap.TemperatureUnit || 'F';
                 var cond = snap.shortConditions || snap.ShortConditions || '';
                 var msg = snap.statusMessage || snap.StatusMessage || '';
+                var themeObj = snap.weatherTheme || snap.WeatherTheme;
+                var themeLabel = themeObj ? (' [' + (themeObj.displayName || themeObj.DisplayName || themeObj.id || themeObj.Id) + ']') : '';
                 statusEl.textContent = (temp !== null && temp !== undefined)
-                    ? (label + ': ' + temp + '°' + unit + ' · ' + cond + ' (' + msg + ')')
-                    : (label + ': ' + msg);
+                    ? (label + ': ' + temp + '°' + unit + ' · ' + cond + themeLabel + ' (' + msg + ')')
+                    : (label + themeLabel + ': ' + msg);
             }).catch(function () {
                 statusEl.textContent = 'Could not reach /RightBack/Weather/Current.';
             });

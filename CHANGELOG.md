@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.9.1
+
+### Added
+- **In-memory single-flight cache + gzip compression for `/RightBack/Client/Lineup` & `/RightBack/Client/TopShelf`.** Host-free `ClientResponseCache` stores pre-serialized UTF-8 JSON and pre-compressed gzip bytes per cache key with a 30-second fresh TTL, 5-minute stale-while-revalidate background refresh, and single-flight deduplication on cold misses. Returns `Vary: Accept-Encoding`, `Cache-Control: private, max-age=15`, `X-Wbrb-Cache: HIT|STALE|MISS`, and `Content-Encoding: gzip` when the client sends `Accept-Encoding: gzip` (>80% smaller payloads for RightBack TV Apple TV startup). Automatically invalidated on plugin config save, stream health updates, Channel Pack import, and Setup Wizard apply, with background warmup support (`WarmClientCaches`).
+- **Era-authentic Weather Channel themes matched to the selected OSD theme.** Added `WeatherChannelThemeResolver` (`1980s WeatherStar 3000`, `1990s WeatherStar 4000`, `2000s WeatherStar XL / IntelliStar`, and `Modern HD Broadcast`), `OsdTheme` (`80s-crt`, `90s-cable`, `2000s-digital`, `modern-hd`, `monochrome`), and `WeatherThemeMode` (`auto` default follows `OsdTheme`, or manual era override). Wired into `WeatherSlideRenderer`, `GET /RightBack/Weather/Current` (`?OsdTheme=` / `?Theme=`), `ChannelPackExchange`, and the Emby settings UI.
+- **Verification.** 1,246 xUnit tests passing (31 new in `V191CacheGzipWeatherThemesTests`), including single-flight concurrency, stale-while-revalidate, >70% gzip compression parity, OSD-to-Weather-Channel theme mapping, and real `ffmpeg` MPEG-TS renders for WeatherStar 3000, WeatherStar 4000, and IntelliStar.
+
 ## 1.9.0
 
 ### Added

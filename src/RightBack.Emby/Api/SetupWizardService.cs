@@ -220,6 +220,7 @@ namespace RightBack.Emby.Api
             config.LiveTvChannelsJson = VirtualChannelStore.ToJson(merged);
             config.HasCompletedSetupWizard = request.MarkCompleted ?? true;
             plugin?.SaveConfiguration();
+                CombinedLiveTvService.ClientCache.InvalidateAll();
             Plugin.Instance?.DebugLog.Info("wizard", "Setup wizard applied: profile=" + rec.DisplayProfile + ", zip=" + (rec.ZipCode ?? "") + ", added=" + addedCount + ", total=" + merged.Count);
 
             return new SetupWizardApplyResultDto

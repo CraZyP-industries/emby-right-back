@@ -59,7 +59,9 @@ namespace RightBack.Emby.Api
                 EnableHolidayOverrides = config.EnableHolidayOverrides,
                 EnableFillerLoudnessNormalization = config.EnableFillerLoudnessNormalization,
                 FillerTargetLufs = config.FillerTargetLufs,
-                FillerVolumeDb = config.FillerVolumeDb
+                FillerVolumeDb = config.FillerVolumeDb,
+                OsdTheme = config.OsdTheme,
+                WeatherThemeMode = config.WeatherThemeMode
             };
             var version = typeof(Plugin).Assembly.GetName().Version.ToString(3);
             var pack = ChannelPackExchange.Export(channels, holidays, breakSettings, version, DateTime.UtcNow);
@@ -134,8 +136,11 @@ namespace RightBack.Emby.Api
                     config.EnableFillerLoudnessNormalization = bs.EnableFillerLoudnessNormalization;
                     config.FillerTargetLufs = bs.FillerTargetLufs;
                     config.FillerVolumeDb = bs.FillerVolumeDb;
+                    if (!string.IsNullOrWhiteSpace(bs.OsdTheme)) config.OsdTheme = bs.OsdTheme;
+                    if (!string.IsNullOrWhiteSpace(bs.WeatherThemeMode)) config.WeatherThemeMode = bs.WeatherThemeMode;
                 }
                 Plugin.Instance.SaveConfiguration();
+                CombinedLiveTvService.ClientCache.InvalidateAll();
                 Plugin.Instance.DebugLog.Info("channel-pack", "Imported channel pack (mode=" + mode + ", added=" + result.Added + ", updated=" + result.Updated + ", skipped=" + result.Skipped + ", total=" + result.ChannelsTotal + ")");
             }
 

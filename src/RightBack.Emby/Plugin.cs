@@ -22,6 +22,13 @@ namespace RightBack.Emby
 
         public static Plugin Instance { get; private set; }
 
+        /// <summary>v1.9.1: invalidate cached /RightBack/Client/* responses whenever plugin configuration is updated.</summary>
+        public override void UpdateConfiguration(BasePluginConfiguration configuration)
+        {
+            base.UpdateConfiguration(configuration);
+            Api.CombinedLiveTvService.ClientCache.InvalidateAll();
+        }
+
         public override string Name => "We'll Be Right Back";
 
         /// <summary>Plugin catalog metadata. Keep in sync with meta/emby-catalog-entry.json.</summary>
