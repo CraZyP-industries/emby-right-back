@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.7.1
+
+### Changed
+- **HD CRT: SD is scaled to fill by default.** `HdCrtAvoidUpscalingSd` now defaults to `false`. 4:3 SD shows and commercials are scaled cleanly to full height with pillarbox bars on 1080i and 720p HD CRTs (never stretched). Set it to `true` to keep SD at its own size. For an HD CRT that does its own upscaling, use the `480p` mode, which outputs true 480p. The settings page now shows the box unchecked unless it is explicitly on.
+
+### Added
+- **Embedded catalog thumbnail.** `Plugin` implements `IHasThumbImage` and returns the embedded 16:9 PNG (`meta/assets/thumbnail-16x9.png`) for the Emby Plugin Catalog and the server's plugin list.
+
 ## 1.7.0
 
 ### Added

@@ -22,6 +22,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\RightBack.Core\RightBack.Core.csproj" />
+    <ProjectReference Include="..\..\src\RightBack.Emby\RightBack.Emby.csproj" ReferenceOutputAssembly="false" />
+    <PackageReference Include="MediaBrowser.Server.Core" Version="4.8.11" />
   </ItemGroup>
 
 </Project>

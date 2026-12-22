@@ -24,10 +24,10 @@ namespace RightBack.Core.LiveTv
         public HdCrtResolutionMode Mode { get; set; } = HdCrtResolutionMode.P1080i;
 
         /// <summary>
-        /// When true (default) a standard-definition source (576 lines or fewer) is never scaled above its own size:
+        /// When true (off by default since v1.7.1) a standard-definition source (576 lines or fewer) is never scaled above its own size:
         /// it is centered with black borders inside the HD frame. HD sources are still fitted to the frame.
         /// </summary>
-        public bool AvoidUpscalingSd { get; set; } = true;
+        public bool AvoidUpscalingSd { get; set; } = false;
     }
 
     /// <summary>
