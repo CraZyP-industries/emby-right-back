@@ -74,6 +74,14 @@ namespace RightBack.Core.LiveTv
 
         [DataMember(Name = "fillerVolumeDb", Order = 14)]
         public double FillerVolumeDb { get; set; } = FillerLoudnessSettings.DefaultVolumeDb;
+
+        /// <summary>v1.9.1: selected OSD theme (e.g. 80s-crt, 90s-cable, 2000s-digital, modern-hd, monochrome).</summary>
+        [DataMember(Name = "osdTheme", Order = 15, EmitDefaultValue = false)]
+        public string OsdTheme { get; set; }
+
+        /// <summary>v1.9.1: Weather Channel era theme mode ("auto" or explicit weatherstar-3000/4000/intellistar/modern-hd).</summary>
+        [DataMember(Name = "weatherThemeMode", Order = 16, EmitDefaultValue = false)]
+        public string WeatherThemeMode { get; set; }
     }
 
     /// <summary>

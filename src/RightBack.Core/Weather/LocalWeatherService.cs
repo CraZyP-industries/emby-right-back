@@ -111,6 +111,10 @@ namespace RightBack.Core.Weather
 
         [DataMember(Name = "forecastPeriods")]
         public List<WeatherForecastPeriod> ForecastPeriods { get; set; } = new List<WeatherForecastPeriod>();
+
+        /// <summary>v1.9.1: resolved Weather Channel era theme matched to the selected OSD theme (or manual override).</summary>
+        [DataMember(Name = "weatherTheme", EmitDefaultValue = false)]
+        public WeatherChannelThemeDefinition WeatherTheme { get; set; }
     }
 
     /// <summary>
@@ -303,7 +307,7 @@ namespace RightBack.Core.Weather
     /// </summary>
     public sealed class LocalWeatherService
     {
-        public const string UserAgent = "EmbyRightBack/1.9.0 (https://github.com/crazyp83/emby-right-back)";
+        public const string UserAgent = "EmbyRightBack/1.9.1 (https://github.com/crazyp83/emby-right-back)";
         public const int DefaultRefreshMinutes = 30;
         public const int MinRefreshMinutes = 5;
         public const int MaxRefreshMinutes = 240;

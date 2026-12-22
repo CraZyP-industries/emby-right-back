@@ -108,7 +108,8 @@ namespace RightBack.Emby.LiveTv
                     config?.DefaultZipCode,
                     LocalWeatherService.ClampRefreshMinutes(config?.WeatherRefreshMinutes ?? LocalWeatherService.DefaultRefreshMinutes))
                     .GetAwaiter().GetResult();
-                ffmpegArgs = WeatherSlideRenderer.BuildWeatherStreamArguments(snap, localNow, segSeconds, 0, profile, hdCrt);
+                var weatherTheme = config != null ? config.GetResolvedWeatherTheme() : WeatherChannelThemeResolver.Default;
+                ffmpegArgs = WeatherSlideRenderer.BuildWeatherStreamArguments(snap, localNow, segSeconds, 0, profile, hdCrt, null, weatherTheme);
                 segTitle = "Local on the 8s Weather";
             }
             else
