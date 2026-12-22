@@ -4,6 +4,7 @@ using MediaBrowser.Common.Configuration;
 using MediaBrowser.Common.Plugins;
 using System.IO;
 using System.Collections.Generic;
+using MediaBrowser.Model.Drawing;
 using MediaBrowser.Model.Plugins;
 using MediaBrowser.Model.Serialization;
 using RightBack.Core.Diagnostics;
@@ -11,7 +12,7 @@ using RightBack.Core.Filler;
 
 namespace RightBack.Emby
 {
-    public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
+    public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages, IHasThumbImage
     {
         public Plugin(IApplicationPaths applicationPaths, IXmlSerializer xmlSerializer)
             : base(applicationPaths, xmlSerializer)
@@ -35,6 +36,17 @@ namespace RightBack.Emby
         public const string ProjectUrl = "https://github.com/crazyp83/emby-right-back";
 
         public override string Description => CatalogDescription;
+
+        /// <summary>Embedded resource name of the 16:9 catalog thumbnail (PNG).</summary>
+        public const string ThumbResourceName = "RightBack.Emby.thumb.png";
+
+        /// <summary>Plugin thumbnail shown in Emby's plugin list and catalog.</summary>
+        public Stream GetThumbImage()
+        {
+            return typeof(Plugin).Assembly.GetManifestResourceStream(ThumbResourceName);
+        }
+
+        public ImageFormat ThumbImageFormat => ImageFormat.Png;
 
         private readonly object _logSync = new object();
         private RollingDebugLog _debugLog;

@@ -969,7 +969,7 @@ define(['loading'], function (loading) {
         page.querySelector('#chkFillerConvertUseHardwareAccel').checked = config.FillerConvertUseHardwareAccel !== false;
         page.querySelector('#chkLiveTvEnableHardwareDecode').checked = config.LiveTvEnableHardwareDecode !== false;
         page.querySelector('#selHdCrtResolutionMode').value = config.HdCrtResolutionMode || '1080i';
-        page.querySelector('#chkHdCrtAvoidUpscalingSd').checked = config.HdCrtAvoidUpscalingSd !== false;
+        page.querySelector('#chkHdCrtAvoidUpscalingSd').checked = config.HdCrtAvoidUpscalingSd === true;
         page.querySelector('#selFillerConvertProfile').value = config.FillerConvertProfile || 'UniversalMp4';
         page.querySelector('#txtFillerConvertHour').value = config.FillerConvertHour;
         page.querySelector('#txtFillerQuarantineFolder').value = config.FillerQuarantineFolder || '';

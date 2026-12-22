@@ -209,7 +209,7 @@ See `release-pkg/INSTALL.txt` for details. `release-pkg/` is a local build folde
   | `720p` | 1280x720 16:9 progressive | 59.94 fps | Main L3.2 | about 5 Mbps |
   | `480p` | 720x480 progressive, 16:9 anamorphic (SAR 32:27) | 29.97 fps | Main L3.1 | about 3.5 Mbps |
 
-  Audio is AAC stereo 48 kHz at 192 kbps. 4:3 pictures are pillarboxed and never stretched. With `HdCrtAvoidUpscalingSd = true` (default), SD sources (576 lines or fewer) are never scaled above their own size: they are centered with black borders. Set it to `false` to scale SD up to fill the frame. Only the software encoder writes true interlaced 1080i; GPU encoders send 1080 at 29.97 fps progressive. `GET /RightBack/LiveTv/Channels` shows `HdCrtStreamPath` / `HdCrtStreamUrl`. The SD `?profile=crt` is unchanged.
+  Audio is AAC stereo 48 kHz at 192 kbps. 4:3 pictures are pillarboxed and never stretched. With `HdCrtAvoidUpscalingSd = false` (default since v1.7.1), 4:3 SD sources are scaled cleanly to full height with pillarbox bars on 1080i and 720p HD CRTs. Set it to `true` to keep SD sources (576 lines or fewer) at their own size, centered with black borders. If you want the HD CRT itself to do the upscaling, use the `480p` mode, which outputs true 480p. Only the software encoder writes true interlaced 1080i; GPU encoders send 1080 at 29.97 fps progressive. `GET /RightBack/LiveTv/Channels` shows `HdCrtStreamPath` / `HdCrtStreamUrl`. The SD `?profile=crt` is unchanged.
 
 ### Hardware-accelerated transcoding and on-screen channel bugs (v1.4.0)
 
@@ -245,7 +245,7 @@ See `release-pkg/INSTALL.txt` for details. `release-pkg/` is a local build folde
 - **Remote smoke test.** `scripts/live-emby-smoke.py` needs only Python 3. Put an Emby admin API key in `EMBY_API_KEY` and run it from any machine that can reach Emby:
 
 ```bash
-EMBY_API_KEY=... scripts/live-emby-smoke.py --base-url http://192.168.1.244:9096 --channel nickelodeon --expect-version 1.7.0.0
+EMBY_API_KEY=... scripts/live-emby-smoke.py --base-url http://192.168.1.244:9096 --channel nickelodeon --expect-version 1.7.1.0
 ```
 
   Options: `--base-url`, `--channel`, `--expect-version`, `--skip-crt`, `--json`, `--require-selftest`. It checks the plugin, HardwareAccel, Channels, Holidays, Client Lineup and TopShelf, the FieldStation42 export, the M3U and XMLTV feeds, a live HLS tune (segments, UTC timestamps, MPEG-TS sync bytes) and the CRT stream, then runs the server self test. It prints a pass / warn / fail table and exits 1 if any check failed. The two stream checks each take one stream slot for a few seconds. The key is only sent in the `X-Emby-Token` header and is never printed.
@@ -285,7 +285,7 @@ dotnet build -c Release
 dotnet test
 ```
 
-The test suite has 1171 xUnit tests in `tests/RightBack.Core.Tests`.
+The test suite has 1177 xUnit tests in `tests/RightBack.Core.Tests`.
 
 ## Roadmap
 

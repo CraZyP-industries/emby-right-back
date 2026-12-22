@@ -91,11 +91,11 @@ public class V170HdCrtAndGpuTests
     }
 
     [Fact]
-    public void DefaultSettings_Are1080i_AndAvoidUpscalingSd()
+    public void DefaultSettings_Are1080i_AndScaleSdToFill()
     {
         var s = new HdCrtSettings();
         Assert.Equal(HdCrtResolutionMode.P1080i, s.Mode);
-        Assert.True(s.AvoidUpscalingSd);
+        Assert.False(s.AvoidUpscalingSd);
         // No settings given: same as the defaults.
         var a = LiveTvFfmpegArgs.BuildSegmentArguments(Media, 0, 60, 0, LiveTvStreamProfile.HdCrt, null);
         Assert.Contains("pad=1920:1080:", a);
@@ -511,7 +511,7 @@ public class V170HdCrtAndGpuTests
         var cfg = Repo("src", "RightBack.Emby", "PluginConfiguration.cs");
         Assert.Contains("public string HdCrtResolutionMode", cfg);
         Assert.Contains("HdCrtProfile.ModeAuto1080i", cfg);
-        Assert.Contains("public bool HdCrtAvoidUpscalingSd { get; set; } = true;", cfg);
+        Assert.Contains("public bool HdCrtAvoidUpscalingSd { get; set; } = false;", cfg);
         Assert.Contains("public bool LiveTvEnableHardwareDecode { get; set; } = true;", cfg);
         Assert.Contains("public bool FillerConvertUseHardwareAccel { get; set; } = true;", cfg);
         Assert.Contains("HdCrtProfile.ParseMode(value)", cfg); // junk values normalise to 1080i
@@ -537,14 +537,14 @@ public class V170HdCrtAndGpuTests
     }
 
     [Fact]
-    public void VersionAndDocs_Are170()
+    public void VersionAndDocs_Are171()
     {
-        Assert.Equal(new Version(1, 7, 0, 0), typeof(HdCrtProfile).Assembly.GetName().Version);
+        Assert.Equal(new Version(1, 7, 1, 0), typeof(HdCrtProfile).Assembly.GetName().Version);
         var emby = Repo("src", "RightBack.Emby", "RightBack.Emby.csproj");
-        Assert.Contains("<Version>1.7.0</Version>", emby);
-        Assert.Contains("<AssemblyVersion>1.7.0.0</AssemblyVersion>", emby);
+        Assert.Contains("<Version>1.7.1</Version>", emby);
+        Assert.Contains("<AssemblyVersion>1.7.1.0</AssemblyVersion>", emby);
         var meta = Repo("meta", "emby-catalog-entry.json");
-        Assert.Contains("\"version\": \"1.7.0.0\"", meta);
+        Assert.Contains("\"version\": \"1.7.1.0\"", meta);
         Assert.Contains("hd-crt", meta);
         var readme = Repo("README.md");
         Assert.Contains("HdCrtResolutionMode", readme);

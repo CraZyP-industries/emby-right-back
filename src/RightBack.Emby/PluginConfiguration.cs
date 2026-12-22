@@ -266,8 +266,8 @@ namespace RightBack.Emby
             set { _hdCrtResolutionMode = RightBack.Core.LiveTv.HdCrtProfile.FormatMode(RightBack.Core.LiveTv.HdCrtProfile.ParseMode(value)); }
         }
 
-        /// <summary>v1.7.0: never scale a standard-definition source (576 lines or fewer) above its own size on ?profile=hd-crt. Default true.</summary>
-        public bool HdCrtAvoidUpscalingSd { get; set; } = true;
+        /// <summary>v1.7.0: never scale a standard-definition source (576 lines or fewer) above its own size on ?profile=hd-crt. Default false since v1.7.1 (4:3 SD is scaled cleanly to full height with pillarbox bars); turn on to keep SD at its own size.</summary>
+        public bool HdCrtAvoidUpscalingSd { get; set; } = false;
 
         /// <summary>v1.7.0: also decode Live TV video on the GPU (-hwaccel cuda / qsv / vaapi) when the effective hardware mode is NVENC, QSV or VAAPI. Falls back to software decode on failure. Default true.</summary>
         public bool LiveTvEnableHardwareDecode { get; set; } = true;
