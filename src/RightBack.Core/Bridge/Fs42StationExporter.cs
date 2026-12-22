@@ -37,7 +37,16 @@ namespace RightBack.Core.Bridge
         public ICollection<string> OnlyChannelIds { get; set; }
 
         /// <summary>Written into the files so a later sync knows WBRB made them.</summary>
-        public string GeneratorVersion { get; set; } = "1.6.0";
+        public string GeneratorVersion { get; set; } = "1.8.0";
+
+        /// <summary>v1.8.0: Base URL of this Emby server (e.g. "http://emby:8096") used when building FS42 streaming station HLS URLs.</summary>
+        public string EmbyBaseUrl { get; set; } = "http://localhost:8096";
+
+        /// <summary>v1.8.0: Optional Live TV stream profile query value for FS42 streaming stations (e.g. "crt", "hd-crt", or blank).</summary>
+        public string StreamProfile { get; set; } = "crt";
+
+        /// <summary>v1.8.0: Stream duration hint (minutes) written into FS42 streaming station config (default 30).</summary>
+        public int StreamDurationMinutes { get; set; } = 30;
     }
 
     /// <summary>One contiguous block of the exported weekly grid.</summary>
@@ -146,7 +155,21 @@ namespace RightBack.Core.Bridge
     {
         public static readonly string[] DayNames = { "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday" };
 
+        /// <summary>
+        /// v1.8.0: Builds FieldStation42 "streaming" station configs (network_type: "streaming", streams[].url pointing at
+        /// WBRB's HLS live.m3u8 endpoint). Matches FS42's current Station Config schema and Station Configuration API (:4242).
+        /// </summary>
+        public static Fs42ExportBundle BuildStreamingBundle(IEnumerable<VirtualChannelDefinition> channels, Fs42ExportOptions options, DateTime generatedUtc)
+        {
+            return BuildInternal(channels, options, generatedUtc, streaming: true);
+        }
+
         public static Fs42ExportBundle Build(IEnumerable<VirtualChannelDefinition> channels, Fs42ExportOptions options, DateTime generatedUtc)
+        {
+            return BuildInternal(channels, options, generatedUtc, streaming: false);
+        }
+
+        private static Fs42ExportBundle BuildInternal(IEnumerable<VirtualChannelDefinition> channels, Fs42ExportOptions options, DateTime generatedUtc, bool streaming)
         {
             options = options ?? new Fs42ExportOptions();
             var bundle = new Fs42ExportBundle { GeneratedUtc = generatedUtc, GeneratorVersion = options.GeneratorVersion };
@@ -165,7 +188,7 @@ namespace RightBack.Core.Bridge
                     {
                         continue;
                     }
-                    var file = BuildStation(c, options);
+                    var file = streaming ? BuildStreamingStation(c, options) : BuildStation(c, options);
                     // Channel numbers must be unique in FieldStation42.
                     int number = file.ChannelNumber;
                     if (number <= 0)
@@ -216,6 +239,46 @@ namespace RightBack.Core.Bridge
             meta.Add("contentFolders", Fs42Json.StringList(file.ContentFolders));
             root.Add(Fs42ConfSync.MarkerKey, meta);
             return root;
+        }
+
+        public static string BuildStreamingHlsUrl(string embyBaseUrl, string channelId, string streamProfile)
+        {
+            var baseUrl = (embyBaseUrl ?? string.Empty).Trim();
+            while (baseUrl.EndsWith("/", StringComparison.Ordinal))
+            {
+                baseUrl = baseUrl.Substring(0, baseUrl.Length - 1);
+            }
+            if (baseUrl.Length == 0)
+            {
+                baseUrl = "http://localhost:8096";
+            }
+            var profile = LiveTvFfmpegArgs.ParseProfile(streamProfile);
+            var query = LiveTvFfmpegArgs.ProfileQueryValue(profile);
+            var path = LiveTvHls.BuildPlaylistPath(channelId ?? string.Empty);
+            return string.IsNullOrEmpty(query) ? baseUrl + path : baseUrl + path + "?profile=" + query;
+        }
+
+        private static Fs42StationFile BuildStreamingStation(VirtualChannelDefinition c, Fs42ExportOptions options)
+        {
+            var file = new Fs42StationFile { ChannelId = c.Id, ChannelName = c.Name ?? c.Id };
+            string slug = VirtualChannelStore.Slug(c.Id) ?? "channel";
+            file.FileName = slug + ".json";
+            int major;
+            file.ChannelNumber = VirtualChannelNumbering.TryParseMajor(c.Number, out major) && major > 0 ? major : 0;
+
+            var conf = new Fs42Json.Obj();
+            conf.Add("network_name", c.Name ?? c.Id);
+            conf.Add("channel_number", file.ChannelNumber);
+            conf.Add("network_type", "streaming");
+
+            var streamObj = new Fs42Json.Obj();
+            streamObj.Add("url", BuildStreamingHlsUrl(options.EmbyBaseUrl, c.Id, options.StreamProfile));
+            streamObj.Add("duration", Math.Max(1, options.StreamDurationMinutes <= 0 ? 30 : options.StreamDurationMinutes));
+            streamObj.Add("title", c.Name ?? c.Id);
+            conf.Add("streams", new List<object> { streamObj });
+
+            file.Config = conf;
+            return file;
         }
 
         private static Fs42StationFile BuildStation(VirtualChannelDefinition c, Fs42ExportOptions options)

@@ -399,7 +399,7 @@ namespace RightBack.Emby.Api
                 var token = Request?.CancellationToken ?? CancellationToken.None;
                 var profile = LiveTvFfmpegArgs.ParseProfile(request.Profile);
                 Plugin.Instance?.DebugLog.Info("livetv", "Live stream started on " + channel.Id + (profile == LiveTvStreamProfile.CrtNtsc ? " [crt]" : profile == LiveTvStreamProfile.HdCrt ? " [hd-crt " + HdCrtProfile.FormatMode(config.GetHdCrtSettings().Mode) + "]" : "") + " [" + HardwareAccelPlanner.FormatMode(hwAccel.EffectiveMode) + (hwAccel.EnableHardwareDecode ? "+hwdec" : "") + (channel.HasBug ? "+bug" : "") + "] at " + plan.SeekSeconds.ToString("0.###", CultureInfo.InvariantCulture) + "s into " + plan.CurrentSegment.Kind);
-                var stream = new LiveTvMpegTsStream(plan, ffmpeg, token, release, Plugin.Instance?.DebugLog, profile, hwAccel, channel.Bug, config.GetHdCrtSettings());
+                var stream = new LiveTvMpegTsStream(plan, ffmpeg, token, release, Plugin.Instance?.DebugLog, profile, hwAccel, channel.Bug, config.GetHdCrtSettings(), config.GetFillerLoudnessSettings());
                 return new StreamingHttpResult(stream, "video/mp2t", 200, flushEachChunk: true);
             }
             catch (Exception ex)

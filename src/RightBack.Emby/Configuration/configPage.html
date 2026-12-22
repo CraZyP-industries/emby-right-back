@@ -101,6 +101,31 @@
                     <div class="fieldDescription">On by default. Uses NVENC, QSV or VAAPI (the mode set under Live TV hardware acceleration) and falls back to CPU libx264 when there is no GPU or the GPU encode fails. Clips are never upscaled.</div>
                 </div>
 
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableFillerLoudnessNormalization" />
+                        <span>Normalize filler loudness in Live TV streams (EBU R128 loudnorm)</span>
+                    </label>
+                    <div class="fieldDescription">On by default. Keeps commercials, bumpers, idents, and sign-offs at a steady volume without touching main show audio.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" step="0.5" id="txtFillerTargetLufs" label="Filler loudness target in LUFS (-30 to -10, default -16)" min="-30" max="-10" />
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" step="0.5" id="txtFillerVolumeDb" label="Extra filler volume trim in dB (-12 to +6, default -2)" min="-12" max="6" />
+                    <div class="fieldDescription">Applied only to Live TV filler segments so loud 80s/90s commercials sit slightly softer than shows. Set to 0 for no extra trim.</div>
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkFillerConvertNormalizeAudio" />
+                        <span>Normalize audio when the overnight Filler converter re-encodes a clip</span>
+                    </label>
+                    <div class="fieldDescription">On by default. Applies loudnorm when audio is already being re-encoded; never forces remux-only clips to re-encode.</div>
+                </div>
+
                 <div class="inputContainer">
                     <input is="emby-input" type="number" id="txtFillerConvertMaxItemsPerRun" label="Filler conversions per overnight run (0-500)" min="0" max="500" />
                 </div>
@@ -346,16 +371,57 @@
                         <option value="60">60 minutes</option>
                     </select>
                 </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtFs42ApiBaseUrl" label="FieldStation42 Station API URL (optional, e.g. http://localhost:4242)" />
+                    <div class="fieldDescription">Optional. Used by Push to Station API to create/update FS42 streaming stations directly over HTTP.</div>
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="password" id="txtFs42ApiKey" label="FieldStation42 Station API key (X-API-Key, optional)" autocomplete="off" />
+                    <div class="fieldDescription">Sent only in the X-API-Key header to your local FieldStation42 server. Never logged or exported in channel packs.</div>
+                </div>
                 <div style="display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0;">
-                    <button is="emby-button" type="button" class="raised" id="btnFs42Preview"><span>Preview FieldStation42 Configs</span></button>
-                    <button is="emby-button" type="button" class="raised" id="btnFs42DryRun"><span>Sync (Dry Run)</span></button>
-                    <button is="emby-button" type="button" class="raised" id="btnFs42Write"><span>Sync (Write Files)</span></button>
+                    <button is="emby-button" type="button" class="raised" id="btnFs42Preview"><span>Preview Standard Configs</span></button>
+                    <button is="emby-button" type="button" class="raised" id="btnFs42StreamingPreview"><span>Preview Streaming Stations</span></button>
+                    <button is="emby-button" type="button" class="raised" id="btnFs42DryRun"><span>Sync Files (Dry Run)</span></button>
+                    <button is="emby-button" type="button" class="raised" id="btnFs42Write"><span>Sync Files (Write)</span></button>
+                    <button is="emby-button" type="button" class="raised" id="btnFs42PushDryRun"><span>Push to Station API (Dry Run)</span></button>
+                    <button is="emby-button" type="button" class="raised" id="btnFs42PushLive"><span>Push to Station API</span></button>
                 </div>
                 <div id="fs42Status" class="fieldDescription" style="margin: 6px 0;"></div>
                 <div class="inputContainer">
                     <textarea is="emby-textarea" id="txtFs42Preview" label="Preview / sync result" rows="10" readonly></textarea>
                 </div>
                 <div class="fieldDescription">Single station file download (add <code>?File=nickelodeon.json</code>): <code id="lnkFs42Download"></code></div>
+
+                <h3>Channel Pack Export &amp; Import</h3>
+                <div class="fieldDescription">Export your channels, dayparts, holiday presets, and break/loudness settings as a portable JSON Channel Pack (no API keys or server secrets are ever included). Import safely with a dry-run preview before applying.</div>
+                <div style="display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0;">
+                    <button is="emby-button" type="button" class="raised" id="btnChannelPackExport"><span>Export Channel Pack (.json)</span></button>
+                </div>
+                <div class="selectContainer">
+                    <select is="emby-select" id="selChannelPackMode" label="Import mode">
+                        <option value="merge">Merge (keep existing channels, update matching IDs, skip channel number collisions)</option>
+                        <option value="replace">Replace (replace channels and holidays with the imported pack)</option>
+                    </select>
+                </div>
+                <div class="inputContainer">
+                    <textarea is="emby-textarea" id="txtChannelPackImportJson" label="Channel Pack JSON to import" rows="6"></textarea>
+                </div>
+                <div style="display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0;">
+                    <button is="emby-button" type="button" class="raised" id="btnChannelPackPreview"><span>Preview Import (Dry Run)</span></button>
+                    <button is="emby-button" type="button" class="raised" id="btnChannelPackApply"><span>Apply Channel Pack Import</span></button>
+                </div>
+                <div id="channelPackStatus" class="fieldDescription" style="margin: 6px 0;"></div>
+
+                <h3>Break-Pacing &amp; Dead-Air Audit</h3>
+                <div class="fieldDescription">Checks every enabled virtual channel for empty program pools, thin filler pools, long unbroken runs without break marks, and potential dead-air gaps.</div>
+                <div style="display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0;">
+                    <button is="emby-button" type="button" class="raised" id="btnBreakAuditRun"><span>Run Break-Pacing Audit</span></button>
+                </div>
+                <div id="breakAuditStatus" class="fieldDescription" style="margin: 6px 0;"></div>
+                <div class="inputContainer">
+                    <textarea is="emby-textarea" id="txtBreakAuditResult" label="Break-pacing audit result" rows="6" readonly></textarea>
+                </div>
 
                 <h3>Curated FAST / IPTV Catalog (opt-in)</h3>
                 <div class="fieldDescription">Pick any free legal US FAST/IPTV sources to serve through the renumbering proxy (channels 1-99 stay reserved for locals). Nothing is enabled on fresh installs, and custom JSON entries above always take precedence for the same ID.</div>

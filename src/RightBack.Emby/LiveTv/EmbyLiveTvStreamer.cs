@@ -33,6 +33,7 @@ namespace RightBack.Emby.LiveTv
         private readonly LiveTvStreamProfile _profile;
         private readonly ChannelBugConfig _bug;
         private readonly HdCrtSettings _hdCrt;
+        private readonly FillerLoudnessSettings _fillerLoudness;
 
         private HardwareAccelResolution _hwAccel;
         private int _index;
@@ -54,10 +55,12 @@ namespace RightBack.Emby.LiveTv
             LiveTvStreamProfile profile = LiveTvStreamProfile.Default,
             HardwareAccelResolution hwAccel = null,
             ChannelBugConfig bug = null,
-            HdCrtSettings hdCrt = null)
+            HdCrtSettings hdCrt = null,
+            FillerLoudnessSettings fillerLoudness = null)
         {
             _profile = profile;
             _hdCrt = hdCrt ?? HdCrtSettings.Default;
+            _fillerLoudness = fillerLoudness ?? FillerLoudnessSettings.Default;
             _hwAccel = hwAccel ?? HardwareAccelResolution.SoftwareDefault;
             _bug = bug;
             _queue = plan.Queue ?? new List<BroadcastSegment>();
@@ -204,7 +207,8 @@ namespace RightBack.Emby.LiveTv
                 _bug,
                 seg.Kind,
                 File.Exists,
-                _hdCrt);
+                _hdCrt,
+                _fillerLoudness);
 
             var psi = new ProcessStartInfo
             {

@@ -7,6 +7,7 @@ using System.Text;
 using System.Threading;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.Persistence;
 using MediaBrowser.Controller.MediaEncoding;
 using MediaBrowser.Controller.Net;
 using MediaBrowser.Model.Services;
@@ -20,9 +21,15 @@ using RightBack.Emby.LiveTv;
 namespace RightBack.Emby.Api
 {
     // Admin only, and also gated by EnableDebugEndpoints exactly like /RightBack/Debug/* (403 when it is off).
-    [Route("/RightBack/Diagnostics/SelfTest", "POST", Summary = "Run six fast, read-only self tests inside Emby's process (admin, needs EnableDebugEndpoints)")]
+    [Route("/RightBack/Diagnostics/SelfTest", "POST", Summary = "Run seven fast, read-only self tests inside Emby's process (admin, needs EnableDebugEndpoints)")]
     [Authenticated(Roles = "Admin")]
     public class PostRightBackDiagnosticsSelfTest
+    {
+    }
+
+    [Route("/RightBack/Diagnostics/BreakAudit", "GET", Summary = "v1.8.0: Run the break-pacing and dead-air audit across all enabled virtual channels (admin).")]
+    [Authenticated(Roles = "Admin")]
+    public class GetRightBackDiagnosticsBreakAudit
     {
     }
 
@@ -31,13 +38,15 @@ namespace RightBack.Emby.Api
     {
         private readonly ILibraryManager _libraryManager;
         private readonly IMediaEncoder _mediaEncoder;
+        private readonly IItemRepository _itemRepository;
 
         public IRequest Request { get; set; }
 
-        public DiagnosticsSelfTestService(ILibraryManager libraryManager, IMediaEncoder mediaEncoder)
+        public DiagnosticsSelfTestService(ILibraryManager libraryManager, IMediaEncoder mediaEncoder, IItemRepository itemRepository)
         {
             _libraryManager = libraryManager;
             _mediaEncoder = mediaEncoder;
+            _itemRepository = itemRepository;
         }
 
         private static PluginConfiguration Config => Plugin.Instance?.Configuration ?? new PluginConfiguration();
@@ -62,12 +71,89 @@ namespace RightBack.Emby.Api
                 Check(SelfTestNames.CollectionsAndPlaylistsLoader, () => CollectionsAndPlaylists(config)),
                 Check(SelfTestNames.FillerIndexHealth, FillerIndex),
                 Check(SelfTestNames.FieldStation42MountAccess, () => Fs42Mount(config)),
-                Check(SelfTestNames.ChannelsAndStreams, () => ChannelsAndStreams(config))
+                Check(SelfTestNames.ChannelsAndStreams, () => ChannelsAndStreams(config)),
+                Check(SelfTestNames.BreakPacingAudit, () => BuildBreakAuditReport(config).ToSelfTestOutcome())
             };
             var version = typeof(Plugin).Assembly.GetName().Version.ToString();
             var report = SelfTestRunner.Run(checks, version, DateTime.UtcNow);
             Plugin.Instance?.DebugLog.Info("debug", "SelfTest: pass=" + report.PassedCount + " warn=" + report.WarningCount + " fail=" + report.FailedCount + " in " + report.DurationMs + " ms");
             return new StreamingHttpResult(report.ToJson(), "application/json; charset=utf-8");
+        }
+
+        public object Get(GetRightBackDiagnosticsBreakAudit request)
+        {
+            var report = BuildBreakAuditReport(Config);
+            return new StreamingHttpResult(report.ToJson(), "application/json; charset=utf-8");
+        }
+
+        private BreakAuditReport BuildBreakAuditReport(PluginConfiguration config)
+        {
+            var channels = LiveTvScheduleSource.Channels(config);
+            var source = new LiveTvScheduleSource(_libraryManager, _itemRepository);
+            var fillerIndex = EmbyFillerIndexService.Instance.GetIndex(_libraryManager, false, false);
+            var options = BreakAuditOptions.Default;
+            bool hasFallback = config.UnscannedFallbackBreakIntervalMinutes > 0;
+            var inputs = new List<BreakAuditChannelInput>();
+
+            foreach (var c in channels)
+            {
+                if (c == null || !c.Enabled) continue;
+                var items = source.LoadContent(c, config);
+                BreakPacingAuditor.AnalyzeProgramBreaks(
+                    items,
+                    options.MaxUnbrokenMinutes,
+                    out int scanned,
+                    out int unscanned,
+                    out int longUnbroken,
+                    out double longestMinutes);
+
+                int? decade = c.DecadeValue;
+                string alias = c.StationAlias;
+                int commercials = fillerIndex.FindClips(alias, FillerKind.Commercial, decade).Count;
+                if (commercials == 0 && (!string.IsNullOrEmpty(alias) || decade.HasValue))
+                {
+                    commercials = fillerIndex.FindClips(null, FillerKind.Commercial, null).Count;
+                }
+                int bumpers = fillerIndex.FindClips(alias, FillerKind.Bump, decade).Count
+                    + fillerIndex.FindClips(alias, FillerKind.PreBump, decade).Count
+                    + fillerIndex.FindClips(alias, FillerKind.PostBump, decade).Count;
+                if (bumpers == 0 && (!string.IsNullOrEmpty(alias) || decade.HasValue))
+                {
+                    bumpers = fillerIndex.FindClips(null, FillerKind.Bump, null).Count
+                        + fillerIndex.FindClips(null, FillerKind.PreBump, null).Count
+                        + fillerIndex.FindClips(null, FillerKind.PostBump, null).Count;
+                }
+                int idents = fillerIndex.FindClips(alias, FillerKind.StationId, decade).Count;
+                int signOffs = fillerIndex.FindClips(alias, FillerKind.SignOff, decade).Count
+                    + fillerIndex.FindClips(alias, FillerKind.OffAir, decade).Count;
+                if (signOffs == 0 && (!string.IsNullOrEmpty(alias) || decade.HasValue))
+                {
+                    signOffs = fillerIndex.FindClips(null, FillerKind.SignOff, null).Count
+                        + fillerIndex.FindClips(null, FillerKind.OffAir, null).Count;
+                }
+
+                inputs.Add(new BreakAuditChannelInput
+                {
+                    ChannelId = c.Id,
+                    ChannelNumber = c.Number,
+                    ChannelName = c.Name,
+                    Enabled = c.Enabled,
+                    ProgramCount = items.Count,
+                    ScannedProgramCount = scanned,
+                    UnscannedProgramCount = unscanned,
+                    LongUnbrokenCount = longUnbroken,
+                    LongestUnbrokenMinutes = longestMinutes,
+                    HasFallbackBreaks = hasFallback,
+                    CommercialPoolCount = commercials,
+                    BumperPoolCount = bumpers,
+                    IdentPoolCount = idents,
+                    SignOffPoolCount = signOffs,
+                    HasSignOffWindow = c.HasSignOffWindow,
+                    MaxScheduleGapMinutes = 0
+                });
+            }
+
+            return BreakPacingAuditor.Audit(inputs, options, DateTime.UtcNow);
         }
 
         private static KeyValuePair<string, Func<SelfTestOutcome>> Check(string name, Func<SelfTestOutcome> run)

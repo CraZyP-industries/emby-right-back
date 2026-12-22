@@ -285,6 +285,44 @@ namespace RightBack.Emby
             };
         }
 
+        // ---- v1.8.0: Filler loudness control ----
+
+        /// <summary>v1.8.0: apply EBU R128 loudness normalization (loudnorm) to Live TV filler segments (commercials, bumpers, idents, sign-offs). Default true.</summary>
+        public bool EnableFillerLoudnessNormalization { get; set; } = true;
+
+        private double _fillerTargetLufs = RightBack.Core.LiveTv.FillerLoudnessSettings.DefaultTargetLufs;
+
+        /// <summary>v1.8.0: target integrated loudness in LUFS for filler audio, clamped to -30.0..-10.0 (default -16.0).</summary>
+        public double FillerTargetLufs
+        {
+            get { return _fillerTargetLufs; }
+            set { _fillerTargetLufs = RightBack.Core.LiveTv.FillerLoudnessFilter.ClampTargetLufs(value); }
+        }
+
+        private double _fillerVolumeDb = RightBack.Core.LiveTv.FillerLoudnessSettings.DefaultVolumeDb;
+
+        /// <summary>v1.8.0: extra relative volume trim in dB for Live TV filler segments, clamped to -12.0..+6.0 (default -2.0 dB so loud commercials never blast over shows).</summary>
+        public double FillerVolumeDb
+        {
+            get { return _fillerVolumeDb; }
+            set { _fillerVolumeDb = RightBack.Core.LiveTv.FillerLoudnessFilter.ClampVolumeDb(value); }
+        }
+
+        /// <summary>v1.8.0: apply loudnorm when the overnight Filler converter re-encodes audio. Never forces remux-only clips to re-encode. Default true.</summary>
+        public bool FillerConvertNormalizeAudio { get; set; } = true;
+
+        /// <summary>The v1.8.0 filler loudness settings as the Core type.</summary>
+        public RightBack.Core.LiveTv.FillerLoudnessSettings GetFillerLoudnessSettings()
+        {
+            return new RightBack.Core.LiveTv.FillerLoudnessSettings
+            {
+                EnableFillerLoudnessNormalization = EnableFillerLoudnessNormalization,
+                FillerTargetLufs = FillerTargetLufs,
+                FillerVolumeDb = FillerVolumeDb,
+                FillerConvertNormalizeAudio = FillerConvertNormalizeAudio
+            };
+        }
+
         // ---- v1.5 programming: marathons, clock-aligned break pacing, filler cooldown, break fallback, holidays ----
 
         private int _marathonBlockSize = 1;
@@ -396,6 +434,12 @@ namespace RightBack.Emby
             get { return _fs42ScheduleIncrement; }
             set { _fs42ScheduleIncrement = value == 60 ? 60 : 30; }
         }
+
+        /// <summary>v1.8.0: Base URL of FieldStation42's Station Configuration API (e.g. "http://localhost:4242"). Blank = Station API push disabled.</summary>
+        public string Fs42ApiBaseUrl { get; set; } = string.Empty;
+
+        /// <summary>v1.8.0: Optional API key sent in the X-API-Key header to FieldStation42's Station API. Never logged or exported in channel packs.</summary>
+        public string Fs42ApiKey { get; set; } = string.Empty;
 
         /// <summary>Cable provider chosen for the Classic Cable preset dial (v1.2.1), for example "optimum-hudson". Blank = the home market's default provider.</summary>
         public string CableProviderId { get; set; } = string.Empty;

@@ -107,7 +107,8 @@ namespace RightBack.Emby.Api
                     hwAccel,
                     channel.Bug,
                     profile,
-                    config.GetHdCrtSettings());
+                    config.GetHdCrtSettings(),
+                    config.GetFillerLoudnessSettings());
             }
             catch (Exception ex)
             {
