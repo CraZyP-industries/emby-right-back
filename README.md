@@ -238,6 +238,32 @@ EMBY_API_KEY=... scripts/live-emby-smoke.py --base-url http://192.168.1.244:9096
 
   Options: `--base-url`, `--channel`, `--expect-version`, `--skip-crt`, `--json`, `--require-selftest`. It checks the plugin, HardwareAccel, Channels, Holidays, Client Lineup and TopShelf, the FieldStation42 export, the M3U and XMLTV feeds, a live HLS tune (segments, UTC timestamps, MPEG-TS sync bytes) and the CRT stream, then runs the server self test. It prints a pass / warn / fail table and exits 1 if any check failed. The two stream checks each take one stream slot for a few seconds. The key is only sent in the `X-Emby-Token` header and is never printed.
 
+## Hardware & GPU Baseline
+
+We'll Be Right Back encodes every live channel stream itself, so the hardware you pick mainly affects how many channels can play at the same time.
+
+### Hardware tiers
+
+| Tier | Streams at once | Suggested hardware |
+| --- | --- | --- |
+| **Minimum** | 1–2 | Any modern CPU, no GPU needed. Uses the software `libx264` fallback. The default `LiveTvMaxConcurrentStreams = 2` fits this tier. |
+| **Everyday baseline** | 2–4 | Built-in Intel QuickSync graphics: an Intel N100 / N150 mini PC, or an 8th–14th Gen Intel Core (UHD 630 / 730 / 770). No separate graphics card needed. |
+| **CRT broadcast sweet spot** | 8 CRT channels + HD | Intel Arc A310 / A380, or a Turing or newer NVIDIA card with a 12-stream cap or no cap (`GTX 1650/1660`, `RTX 3050/3060`, `RTX A2000`). |
+| **Heavy multi-room** | 12–16 | Intel Arc or NVIDIA `RTX A2000` (no encode session cap). Raise `LiveTvMaxConcurrentStreams` up to 16 (the maximum allowed). |
+
+### How We'll Be Right Back uses hardware acceleration
+
+- We'll Be Right Back starts its own `ffmpeg` process for each live segment. Its GPU encoding does not need Emby Premiere.
+- `LiveTvHardwareAccelMode = Auto` (the default) probes `NVENC` (`h264_nvenc`), then `QSV` (`h264_qsv`), then `VAAPI` (`h264_vaapi`), and falls back to CPU `libx264`. The VAAPI / QSV render device is set with `LiveTvVaapiDevicePath` (default `/dev/dri/renderD128`).
+- **In v1.6.1, the GPU only speeds up H.264 encoding.** Decoding, scaling (for example to `720x480` for the CRT profile), and channel-bug overlays still run on the CPU, and frames are uploaded to the GPU afterwards for VAAPI and QSV. Make sure the Emby server or container has enough CPU cores for this.
+- The overnight Filler compatibility converter is CPU-only today (`libx264`, low priority, `-threads 1`).
+
+### Platform and card caveats
+
+- **NVIDIA encode session limits:** 12 on Turing and newer GeForce cards (`GTX 1650/1660`, `RTX 3050/3060`), 8 on `T400/T600/T1000/RTX A400/A1000`, and unlimited on `RTX A2000`. Avoid the 8-session cards if you plan to run 8 CRT channels and HD streams at the same time, because they leave no room for the HD streams.
+- **TrueNAS SCALE 25.10+** uses NVIDIA's open kernel driver, which supports Turing and newer cards only. Skip older Pascal cards such as `Quadro P400/P620/P2000`.
+- **AMD** GPUs work through VAAPI, though Intel QuickSync / Arc and NVIDIA are the most widely tested options on Emby and TrueNAS.
+
 ## Building and testing from source
 
 Requires the .NET 8 SDK.
