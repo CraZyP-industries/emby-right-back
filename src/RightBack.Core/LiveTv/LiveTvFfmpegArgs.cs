@@ -15,7 +15,13 @@ namespace RightBack.Core.LiveTv
         /// CRT / analog broadcast feed (Raspberry Pi Zero 2 W + PCM5102A DAC): 720x480 NTSC, 4:3 display
         /// aspect ratio, 29.97 fps, H.264 Main L3.1 at 2-3 Mbps, AAC 48 kHz. Selected with ?profile=crt.
         /// </summary>
-        CrtNtsc = 1
+        CrtNtsc = 1,
+
+        /// <summary>
+        /// v1.7.0: HD CRT feed (16:9 1080i, 720p or 480p, see <see cref="HdCrtProfile"/>) for HD CRTs on HDMI, component or an ATSC / QAM board.
+        /// Selected with ?profile=hd-crt (alias crt-hd). The size comes from the HdCrtResolutionMode setting.
+        /// </summary>
+        HdCrt = 2
     }
 
     /// <summary>
@@ -69,6 +75,10 @@ namespace RightBack.Core.LiveTv
         public static LiveTvStreamProfile ParseProfile(string value)
         {
             var v = (value ?? string.Empty).Trim().ToLowerInvariant();
+            if (HdCrtProfile.IsHdCrtQueryValue(v))
+            {
+                return LiveTvStreamProfile.HdCrt;
+            }
             if (v == CrtProfileQueryValue || v == "crt-ntsc" || v == "ntsc")
             {
                 return LiveTvStreamProfile.CrtNtsc;
@@ -80,7 +90,48 @@ namespace RightBack.Core.LiveTv
         public static string BuildStreamPath(string channelId, LiveTvStreamProfile profile = LiveTvStreamProfile.Default)
         {
             var path = "/RightBack/LiveTv/stream/" + (channelId ?? string.Empty);
+            if (profile == LiveTvStreamProfile.HdCrt)
+            {
+                return path + "?profile=" + HdCrtProfile.QueryValue;
+            }
             return profile == LiveTvStreamProfile.CrtNtsc ? path + "?profile=" + CrtProfileQueryValue : path;
+        }
+
+        /// <summary>The ?profile= query value for a profile, or null for the default profile.</summary>
+        public static string ProfileQueryValue(LiveTvStreamProfile profile)
+        {
+            switch (profile)
+            {
+                case LiveTvStreamProfile.HdCrt: return HdCrtProfile.QueryValue;
+                case LiveTvStreamProfile.CrtNtsc: return CrtProfileQueryValue;
+                default: return null;
+            }
+        }
+
+        /// <summary>
+        /// v1.7.0 optional hardware decode. Returns the matching input flags (placed before -i) when the effective mode is
+        /// NVENC, QSV or VAAPI and hardware decode is enabled; otherwise an empty string (software decode). No
+        /// -hwaccel_output_format is given, so decoded frames come back to system memory and every software filter,
+        /// the channel bug overlay and the hwupload tail keep working. If the device cannot be opened the stream
+        /// falls back to software decode (see LiveTvMpegTsStream).
+        /// </summary>
+        public static string BuildHardwareDecodeArguments(HardwareAccelResolution hwAccel)
+        {
+            if (hwAccel == null || !hwAccel.EnableHardwareDecode)
+            {
+                return string.Empty;
+            }
+            switch (hwAccel.EffectiveMode)
+            {
+                case HardwareAccelMode.Nvenc:
+                    return " -hwaccel cuda";
+                case HardwareAccelMode.Qsv:
+                    return " -hwaccel qsv";
+                case HardwareAccelMode.Vaapi:
+                    return " -hwaccel vaapi -hwaccel_device " + FillerFormatAuditor.Quote(HardwareAccelPlanner.NormalizeVaapiDevicePath(hwAccel.VaapiDevicePath));
+                default:
+                    return string.Empty;
+            }
         }
 
         /// <summary>
@@ -105,7 +156,8 @@ namespace RightBack.Core.LiveTv
             HardwareAccelResolution hwAccel,
             ChannelBugConfig bug = null,
             SegmentKind segmentKind = SegmentKind.Content,
-            Func<string, bool> fileExists = null)
+            Func<string, bool> fileExists = null,
+            HdCrtSettings hdCrt = null)
         {
             var ci = CultureInfo.InvariantCulture;
             var sb = new StringBuilder();
@@ -117,6 +169,8 @@ namespace RightBack.Core.LiveTv
             var vaapiDevice = HardwareAccelPlanner.NormalizeVaapiDevicePath(hwAccel?.VaapiDevicePath);
             bool applyBug = ChannelBugFilterBuilder.ShouldApply(bug, segmentKind, fileExists);
             bool crt = profile == LiveTvStreamProfile.CrtNtsc;
+            bool hdProfile = profile == LiveTvStreamProfile.HdCrt;
+            hdCrt = hdCrt ?? HdCrtSettings.Default;
 
             sb.Append("-hide_banner -nostdin -nostats -loglevel error");
             if (effectiveHw == HardwareAccelMode.Vaapi)
@@ -128,6 +182,7 @@ namespace RightBack.Core.LiveTv
                 sb.Append(" -init_hw_device vaapi=va:").Append(FillerFormatAuditor.Quote(vaapiDevice));
                 sb.Append(" -init_hw_device qsv=hw@va -filter_hw_device hw");
             }
+            sb.Append(BuildHardwareDecodeArguments(hwAccel));
 
             if (seekSeconds > 0.05)
             {
@@ -143,14 +198,19 @@ namespace RightBack.Core.LiveTv
             var hwTail = ChannelBugFilterBuilder.GetHardwareUploadFilterTail(effectiveHw);
             if (applyBug)
             {
-                var filterComplex = ChannelBugFilterBuilder.BuildFilterComplex(bug, profile, effectiveHw);
+                var filterComplex = ChannelBugFilterBuilder.BuildFilterComplex(bug, profile, effectiveHw, hdCrt);
                 sb.Append(" -filter_complex \"").Append(filterComplex).Append('"');
                 sb.Append(" -map \"[vout]\" -map 0:a:0? -threads 2");
             }
             else
             {
                 sb.Append(" -map 0:v:0 -map 0:a:0? -threads 2");
-                if (crt && !string.IsNullOrEmpty(hwTail))
+                if (hdProfile)
+                {
+                    var hdChain = HdCrtProfile.BuildVideoFilter(hdCrt, effectiveHw);
+                    sb.Append(" -vf \"").Append(hdChain).Append(string.IsNullOrEmpty(hwTail) ? string.Empty : "," + hwTail).Append('"');
+                }
+                else if (crt && !string.IsNullOrEmpty(hwTail))
                 {
                     sb.Append(" -vf \"").Append(CrtVideoFilter).Append(',').Append(hwTail).Append('"');
                 }
@@ -164,9 +224,21 @@ namespace RightBack.Core.LiveTv
                 }
             }
 
-            AppendVideoEncoderArgs(sb, effectiveHw, crt, ci);
+            if (hdProfile)
+            {
+                HdCrtProfile.AppendEncoderArguments(sb, effectiveHw, hdCrt);
+                sb.Append(HdCrtProfile.AudioArguments);
+            }
+            else
+            {
+                AppendVideoEncoderArgs(sb, effectiveHw, crt, ci);
+            }
 
-            if (crt)
+            if (hdProfile)
+            {
+                // The HD CRT audio arguments were added with its video arguments.
+            }
+            else if (crt)
             {
                 sb.Append(" -c:a aac -b:a 128k -ac 2 -ar 48000");
             }

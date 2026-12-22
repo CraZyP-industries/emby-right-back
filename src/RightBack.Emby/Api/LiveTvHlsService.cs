@@ -24,6 +24,9 @@ namespace RightBack.Emby.Api
     {
         public string ChannelId { get; set; }
         public string SegmentFile { get; set; }
+
+        [ApiMember(Name = "Profile", Description = "default, crt (720x480 NTSC 4:3) or hd-crt (1080i / 720p / 480p 16:9, alias crt-hd)", DataType = "string", ParameterType = "query")]
+        public string Profile { get; set; }
     }
 
     public class LiveTvHlsService : IService, IRequiresRequest
@@ -61,15 +64,16 @@ namespace RightBack.Emby.Api
             {
                 return Error("Unknown channel.", 404);
             }
+            var profile = LiveTvFfmpegArgs.ParseProfile(request.Profile);
             var file = request.SegmentFile;
             if (string.IsNullOrEmpty(file) || LiveTvHls.IsPlaylistFileName(file))
             {
-                return GetPlaylist(channelId, config);
+                return GetPlaylist(channelId, config, profile);
             }
-            return GetSegment(channelId, file);
+            return GetSegment(channelId, file, profile);
         }
 
-        private object GetPlaylist(string channelId, PluginConfiguration config)
+        private object GetPlaylist(string channelId, PluginConfiguration config, LiveTvStreamProfile profile)
         {
             VirtualChannelDefinition channel = null;
             foreach (var c in LiveTvScheduleSource.Channels(config))
@@ -88,7 +92,7 @@ namespace RightBack.Emby.Api
             var log = Plugin.Instance?.DebugLog;
             var source = new LiveTvScheduleSource(_libraryManager, _itemRepository);
             var ffmpeg = new EmbyFfmpegProber(_mediaEncoder, null, config.FfmpegPath, log).ResolveFfmpegPath();
-            var hwAccel = HardwareAccelProbe.Shared.Resolve(ffmpeg, config.LiveTvHardwareAccelMode, config.LiveTvVaapiDevicePath);
+            var hwAccel = HardwareAccelProbe.Shared.Resolve(ffmpeg, config.LiveTvHardwareAccelMode, config.LiveTvVaapiDevicePath).WithHardwareDecode(config.LiveTvEnableHardwareDecode);
             LiveTvHlsSession session;
             HlsStartStatus status;
             try
@@ -101,7 +105,9 @@ namespace RightBack.Emby.Api
                     log,
                     out session,
                     hwAccel,
-                    channel.Bug);
+                    channel.Bug,
+                    profile,
+                    config.GetHdCrtSettings());
             }
             catch (Exception ex)
             {
@@ -125,7 +131,7 @@ namespace RightBack.Emby.Api
             }
             session.Touch();
             var apiKey = Request?.QueryString?["api_key"];
-            var result = new StreamingHttpResult(LiveTvHls.PreparePlaylist(text, apiKey), LiveTvHls.PlaylistContentType);
+            var result = new StreamingHttpResult(LiveTvHls.PreparePlaylist(text, apiKey, LiveTvFfmpegArgs.ProfileQueryValue(profile)), LiveTvHls.PlaylistContentType);
             result.Headers["Cache-Control"] = "no-cache, no-store";
             return result;
         }
@@ -181,13 +187,13 @@ namespace RightBack.Emby.Api
             }
         }
 
-        private object GetSegment(string channelId, string file)
+        private object GetSegment(string channelId, string file, LiveTvStreamProfile profile)
         {
             if (!LiveTvHls.IsValidSegmentFileName(file))
             {
                 return Error("Invalid segment name.", 400);
             }
-            var session = LiveTvHlsSessionManager.Instance.Find(channelId);
+            var session = LiveTvHlsSessionManager.Instance.Find(channelId, profile);
             if (session == null)
             {
                 return Error("No active stream on this channel. Request live.m3u8 first.", 404);

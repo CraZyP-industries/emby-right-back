@@ -639,7 +639,25 @@ namespace RightBack.Emby.Encoding
             var paths = FillerFileSwapPlanner.Plan(clip.Path);
             item.TargetPath = paths.FinalPath;
             var ffmpeg = new Detection.EmbyFfmpegProber(_mediaEncoder, null, _config.FfmpegPath, _log).ResolveFfmpegPath();
-            var args = FillerFormatAuditor.BuildConvertArguments(probe, audit, profile, paths.TempPath);
+            // v1.7.0: GPU encode (NVENC -> QSV -> VAAPI, per LiveTvHardwareAccelMode) when a GPU is present; libx264 otherwise.
+            // The size rules do not change: the CPU filters run first, so a clip is never upscaled. Remuxes never use the GPU.
+            RightBack.Core.LiveTv.HardwareAccelResolution gpu = null;
+            if (_config.FillerConvertUseHardwareAccel && audit.Status != FillerAuditStatus.NeedsRemux)
+            {
+                try
+                {
+                    gpu = RightBack.Core.LiveTv.HardwareAccelProbe.Shared.Resolve(ffmpeg, _config.LiveTvHardwareAccelMode, _config.LiveTvVaapiDevicePath);
+                }
+                catch (Exception ex)
+                {
+                    _log?.Warn("filler-compat", "GPU probe failed, using libx264: " + ex.Message, clip.ItemId);
+                }
+                if (gpu != null && gpu.EffectiveMode == RightBack.Core.LiveTv.HardwareAccelMode.Software)
+                {
+                    gpu = null;
+                }
+            }
+            var args = FillerFormatAuditor.BuildConvertArguments(probe, audit, profile, paths.TempPath, gpu);
             item.PlannedCommand = FillerFormatAuditor.Quote(ffmpeg) + " " + args;
 
             if (!paths.OriginalIsMp4 && File.Exists(paths.FinalPath))
@@ -655,6 +673,15 @@ namespace RightBack.Emby.Encoding
 
             TryDelete(paths.TempPath);
             var enc = await LowPriorityProcess.RunAsync(ffmpeg, args, ConvertTimeout, belowNormal: true, ct).ConfigureAwait(false);
+            if (gpu != null && (enc.StartFailed || enc.TimedOut || enc.ExitCode != 0) && !ct.IsCancellationRequested)
+            {
+                // Clean fallback: the GPU encode failed, so redo this one clip with libx264.
+                _log?.Warn("filler-compat", "GPU encode (" + RightBack.Core.LiveTv.HardwareAccelPlanner.FormatMode(gpu.EffectiveMode) + ") failed; retrying with libx264.", clip.ItemId);
+                TryDelete(paths.TempPath);
+                args = FillerFormatAuditor.BuildConvertArguments(probe, audit, profile, paths.TempPath, null);
+                item.PlannedCommand = FillerFormatAuditor.Quote(ffmpeg) + " " + args;
+                enc = await LowPriorityProcess.RunAsync(ffmpeg, args, ConvertTimeout, belowNormal: true, ct).ConfigureAwait(false);
+            }
             if (enc.StartFailed || enc.TimedOut || enc.ExitCode != 0)
             {
                 TryDelete(paths.TempPath);

@@ -68,6 +68,26 @@ namespace RightBack.Core.LiveTv
         public string VaapiDevicePath { get; set; } = HardwareAccelPlanner.DefaultVaapiDevicePath;
 
         public string Reason { get; set; } = string.Empty;
+
+        /// <summary>
+        /// v1.7.0: also decode on the GPU (-hwaccel cuda / qsv / vaapi) when the effective mode is NVENC, QSV or VAAPI.
+        /// Ignored (software decode) when the effective mode is Software.
+        /// </summary>
+        public bool EnableHardwareDecode { get; set; }
+
+        /// <summary>Returns a copy with hardware decode switched on or off. Never changes the shared instance.</summary>
+        public HardwareAccelResolution WithHardwareDecode(bool enabled)
+        {
+            return new HardwareAccelResolution
+            {
+                ConfiguredMode = ConfiguredMode,
+                EffectiveMode = EffectiveMode,
+                FellBackToSoftware = FellBackToSoftware,
+                VaapiDevicePath = VaapiDevicePath,
+                Reason = Reason,
+                EnableHardwareDecode = enabled && EffectiveMode != HardwareAccelMode.Software && EffectiveMode != HardwareAccelMode.Auto
+            };
+        }
     }
 
     /// <summary>

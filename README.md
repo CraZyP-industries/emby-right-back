@@ -199,6 +199,18 @@ The debug endpoints (`/RightBack/Debug/...`) require an Emby admin user. `Enable
 
 See `release-pkg/INSTALL.txt` for details. `release-pkg/` is a local build folder and is not stored in git.
 
+### HD CRT profile, GPU decode and GPU Filler converter (v1.7.0)
+
+- **HD CRT stream profile.** `?profile=hd-crt` (alias `crt-hd`) works on both the MPEG-TS stream (`/RightBack/LiveTv/stream/{channelId}`) and the native HLS playlist (`/RightBack/LiveTv/hls/{channelId}/live.m3u8`). Pick the size with `HdCrtResolutionMode`:
+
+  | Mode | Frame | Rate | H.264 | Video bitrate |
+  | --- | --- | --- | --- | --- |
+  | `1080i` (default) | 1920x1080 16:9 interlaced | 29.97 fps | Main L4.0 | about 7 Mbps |
+  | `720p` | 1280x720 16:9 progressive | 59.94 fps | Main L3.2 | about 5 Mbps |
+  | `480p` | 720x480 progressive, 16:9 anamorphic (SAR 32:27) | 29.97 fps | Main L3.1 | about 3.5 Mbps |
+
+  Audio is AAC stereo 48 kHz at 192 kbps. 4:3 pictures are pillarboxed and never stretched. With `HdCrtAvoidUpscalingSd = true` (default), SD sources (576 lines or fewer) are never scaled above their own size: they are centered with black borders. Set it to `false` to scale SD up to fill the frame. Only the software encoder writes true interlaced 1080i; GPU encoders send 1080 at 29.97 fps progressive. `GET /RightBack/LiveTv/Channels` shows `HdCrtStreamPath` / `HdCrtStreamUrl`. The SD `?profile=crt` is unchanged.
+
 ### Hardware-accelerated transcoding and on-screen channel bugs (v1.4.0)
 
 - **Hardware transcoding with automatic Software fallback.** Live TV streams (default HD, `?profile=crt` NTSC 4:3, and native HLS) support `Auto` (default), `Software`, `Vaapi`, `Nvenc`, and `Qsv` via `LiveTvHardwareAccelMode` and `LiveTvVaapiDevicePath` (default `/dev/dri/renderD128`). `Auto` probes ffmpeg's compiled encoders (`h264_nvenc`, `h264_qsv`, `h264_vaapi`) and host GPU devices (`/dev/nvidia0` / `nvidia-smi`, `/dev/dri/renderD128`), caches the result, and picks `NVENC -> QSV -> VAAPI -> Software (libx264)`. Servers without a GPU render node (for example server BMC VGA) fall back cleanly to software `libx264` with zero errors, and a runtime safety net also falls back to `libx264` if a hardware encoder produces no output.
@@ -233,7 +245,7 @@ See `release-pkg/INSTALL.txt` for details. `release-pkg/` is a local build folde
 - **Remote smoke test.** `scripts/live-emby-smoke.py` needs only Python 3. Put an Emby admin API key in `EMBY_API_KEY` and run it from any machine that can reach Emby:
 
 ```bash
-EMBY_API_KEY=... scripts/live-emby-smoke.py --base-url http://192.168.1.244:9096 --channel nickelodeon --expect-version 1.6.1.0
+EMBY_API_KEY=... scripts/live-emby-smoke.py --base-url http://192.168.1.244:9096 --channel nickelodeon --expect-version 1.7.0.0
 ```
 
   Options: `--base-url`, `--channel`, `--expect-version`, `--skip-crt`, `--json`, `--require-selftest`. It checks the plugin, HardwareAccel, Channels, Holidays, Client Lineup and TopShelf, the FieldStation42 export, the M3U and XMLTV feeds, a live HLS tune (segments, UTC timestamps, MPEG-TS sync bytes) and the CRT stream, then runs the server self test. It prints a pass / warn / fail table and exits 1 if any check failed. The two stream checks each take one stream slot for a few seconds. The key is only sent in the `X-Emby-Token` header and is never printed.
@@ -255,8 +267,8 @@ We'll Be Right Back encodes every live channel stream itself, so the hardware yo
 
 - We'll Be Right Back starts its own `ffmpeg` process for each live segment. Its GPU encoding does not need Emby Premiere.
 - `LiveTvHardwareAccelMode = Auto` (the default) probes `NVENC` (`h264_nvenc`), then `QSV` (`h264_qsv`), then `VAAPI` (`h264_vaapi`), and falls back to CPU `libx264`. The VAAPI / QSV render device is set with `LiveTvVaapiDevicePath` (default `/dev/dri/renderD128`).
-- **In v1.6.1, the GPU only speeds up H.264 encoding.** Decoding, scaling (for example to `720x480` for the CRT profile), and channel-bug overlays still run on the CPU, and frames are uploaded to the GPU afterwards for VAAPI and QSV. Make sure the Emby server or container has enough CPU cores for this.
-- The overnight Filler compatibility converter is CPU-only today (`libx264`, low priority, `-threads 1`).
+- **Since v1.7.0, the GPU can also decode** (`LiveTvEnableHardwareDecode`, default on): `-hwaccel cuda`, `qsv` or `vaapi` is added when the effective mode is NVENC, QSV or VAAPI. Scaling, the channel-bug overlay and the upload to the GPU still run on the CPU, so give the Emby server or container enough CPU cores. Software mode, or a failed GPU decode, falls back to software decode.
+- **Since v1.7.0, the overnight Filler converter can use the GPU** (`FillerConvertUseHardwareAccel`, default on). It uses the same mode and probe order as Live TV (NVENC, QSV, VAAPI) and falls back to `libx264` (low priority, `-threads 1`) when there is no GPU or the GPU encode fails. It never upscales.
 
 ### Platform and card caveats
 
@@ -273,7 +285,7 @@ dotnet build -c Release
 dotnet test
 ```
 
-The test suite has 1114 xUnit tests in `tests/RightBack.Core.Tests`.
+The test suite has 1171 xUnit tests in `tests/RightBack.Core.Tests`.
 
 ## Roadmap
 
@@ -285,6 +297,7 @@ The test suite has 1114 xUnit tests in `tests/RightBack.Core.Tests`.
 - **Multi-part episodes, marathons, clock-aligned pacing, filler cooldown, unscanned-episode breaks and holiday overrides (done in v1.5.0).**
 - **Collections, richer guide, live client state, sign-off sequences, FieldStation42 export and sync, and Emby catalog prep (done in v1.6.0).**
 - **Remote self test and live smoke test script (done in v1.6.1).**
+- **HD CRT profile, GPU decode for Live TV and a GPU Filler converter (done in v1.7.0).**
 - **Jellyfin v2.0 (next major milestone):** Add a thin Jellyfin plugin host on top of the existing host-free `RightBack.Core`.
 
 ## License

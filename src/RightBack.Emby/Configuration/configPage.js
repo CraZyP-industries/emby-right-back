@@ -966,6 +966,10 @@ define(['loading'], function (loading) {
         page.querySelector('#chkFillerConvertDryRun').checked = config.FillerConvertDryRun !== false;
         page.querySelector('#chkFillerQuarantineCorruptFiles').checked = !!config.FillerQuarantineCorruptFiles;
         page.querySelector('#txtFillerConvertMaxItemsPerRun').value = config.FillerConvertMaxItemsPerRun;
+        page.querySelector('#chkFillerConvertUseHardwareAccel').checked = config.FillerConvertUseHardwareAccel !== false;
+        page.querySelector('#chkLiveTvEnableHardwareDecode').checked = config.LiveTvEnableHardwareDecode !== false;
+        page.querySelector('#selHdCrtResolutionMode').value = config.HdCrtResolutionMode || '1080i';
+        page.querySelector('#chkHdCrtAvoidUpscalingSd').checked = config.HdCrtAvoidUpscalingSd !== false;
         page.querySelector('#selFillerConvertProfile').value = config.FillerConvertProfile || 'UniversalMp4';
         page.querySelector('#txtFillerConvertHour').value = config.FillerConvertHour;
         page.querySelector('#txtFillerQuarantineFolder').value = config.FillerQuarantineFolder || '';
@@ -1140,6 +1144,10 @@ define(['loading'], function (loading) {
                 config.EnableOvernightFillerConvert = page.querySelector('#chkEnableOvernightFillerConvert').checked;
                 config.FillerConvertDryRun = page.querySelector('#chkFillerConvertDryRun').checked;
                 config.FillerQuarantineCorruptFiles = page.querySelector('#chkFillerQuarantineCorruptFiles').checked;
+                config.FillerConvertUseHardwareAccel = page.querySelector('#chkFillerConvertUseHardwareAccel').checked;
+                config.LiveTvEnableHardwareDecode = page.querySelector('#chkLiveTvEnableHardwareDecode').checked;
+                config.HdCrtResolutionMode = page.querySelector('#selHdCrtResolutionMode').value || '1080i';
+                config.HdCrtAvoidUpscalingSd = page.querySelector('#chkHdCrtAvoidUpscalingSd').checked;
                 config.FillerConvertMaxItemsPerRun = Math.max(0, Math.min(500, Math.round(num(page, '#txtFillerConvertMaxItemsPerRun', config.FillerConvertMaxItemsPerRun))));
                 config.FillerConvertProfile = page.querySelector('#selFillerConvertProfile').value || 'UniversalMp4';
                 config.FillerConvertHour = Math.max(0, Math.min(23, Math.round(num(page, '#txtFillerConvertHour', config.FillerConvertHour))));

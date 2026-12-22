@@ -25,6 +25,8 @@ namespace RightBack.Emby.LiveTv
         private readonly RollingDebugLog _log;
         private readonly HardwareAccelResolution _hwAccel;
         private readonly ChannelBugConfig _bug;
+        private readonly LiveTvStreamProfile _profile;
+        private readonly HdCrtSettings _hdCrt;
         private readonly CancellationTokenSource _cts = new CancellationTokenSource();
         private readonly object _disposeSync = new object();
 
@@ -35,9 +37,11 @@ namespace RightBack.Emby.LiveTv
         private bool _disposed;
         private volatile bool _sourceEnded;
 
-        public LiveTvHlsSession(string channelId, string workDirectory, string ffmpegPath, LivePlaybackPlan plan, int startNumber, bool discontinuityAtStart, Action onDisposed, RollingDebugLog log, HardwareAccelResolution hwAccel = null, ChannelBugConfig bug = null)
+        public LiveTvHlsSession(string channelId, string workDirectory, string ffmpegPath, LivePlaybackPlan plan, int startNumber, bool discontinuityAtStart, Action onDisposed, RollingDebugLog log, HardwareAccelResolution hwAccel = null, ChannelBugConfig bug = null, LiveTvStreamProfile profile = LiveTvStreamProfile.Default, HdCrtSettings hdCrt = null)
         {
             ChannelId = channelId;
+            _profile = profile;
+            _hdCrt = hdCrt;
             WorkDirectory = workDirectory;
             _ffmpeg = ffmpegPath;
             _plan = plan;
@@ -51,6 +55,11 @@ namespace RightBack.Emby.LiveTv
         }
 
         public string ChannelId { get; }
+
+        public LiveTvStreamProfile Profile => _profile;
+
+        /// <summary>Key in the session manager: the channel id, plus the profile for CRT / HD CRT sessions.</summary>
+        public string SessionKey => LiveTvHlsSessionManager.SessionKey(ChannelId, _profile);
 
         public string WorkDirectory { get; }
 
@@ -116,7 +125,7 @@ namespace RightBack.Emby.LiveTv
                 catch (Exception) { }
             });
 
-            _source = new LiveTvMpegTsStream(_plan, _ffmpeg, _cts.Token, null, _log, LiveTvStreamProfile.Default, _hwAccel, _bug);
+            _source = new LiveTvMpegTsStream(_plan, _ffmpeg, _cts.Token, null, _log, _profile, _hwAccel, _bug, _hdCrt);
             _pump = new Thread(Pump) { IsBackground = true, Name = "wbrb-hls-" + ChannelId };
             _pump.Start();
         }

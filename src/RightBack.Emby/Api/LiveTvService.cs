@@ -65,8 +65,8 @@ namespace RightBack.Emby.Api
     {
         public string ChannelId { get; set; }
 
-        /// <summary>Optional output profile. Blank or "default": normal stream. "crt": 720x480 NTSC 4:3 29.97 fps feed for a CRT / analog RF board (Raspberry Pi Zero 2 W).</summary>
-        [ApiMember(Name = "Profile", Description = "default or crt (720x480 NTSC 4:3, 29.97 fps, H.264 Main L3.1, AAC 48 kHz)", DataType = "string", ParameterType = "query")]
+        /// <summary>Optional output profile. Blank or "default": normal stream. "crt": 720x480 NTSC 4:3 29.97 fps feed for a CRT / analog RF board (Raspberry Pi Zero 2 W). "hd-crt" (alias "crt-hd"): 16:9 HD CRT feed, size set by HdCrtResolutionMode (1080i, 720p or 480p).</summary>
+        [ApiMember(Name = "Profile", Description = "default, crt (720x480 NTSC 4:3, 29.97 fps, H.264 Main L3.1, AAC 48 kHz) or hd-crt (1080i / 720p / 480p 16:9, AAC 48 kHz 192 kbps)", DataType = "string", ParameterType = "query")]
         public string Profile { get; set; }
     }
 
@@ -107,6 +107,10 @@ namespace RightBack.Emby.Api
         public string CrtStreamPath { get; set; }
         /// <summary>Absolute URL of the CRT stream, without any api_key.</summary>
         public string CrtStreamUrl { get; set; }
+        /// <summary>v1.7.0: relative path of the HD CRT stream (16:9, size from HdCrtResolutionMode): the stream path plus ?profile=hd-crt.</summary>
+        public string HdCrtStreamPath { get; set; }
+        /// <summary>v1.7.0: absolute URL of the HD CRT stream, without any api_key.</summary>
+        public string HdCrtStreamUrl { get; set; }
         /// <summary>Native HLS playlist path (H.264/AAC, 2-second segments) for players such as tvOS AVPlayer.</summary>
         public string HlsPath { get; set; }
         public int ProgramCount { get; set; }
@@ -247,6 +251,8 @@ namespace RightBack.Emby.Api
                     Tier = c.EffectiveTier,
                     CrtStreamPath = LiveTvFfmpegArgs.BuildStreamPath(c.Id, LiveTvStreamProfile.CrtNtsc),
                     CrtStreamUrl = baseUrl + LiveTvFfmpegArgs.BuildStreamPath(c.Id, LiveTvStreamProfile.CrtNtsc),
+                    HdCrtStreamPath = LiveTvFfmpegArgs.BuildStreamPath(c.Id, LiveTvStreamProfile.HdCrt),
+                    HdCrtStreamUrl = baseUrl + LiveTvFfmpegArgs.BuildStreamPath(c.Id, LiveTvStreamProfile.HdCrt),
                     HlsPath = LiveTvHls.BuildPlaylistPath(c.Id),
                     HasDayparts = c.HasDayparts,
                     Dayparts = DaypartPresets.Summarize(c.Dayparts),
@@ -389,11 +395,11 @@ namespace RightBack.Emby.Api
                     return new StreamingHttpResult("{\"error\":\"Nothing scheduled on this channel.\"}", "application/json", 404);
                 }
                 var ffmpeg = new EmbyFfmpegProber(_mediaEncoder, null, config.FfmpegPath, Plugin.Instance?.DebugLog).ResolveFfmpegPath();
-                var hwAccel = HardwareAccelProbe.Shared.Resolve(ffmpeg, config.LiveTvHardwareAccelMode, config.LiveTvVaapiDevicePath);
+                var hwAccel = HardwareAccelProbe.Shared.Resolve(ffmpeg, config.LiveTvHardwareAccelMode, config.LiveTvVaapiDevicePath).WithHardwareDecode(config.LiveTvEnableHardwareDecode);
                 var token = Request?.CancellationToken ?? CancellationToken.None;
                 var profile = LiveTvFfmpegArgs.ParseProfile(request.Profile);
-                Plugin.Instance?.DebugLog.Info("livetv", "Live stream started on " + channel.Id + (profile == LiveTvStreamProfile.CrtNtsc ? " [crt]" : "") + " [" + HardwareAccelPlanner.FormatMode(hwAccel.EffectiveMode) + (channel.HasBug ? "+bug" : "") + "] at " + plan.SeekSeconds.ToString("0.###", CultureInfo.InvariantCulture) + "s into " + plan.CurrentSegment.Kind);
-                var stream = new LiveTvMpegTsStream(plan, ffmpeg, token, release, Plugin.Instance?.DebugLog, profile, hwAccel, channel.Bug);
+                Plugin.Instance?.DebugLog.Info("livetv", "Live stream started on " + channel.Id + (profile == LiveTvStreamProfile.CrtNtsc ? " [crt]" : profile == LiveTvStreamProfile.HdCrt ? " [hd-crt " + HdCrtProfile.FormatMode(config.GetHdCrtSettings().Mode) + "]" : "") + " [" + HardwareAccelPlanner.FormatMode(hwAccel.EffectiveMode) + (hwAccel.EnableHardwareDecode ? "+hwdec" : "") + (channel.HasBug ? "+bug" : "") + "] at " + plan.SeekSeconds.ToString("0.###", CultureInfo.InvariantCulture) + "s into " + plan.CurrentSegment.Kind);
+                var stream = new LiveTvMpegTsStream(plan, ffmpeg, token, release, Plugin.Instance?.DebugLog, profile, hwAccel, channel.Bug, config.GetHdCrtSettings());
                 return new StreamingHttpResult(stream, "video/mp2t", 200, flushEachChunk: true);
             }
             catch (Exception ex)

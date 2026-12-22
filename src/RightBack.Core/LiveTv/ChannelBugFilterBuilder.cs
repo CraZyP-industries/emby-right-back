@@ -69,7 +69,8 @@ namespace RightBack.Core.LiveTv
         public static string BuildFilterComplex(
             ChannelBugConfig bug,
             LiveTvStreamProfile profile = LiveTvStreamProfile.Default,
-            HardwareAccelMode effectiveHwMode = HardwareAccelMode.Software)
+            HardwareAccelMode effectiveHwMode = HardwareAccelMode.Software,
+            HdCrtSettings hdCrt = null)
         {
             if (bug == null)
             {
@@ -85,7 +86,33 @@ namespace RightBack.Core.LiveTv
             var hwTail = GetHardwareUploadFilterTail(effectiveHwMode);
 
             var sb = new StringBuilder();
-            if (profile == LiveTvStreamProfile.CrtNtsc)
+            if (profile == LiveTvStreamProfile.HdCrt)
+            {
+                // v1.7.0: HD CRT frame (1080i / 720p / 480p). The bug is overlaid on the progressive frame; the fields are woven
+                // afterwards (tinterlace), so the bug never combs. For 480p the stored pixels are 32:27 wide, so the bug height is
+                // stretched to keep its shape on a 16:9 screen.
+                hdCrt = hdCrt ?? HdCrtSettings.Default;
+                int bugW = HdCrtProfile.BugWidthPx(hdCrt.Mode, bug.WidthPercent);
+                var hdBugHeight = hdCrt.Mode == HdCrtResolutionMode.P480p
+                    ? "trunc(" + bugW.ToString(ci) + "*32/27*ih/iw/2)*2"
+                    : "-2";
+                sb.Append("[0:v]").Append(HdCrtProfile.BuildFrameFilter(hdCrt, effectiveHwMode)).Append("[base];");
+                sb.Append("[1:v]format=rgba,colorchannelmixer=aa=").Append(opacity)
+                  .Append(",scale=w=").Append(bugW.ToString(ci)).Append(":h='").Append(hdBugHeight).Append("'[bug];");
+                sb.Append("[base][bug]overlay=").Append(coords)
+                  .Append(":format=auto:eof_action=repeat").Append(enable);
+                var interlaceTail = HdCrtProfile.BuildInterlaceTail(hdCrt, effectiveHwMode);
+                if (!string.IsNullOrEmpty(interlaceTail))
+                {
+                    sb.Append(',').Append(interlaceTail);
+                }
+                if (!string.IsNullOrEmpty(hwTail))
+                {
+                    sb.Append(',').Append(hwTail);
+                }
+                sb.Append("[vout]");
+            }
+            else if (profile == LiveTvStreamProfile.CrtNtsc)
             {
                 // CRT frame is always 720x480 with SAR 8:9 (4:3 DAR). Scale bug to even pixel width preserving aspect ratio.
                 int bugWidthPx = Math.Max(16, ((LiveTvFfmpegArgs.CrtWidth * bug.WidthPercent / 100) / 2) * 2);
