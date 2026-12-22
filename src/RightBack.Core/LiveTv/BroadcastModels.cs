@@ -113,6 +113,12 @@ namespace RightBack.Core.LiveTv
 
         /// <summary>v1.6: true for the repeats of the final sign-off step (the off-air loop).</summary>
         public bool IsSignOffLoop { get; set; }
+
+        /// <summary>v1.9.0: when set, this segment is rendered synthetically by ffmpeg (e.g. TV Guide or Local Weather) using these arguments instead of a media file.</summary>
+        public string SyntheticFfmpegArgs { get; set; }
+
+        /// <summary>v1.9.0: true when this segment is a synthetic lavfi stream.</summary>
+        public bool IsSynthetic => !string.IsNullOrEmpty(SyntheticFfmpegArgs);
     }
 
     public sealed class BroadcastProgram

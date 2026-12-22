@@ -191,6 +191,31 @@ namespace RightBack.Core.LiveTv
         [DataMember(Name = "logoUrl", Order = 30, EmitDefaultValue = false)]
         public string LogoUrl { get; set; }
 
+        // ---- v1.9.0 multi-audio, subtitles & date-range filtering ----
+
+        /// <summary>v1.9.0: preferred ISO-639 audio language code (e.g. "eng", "spa", "jpn"). Blank = default track.</summary>
+        [DataMember(Name = "preferredAudioLanguage", Order = 31, EmitDefaultValue = false)]
+        public string PreferredAudioLanguage { get; set; }
+
+        /// <summary>v1.9.0: preferred ISO-639 subtitle language code (e.g. "eng", "spa"). Blank = off.</summary>
+        [DataMember(Name = "preferredSubtitleLanguage", Order = 32, EmitDefaultValue = false)]
+        public string PreferredSubtitleLanguage { get; set; }
+
+        /// <summary>v1.9.0: burn subtitles into the video frame when PreferredSubtitleLanguage is set. Default false.</summary>
+        [DataMember(Name = "burnInSubtitles", Order = 33, EmitDefaultValue = false)]
+        public bool BurnInSubtitles { get; set; }
+
+        /// <summary>v1.9.0: optional minimum production/first-air year (inclusive, e.g. 1985 for an 80s/90s channel).</summary>
+        [DataMember(Name = "minYear", Order = 34, EmitDefaultValue = false)]
+        public int? MinYear { get; set; }
+
+        /// <summary>v1.9.0: optional maximum production/first-air year (inclusive, e.g. 1999 for a 90s channel).</summary>
+        [DataMember(Name = "maxYear", Order = 35, EmitDefaultValue = false)]
+        public int? MaxYear { get; set; }
+
+        /// <summary>v1.9.0: true when MinYear or MaxYear is configured.</summary>
+        public bool HasDateRangeFilter => MinYear.HasValue || MaxYear.HasValue;
+
         /// <summary>v1.6: true when the channel is pointed at one or more Emby Collections or Playlists.</summary>
         public bool HasSourceScope => ChannelContentFilter.HasSourceScope(this);
 

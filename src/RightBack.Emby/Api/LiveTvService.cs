@@ -146,6 +146,12 @@ namespace RightBack.Emby.Api
 
         /// <summary>v1.5: fixed mid-roll break interval for unscanned episodes in minutes (0 = off).</summary>
         public int UnscannedFallbackBreakIntervalMinutes { get; set; }
+        public string PreferredAudioLanguage { get; set; }
+        public string PreferredSubtitleLanguage { get; set; }
+        public bool BurnInSubtitles { get; set; }
+        public int? MinYear { get; set; }
+        public int? MaxYear { get; set; }
+        public bool IsSynthetic { get; set; }
 
         public LiveTvNowPlaying NowPlaying { get; set; }
         public LiveTvNowPlaying Next { get; set; }
@@ -235,7 +241,7 @@ namespace RightBack.Emby.Api
             var scheduler = source.CreateScheduler();
             var now = DateTime.UtcNow;
             var baseUrl = BaseUrl();
-            foreach (var c in LiveTvScheduleSource.Channels(config))
+            foreach (var c in LiveTvScheduleSource.ChannelsWithSynthetic(config))
             {
                 if (!c.Enabled) continue;
                 var dto = new LiveTvChannelDto
@@ -263,7 +269,13 @@ namespace RightBack.Emby.Api
                     MarathonBlockSize = scheduler.Options.ResolveMarathonBlockSize(c, null),
                     ClockAlignMinutes = scheduler.Options.ResolveClockAlignMinutes(c),
                     FillerCooldownCount = scheduler.Options.ResolveCooldownCount(c),
-                    UnscannedFallbackBreakIntervalMinutes = scheduler.Options.ResolveFallbackIntervalMinutes(c)
+                    UnscannedFallbackBreakIntervalMinutes = scheduler.Options.ResolveFallbackIntervalMinutes(c),
+                    PreferredAudioLanguage = c.PreferredAudioLanguage,
+                    PreferredSubtitleLanguage = c.PreferredSubtitleLanguage,
+                    BurnInSubtitles = c.BurnInSubtitles,
+                    MinYear = c.MinYear,
+                    MaxYear = c.MaxYear,
+                    IsSynthetic = LiveTvScheduleSource.IsSyntheticChannel(c.Id)
                 };
                 try
                 {
@@ -271,13 +283,24 @@ namespace RightBack.Emby.Api
                     var active = scheduler.ResolveDaypart(c, now);
                     dto.ActiveDaypart = active?.Name;
                     dto.ActiveDaypartLabel = active?.EffectiveLabel;
-                    var items = source.LoadContent(c, config);
-                    dto.ProgramCount = items.Count;
-                    var schedule = scheduler.BuildSchedule(c, items, now, now.AddHours(6));
+                    List<LiveTvContentItem> items = null;
+                    List<BroadcastProgram> schedule;
+                    bool isSynth = LiveTvScheduleSource.IsSyntheticChannel(c.Id);
+                    if (isSynth)
+                    {
+                        dto.ProgramCount = 1;
+                        schedule = LiveTvScheduleSource.BuildSyntheticGuidePrograms(c, now, now.AddHours(6));
+                    }
+                    else
+                    {
+                        items = source.LoadContent(c, config);
+                        dto.ProgramCount = items.Count;
+                        schedule = scheduler.BuildSchedule(c, items, now, now.AddHours(6));
+                    }
                     int idx = schedule.FindIndex(p => p.StartUtc <= now && now < p.EndUtc);
                     if (idx >= 0)
                     {
-                        dto.NowPlaying = ToNow(schedule[idx], scheduler, c, items, now);
+                        dto.NowPlaying = ToNow(schedule[idx], isSynth ? null : scheduler, isSynth ? null : c, items, now);
                         if (idx + 1 < schedule.Count) dto.Next = ToNow(schedule[idx + 1], null, null, null, now);
                     }
                 }
@@ -323,7 +346,7 @@ namespace RightBack.Emby.Api
             {
                 token = Request?.QueryString?["api_key"];
             }
-            var m3u = M3uPlaylistBuilder.Build(LiveTvScheduleSource.Channels(config), BaseUrl(), token, request.IncludeToken == true);
+            var m3u = M3uPlaylistBuilder.Build(LiveTvScheduleSource.ChannelsWithSynthetic(config), BaseUrl(), token, request.IncludeToken == true);
             return new StreamingHttpResult(m3u, "audio/x-mpegurl");
         }
 
@@ -336,7 +359,7 @@ namespace RightBack.Emby.Api
             }
             var source = new LiveTvScheduleSource(_libraryManager, _itemRepository);
             var scheduler = source.CreateScheduler();
-            var channels = LiveTvScheduleSource.Channels(config);
+            var channels = LiveTvScheduleSource.ChannelsWithSynthetic(config);
             var now = DateTime.UtcNow;
             var map = new Dictionary<string, List<BroadcastProgram>>(StringComparer.Ordinal);
             foreach (var c in channels)
@@ -344,7 +367,9 @@ namespace RightBack.Emby.Api
                 if (!c.Enabled) continue;
                 try
                 {
-                    map[c.Id] = scheduler.BuildSchedule(c, source.LoadContent(c, config), now, now.AddHours(24));
+                    map[c.Id] = LiveTvScheduleSource.IsSyntheticChannel(c.Id)
+                        ? LiveTvScheduleSource.BuildSyntheticGuidePrograms(c, now, now.AddHours(24))
+                        : scheduler.BuildSchedule(c, source.LoadContent(c, config), now, now.AddHours(24));
                 }
                 catch (Exception ex)
                 {
@@ -363,7 +388,7 @@ namespace RightBack.Emby.Api
                 return Disabled();
             }
             VirtualChannelDefinition channel = null;
-            foreach (var c in LiveTvScheduleSource.Channels(config))
+            foreach (var c in LiveTvScheduleSource.ChannelsWithSynthetic(config))
             {
                 if (c.Enabled && string.Equals(c.Id, request.ChannelId?.Trim(), StringComparison.OrdinalIgnoreCase))
                 {
@@ -387,8 +412,10 @@ namespace RightBack.Emby.Api
             try
             {
                 var source = new LiveTvScheduleSource(_libraryManager, _itemRepository);
-                var scheduler = source.CreateScheduler();
-                var plan = scheduler.GetCurrentPlaybackPlan(channel, source.LoadContent(channel, config), DateTime.UtcNow, 6 * 3600);
+                var profile = LiveTvFfmpegArgs.ParseProfile(request.Profile);
+                var plan = LiveTvScheduleSource.IsSyntheticChannel(channel.Id)
+                    ? source.BuildSyntheticPlaybackPlan(channel, config, profile, DateTime.UtcNow)
+                    : source.CreateScheduler().GetCurrentPlaybackPlan(channel, source.LoadContent(channel, config), DateTime.UtcNow, 6 * 3600);
                 if (plan.CurrentSegment == null || plan.Queue.Count == 0)
                 {
                     release();
@@ -397,9 +424,9 @@ namespace RightBack.Emby.Api
                 var ffmpeg = new EmbyFfmpegProber(_mediaEncoder, null, config.FfmpegPath, Plugin.Instance?.DebugLog).ResolveFfmpegPath();
                 var hwAccel = HardwareAccelProbe.Shared.Resolve(ffmpeg, config.LiveTvHardwareAccelMode, config.LiveTvVaapiDevicePath).WithHardwareDecode(config.LiveTvEnableHardwareDecode);
                 var token = Request?.CancellationToken ?? CancellationToken.None;
-                var profile = LiveTvFfmpegArgs.ParseProfile(request.Profile);
-                Plugin.Instance?.DebugLog.Info("livetv", "Live stream started on " + channel.Id + (profile == LiveTvStreamProfile.CrtNtsc ? " [crt]" : profile == LiveTvStreamProfile.HdCrt ? " [hd-crt " + HdCrtProfile.FormatMode(config.GetHdCrtSettings().Mode) + "]" : "") + " [" + HardwareAccelPlanner.FormatMode(hwAccel.EffectiveMode) + (hwAccel.EnableHardwareDecode ? "+hwdec" : "") + (channel.HasBug ? "+bug" : "") + "] at " + plan.SeekSeconds.ToString("0.###", CultureInfo.InvariantCulture) + "s into " + plan.CurrentSegment.Kind);
-                var stream = new LiveTvMpegTsStream(plan, ffmpeg, token, release, Plugin.Instance?.DebugLog, profile, hwAccel, channel.Bug, config.GetHdCrtSettings(), config.GetFillerLoudnessSettings());
+                var trackOptions = LiveTvTrackOptions.FromChannel(channel, config.EnableClosedCaptions608);
+                Plugin.Instance?.DebugLog.Info("livetv", "Live stream started on " + channel.Id + (profile == LiveTvStreamProfile.CrtNtsc ? " [crt]" : profile == LiveTvStreamProfile.HdCrt ? " [hd-crt " + HdCrtProfile.FormatMode(config.GetHdCrtSettings().Mode) + "]" : "") + " [" + HardwareAccelPlanner.FormatMode(hwAccel.EffectiveMode) + (hwAccel.EnableHardwareDecode ? "+hwdec" : "") + (channel.HasBug ? "+bug" : "") + (config.EnableClosedCaptions608 ? "+cc608" : "") + "] at " + plan.SeekSeconds.ToString("0.###", CultureInfo.InvariantCulture) + "s into " + plan.CurrentSegment.Kind);
+                var stream = new LiveTvMpegTsStream(plan, ffmpeg, token, release, Plugin.Instance?.DebugLog, profile, hwAccel, channel.Bug, config.GetHdCrtSettings(), config.GetFillerLoudnessSettings(), trackOptions);
                 return new StreamingHttpResult(stream, "video/mp2t", 200, flushEachChunk: true);
             }
             catch (Exception ex)

@@ -76,7 +76,7 @@ namespace RightBack.Emby.Api
         private object GetPlaylist(string channelId, PluginConfiguration config, LiveTvStreamProfile profile)
         {
             VirtualChannelDefinition channel = null;
-            foreach (var c in LiveTvScheduleSource.Channels(config))
+            foreach (var c in LiveTvScheduleSource.ChannelsWithSynthetic(config))
             {
                 if (c.Enabled && string.Equals(c.Id, channelId, StringComparison.OrdinalIgnoreCase))
                 {
@@ -99,7 +99,9 @@ namespace RightBack.Emby.Api
             {
                 status = LiveTvHlsSessionManager.Instance.GetOrStart(
                     channel.Id,
-                    () => source.CreateScheduler().GetCurrentPlaybackPlan(channel, source.LoadContent(channel, config), DateTime.UtcNow, 6 * 3600),
+                    () => LiveTvScheduleSource.IsSyntheticChannel(channel.Id)
+                        ? source.BuildSyntheticPlaybackPlan(channel, config, profile, DateTime.UtcNow)
+                        : source.CreateScheduler().GetCurrentPlaybackPlan(channel, source.LoadContent(channel, config), DateTime.UtcNow, 6 * 3600),
                     ffmpeg,
                     config.LiveTvMaxConcurrentStreams,
                     log,
@@ -108,7 +110,8 @@ namespace RightBack.Emby.Api
                     channel.Bug,
                     profile,
                     config.GetHdCrtSettings(),
-                    config.GetFillerLoudnessSettings());
+                    config.GetFillerLoudnessSettings(),
+                    LiveTvTrackOptions.FromChannel(channel, config.EnableClosedCaptions608));
             }
             catch (Exception ex)
             {

@@ -491,5 +491,46 @@ namespace RightBack.Emby
 
         /// <summary>When enabled, the combined lineup deduplicates FAST channels with matching names across sources.</summary>
         public bool EnableCombinedChannelDeduplication { get; set; }
+
+        // ---- v1.9.0: First-Run Setup Wizard, Local Weather, Rolling TV Guide, CEA-608 Captions ----
+
+        /// <summary>v1.9.0: true after the First-Run Setup Wizard has been completed or dismissed.</summary>
+        public bool HasCompletedSetupWizard { get; set; } = false;
+
+        /// <summary>v1.9.0: target display profile chosen in the Setup Wizard ("modern-hd", "sd-crt", "hd-crt", "mixed").</summary>
+        public string SetupWizardDisplayProfile { get; set; } = "modern-hd";
+
+        /// <summary>v1.9.0: enable free NOAA/NWS (api.weather.gov) local weather data for DefaultZipCode. Default false (opt-in).</summary>
+        public bool EnableLocalWeather { get; set; } = false;
+
+        private int _weatherRefreshMinutes = RightBack.Core.Weather.LocalWeatherService.DefaultRefreshMinutes;
+
+        /// <summary>v1.9.0: NWS weather forecast cache TTL in minutes, clamped to 5..240 (default 30).</summary>
+        public int WeatherRefreshMinutes
+        {
+            get { return _weatherRefreshMinutes; }
+            set { _weatherRefreshMinutes = RightBack.Core.Weather.LocalWeatherService.ClampRefreshMinutes(value); }
+        }
+
+        /// <summary>v1.9.0: expose a dedicated retro "Local on the 8s" Weather virtual channel (weather-local). Default false.</summary>
+        public bool EnableWeatherChannel { get; set; } = false;
+
+        /// <summary>v1.9.0: preferred channel number for the Local Weather channel (default "36", auto-shifted if taken).</summary>
+        public string WeatherChannelNumber { get; set; } = RightBack.Core.Weather.WeatherSlideRenderer.DefaultWeatherChannelNumber;
+
+        /// <summary>v1.9.0: allow short Local Weather bumpers during commercial breaks when Local Weather is enabled. Default false.</summary>
+        public bool EnableWeatherBumpers { get; set; } = false;
+
+        /// <summary>v1.9.0: expose a rolling Prevue / TV-Guide synthetic virtual channel (tv-guide). Default false.</summary>
+        public bool EnableTvGuideChannel { get; set; } = false;
+
+        /// <summary>v1.9.0: preferred channel number for the TV Guide channel (default "99", auto-shifted if taken).</summary>
+        public string TvGuideChannelNumber { get; set; } = RightBack.Core.LiveTv.TvGuideChannelBuilder.DefaultChannelNumber;
+
+        /// <summary>v1.9.0: display name for the TV Guide channel (default "TV Guide").</summary>
+        public string TvGuideChannelName { get; set; } = RightBack.Core.LiveTv.TvGuideChannelBuilder.DefaultChannelName;
+
+        /// <summary>v1.9.0: opt-in ATSC A/53 CEA-608/708 closed-caption pass-through (-a53cc 1 on libx264/NVENC + caption stream copy). Default false.</summary>
+        public bool EnableClosedCaptions608 { get; set; } = false;
     }
 }

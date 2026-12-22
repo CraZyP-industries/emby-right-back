@@ -28,6 +28,7 @@ namespace RightBack.Emby.LiveTv
         private readonly LiveTvStreamProfile _profile;
         private readonly HdCrtSettings _hdCrt;
         private readonly FillerLoudnessSettings _fillerLoudness;
+        private readonly LiveTvTrackOptions _trackOptions;
         private readonly CancellationTokenSource _cts = new CancellationTokenSource();
         private readonly object _disposeSync = new object();
 
@@ -38,12 +39,13 @@ namespace RightBack.Emby.LiveTv
         private bool _disposed;
         private volatile bool _sourceEnded;
 
-        public LiveTvHlsSession(string channelId, string workDirectory, string ffmpegPath, LivePlaybackPlan plan, int startNumber, bool discontinuityAtStart, Action onDisposed, RollingDebugLog log, HardwareAccelResolution hwAccel = null, ChannelBugConfig bug = null, LiveTvStreamProfile profile = LiveTvStreamProfile.Default, HdCrtSettings hdCrt = null, FillerLoudnessSettings fillerLoudness = null)
+        public LiveTvHlsSession(string channelId, string workDirectory, string ffmpegPath, LivePlaybackPlan plan, int startNumber, bool discontinuityAtStart, Action onDisposed, RollingDebugLog log, HardwareAccelResolution hwAccel = null, ChannelBugConfig bug = null, LiveTvStreamProfile profile = LiveTvStreamProfile.Default, HdCrtSettings hdCrt = null, FillerLoudnessSettings fillerLoudness = null, LiveTvTrackOptions trackOptions = null)
         {
             ChannelId = channelId;
             _profile = profile;
             _hdCrt = hdCrt;
             _fillerLoudness = fillerLoudness;
+            _trackOptions = trackOptions;
             WorkDirectory = workDirectory;
             _ffmpeg = ffmpegPath;
             _plan = plan;
@@ -127,7 +129,7 @@ namespace RightBack.Emby.LiveTv
                 catch (Exception) { }
             });
 
-            _source = new LiveTvMpegTsStream(_plan, _ffmpeg, _cts.Token, null, _log, _profile, _hwAccel, _bug, _hdCrt, _fillerLoudness);
+            _source = new LiveTvMpegTsStream(_plan, _ffmpeg, _cts.Token, null, _log, _profile, _hwAccel, _bug, _hdCrt, _fillerLoudness, _trackOptions);
             _pump = new Thread(Pump) { IsBackground = true, Name = "wbrb-hls-" + ChannelId };
             _pump.Start();
         }

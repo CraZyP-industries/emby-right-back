@@ -239,6 +239,14 @@ See `release-pkg/INSTALL.txt` for details. `release-pkg/` is a local build folde
 - **FieldStation42 export and sync.** `GET /RightBack/LiveTv/FieldStation42/Export` shows the `station_conf` JSON for each enabled channel (add `?ChannelId=` to filter, or `&File=name.json` for one raw file). It works with no FieldStation42 box. `POST /RightBack/LiveTv/FieldStation42/Sync` (admin) is a dry run unless you send `DryRun=false`. It only writes safe `name.json` files inside `Fs42ConfDirectory`, never creates that folder, and skips files it did not write unless you send `Overwrite=true` (a `.bak` copy is kept).
 - **Emby catalog.** See [docs/EMBY-CATALOG.md](docs/EMBY-CATALOG.md) and `meta/emby-catalog-entry.json`.
 
+### Onboarding, Local Weather, Rolling TV Guide & CRT Authenticity (v1.9.0)
+
+- **First-Run Setup Wizard:** Guided 4-step setup banner on the Emby settings page (ZIP & market lineup picker, Filler library & overnight defaults check, Modern HD / SD CRT / HD CRT / Mixed display profile, and one-click safe merge apply) backed by `GET /RightBack/SetupWizard/Status` and `POST /RightBack/SetupWizard/Apply`. Dismissible and re-runnable anytime.
+- **Free Local Weather & "Local on the 8s" Channel:** Uses free NOAA/NWS (`api.weather.gov`, zero API key) for US ZIP codes with a 30-minute cache and graceful offline fallback. Exposes `GET /RightBack/Weather/Current` and an optional retro weather channel (`weather-local`, default channel `36`) + weather bumper renderer.
+- **Rolling TV Guide / Prevue Channel:** Optional synthetic `tv-guide` channel (default slot `99`, auto-shifted on conflict) rendering live "Now & Next" listings across all enabled WBRB channels as a playable MPEG-TS and HLS stream (Default, `?profile=crt`, and `?profile=hd-crt`).
+- **Multi-Audio, Subtitles & Date-Range Filtering:** Per-channel `preferredAudioLanguage` (e.g. `eng`, `spa`, `jpn` mapped safely with fallback to `0:a:0?`), `preferredSubtitleLanguage`, `burnInSubtitles`, and `minYear` / `maxYear` content date-range filtering (e.g. `1985`–`1999` for a 90s channel), preserved in Channel Pack export/import.
+- **CEA-608 Closed Captions (opt-in):** `EnableClosedCaptions608` enables ATSC A/53 closed-caption SEI pass-through (`-a53cc 1` on `libx264` and NVENC) and copies caption/subtitle tracks on MPEG-TS streams. Note: digital ATSC/HD-CRT/MPEG-TS closed captions work directly in `ffmpeg`; analog composite Line 21 VBI output on SD CRTs still requires an external hardware VBI inserter or composite VBI driver.
+
 ### Interop, filler loudness, Channel Packs, and break audit (v1.8.0)
 
 - **Filler loudness control.** `EnableFillerLoudnessNormalization` (default `true`), `FillerTargetLufs` (default `-16.0`, clamped `-30.0..-10.0`), and `FillerVolumeDb` (default `-2.0` dB, clamped `-12.0..+6.0`) normalize commercials, bumpers, idents, and sign-offs in Live TV streams without altering main program audio. `FillerConvertNormalizeAudio` (default `true`) applies `loudnorm` when the overnight Filler converter re-encodes audio (never forcing remux-only clips to re-encode).
@@ -252,7 +260,7 @@ See `release-pkg/INSTALL.txt` for details. `release-pkg/` is a local build folde
 - **Remote smoke test.** `scripts/live-emby-smoke.py` needs only Python 3. Put an Emby admin API key in `EMBY_API_KEY` and run it from any machine that can reach Emby:
 
 ```bash
-EMBY_API_KEY=... scripts/live-emby-smoke.py --base-url http://192.168.1.244:9096 --channel nickelodeon --expect-version 1.8.0.0
+EMBY_API_KEY=... scripts/live-emby-smoke.py --base-url http://192.168.1.244:9096 --channel nickelodeon --expect-version 1.9.0.0
 ```
 
   Options: `--base-url`, `--channel`, `--expect-version`, `--skip-crt`, `--json`, `--require-selftest`. It checks the plugin, HardwareAccel, Channels, Holidays, Client Lineup and TopShelf, the FieldStation42 export, the M3U and XMLTV feeds, a live HLS tune (segments, UTC timestamps, MPEG-TS sync bytes) and the CRT stream, then runs the server self test. It prints a pass / warn / fail table and exits 1 if any check failed. The two stream checks each take one stream slot for a few seconds. The key is only sent in the `X-Emby-Token` header and is never printed.
@@ -292,7 +300,7 @@ dotnet build -c Release
 dotnet test
 ```
 
-The test suite has 1203 xUnit tests in `tests/RightBack.Core.Tests`.
+The test suite has 1215 xUnit tests in `tests/RightBack.Core.Tests`.
 
 ## Roadmap
 

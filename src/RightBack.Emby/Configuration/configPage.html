@@ -4,6 +4,79 @@
             <form class="rightBackConfigForm">
                 <h2>We'll Be Right Back</h2>
                 <p>Break marks are stored in Emby's database only. The break scanner never changes media files. The optional filler converter (off by default) can replace filler clips with verified universal MP4 copies.</p>
+                <div id="setupWizardBanner" style="margin: 12px 0; padding: 12px 14px; border: 1px solid rgba(128,128,128,0.35); border-radius: 6px;">
+                    <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;">
+                        <div>
+                            <strong>First-Run Setup Wizard (v1.9.0)</strong>
+                            <div id="setupWizardBannerText" class="fieldDescription" style="margin: 4px 0 0 0;">Configure your ZIP/market lineup, Filler library check, CRT/HD CRT profile, Local Weather, and TV Guide channel in 4 quick steps.</div>
+                        </div>
+                        <div style="display: flex; gap: 8px;">
+                            <button is="emby-button" type="button" class="raised" id="btnOpenSetupWizard"><span>Launch Setup Wizard</span></button>
+                            <button is="emby-button" type="button" class="raised" id="btnDismissSetupWizard"><span>Dismiss</span></button>
+                        </div>
+                    </div>
+
+                    <div id="setupWizardPanel" style="display: none; margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(128,128,128,0.25);">
+                        <div style="margin-bottom: 10px;">
+                            <strong>Step 1 of 4: ZIP Code &amp; Market Lineup</strong>
+                            <div style="display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px;">
+                                <div class="inputContainer" style="flex: 1 1 180px;">
+                                    <input is="emby-input" type="text" id="wizZipCode" label="5-digit US ZIP code" />
+                                </div>
+                                <div class="checkboxContainer" style="flex: 1 1 200px; align-self: center;">
+                                    <label><input type="checkbox" is="emby-checkbox" id="wizIncludeLocalStations" checked /><span>Add local broadcast stations</span></label>
+                                </div>
+                                <div class="checkboxContainer" style="flex: 1 1 200px; align-self: center;">
+                                    <label><input type="checkbox" is="emby-checkbox" id="wizIncludeCablePresets" checked /><span>Add classic cable presets</span></label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div style="margin-bottom: 10px;">
+                            <strong>Step 2 of 4: Filler Library &amp; Overnight Defaults</strong>
+                            <div id="wizHealthBadge" class="fieldDescription" style="margin: 4px 0;">Checking libraries and Filler pool...</div>
+                            <div style="display: flex; flex-wrap: wrap; gap: 12px;">
+                                <div class="inputContainer" style="flex: 1 1 220px;">
+                                    <input is="emby-input" type="text" id="wizFillerLibraryName" label="Filler library name" />
+                                </div>
+                                <div class="inputContainer" style="flex: 1 1 180px;">
+                                    <input is="emby-input" type="number" id="wizOvernightScanHour" label="Overnight scan hour (0-23)" min="0" max="23" />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div style="margin-bottom: 10px;">
+                            <strong>Step 3 of 4: Display Profile &amp; Synthetic Channels</strong>
+                            <div style="display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px;">
+                                <div class="selectContainer" style="flex: 1 1 220px;">
+                                    <select is="emby-select" id="wizDisplayProfile" label="Target display setup">
+                                        <option value="modern-hd">Modern HD / Apple TV / Emby</option>
+                                        <option value="sd-crt">SD CRT (4:3 NTSC 720x480)</option>
+                                        <option value="hd-crt">HD CRT (16:9 1080i / 720p / 480p)</option>
+                                        <option value="mixed">Mixed (HD + CRT)</option>
+                                    </select>
+                                </div>
+                                <div class="checkboxContainer" style="flex: 1 1 200px; align-self: center;">
+                                    <label><input type="checkbox" is="emby-checkbox" id="wizEnableTvGuide" checked /><span>Enable Rolling TV Guide (Ch 99)</span></label>
+                                </div>
+                                <div class="checkboxContainer" style="flex: 1 1 200px; align-self: center;">
+                                    <label><input type="checkbox" is="emby-checkbox" id="wizEnableLocalWeather" /><span>Enable Free NWS Local Weather (Ch 36)</span></label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div>
+                            <strong>Step 4 of 4: Review &amp; Apply</strong>
+                            <div id="wizPreviewText" class="fieldDescription" style="margin: 6px 0; white-space: pre-wrap;"></div>
+                            <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px;">
+                                <button is="emby-button" type="button" class="raised" id="btnPreviewSetupWizard"><span>Preview Plan</span></button>
+                                <button is="emby-button" type="button" class="raised button-submit" id="btnApplySetupWizard"><span>Apply Wizard Settings</span></button>
+                                <button is="emby-button" type="button" class="raised" id="btnCloseSetupWizard"><span>Close</span></button>
+                            </div>
+                            <div id="wizApplyStatus" class="fieldDescription" style="margin-top: 6px;"></div>
+                        </div>
+                    </div>
+                </div>
 
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label>
@@ -474,6 +547,68 @@
                     Apple TV Top Shelf JSON (now with live break / bumper / countdown fields): <code id="lblClientTopShelf"></code><br />
                     FieldStation42 export JSON: <code id="lblFs42Export"></code><br />
                     Stream Health JSON: <code id="lblClientHealth"></code>
+                </div>
+
+                <h3>Local Weather, Rolling TV Guide &amp; CRT Authenticity (v1.9.0)</h3>
+                <div class="fieldDescription">Free NOAA/NWS weather (api.weather.gov, no API key), a rolling Prevue-style TV Guide channel, opt-in CEA-608 closed-caption pass-through, and per-channel audio/subtitle language &amp; year-range filters (<code>preferredAudioLanguage</code>, <code>preferredSubtitleLanguage</code>, <code>burnInSubtitles</code>, <code>minYear</code>, <code>maxYear</code> in Channels JSON).</div>
+
+                <h4>Local Weather (NOAA/NWS — US ZIP codes)</h4>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableLocalWeather" />
+                        <span>Enable free NOAA/NWS local weather for Default ZIP code</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Uses api.weather.gov with a 30-minute cache and zero API keys.</div>
+                </div>
+                <div style="display: flex; flex-wrap: wrap; gap: 12px;">
+                    <div class="inputContainer" style="flex: 1 1 200px;">
+                        <input is="emby-input" type="number" id="txtWeatherRefreshMinutes" label="Weather cache refresh (5-240 min)" min="5" max="240" />
+                    </div>
+                    <div class="inputContainer" style="flex: 1 1 200px;">
+                        <input is="emby-input" type="text" id="txtWeatherChannelNumber" label="Weather channel number (default 36)" />
+                    </div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableWeatherChannel" />
+                        <span>Enable dedicated "Local on the 8s" Weather Channel (<code>weather-local</code>)</span>
+                    </label>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableWeatherBumpers" />
+                        <span>Enable short Local Weather bumpers during commercial breaks</span>
+                    </label>
+                </div>
+                <div style="display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 12px 0;">
+                    <button is="emby-button" type="button" class="raised" id="btnPreviewWeather"><span>Preview Local Weather</span></button>
+                </div>
+                <div id="weatherPreviewStatus" class="fieldDescription" style="margin-bottom: 12px;"></div>
+
+                <h4>Rolling TV Guide / Prevue Channel</h4>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableTvGuideChannel" />
+                        <span>Enable rolling TV Guide / Prevue channel (<code>tv-guide</code>)</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Renders live Now &amp; Next listings for all enabled WBRB channels as a playable MPEG-TS / HLS stream (Default, CRT, and HD CRT).</div>
+                </div>
+                <div style="display: flex; flex-wrap: wrap; gap: 12px;">
+                    <div class="inputContainer" style="flex: 1 1 180px;">
+                        <input is="emby-input" type="text" id="txtTvGuideChannelNumber" label="TV Guide channel number (default 99)" />
+                    </div>
+                    <div class="inputContainer" style="flex: 1 1 260px;">
+                        <input is="emby-input" type="text" id="txtTvGuideChannelName" label="TV Guide channel name" />
+                    </div>
+                </div>
+
+                <h4>CEA-608 Closed Captions (opt-in)</h4>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableClosedCaptions608" />
+                        <span>Enable CEA-608 / ATSC A/53 closed-caption pass-through (<code>-a53cc 1</code>)</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Preserves embedded ATSC A/53 CEA-608/708 SEI captions on libx264/NVENC MPEG-TS streams and copies caption/subtitle tracks. Analog composite Line 21 VBI output still requires a hardware VBI inserter.</div>
                 </div>
 
                 <button is="emby-button" type="submit" class="raised button-submit block">

@@ -158,7 +158,8 @@ namespace RightBack.Core.LiveTv
             SegmentKind segmentKind = SegmentKind.Content,
             Func<string, bool> fileExists = null,
             HdCrtSettings hdCrt = null,
-            FillerLoudnessSettings fillerLoudness = null)
+            FillerLoudnessSettings fillerLoudness = null,
+            LiveTvTrackOptions trackOptions = null)
         {
             var ci = CultureInfo.InvariantCulture;
             var sb = new StringBuilder();
@@ -190,49 +191,68 @@ namespace RightBack.Core.LiveTv
                 sb.Append(" -ss ").Append(seekSeconds.ToString("0.###", ci));
             }
             sb.Append(" -i ").Append(FillerFormatAuditor.Quote(mediaPath));
+            int nextInputIndex = 1;
             if (applyBug)
             {
                 sb.Append(" -i ").Append(FillerFormatAuditor.Quote(bug.ImagePath));
+                nextInputIndex++;
+            }
+            int sidecarInputIndex = -1;
+            if (segmentKind == SegmentKind.Content && trackOptions != null && !trackOptions.BurnInSubtitles
+                && ClosedCaptionArgs.HasSidecar(trackOptions.SidecarSubtitlePath, fileExists))
+            {
+                sb.Append(" -i ").Append(FillerFormatAuditor.Quote(trackOptions.SidecarSubtitlePath));
+                sidecarInputIndex = nextInputIndex++;
             }
             sb.Append(" -t ").Append(durationSeconds.ToString("0.###", ci));
+
+            var audioMap = ClosedCaptionArgs.BuildAudioMapArguments(trackOptions, segmentKind);
+            var subMap = ClosedCaptionArgs.BuildSubtitleMapArguments(trackOptions, segmentKind, sidecarInputIndex, fileExists);
+            var burnSubFilter = ClosedCaptionArgs.BuildBurnInSubtitleFilter(trackOptions, mediaPath, segmentKind, fileExists);
 
             var hwTail = ChannelBugFilterBuilder.GetHardwareUploadFilterTail(effectiveHw);
             if (applyBug)
             {
                 var filterComplex = ChannelBugFilterBuilder.BuildFilterComplex(bug, profile, effectiveHw, hdCrt);
                 sb.Append(" -filter_complex \"").Append(filterComplex).Append('"');
-                sb.Append(" -map \"[vout]\" -map 0:a:0? -threads 2");
+                sb.Append(" -map \"[vout]\" ").Append(audioMap).Append(subMap).Append(" -threads 2");
             }
             else
             {
-                sb.Append(" -map 0:v:0 -map 0:a:0? -threads 2");
+                sb.Append(" -map 0:v:0 ").Append(audioMap).Append(subMap).Append(" -threads 2");
+                var vfParts = new System.Collections.Generic.List<string>();
                 if (hdProfile)
                 {
-                    var hdChain = HdCrtProfile.BuildVideoFilter(hdCrt, effectiveHw);
-                    sb.Append(" -vf \"").Append(hdChain).Append(string.IsNullOrEmpty(hwTail) ? string.Empty : "," + hwTail).Append('"');
-                }
-                else if (crt && !string.IsNullOrEmpty(hwTail))
-                {
-                    sb.Append(" -vf \"").Append(CrtVideoFilter).Append(',').Append(hwTail).Append('"');
+                    vfParts.Add(HdCrtProfile.BuildVideoFilter(hdCrt, effectiveHw));
                 }
                 else if (crt)
                 {
-                    sb.Append(" -vf \"").Append(CrtVideoFilter).Append('"');
+                    vfParts.Add(CrtVideoFilter);
                 }
-                else if (!string.IsNullOrEmpty(hwTail))
+                if (!string.IsNullOrEmpty(burnSubFilter))
                 {
-                    sb.Append(" -vf \"").Append(hwTail).Append('"');
+                    vfParts.Add(burnSubFilter);
+                }
+                if (!string.IsNullOrEmpty(hwTail))
+                {
+                    vfParts.Add(hwTail);
+                }
+                if (vfParts.Count > 0)
+                {
+                    sb.Append(" -vf \"").Append(string.Join(",", vfParts)).Append('"');
                 }
             }
 
             if (hdProfile)
             {
                 HdCrtProfile.AppendEncoderArguments(sb, effectiveHw, hdCrt);
+                ClosedCaptionArgs.AppendVideoCaptionFlags(sb, effectiveHw, trackOptions != null && trackOptions.EnableClosedCaptions608);
                 sb.Append(HdCrtProfile.AudioArguments);
             }
             else
             {
                 AppendVideoEncoderArgs(sb, effectiveHw, crt, ci);
+                ClosedCaptionArgs.AppendVideoCaptionFlags(sb, effectiveHw, trackOptions != null && trackOptions.EnableClosedCaptions608);
             }
 
             if (hdProfile)

@@ -37,10 +37,36 @@ namespace RightBack.Core.LiveTv
     {
         public static bool HasFilters(VirtualChannelDefinition channel)
         {
-            return channel != null && (HasValues(channel.IncludeGenres) || HasValues(channel.IncludeTags) || HasValues(channel.IncludeStudios) || HasSourceScope(channel));
+            return channel != null && (HasValues(channel.IncludeGenres) || HasValues(channel.IncludeTags) || HasValues(channel.IncludeStudios) || HasSourceScope(channel) || HasDateRange(channel));
         }
 
         /// <summary>v1.6: true when the channel is pointed at Emby Collections or Playlists (by name or id).</summary>
+        /// <summary>v1.9.0: true when the channel has a MinYear or MaxYear date-range filter.</summary>
+        public static bool HasDateRange(VirtualChannelDefinition channel)
+        {
+            return channel != null && (channel.MinYear.HasValue || channel.MaxYear.HasValue);
+        }
+
+        /// <summary>v1.9.0: true when the item's ProductionYear falls inside the channel's MinYear..MaxYear range (or no date range is set).</summary>
+        public static bool MatchesDateRange(LiveTvContentItem item, VirtualChannelDefinition channel)
+        {
+            if (item == null) return false;
+            if (!HasDateRange(channel)) return true;
+            if (!item.ProductionYear.HasValue) return false;
+            int year = item.ProductionYear.Value;
+            int? min = channel.MinYear;
+            int? max = channel.MaxYear;
+            if (min.HasValue && max.HasValue && min.Value > max.Value)
+            {
+                int tmp = min.Value;
+                min = max;
+                max = tmp;
+            }
+            if (min.HasValue && year < min.Value) return false;
+            if (max.HasValue && year > max.Value) return false;
+            return true;
+        }
+
         public static bool HasSourceScope(VirtualChannelDefinition channel)
         {
             return channel != null && (HasValues(channel.CollectionNames) || HasValues(channel.PlaylistNames) || HasValues(channel.SourceCollectionIds));
@@ -106,6 +132,7 @@ namespace RightBack.Core.LiveTv
                 return true;
             }
             return MatchesSourceScope(item, channel)
+                && MatchesDateRange(item, channel)
                 && PassesList(channel.IncludeGenres, item.Genres, item.SeriesGenres)
                 && PassesList(channel.IncludeTags, item.Tags, item.SeriesTags)
                 && PassesList(channel.IncludeStudios, item.Studios, item.SeriesStudios);
@@ -157,7 +184,8 @@ namespace RightBack.Core.LiveTv
                 return string.Empty;
             }
             return "g=" + Join(channel.IncludeGenres) + ";t=" + Join(channel.IncludeTags) + ";s=" + Join(channel.IncludeStudios) + ";f=" + (channel.FallbackToAllWhenEmpty ? "1" : "0")
-                + (HasSourceScope(channel) ? ";c=" + Join(channel.CollectionNames) + ";p=" + Join(channel.PlaylistNames) + ";i=" + Join(channel.SourceCollectionIds) : string.Empty);
+                + (HasSourceScope(channel) ? ";c=" + Join(channel.CollectionNames) + ";p=" + Join(channel.PlaylistNames) + ";i=" + Join(channel.SourceCollectionIds) : string.Empty)
+                + (HasDateRange(channel) ? ";y=" + (channel.MinYear.HasValue ? channel.MinYear.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "") + "-" + (channel.MaxYear.HasValue ? channel.MaxYear.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "") : string.Empty);
         }
 
         private static string Join(List<string> list)
