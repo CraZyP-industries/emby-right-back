@@ -680,7 +680,7 @@ namespace RightBack.Emby.LiveTv
             var config = Plugin.Instance?.Configuration;
             // Dayparts and the sign-off window use the configured time zone (blank = the server's own zone).
             var zone = VirtualChannelScheduler.ResolveZone(config?.LiveTvTimeZoneId);
-            return new VirtualChannelScheduler(VirtualChannelScheduler.FromPlanner(index), VirtualChannelScheduler.FromSlotPlanner(index), zone, BuildOptions(config), SignOffStepSelector.FromIndex(index));
+            return new VirtualChannelScheduler(VirtualChannelScheduler.FromPlanner(index), VirtualChannelScheduler.FromSlotPlanner(index), zone, BuildOptions(config), SignOffStepSelector.FromIndex(index)) { ShowPromoIndex = index };
         }
 
         /// <summary>The v1.5 scheduler options from the plugin settings (marathons, clock pacing, cooldown, break fallback, holidays).</summary>

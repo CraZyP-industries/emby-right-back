@@ -191,7 +191,7 @@ namespace RightBack.Emby.Encoding
                     continue;
                 }
 
-                long? folderId = ResolveFolderId(vf);
+                long? folderId = ResolveFolderId(_libraryManager, vf);
                 if (!folderId.HasValue)
                 {
                     continue;
@@ -299,6 +299,7 @@ namespace RightBack.Emby.Encoding
 
                 run.Considered++;
                 string failure;
+                await Plugin.FileReplaceLock.WaitAsync(ct).ConfigureAwait(false);
                 try
                 {
                     failure = await ProcessItemAsync(item, signature, ffmpeg, options, run, ct).ConfigureAwait(false);
@@ -311,6 +312,10 @@ namespace RightBack.Emby.Encoding
                 {
                     _log?.Error("library-optimizer", ex, item.ItemId);
                     failure = ex.Message;
+                }
+                finally
+                {
+                    Plugin.FileReplaceLock.Release();
                 }
                 if (failure != null)
                 {
@@ -343,6 +348,11 @@ namespace RightBack.Emby.Encoding
         /// </summary>
         private async Task<string> ProcessItemAsync(LibraryAuditItem item, string signature, string ffmpeg, LibraryOptimizerOptions options, LibraryOptimizeRunResult run, CancellationToken ct)
         {
+            if (FileSignature(item.Path, options) != signature)
+            {
+                _log?.Info("library-optimizer", item.Path + " was replaced by another job just now; leaving it for the next run.", item.ItemId);
+                return null;
+            }
             var probe = await _ffprobe.ProbeAsync(item.Path, ProbeTimeout, ct).ConfigureAwait(false);
             if (probe.ProbeToolMissing)
             {
@@ -497,7 +507,7 @@ namespace RightBack.Emby.Encoding
             }
         }
 
-        private long? ResolveFolderId(MediaBrowser.Model.Entities.VirtualFolderInfo vf)
+        internal static long? ResolveFolderId(ILibraryManager libraryManager, MediaBrowser.Model.Entities.VirtualFolderInfo vf)
         {
             var idText = !string.IsNullOrEmpty(vf.ItemId) ? vf.ItemId : vf.Id;
             long id;
@@ -508,7 +518,7 @@ namespace RightBack.Emby.Encoding
             Guid g;
             if (Guid.TryParse(idText, out g))
             {
-                var folder = _libraryManager.GetItemById(g);
+                var folder = libraryManager.GetItemById(g);
                 if (folder != null) return folder.InternalId;
             }
             return null;

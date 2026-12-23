@@ -58,7 +58,20 @@ namespace RightBack.Core.Filler
             if (string.IsNullOrWhiteSpace(query.Channel) && string.IsNullOrWhiteSpace(query.Market)
                 && !query.Type.HasValue && !query.Decade.HasValue && !query.MaxDurationSeconds.HasValue)
             {
-                return snapshot;
+                // Only when no show-specific promo is present; otherwise fall through so promos stay out of ordinary breaks.
+                bool anyShowPromo = false;
+                foreach (var c in snapshot)
+                {
+                    if (ShowPromoCatalog.IsTagged(c))
+                    {
+                        anyShowPromo = true;
+                        break;
+                    }
+                }
+                if (!anyShowPromo)
+                {
+                    return snapshot;
+                }
             }
             var result = new List<FillerClip>();
             var channel = Norm(query.Channel);
@@ -67,6 +80,11 @@ namespace RightBack.Core.Filler
 
             foreach (var c in snapshot)
             {
+                // Show-specific promos never play in ordinary breaks; the scheduler places them right before their program.
+                if (ShowPromoCatalog.IsTagged(c))
+                {
+                    continue;
+                }
                 if (channel != null)
                 {
                     bool same = string.Equals(c.Channel, channel, StringComparison.OrdinalIgnoreCase)

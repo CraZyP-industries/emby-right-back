@@ -291,8 +291,29 @@ namespace RightBack.Emby
 
         // ---- v1.8.0: Filler loudness control ----
 
-        /// <summary>v1.8.0: apply EBU R128 loudness normalization (loudnorm) to Live TV filler segments (commercials, bumpers, idents, sign-offs). Default true.</summary>
+        /// <summary>v1.8.0: level the audio of Live TV filler segments (commercials, bumpers, idents, sign-offs) as FillerLevelingMode says. Default true.</summary>
         public bool EnableFillerLoudnessNormalization { get; set; } = true;
+
+        private string _fillerLevelingMode = "cap";
+
+        /// <summary>
+        /// "cap" (default): clips keep their own loudness and only steps larger than FillerMaxJumpDb are reduced.
+        /// "match": every clip is brought to FillerTargetLufs.
+        /// </summary>
+        public string FillerLevelingMode
+        {
+            get { return _fillerLevelingMode; }
+            set { _fillerLevelingMode = RightBack.Core.LiveTv.FillerLoudnessFilter.FormatMode(RightBack.Core.LiveTv.FillerLoudnessFilter.ParseMode(value)); }
+        }
+
+        private double _fillerMaxJumpDb = RightBack.Core.LiveTv.FillerLoudnessSettings.DefaultMaxJumpDb;
+
+        /// <summary>Largest loudness step in dB between a show and a filler clip, or between two clips, in "cap" mode. Clamped to 0..20 (default 6).</summary>
+        public double FillerMaxJumpDb
+        {
+            get { return _fillerMaxJumpDb; }
+            set { _fillerMaxJumpDb = RightBack.Core.LiveTv.FillerLoudnessFilter.ClampMaxJumpDb(value); }
+        }
 
         private double _fillerTargetLufs = RightBack.Core.LiveTv.FillerLoudnessSettings.DefaultTargetLufs;
 
@@ -321,10 +342,59 @@ namespace RightBack.Emby
             return new RightBack.Core.LiveTv.FillerLoudnessSettings
             {
                 EnableFillerLoudnessNormalization = EnableFillerLoudnessNormalization,
+                LevelingMode = RightBack.Core.LiveTv.FillerLoudnessFilter.ParseMode(FillerLevelingMode),
+                FillerMaxJumpDb = FillerMaxJumpDb,
                 FillerTargetLufs = FillerTargetLufs,
                 FillerVolumeDb = FillerVolumeDb,
                 FillerConvertNormalizeAudio = FillerConvertNormalizeAudio
             };
+        }
+
+        // ---- Overnight filler checks: title cards, show promos, loudness ----
+
+        /// <summary>Find filler clips with a still Periscope Film title card at the start or end and tag them. Nothing else is changed. Default false (opt-in).</summary>
+        public bool EnableFillerCardCheck { get; set; } = false;
+
+        /// <summary>Find promos for one show or movie and tag them promo-for:&lt;title&gt;. Default false (opt-in).</summary>
+        public bool EnableFillerPromoTagging { get; set; } = false;
+
+        /// <summary>Measure filler clips ahead of time for the "cap" leveling mode. Default false (opt-in).</summary>
+        public bool EnableFillerLoudnessScan { get; set; } = false;
+
+        private int _fillerJobsHour = 1;
+
+        /// <summary>Hour (0-23, server local time) the three filler checks start. Used only when Emby first registers the tasks.</summary>
+        public int FillerJobsHour
+        {
+            get { return _fillerJobsHour; }
+            set { _fillerJobsHour = Math.Max(0, Math.Min(23, value)); }
+        }
+
+        private int _fillerJobsStopHour = 7;
+
+        /// <summary>No new clip is started after this hour (0-23).</summary>
+        public int FillerJobsStopHour
+        {
+            get { return _fillerJobsStopHour; }
+            set { _fillerJobsStopHour = Math.Max(0, Math.Min(23, value)); }
+        }
+
+        private int _fillerJobsMaxClipsPerNight = 300;
+
+        /// <summary>Limit for each of the three checks. Clamped to 1-5000.</summary>
+        public int FillerJobsMaxClipsPerNight
+        {
+            get { return _fillerJobsMaxClipsPerNight; }
+            set { _fillerJobsMaxClipsPerNight = Math.Max(1, Math.Min(5000, value)); }
+        }
+
+        private int _fillerJobsPauseSeconds = 2;
+
+        /// <summary>Rest for the disk after every clip. Clamped to 0-60.</summary>
+        public int FillerJobsPauseSeconds
+        {
+            get { return _fillerJobsPauseSeconds; }
+            set { _fillerJobsPauseSeconds = Math.Max(0, Math.Min(60, value)); }
         }
 
         // ---- v1.5 programming: marathons, clock-aligned break pacing, filler cooldown, break fallback, holidays ----
@@ -622,6 +692,86 @@ namespace RightBack.Emby
         {
             get { return _libraryOptimizerHour; }
             set { _libraryOptimizerHour = Math.Max(0, Math.Min(23, value)); }
+        }
+
+        // ---- Baked-in bars (optional scheduled task) ----
+
+        /// <summary>Find videos with bars in the picture itself and tag confirmed ones BakedBars. Off by default.</summary>
+        public bool EnableBakedBarsTask { get; set; } = false;
+
+        /// <summary>Libraries to check. Empty = all. The Filler library is always skipped.</summary>
+        public List<string> BakedBarsLibraries { get; set; } = new List<string>();
+
+        /// <summary>Separate switch: crop videos that have the BakedBars tag. Off by default.</summary>
+        public bool BakedBarsEnableCrop { get; set; } = false;
+
+        /// <summary>Only log what would be cropped. On by default. Tagging is not affected.</summary>
+        public bool BakedBarsDryRun { get; set; } = true;
+
+        private int _bakedBarsMaxScansPerNight = 200;
+
+        /// <summary>Most videos checked for bars per run (1-5000, default 200).</summary>
+        public int BakedBarsMaxScansPerNight
+        {
+            get { return _bakedBarsMaxScansPerNight; }
+            set { _bakedBarsMaxScansPerNight = Math.Max(1, Math.Min(5000, value)); }
+        }
+
+        private int _bakedBarsMaxCropsPerNight = 3;
+
+        /// <summary>Most videos cropped per run (1-100, default 3).</summary>
+        public int BakedBarsMaxCropsPerNight
+        {
+            get { return _bakedBarsMaxCropsPerNight; }
+            set { _bakedBarsMaxCropsPerNight = Math.Max(1, Math.Min(100, value)); }
+        }
+
+        private int _bakedBarsHour = 2;
+
+        /// <summary>Local start hour (0-23, default 2 AM), used when Emby first registers the task.</summary>
+        public int BakedBarsHour
+        {
+            get { return _bakedBarsHour; }
+            set { _bakedBarsHour = Math.Max(0, Math.Min(23, value)); }
+        }
+
+        private int _bakedBarsStopHour = 7;
+
+        /// <summary>No new video is started after this local hour (0-23, default 7 AM).</summary>
+        public int BakedBarsStopHour
+        {
+            get { return _bakedBarsStopHour; }
+            set { _bakedBarsStopHour = Math.Max(0, Math.Min(23, value)); }
+        }
+
+        private double _bakedBarsMinBarPercent = 2.5;
+
+        /// <summary>Smallest bar on each side, in percent of the frame (2.5-20, default 2.5, the same as RightBack TV).</summary>
+        public double BakedBarsMinBarPercent
+        {
+            get { return _bakedBarsMinBarPercent; }
+            set { _bakedBarsMinBarPercent = double.IsNaN(value) ? 2.5 : Math.Max(2.5, Math.Min(20, value)); }
+        }
+
+        /// <summary>Skip crops that make no difference on a 16:9 screen, such as black letterbox bars of a widescreen movie. Off by default.</summary>
+        public bool BakedBarsOnlyVisible { get; set; } = false;
+
+        private string _bakedBarsVideoCodec = "auto";
+
+        /// <summary>"auto" (keep H.264 or HEVC, H.264 for anything else), "h264" or "hevc". 10-bit video is always HEVC.</summary>
+        public string BakedBarsVideoCodec
+        {
+            get { return _bakedBarsVideoCodec; }
+            set { _bakedBarsVideoCodec = RightBack.Core.Encoding.BakedBarCropper.NormalizeCodecSetting(value); }
+        }
+
+        private int _bakedBarsCrf = 18;
+
+        /// <summary>Picture quality of the cropped file (CRF 12-28, lower = better and larger, default 18).</summary>
+        public int BakedBarsCrf
+        {
+            get { return _bakedBarsCrf; }
+            set { _bakedBarsCrf = Math.Max(12, Math.Min(28, value)); }
         }
     }
 }

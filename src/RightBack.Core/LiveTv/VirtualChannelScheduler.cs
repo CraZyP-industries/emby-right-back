@@ -34,6 +34,9 @@ namespace RightBack.Core.LiveTv
         private readonly SchedulerOptions _options;
         private readonly SignOffStepProvider _signOffSteps;
 
+        /// <summary>Optional filler index. When set, a show-specific promo that matches the program is played right before it.</summary>
+        public IFillerIndex ShowPromoIndex { get; set; }
+
         /// <param name="filler">Commercial break provider (null = no breaks).</param>
         /// <param name="slotFiller">Optional ident / sign-off provider (null = none are inserted).</param>
         /// <param name="zone">Time zone that dayparts and the sign-off window are read in. Null = the server's local zone.</param>
@@ -418,6 +421,16 @@ namespace RightBack.Core.LiveTv
                 if (slot != null && slot.DurationSeconds > 0)
                 {
                     AddFiller(p, slot, ref offset, slot.DurationSeconds);
+                }
+            }
+
+            // Show-specific promo: a clip tagged for this program plays right before it (after the ident, if any).
+            if (!sp.IsContinuation && slotKind != FillerKind.SignOff && ShowPromoIndex != null)
+            {
+                var promo = ShowPromoPicker.Pick(ShowPromoIndex, item, StableHash((channel.Id ?? string.Empty) + "|" + (item.ItemId ?? string.Empty) + "|showpromo"));
+                if (promo != null && promo.DurationSeconds > 0)
+                {
+                    AddFiller(p, promo, ref offset, promo.DurationSeconds);
                 }
             }
 

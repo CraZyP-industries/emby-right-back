@@ -40,6 +40,18 @@ namespace RightBack.Core.Encoding
 
         public bool IsInterlaced { get; set; }
 
+        /// <summary>True for HDR10, HLG and Dolby Vision. Filled in by ffprobe only.</summary>
+        public bool IsHdr { get; set; }
+
+        /// <summary>True when the file asks players to rotate the picture. Filled in by ffprobe only.</summary>
+        public bool IsRotated { get; set; }
+
+        public string ColorPrimaries { get; set; }
+
+        public string ColorTransfer { get; set; }
+
+        public string ColorSpace { get; set; }
+
         public int Width { get; set; }
 
         public int Height { get; set; }
