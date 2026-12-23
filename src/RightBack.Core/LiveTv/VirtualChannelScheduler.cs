@@ -290,6 +290,46 @@ namespace RightBack.Core.LiveTv
             return result;
         }
 
+        /// <summary>
+        /// The listings for a window: what a viewer tuning in at each moment gets. <see cref="BuildSchedule"/> starts over at 00:00 UTC of the day
+        /// its window begins in, so a program running past midnight pushes the whole next day later when the window began the day before, but not
+        /// when it begins after midnight. Listings are therefore built one UTC day at a time, and a program still on at midnight ends there.
+        /// </summary>
+        public List<BroadcastProgram> BuildGuide(VirtualChannelDefinition channel, IList<LiveTvContentItem> items, DateTime fromUtc, DateTime toUtc)
+        {
+            var result = new List<BroadcastProgram>();
+            fromUtc = AsUtc(fromUtc);
+            toUtc = AsUtc(toUtc);
+            for (var day = fromUtc.Date; day < toUtc; day = day.AddDays(1))
+            {
+                var nextDay = day.AddDays(1);
+                foreach (var p in BuildSchedule(channel, items, fromUtc > day ? fromUtc : day, toUtc < nextDay ? toUtc : nextDay))
+                {
+                    if (p.EndUtc > nextDay)
+                    {
+                        EndAt(p, nextDay);
+                    }
+                    if (p.TotalDurationSeconds >= 1)
+                    {
+                        result.Add(p);
+                    }
+                }
+            }
+            return result;
+        }
+
+        private static void EndAt(BroadcastProgram p, DateTime endUtc)
+        {
+            double length = (endUtc - p.StartUtc).TotalSeconds;
+            p.Segments.RemoveAll(s => s.ChannelStartOffsetSeconds >= length);
+            foreach (var s in p.Segments)
+            {
+                s.DurationSeconds = Math.Min(s.DurationSeconds, length - s.ChannelStartOffsetSeconds);
+            }
+            p.TotalDurationSeconds = length;
+            p.EndUtc = endUtc;
+        }
+
         /// <summary>The holiday / seasonal rule that is on for this channel at a UTC instant (channel rules and global rules), or null.</summary>
         public HolidayOverrideRule ResolveHoliday(VirtualChannelDefinition channel, DateTime utc)
         {

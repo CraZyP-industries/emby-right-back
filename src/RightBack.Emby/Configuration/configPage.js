@@ -1132,6 +1132,7 @@ define(['loading'], function (loading) {
         page.querySelector('#txtFillerQuarantineFolder').value = config.FillerQuarantineFolder || '';
         page.querySelector('#txtFfprobePath').value = config.FfprobePath || '';
         page.querySelector('#chkEnableLiveTvChannels').checked = config.EnableLiveTvChannels !== false;
+        page.querySelector('#chkLiveTvGuideAutoRefresh').checked = config.LiveTvGuideAutoRefresh !== false;
         page.querySelector('#txtLiveTvMaxConcurrentStreams').value = config.LiveTvMaxConcurrentStreams;
         page.querySelector('#txtLiveTvDefaultBreakSeconds').value = config.LiveTvDefaultBreakSeconds;
         savedChannelsJson = config.LiveTvChannelsJson || '';
@@ -1359,6 +1360,7 @@ define(['loading'], function (loading) {
                 config.FillerQuarantineFolder = page.querySelector('#txtFillerQuarantineFolder').value;
                 config.FfprobePath = page.querySelector('#txtFfprobePath').value;
                 config.EnableLiveTvChannels = page.querySelector('#chkEnableLiveTvChannels').checked;
+                config.LiveTvGuideAutoRefresh = page.querySelector('#chkLiveTvGuideAutoRefresh').checked;
                 config.LiveTvMaxConcurrentStreams = Math.max(1, Math.min(16, Math.round(num(page, '#txtLiveTvMaxConcurrentStreams', config.LiveTvMaxConcurrentStreams))));
                 config.LiveTvDefaultBreakSeconds = Math.max(15, Math.min(300, Math.round(num(page, '#txtLiveTvDefaultBreakSeconds', config.LiveTvDefaultBreakSeconds))));
                 config.LiveTvChannelsJson = page.querySelector('#txtLiveTvChannelsJson').value;

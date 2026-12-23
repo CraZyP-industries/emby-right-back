@@ -48,6 +48,14 @@ namespace RightBack.Core.LiveTv
         /// <summary>Absolute Emby base URL without a trailing slash, e.g. http://nas:8096/emby. Blank = relative image paths are left out.</summary>
         public string BaseUrl { get; set; }
 
+        /// <summary>Channel id prefix the combined M3U and Client/Lineup use for WBRB channels.</summary>
+        public const string CombinedTvgIdPrefix = "rightback.";
+
+        /// <summary>Writes channel ids as this prefix plus the channel id. Null = the channel's own <see cref="VirtualChannelDefinition.TvgId"/>.</summary>
+        public string TvgIdPrefix { get; set; }
+
+        internal string TvgIdOf(VirtualChannelDefinition c) => TvgIdPrefix == null ? c.TvgId : TvgIdPrefix + c.Id;
+
         /// <summary>The absolute http(s) URL for a logo / thumbnail, or null when it cannot be made absolute.</summary>
         public string ResolveUrl(string pathOrUrl)
         {
@@ -128,7 +136,7 @@ namespace RightBack.Core.LiveTv
             }
             foreach (var c in enabled)
             {
-                sb.Append("  <channel id=\"").Append(Esc(c.TvgId)).Append("\">\n");
+                sb.Append("  <channel id=\"").Append(Esc(options.TvgIdOf(c))).Append("\">\n");
                 sb.Append("    <display-name>").Append(Esc(c.Name)).Append("</display-name>\n");
                 if (!string.IsNullOrWhiteSpace(c.Number))
                 {
@@ -155,7 +163,7 @@ namespace RightBack.Core.LiveTv
                         continue;
                     }
                     sb.Append("  <programme start=\"").Append(Stamp(p.StartUtc)).Append("\" stop=\"").Append(Stamp(p.EndUtc))
-                      .Append("\" channel=\"").Append(Esc(c.TvgId)).Append("\">\n");
+                      .Append("\" channel=\"").Append(Esc(options.TvgIdOf(c))).Append("\">\n");
                     bool episode = !string.IsNullOrEmpty(p.SeriesName);
                     sb.Append("    <title lang=\"en\">").Append(Esc(episode ? p.SeriesName : p.Title)).Append("</title>\n");
                     // v1.6: the sub-title is the episode title, and only when it says something the title does not.

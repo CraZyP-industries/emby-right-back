@@ -347,7 +347,7 @@ namespace RightBack.Emby.Api
             foreach (var c in LiveTvScheduleSource.Channels(config))
             {
                 if (!c.Enabled) continue;
-                string tvgId = "rightback." + c.Id;
+                string tvgId = XmltvGuideOptions.CombinedTvgIdPrefix + c.Id;
                 string streamUrl = baseUrl + "/RightBack/LiveTv/stream/" + c.Id;
                 list.Add(new CombinedChannel
                 {
@@ -379,7 +379,7 @@ namespace RightBack.Emby.Api
                 try
                 {
                     var items = scheduleSource.LoadContent(c, config);
-                    var schedule = scheduler.BuildSchedule(c, items, now, now.AddHours(6));
+                    var schedule = scheduler.BuildGuide(c, items, now, now.AddHours(6));
                     int idx = schedule.FindIndex(p => p.StartUtc <= now && now < p.EndUtc);
                     if (idx >= 0)
                     {
@@ -494,7 +494,7 @@ namespace RightBack.Emby.Api
         {
             var config = Config;
             var filter = ParseSourceFilter(request.Sources);
-            int hours = request.Hours.HasValue ? Math.Max(1, Math.Min(72, request.Hours.Value)) : 24;
+            int hours = request.Hours.HasValue ? Math.Max(1, Math.Min(72, request.Hours.Value)) : LiveTvScheduleSource.GuideHours;
             var xmlSources = new List<XmltvSourceInput>();
 
             // 1. WBRB virtual channels XMLTV first.
@@ -503,27 +503,19 @@ namespace RightBack.Emby.Api
                 try
                 {
                     var scheduleSource = new LiveTvScheduleSource(_libraryManager, _itemRepository);
-                    var scheduler = scheduleSource.CreateScheduler();
                     var channels = LiveTvScheduleSource.Channels(config);
                     var now = DateTime.UtcNow;
-                    var map = new Dictionary<string, List<BroadcastProgram>>(StringComparer.Ordinal);
-                    foreach (var c in channels)
+                    var map = scheduleSource.BuildGuidePrograms(channels, config, now, now.AddHours(hours));
+                    // The combined M3U names these channels rightback.<id>. The wbrb.<id> copy stays for guides already mapped to it by hand.
+                    foreach (var prefix in new[] { XmltvGuideOptions.CombinedTvgIdPrefix, null })
                     {
-                        if (!c.Enabled) continue;
-                        try
+                        xmlSources.Add(new XmltvSourceInput
                         {
-                            map[c.Id] = scheduler.BuildSchedule(c, scheduleSource.LoadContent(c, config), now, now.AddHours(hours));
-                        }
-                        catch (Exception)
-                        {
-                            map[c.Id] = new List<BroadcastProgram>();
-                        }
+                            SourceId = "wbrb",
+                            XmlContent = XmltvGuideBuilder.Build(channels, map, new XmltvGuideOptions { BaseUrl = BaseUrl(), TvgIdPrefix = prefix })
+                        });
                     }
-                    xmlSources.Add(new XmltvSourceInput
-                    {
-                        SourceId = "wbrb",
-                        XmlContent = XmltvGuideBuilder.Build(channels, map, new XmltvGuideOptions { BaseUrl = BaseUrl() })
-                    });
+                    EmbyGuideSync.NoteGuideServed(channels, map, now, now.AddHours(hours));
                 }
                 catch (Exception ex)
                 {
