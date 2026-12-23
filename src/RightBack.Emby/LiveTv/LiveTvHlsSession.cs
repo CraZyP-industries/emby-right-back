@@ -4,7 +4,6 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Threading;
-using System.Threading.Tasks;
 using RightBack.Core.Diagnostics;
 using RightBack.Core.LiveTv;
 
@@ -117,21 +116,15 @@ namespace RightBack.Emby.LiveTv
             p.Start();
             try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch (Exception) { }
             _process = p;
-            var err = p.StandardError;
-            Task.Run(() =>
+            StderrDrain.Start(p.StandardError, ChannelId, text =>
             {
-                try
+                if (!_disposed)
                 {
-                    var text = err.ReadToEnd();
-                    if (!string.IsNullOrWhiteSpace(text) && !_disposed)
-                    {
-                        _log?.Warn("livetv-hls", "HLS packager on " + ChannelId + " said: " + Trim(text, 400));
-                    }
+                    _log?.Warn("livetv-hls", "HLS packager on " + ChannelId + " said: " + Trim(text, 400));
                 }
-                catch (Exception) { }
             });
 
-            _source = new LiveTvMpegTsStream(_plan, _ffmpeg, _cts.Token, null, _log, _profile, _hwAccel, _bug, _hdCrt, _fillerLoudness, _trackOptions);
+            _source = new LiveTvMpegTsStream(_plan, _ffmpeg, _cts.Token, null, _log, _profile, _hwAccel, _bug, _hdCrt, _fillerLoudness, _trackOptions, LiveTvFfmpegArgs.HlsBurstSeconds);
             _pump = new Thread(Pump) { IsBackground = true, Name = "wbrb-hls-" + ChannelId };
             _pump.Start();
         }

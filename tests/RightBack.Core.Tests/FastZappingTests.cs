@@ -66,7 +66,7 @@ public class LiveTvFfmpegArgsTests
         Assert.DoesNotContain("libx264", a);
         Assert.Contains("-f hls", a);
         Assert.Contains("-hls_time 2", a);
-        Assert.Contains("-hls_list_size 6", a);
+        Assert.Contains("-hls_list_size 8", a);
         Assert.Contains("delete_segments", a);
         Assert.Contains("independent_segments", a);
         Assert.Contains("omit_endlist", a);
