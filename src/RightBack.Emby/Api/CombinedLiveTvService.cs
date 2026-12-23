@@ -379,7 +379,7 @@ namespace RightBack.Emby.Api
                     Health = StreamHealthStatus.Online.ToString(),
                     IsWbrbVirtual = true,
                     HasEpg = true,
-                    LogoUrl = guideOptions.ResolveUrl(c.LogoUrl),
+                    LogoUrl = guideOptions.ResolveUrl(ChannelLogoResolver.EffectiveLogoUrl(c)),
                     ChannelId = c.Id,
                     Tier = c.EffectiveTier,
                     IsLocal = c.EffectiveTier == "local",

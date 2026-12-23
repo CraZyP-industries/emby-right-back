@@ -21,6 +21,34 @@ namespace RightBack.Core.Lineup
 
         public ZipToDmaTable Table => _table;
 
+        /// <summary>DMA codes that have a built-in over-the-air station lineup.</summary>
+        public static IReadOnlyList<int> BuiltInDmaCodes
+        {
+            get
+            {
+                var codes = new List<int>(BuiltInStations().Keys);
+                codes.Sort();
+                return codes;
+            }
+        }
+
+        /// <summary>Every built-in local station, grouped by DMA. Copies, safe to modify.</summary>
+        public static Dictionary<int, List<LocalStation>> AllBuiltInStations()
+        {
+            var src = BuiltInStations();
+            var copy = new Dictionary<int, List<LocalStation>>();
+            foreach (var kv in src)
+            {
+                var list = new List<LocalStation>();
+                foreach (var s in kv.Value)
+                {
+                    list.Add(new LocalStation(s.ChannelNumber, s.CallSign, s.Network) { FillerChannelKey = s.FillerChannelKey, Notes = s.Notes });
+                }
+                copy[kv.Key] = list;
+            }
+            return copy;
+        }
+
         public ChannelLineup Resolve(string zip, int? dmaOverride = null, IEnumerable<string> reservedChannels = null)
         {
             var lineup = new ChannelLineup { ZipCode = ZipToDmaTable.NormalizeZip(zip) };
