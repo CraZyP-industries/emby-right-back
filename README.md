@@ -73,22 +73,34 @@
 - Endpoints (any logged-in user, or `?api_key=`):
   - `GET /RightBack/LiveTv/Channels`: channels and what is on now.
   - `GET /RightBack/LiveTv/channels.m3u`: M3U playlist for Emby's M3U tuner. Stream URLs do not include a key unless `IncludeToken=true` is passed.
-  - `GET /RightBack/LiveTv/guide.xmltv` (or `/RightBack/LiveTv/guide`): XMLTV guide for the next 24 hours. Emby strips a `.xml` ending before matching routes, so use `.xmltv` or `/guide` rather than `/guide.xml`.
+  - `GET /RightBack/LiveTv/guide.xmltv` (or `/RightBack/LiveTv/guide`): XMLTV guide for the next 48 hours. Emby strips a `.xml` ending before matching routes, so use `.xmltv` or `/guide` rather than `/guide.xml`.
   - `GET /RightBack/LiveTv/stream/{channelId}`: live MPEG-TS stream. Tuning in mid-show starts at the right point on the live clock.
 - Streaming runs one ffmpeg per segment, normalizes to H.264 + AAC stereo 48 kHz MPEG-TS, and moves on to the next slice, break or show. Since v1.1.1 pacing is done by the plugin (see below) instead of ffmpeg's `-re`. ffmpeg is stopped when the client disconnects. Simultaneous streams are capped by `LiveTvMaxConcurrentStreams` (default 2).
 - Settings: `EnableLiveTvChannels` (default true), `LiveTvMaxConcurrentStreams` (1-16), `LiveTvDefaultBreakSeconds` (15-300), `LiveTvChannelsJson`.
 - Quick setup in Emby:
   1. Dashboard > Live TV > add a **Tuner** of type **M3U**, URL `http://<emby-host>:8096/RightBack/LiveTv/channels.m3u?api_key=<your Emby API key>`.
   2. Add a **TV Guide** provider of type **XMLTV**, URL `http://<emby-host>:8096/RightBack/LiveTv/guide.xmltv?api_key=<your Emby API key>`.
-  3. Refresh the guide, then open Live TV in the Emby app.
+  3. Refresh the guide, then open Live TV in the Emby app. After that the plugin keeps the listings current (see below).
 - CLI: `livetv-channels`, `livetv-m3u`, `livetv-guide`.
+
+#### Keeping Emby's guide in step
+
+Official Emby apps read the listings Emby imported, not the live schedule. The plugin compares the two and runs Emby's own **Refresh Guide** task when they differ.
+
+- **When it checks:** 3 minutes after startup, 15 seconds after the plugin settings are saved, 2 minutes after library or break-mark changes settle (15 minutes at most during a steady stream of changes), and once an hour. A check builds the guide once in memory.
+- **When it refreshes:** the listings differ, less than 12 hours of guide is left (or half, if the guide address asks for a short one with `Hours=`), or no import has been seen since the server started. Refreshes are at least 10 minutes apart. If Emby runs the task without fetching the guide, the plugin waits 1 hour, then doubles the wait up to 24 hours.
+- **Requirements:** Emby must use one of this plugin's XMLTV addresses as a TV guide provider, and Emby's Live TV needs an active Emby Premiere subscription. Without a plugin provider nothing runs.
+- **What a refresh touches:** Refresh Guide is Emby's normal task, so it also refreshes your other guide providers.
+- **Setting:** `LiveTvGuideAutoRefresh` (default true), "Keep Emby's TV guide in step with the live schedule" on the settings page.
+- **Midnight UTC:** the schedule starts over at 00:00 UTC each day. The guide now ends the running program there, as the live schedule does. A stream that is already playing across 00:00 UTC keeps its earlier plan (up to 6 hours) until it restarts.
+- **Combined guide ids:** `Combined/guide.xmltv` lists each virtual channel under `rightback.<id>`, the id in the combined M3U, and also under the older `wbrb.<id>`, so existing channel mappings keep working.
 
 ### Faster zapping and native HLS (v1.1.1)
 
 - **Instant MPEG-TS startup.** ffmpeg now encodes with `-preset ultrafast -tune zerolatency -bf 0 -g 30 -sc_threshold 0`, forces a keyframe every second, and repeats PAT/PMT/SDT every 0.5 seconds (`-mpegts_flags +resend_headers -pat_period 0.5 -sdt_period 0.5`). Emby's probe and players lock on right away.
-- **Pacing without `-re`.** Emby 4.10.3.0 ships ffmpeg 5.1, which has `-readrate` but not `-readrate_initial_burst` (added in 6.1). So the plugin paces the stream itself from the PCR clock in the MPEG-TS (`MpegTsPacer`): the first 4 seconds go out at once, then the stream is held to real time. While it waits, the pipe fills and ffmpeg blocks. This works the same on every ffmpeg version.
-- **60-second content cache.** Each channel's library content is cached for 60 seconds, so zapping does not re-query Emby's database. Setting: `LiveTvContentCacheSeconds` (0-600, default 60, 0 turns it off).
-- **Native HLS for RightBack TV / AVPlayer.** `GET /RightBack/LiveTv/hls/{channelId}/live.m3u8` and `GET /RightBack/LiveTv/hls/{channelId}/seg_NNNNN.ts` (both need a normal Emby login or `api_key`). One rolling session per channel pipes the live MPEG-TS into `ffmpeg -c copy -f hls` (2-second segments, 6 in the list), so nothing is encoded twice. If the request has `?api_key=`, the playlist adds it to every segment line. Segment names are strictly validated (`^[a-zA-Z0-9._-]+\.ts$`). A session stops (ffmpeg stopped, temp folder deleted) after 30 seconds with no requests, and all sessions are cleaned up on shutdown. Sessions count toward `LiveTvMaxConcurrentStreams` (default 2). When the cap is full and a new HLS or raw MPEG-TS stream needs a slot, the least recently used idle HLS session (no playlist or segment request for at least 8 seconds) is evicted automatically so channel surfing does not hit HTTP 503; active HLS sessions and open raw MPEG-TS connections are never evicted. Sessions used only by standby players can also be evicted, see below.
+- **Pacing without `-re`.** Emby 4.10.3.0 ships ffmpeg 5.1, which has `-readrate` but not `-readrate_initial_burst` (added in 6.1). So the plugin paces the stream itself from the PCR clock in the MPEG-TS (`MpegTsPacer`): the first 4 seconds (8 for HLS sessions) go out at once, then the stream is held to real time. While it waits, the pipe fills and ffmpeg blocks. This works the same on every ffmpeg version.
+- **60-second content cache.** Each channel's library content is cached for 60 seconds, so zapping does not re-query Emby's database. Setting: `LiveTvContentCacheSeconds` (0-600, default 60, 0 turns it off). For 10 minutes after it expires, a list is still used at once while a background load replaces it, so a tune does not wait for the library.
+- **Native HLS for RightBack TV / AVPlayer.** `GET /RightBack/LiveTv/hls/{channelId}/live.m3u8` and `GET /RightBack/LiveTv/hls/{channelId}/seg_NNNNN.ts` (both need a normal Emby login or `api_key`). One rolling session per channel pipes the live MPEG-TS into `ffmpeg -c copy -f hls` (2-second segments, 8 in the list), so nothing is encoded twice. If the request has `?api_key=`, the playlist adds it to every segment line. Segment names are strictly validated (`^[a-zA-Z0-9._-]+\.ts$`). A session stops (ffmpeg stopped, temp folder deleted) after 30 seconds with no requests, and all sessions are cleaned up on shutdown. Sessions count toward `LiveTvMaxConcurrentStreams` (default 2). When the cap is full and a new HLS or raw MPEG-TS stream needs a slot, the least recently used idle HLS session (no playlist or segment request for at least 8 seconds) is evicted automatically so channel surfing does not hit HTTP 503; active HLS sessions and open raw MPEG-TS connections are never evicted. Sessions used only by standby players can also be evicted, see below.
 
 #### Standby players (HLS)
 A client that keeps muted players warm next to the one on screen should say so. A standby stream then gives up its slot when a foreground stream needs it. Clients that send none of this work as before: a request with no role is foreground.
@@ -151,7 +163,7 @@ A client that keeps muted players warm next to the one on screen should say so. 
 
 ### Apple TV cold-start fix and more classic cable markets (v1.2.2)
 
-- **Three-segment HLS cold start.** tvOS `AVPlayer` logs "Type of playlist can not be determined" and stalls silently when the first `live.m3u8` it gets lists fewer than three segments. A cold channel now holds its first `/RightBack/LiveTv/hls/<channel>/live.m3u8` response (polling every 120 ms) until the playlist has at least **3** `#EXTINF:` entries, about 3 to 4 seconds with 2-second segments. If ffmpeg is slow, a 12-second safety timeout serves whatever valid playlist exists (at least one segment), so a channel change never hangs. A warm session already has three or more segments and answers at once with no extra wait. The logic is the pure, unit-tested `HlsPlaylistReadiness` helper (`CountSegments`, `HasMinimumSegments`, `Decide`).
+- **Three-segment HLS cold start.** tvOS `AVPlayer` logs "Type of playlist can not be determined" and stalls silently when the first `live.m3u8` it gets lists fewer than three segments. A cold channel now holds its first `/RightBack/LiveTv/hls/<channel>/live.m3u8` response (polling every 40 ms) until the playlist has at least **3** `#EXTINF:` entries. HLS sessions send their first 8 seconds of video at once, so this wait depends on encoding speed and not on real time. The debug log has a `Cold start on ...` line with the time spent in each step. If ffmpeg is slow, a 12-second safety timeout serves whatever valid playlist exists (at least one segment), so a channel change never hangs. A warm session already has three or more segments and answers at once with no extra wait. The logic is the pure, unit-tested `HlsPlaylistReadiness` helper (`CountSegments`, `HasMinimumSegments`, `Decide`).
 - **More classic cable dials.** Classic Comcast Philadelphia (mid-2005), classic Time Warner Cable Conejo Valley for the Los Angeles DMA (mid-2000s) and classic Comcast Chicago (2004) are now the default providers in those markets (the 2026 Xfinity Chicago dial is still in the dropdown). See the market table above for exact sources. A network a source did not list (HBO on two of them) keeps the National Classic Cable number and is listed in the provider's `FallbackPresetIds`.
 - **Still on National Classic Cable:** Dallas-Fort Worth, Atlanta, San Francisco Bay Area, Houston, Miami and Comcast Washington DC. No real classic lineup was verified for them yet, and no numbers were guessed.
 
@@ -195,8 +207,18 @@ A client that keeps muted players warm next to the one on screen should say so. 
 - **Combined M3U, merged XMLTV & Apple TV / mobile client JSON API:**
   - `GET /RightBack/LiveTv/Combined/channels.m3u`: unified M3U combining WBRB virtual channels and enabled proxy sources (supports `?sources=`, `?dedupe=true|false`, `?hideOffline=true|false`, `?maxChannels=750`).
   - `GET /RightBack/LiveTv/Combined/guide.xmltv`: resilient merged XMLTV guide (gzip-aware `.xml.gz` support with per-source error isolation).
-  - `GET /RightBack/Client/Lineup`: fast JSON lineup with health status, `isLocal`/`isWbrbVirtual` flags, and cached current/next program data.
+  - `GET /RightBack/Client/Lineup`: fast JSON lineup with health status, `isLocal`/`isWbrbVirtual` flags, and cached current/next program data. Picture format and decade fields are described below.
   - `GET /RightBack/Client/TopShelf`: lightweight JSON payload of local and featured live channels with current program title, progress, artwork, and deep links for Apple TV Top Shelf.
+  - **Picture format and decade in `Client/Lineup`.** These fields are optional additions, and clients that ignore them are not affected. `null` means unknown, and they are always `null` for proxy channels.
+
+    | Field | Where | Meaning |
+    | --- | --- | --- |
+    | `AspectRatio` | channel, `CurrentProgram`, `NextProgram` | Display shape as text: `"4:3"`, `"16:9"`, or a form like `"2.40:1"`. |
+    | `AspectRatioValue` | channel, `CurrentProgram`, `NextProgram` | The same as a number, for example `1.333`. |
+    | `IsInterlaced` | channel, `CurrentProgram`, `NextProgram` | `true` when the source file is interlaced. |
+    | `Decade` | channel | The channel's configured decade, for example `"1980s"`. |
+
+    On the channel, the first three describe the file on the air when the response was built, which is the commercial during a break. On `CurrentProgram` and `NextProgram` they describe the show itself. Use the program's values for a treatment that should hold through the breaks. The values come from Emby's stored media info, so black bars that are part of the picture are not detected. They describe the source file: the default stream is encoded at the source's shape, but `?profile=crt` and `?profile=hd-crt` streams have their own output format. The response cache and gzip work as before.
   - `GET /RightBack/Client/Health`: per-source stream health summary and optional `?source=<id>&onlyOffline=true` stream details.
 
 ### Capabilities
@@ -324,7 +346,7 @@ dotnet build -c Release
 dotnet test
 ```
 
-The test suite has 1246 xUnit tests in `tests/RightBack.Core.Tests`.
+The test suite has 1339 xUnit tests in `tests/RightBack.Core.Tests`.
 
 ## Roadmap
 

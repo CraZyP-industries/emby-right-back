@@ -348,6 +348,9 @@ namespace RightBack.Core.LiveTv
 
         public int? DecadeValue => FillerPathParser.ParseDecadeQuery(Decade);
 
+        /// <summary>The decade in one fixed form ("1980s") however it was typed in the settings, or null when none is set.</summary>
+        public string DecadeLabel => DecadeValue.HasValue ? DecadeValue.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) + "s" : null;
+
         public bool IncludesEpisodes => !string.Equals(ContentType?.Trim(), "Movie", StringComparison.OrdinalIgnoreCase);
 
         public bool IncludesMovies => !string.Equals(ContentType?.Trim(), "Episode", StringComparison.OrdinalIgnoreCase);

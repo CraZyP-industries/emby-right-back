@@ -51,6 +51,9 @@ namespace RightBack.Core.LiveTv
 
         /// <summary>v1.5: clock-aligned break pacing grid (0 = off, 15, 30 or 60).</summary>
         public int ClockAlignMinutes { get; set; }
+
+        /// <summary>Decade set on the WBRB virtual channel ("1980s"), or null.</summary>
+        public string Decade { get; set; }
     }
 
     public sealed class CombinedSourceInput
@@ -440,7 +443,8 @@ namespace RightBack.Core.LiveTv
                 HasHolidayOverrides = c.HasHolidayOverrides,
                 ActiveHoliday = c.ActiveHoliday,
                 MarathonBlockSize = c.MarathonBlockSize,
-                ClockAlignMinutes = c.ClockAlignMinutes
+                ClockAlignMinutes = c.ClockAlignMinutes,
+                Decade = c.Decade
             };
         }
 

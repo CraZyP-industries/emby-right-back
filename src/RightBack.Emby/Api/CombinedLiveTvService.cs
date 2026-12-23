@@ -78,6 +78,15 @@ namespace RightBack.Emby.Api
         public bool IsMarathon { get; set; }
 
         public bool IsMultiPart { get; set; }
+
+        /// <summary>Display shape of the program's own file: "4:3", "16:9", or "2.40:1" style. Null when unknown.</summary>
+        public string AspectRatio { get; set; }
+
+        /// <summary>The same shape as a number (width / height), for example 1.333.</summary>
+        public double? AspectRatioValue { get; set; }
+
+        /// <summary>True when the program's own file is interlaced. Null when unknown.</summary>
+        public bool? IsInterlaced { get; set; }
     }
 
     /// <summary>
@@ -150,6 +159,15 @@ namespace RightBack.Emby.Api
         public int? MarathonEpisodeIndex { get; set; }
         public string UpNextTitle { get; set; }
         public DateTime? UpNextStartUtc { get; set; }
+
+        /// <summary>Display shape of the picture on the air now, which during a break is the commercial's: "4:3", "16:9", or "2.40:1" style. Null when unknown and for proxy channels.</summary>
+        public string AspectRatio { get; set; }
+        /// <summary>The same shape as a number (width / height), for example 1.333.</summary>
+        public double? AspectRatioValue { get; set; }
+        /// <summary>True when the video on the air now is interlaced. Null when unknown and for proxy channels.</summary>
+        public bool? IsInterlaced { get; set; }
+        /// <summary>Decade set on the WBRB channel, always in the form "1980s". Null when none is set and for proxy channels.</summary>
+        public string Decade { get; set; }
     }
 
     public sealed class ClientLineupResponse
@@ -373,7 +391,8 @@ namespace RightBack.Emby.Api
                     HasHolidayOverrides = scheduler.HasHolidayOverrides(c),
                     ActiveHoliday = scheduler.ResolveHoliday(c, now)?.Name,
                     MarathonBlockSize = scheduler.Options.ResolveMarathonBlockSize(c, null),
-                    ClockAlignMinutes = scheduler.Options.ResolveClockAlignMinutes(c)
+                    ClockAlignMinutes = scheduler.Options.ResolveClockAlignMinutes(c),
+                    Decade = c.DecadeLabel
                 });
 
                 try
@@ -384,12 +403,20 @@ namespace RightBack.Emby.Api
                     if (idx >= 0)
                     {
                         var cur = schedule[idx];
+                        var next = idx + 1 < schedule.Count ? schedule[idx + 1] : null;
+                        var onAir = cur.SegmentAt(now);
                         var nn = new XmltvChannelNowNext
                         {
                             Current = ToSnippet(cur, now, guideOptions),
-                            Next = idx + 1 < schedule.Count ? ToSnippet(schedule[idx + 1], now, guideOptions) : null,
-                            Live = ChannelLiveStateCalculator.Compute(schedule, now)
+                            Next = next != null ? ToSnippet(next, now, guideOptions) : null,
+                            Live = ChannelLiveStateCalculator.Compute(schedule, now),
+                            OnAirPicture = onAir != null ? EmbyPictureFormats.Get(_libraryManager, onAir.ItemId, onAir.MediaPath) : null
                         };
+                        nn.Current.Picture = ProgramPicture(cur);
+                        if (next != null)
+                        {
+                            nn.Next.Picture = ProgramPicture(next);
+                        }
                         virtualNowNext[tvgId] = nn;
                     }
                 }
@@ -399,6 +426,11 @@ namespace RightBack.Emby.Api
                 }
             }
             return list;
+        }
+
+        private PictureFormat ProgramPicture(BroadcastProgram p)
+        {
+            return p.IsSignOff ? null : EmbyPictureFormats.Get(_libraryManager, p.ProgramItemId, null);
         }
 
         private static XmltvProgramSnippet ToSnippet(BroadcastProgram p, DateTime now, XmltvGuideOptions guideOptions = null)
@@ -668,6 +700,10 @@ namespace RightBack.Emby.Api
                     Health = ch.Health,
                     IsLocal = ch.IsLocal,
                     IsWbrbVirtual = ch.IsWbrbVirtual,
+                    AspectRatio = nn?.OnAirPicture?.AspectRatio,
+                    AspectRatioValue = nn?.OnAirPicture?.AspectRatioValue,
+                    IsInterlaced = nn?.OnAirPicture?.IsInterlaced,
+                    Decade = ch.Decade,
                     CurrentProgram = ToProgramDto(nn?.Current),
                     NextProgram = ToProgramDto(nn?.Next)
                 });
@@ -899,7 +935,10 @@ namespace RightBack.Emby.Api
                 MultiPartLabel = s.MultiPartLabel,
                 ActiveHoliday = s.ActiveHoliday,
                 IsMarathon = s.IsMarathon,
-                IsMultiPart = s.IsMultiPart
+                IsMultiPart = s.IsMultiPart,
+                AspectRatio = s.Picture?.AspectRatio,
+                AspectRatioValue = s.Picture?.AspectRatioValue,
+                IsInterlaced = s.Picture?.IsInterlaced
             };
         }
     }
