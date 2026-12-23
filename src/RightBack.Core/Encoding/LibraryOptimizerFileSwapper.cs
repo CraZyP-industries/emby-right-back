@@ -15,7 +15,7 @@ namespace RightBack.Core.Encoding
         /// <summary>&lt;dir&gt;/&lt;stem&gt;.mkv</summary>
         public string FinalPath { get; set; }
 
-        /// <summary>&lt;dir&gt;/&lt;stem&gt;.wbrb-opt-bak.&lt;yyyyMMddHHmmss&gt;&lt;origExt&gt;</summary>
+        /// <summary>&lt;dir&gt;/&lt;stem&gt;.wbrb-opt-bak.&lt;yyyyMMddHHmmss&gt;&lt;origExt&gt;.bak</summary>
         public string BackupPath { get; set; }
     }
 
@@ -40,6 +40,9 @@ namespace RightBack.Core.Encoding
 
         /// <summary>Expired backups that were kept because the converted file is not next to them.</summary>
         public List<string> KeptWithoutReplacement { get; set; } = new List<string>();
+
+        /// <summary>Backups from earlier builds that got the hidden suffix.</summary>
+        public int HiddenCount { get; set; }
     }
 
     /// <summary>
@@ -52,6 +55,13 @@ namespace RightBack.Core.Encoding
         public const string TempSuffix = ".wbrb-opt-tmp.mkv";
 
         public const string BackupMarker = ".wbrb-opt-bak.";
+
+        /// <summary>
+        /// Emby lists files by extension, so a backup that ends in .avi or .mkv shows up as an extra library item.
+        /// The original extension stays in front of this suffix, so removing the text from BackupMarker to the timestamp
+        /// and this suffix restores the original name.
+        /// </summary>
+        public const string HiddenSuffix = ".bak";
 
         private const string TimestampFormat = "yyyyMMddHHmmss";
 
@@ -71,7 +81,7 @@ namespace RightBack.Core.Encoding
                 OriginalPath = originalPath,
                 TempPath = Path.Combine(dir, stem + TempSuffix),
                 FinalPath = Path.Combine(dir, stem + ".mkv"),
-                BackupPath = Path.Combine(dir, stem + BackupMarker + stamp + ext)
+                BackupPath = Path.Combine(dir, stem + BackupMarker + stamp + ext + HiddenSuffix)
             };
         }
 
@@ -214,6 +224,7 @@ namespace RightBack.Core.Encoding
         /// <summary>
         /// Deletes expired backup files (<c>*.wbrb-opt-bak.*</c>) older than <paramref name="retentionDays"/>
         /// under the given root directories. A backup whose converted file is missing may be the only copy, so it is kept.
+        /// Backups without HiddenSuffix (from earlier builds) are renamed when their converted file exists.
         /// </summary>
         public static BackupCleanupResult CleanupExpiredBackups(IEnumerable<string> rootDirectories, int retentionDays, DateTime nowUtc)
         {
@@ -257,6 +268,11 @@ namespace RightBack.Core.Encoding
                             result.DeletedCount++;
                             result.ReclaimedBytes += size;
                             result.DeletedPaths.Add(file);
+                        }
+                        else if (!file.EndsWith(HiddenSuffix, StringComparison.OrdinalIgnoreCase) && NonEmpty(ReplacementPath(file)))
+                        {
+                            File.Move(file, file + HiddenSuffix);
+                            result.HiddenCount++;
                         }
                     }
                     catch (Exception)

@@ -158,6 +158,50 @@ namespace RightBack.Core.Tests
             }
         }
 
+        [Theory]
+        [InlineData("Movie.avi")]
+        [InlineData("Movie.mkv")]
+        [InlineData("Movie.part1.ts")]
+        public void Backup_HasNoVideoExtension_AndKeepsTheOriginalOne(string name)
+        {
+            var paths = LibraryOptimizerFileSwapper.Plan(Path.Combine("media", name), Now);
+            var stem = Path.GetFileNameWithoutExtension(name);
+            Assert.Equal(stem + ".wbrb-opt-bak.20261223030000" + Path.GetExtension(name) + ".bak", Path.GetFileName(paths.BackupPath));
+            Assert.True(LibraryOptimizerFileSwapper.IsBackupFile(paths.BackupPath));
+            Assert.Equal(Now, LibraryOptimizerFileSwapper.ParseBackupTimestampUtc(paths.BackupPath));
+        }
+
+        [Fact]
+        public void Cleanup_HidesOlderBackups_ButNotAnOnlyCopy_AndStillExpiresThem()
+        {
+            var dir = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "wbrb-opt-" + Guid.NewGuid().ToString("N"))).FullName;
+            try
+            {
+                var old = Path.Combine(dir, "A.wbrb-opt-bak.20261220030000.avi");
+                var onlyCopy = Path.Combine(dir, "B.wbrb-opt-bak.20261220030000.avi");
+                File.WriteAllText(old, "original");
+                File.WriteAllText(onlyCopy, "original");
+                File.WriteAllText(Path.Combine(dir, "A.mkv"), "converted");
+
+                var first = LibraryOptimizerFileSwapper.CleanupExpiredBackups(new[] { dir }, 7, Now);
+                Assert.Equal(1, first.HiddenCount);
+                Assert.Equal(0, first.DeletedCount);
+                Assert.False(File.Exists(old));
+                Assert.Equal("original", File.ReadAllText(old + ".bak"));
+                Assert.True(File.Exists(onlyCopy));
+
+                Assert.Equal(0, LibraryOptimizerFileSwapper.CleanupExpiredBackups(new[] { dir }, 7, Now).HiddenCount);
+
+                var expired = LibraryOptimizerFileSwapper.CleanupExpiredBackups(new[] { dir }, 7, Now.AddDays(5));
+                Assert.Equal(old + ".bak", Assert.Single(expired.DeletedPaths));
+                Assert.Equal(onlyCopy, Assert.Single(expired.KeptWithoutReplacement));
+            }
+            finally
+            {
+                Directory.Delete(dir, true);
+            }
+        }
+
         // ---- Report access ----
 
         [Fact]

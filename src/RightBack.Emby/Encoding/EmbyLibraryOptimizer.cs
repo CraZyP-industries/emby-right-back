@@ -468,6 +468,10 @@ namespace RightBack.Emby.Encoding
                 {
                     _log?.Info("library-optimizer", "Cleaned up " + cleanup.DeletedCount + " expired backup(s), reclaiming " + (cleanup.ReclaimedBytes / (1024 * 1024)) + " MB.");
                 }
+                if (cleanup.HiddenCount > 0)
+                {
+                    _log?.Info("library-optimizer", "Renamed " + cleanup.HiddenCount + " backup(s) so Emby does not list them.");
+                }
                 foreach (var kept in cleanup.KeptWithoutReplacement)
                 {
                     _log?.Warn("library-optimizer", "Kept expired backup " + kept + ": the converted file is not next to it, so this may be the only copy.");

@@ -283,7 +283,7 @@
 
                 <div class="inputContainer">
                     <input is="emby-input" type="number" id="txtLibraryOptimizerBackupRetentionDays" label="Original backup retention in days (0-365)" min="0" max="365" />
-                    <div class="fieldDescription">Default 7. Originals are kept as .wbrb-opt-bak.&lt;timestamp&gt; backups after verified replacement. Expired backups are cleaned up on every run of this task, also with conversion off or in dry run.</div>
+                    <div class="fieldDescription">Default 7. Originals are kept next to the new file as name.wbrb-opt-bak.&lt;timestamp&gt;.avi.bak (with their own extension) after verified replacement. Emby does not list them. Expired backups are cleaned up on every run of this task, also with conversion off or in dry run.</div>
                 </div>
 
                 <div class="inputContainer">
