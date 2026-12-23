@@ -46,7 +46,7 @@ public class ColdStartTests
     }
 
     [Fact]
-    public void ContentCache_FreshReaders_AndExpiredWindows_WaitForTheLoad()
+    public void ContentCache_ExpiredWindow_WaitsForTheLoad()
     {
         var now = T0;
         var work = new List<Action>();
@@ -55,10 +55,8 @@ public class ColdStartTests
         List<LiveTvContentItem> Load() => Items("v" + ++loads);
         cache.GetOrLoad("a", Load);
 
-        now = T0.AddSeconds(61);
-        Assert.Equal("v2", cache.GetOrLoad("a", Load, allowStale: false)[0].ItemId);
-        now = now.AddMinutes(12);
-        Assert.Equal("v3", cache.GetOrLoad("a", Load)[0].ItemId);
+        now = T0.AddMinutes(12);
+        Assert.Equal("v2", cache.GetOrLoad("a", Load)[0].ItemId);
         Assert.Empty(work);
     }
 

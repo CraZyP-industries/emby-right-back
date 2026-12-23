@@ -81,7 +81,11 @@ namespace RightBack.Emby.LiveTv
         }
 
         /// <summary>Plugin settings were saved: the schedule may be different now.</summary>
-        public static void SettingsChanged() => _instance?.Request(SettingsQuiet);
+        public static void SettingsChanged()
+        {
+            LiveTvScheduleSource.InvalidateSchedules();
+            _instance?.Request(SettingsQuiet);
+        }
 
         /// <summary>Break marks were saved. Emby raises no library event for them, but they move commercial breaks and so later start times.</summary>
         public static void BreakMarksChanged()
@@ -89,6 +93,7 @@ namespace RightBack.Emby.LiveTv
             // The scan task calls this again when it ends. Until then the hourly check picks up its new marks.
             if (!Tasks.OvernightBreakScanTask.IsRunning)
             {
+                LiveTvScheduleSource.MarkSchedulesChanged();
                 _instance?.Request(LibraryQuiet);
             }
         }
@@ -127,6 +132,7 @@ namespace RightBack.Emby.LiveTv
             var item = e?.Item;
             if (item is Video || item is Folder) // folders: series, collections and playlists feed the channel filters
             {
+                LiveTvScheduleSource.MarkSchedulesChanged();
                 Request(LibraryQuiet);
             }
         }
@@ -246,11 +252,10 @@ namespace RightBack.Emby.LiveTv
                 return;
             }
 
+            // The guide endpoints answer from this build too, so the import that may follow gets it at once.
+            var schedules = new LiveTvScheduleSource(_libraryManager, _itemRepository).RebuildGuideSchedules();
+            var current = Snapshot(schedules.Channels, schedules.Programs, schedules.FromUtc, schedules.UntilUtc);
             var now = DateTime.UtcNow;
-            var until = now.AddHours(LiveTvScheduleSource.GuideHours);
-            var source = new LiveTvScheduleSource(_libraryManager, _itemRepository);
-            var channels = LiveTvScheduleSource.Channels(config);
-            var current = Snapshot(channels, source.BuildGuidePrograms(channels, config, now, until), now, until);
 
             GuideSyncDecision decision;
             lock (_sync)
