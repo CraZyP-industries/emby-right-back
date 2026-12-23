@@ -140,6 +140,22 @@ public class GuideSyncTests
     }
 
     [Fact]
+    public void Planner_RefreshesHourlyWhileABreakScanRuns_ThenCatchesUp()
+    {
+        var planner = Imported(Snap(Now));
+        Assert.True(planner.Decide(Snap(Now, Library(41)), Now, breakScanRunning: true).Refresh);
+        planner.ImportStarted();
+        planner.GuideServed(Snap(Now, Library(41)));
+        planner.ImportCompleted(true);
+
+        var next = Snap(Now, Library(42));
+        var wait = planner.Decide(next, Now.AddMinutes(30), breakScanRunning: true);
+        Assert.False(wait.Refresh);
+        Assert.Equal(Now.AddHours(1), wait.RetryAtUtc);
+        Assert.True(planner.Decide(next, Now.AddMinutes(31)).Refresh); // the scan ended
+    }
+
+    [Fact]
     public void Planner_IgnoresGuideRequestsFromOtherClients()
     {
         var planner = Imported(Snap(Now));

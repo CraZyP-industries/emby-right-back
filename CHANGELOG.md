@@ -16,12 +16,15 @@
 - **Verification.** 1,246 xUnit tests passing (31 new in `V191CacheGzipWeatherThemesTests`), including single-flight concurrency, stale-while-revalidate, >70% gzip compression parity, OSD-to-Weather-Channel theme mapping, and real `ffmpeg` MPEG-TS renders for WeatherStar 3000, WeatherStar 4000, and IntelliStar.
 
 ### Changed
+- **Break marks on items with disc chapters.** The overnight scan no longer skips items that have real chapters. It adds break marks and keeps those chapters. Uniform 5-minute chapters are still ignored. The `SkipItemsWithRealChapters` setting is removed.
 - **Faster cold HLS start.** HLS sessions send their first 8 seconds of video at once (was 4), so the three-segment first playlist no longer waits for real time. In a 4-core software-encoding test the median went from about 2.3 to 0.5 seconds. The playlist lists 8 segments (was 6). The stream cap and eviction rules are unchanged.
 - **The XMLTV guide covers 48 hours** (was 24).
 
 ### Fixed
 - **Guide and live schedule disagreed after midnight UTC.** The guide let the last program of the day run over, while the live schedule starts over at 00:00 UTC.
 - **Slow tunes while several streams run.** Every running ffmpeg held a shared worker thread, which could delay the next cold start by seconds.
+- **Break-pacing audit** now uses each channel's own fallback break interval, not only the global one.
+- **Repair** no longer rewrites an item every night when a break and a real chapter share the same time.
 - **Combined guide ids.** Virtual channels in `Combined/guide.xmltv` now also use the ids of the combined M3U.
 
 ## 1.9.0

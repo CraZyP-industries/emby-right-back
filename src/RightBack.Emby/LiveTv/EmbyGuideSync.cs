@@ -84,7 +84,14 @@ namespace RightBack.Emby.LiveTv
         public static void SettingsChanged() => _instance?.Request(SettingsQuiet);
 
         /// <summary>Break marks were saved. Emby raises no library event for them, but they move commercial breaks and so later start times.</summary>
-        public static void BreakMarksChanged() => _instance?.Request(LibraryQuiet);
+        public static void BreakMarksChanged()
+        {
+            // The scan task calls this again when it ends. Until then the hourly check picks up its new marks.
+            if (!Tasks.OvernightBreakScanTask.IsRunning)
+            {
+                _instance?.Request(LibraryQuiet);
+            }
+        }
 
         /// <summary>One of the XMLTV endpoints is answering with these listings.</summary>
         public static void NoteGuideServed(IEnumerable<VirtualChannelDefinition> channels, IDictionary<string, List<BroadcastProgram>> programs, DateTime fromUtc, DateTime untilUtc)
@@ -248,7 +255,7 @@ namespace RightBack.Emby.LiveTv
             GuideSyncDecision decision;
             lock (_sync)
             {
-                decision = _planner.Decide(current, now);
+                decision = _planner.Decide(current, now, Tasks.OvernightBreakScanTask.IsRunning);
                 if (decision.RetryAtUtc.HasValue && decision.RetryAtUtc.Value < _dueUtc)
                 {
                     SetDue(decision.RetryAtUtc.Value);

@@ -111,6 +111,9 @@ namespace RightBack.Core.LiveTv
         /// <summary>Shortest time between two refreshes this planner asks for.</summary>
         public static readonly TimeSpan MinRefreshInterval = TimeSpan.FromMinutes(10);
 
+        /// <summary>Shortest time between two refreshes while an overnight break scan keeps moving breaks.</summary>
+        public static readonly TimeSpan ScanRefreshInterval = TimeSpan.FromHours(1);
+
         /// <summary>First wait after a refresh in which the server never fetched the guide. Doubles each time, up to <see cref="MaxRetryInterval"/>.</summary>
         public static readonly TimeSpan FirstRetryInterval = TimeSpan.FromHours(1);
 
@@ -179,7 +182,7 @@ namespace RightBack.Core.LiveTv
             _ownRefreshPending = false;
         }
 
-        public GuideSyncDecision Decide(GuideSnapshot current, DateTime nowUtc)
+        public GuideSyncDecision Decide(GuideSnapshot current, DateTime nowUtc, bool breakScanRunning = false)
         {
             string reason = _imported == null ? "no guide import seen since the server started"
                 : !_imported.Matches(current, nowUtc) ? "the live schedule changed"
@@ -191,7 +194,7 @@ namespace RightBack.Core.LiveTv
             }
             if (_lastRefreshUtc.HasValue)
             {
-                var next = _lastRefreshUtc.Value + Wait();
+                var next = _lastRefreshUtc.Value + Wait(breakScanRunning);
                 if (nowUtc < next)
                 {
                     return new GuideSyncDecision { RetryAtUtc = next, Reason = reason };
@@ -208,11 +211,11 @@ namespace RightBack.Core.LiveTv
             return half < MinHoursAhead ? half : MinHoursAhead;
         }
 
-        private TimeSpan Wait()
+        private TimeSpan Wait(bool breakScanRunning)
         {
             if (_refreshesWithoutFetch == 0)
             {
-                return MinRefreshInterval;
+                return breakScanRunning ? ScanRefreshInterval : MinRefreshInterval;
             }
             var hours = FirstRetryInterval.TotalHours * Math.Pow(2, Math.Min(10, _refreshesWithoutFetch - 1));
             return hours >= MaxRetryInterval.TotalHours ? MaxRetryInterval : TimeSpan.FromHours(hours);

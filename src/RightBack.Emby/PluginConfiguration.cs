@@ -58,9 +58,6 @@ namespace RightBack.Emby
         /// <summary>Scan movies.</summary>
         public bool ScanMovies { get; set; } = true;
 
-        /// <summary>Skip items that already have real (non-uniform) chapters.</summary>
-        public bool SkipItemsWithRealChapters { get; set; } = true;
-
         /// <summary>Optional full path to ffmpeg. Blank means use Emby's configured ffmpeg.</summary>
         public string FfmpegPath { get; set; } = string.Empty;
 

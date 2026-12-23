@@ -12,7 +12,8 @@
 ### Overnight break scanner
 - A scheduled task runs daily at a configurable hour (default 3:00 AM, server local time).
 - ffmpeg runs at below-normal priority with `-threads 1`, one item at a time.
-- Emby's uniform 5-minute auto-chapters are detected and ignored. Intro, credits, and named chapters are kept.
+- Emby's uniform 5-minute auto-chapters are detected and ignored. Intro, credits, and real (disc) chapters are kept.
+- Items with real chapters are scanned like any other: break marks are added next to the existing chapters. The old `SkipItemsWithRealChapters` setting is gone, and a saved value is ignored.
 
 ### Break detection
 - **TV episodes:** black frames, silence, and `scdet` scene cuts are scored together to pick act breaks.
@@ -88,7 +89,7 @@
 Official Emby apps read the listings Emby imported, not the live schedule. The plugin compares the two and runs Emby's own **Refresh Guide** task when they differ.
 
 - **When it checks:** 3 minutes after startup, 15 seconds after the plugin settings are saved, 2 minutes after library or break-mark changes settle (15 minutes at most during a steady stream of changes), and once an hour. A check builds the guide once in memory.
-- **When it refreshes:** the listings differ, less than 12 hours of guide is left (or half, if the guide address asks for a short one with `Hours=`), or no import has been seen since the server started. Refreshes are at least 10 minutes apart. If Emby runs the task without fetching the guide, the plugin waits 1 hour, then doubles the wait up to 24 hours.
+- **When it refreshes:** the listings differ, less than 12 hours of guide is left (or half, if the guide address asks for a short one with `Hours=`), or no import has been seen since the server started. Refreshes are at least 10 minutes apart, or 1 hour while an overnight break scan is running. If Emby runs the task without fetching the guide, the plugin waits 1 hour, then doubles the wait up to 24 hours.
 - **Requirements:** Emby must use one of this plugin's XMLTV addresses as a TV guide provider, and Emby's Live TV needs an active Emby Premiere subscription. Without a plugin provider nothing runs.
 - **What a refresh touches:** Refresh Guide is Emby's normal task, so it also refreshes your other guide providers.
 - **Setting:** `LiveTvGuideAutoRefresh` (default true), "Keep Emby's TV guide in step with the live schedule" on the settings page.
@@ -298,7 +299,7 @@ See `release-pkg/INSTALL.txt` for details. `release-pkg/` is a local build folde
 - **Filler loudness control.** `EnableFillerLoudnessNormalization` (default `true`), `FillerTargetLufs` (default `-16.0`, clamped `-30.0..-10.0`), and `FillerVolumeDb` (default `-2.0` dB, clamped `-12.0..+6.0`) normalize commercials, bumpers, idents, and sign-offs in Live TV streams without altering main program audio. `FillerConvertNormalizeAudio` (default `true`) applies `loudnorm` when the overnight Filler converter re-encodes audio (never forcing remux-only clips to re-encode).
 - **Channel Pack export & import.** `GET /RightBack/ChannelPack/Export` exports channels, dayparts, holiday presets, and break/loudness settings as a portable `schemaVersion: 1` JSON file (never exporting secrets or API keys). `POST /RightBack/ChannelPack/Import` supports `mode=merge` (default, skipping channel-number collisions) or `mode=replace` with `dryRun=true` preview.
 - **FieldStation42 Station API (`:4242`) & `streaming` station export.** `GET /RightBack/LiveTv/FieldStation42/Export?Mode=streaming&Profile=crt` outputs FS42 `network_type: "streaming"` configs pointing at WBRB HLS playlists. Set `Fs42ApiBaseUrl` and optional `Fs42ApiKey` (sent via `X-API-Key`, never logged or exported) to push directly with `POST /RightBack/FieldStation42/Push`.
-- **Break-pacing & dead-air audit.** `GET /RightBack/Diagnostics/BreakAudit` (and the non-fatal `BreakPacingAudit` check inside `POST /RightBack/Diagnostics/SelfTest`) flags channels with empty program pools, thin filler pools, long unbroken runs without break marks, or schedule gaps.
+- **Break-pacing & dead-air audit.** `GET /RightBack/Diagnostics/BreakAudit` (and the non-fatal `BreakPacingAudit` check inside `POST /RightBack/Diagnostics/SelfTest`) flags channels with empty program pools, thin filler pools, long unbroken runs without break marks, or schedule gaps. A channel's own fallback break interval counts before the global one, and 0 on the channel means off.
 
 ### Remote self test and live smoke test (v1.6.1)
 
@@ -346,7 +347,7 @@ dotnet build -c Release
 dotnet test
 ```
 
-The test suite has 1339 xUnit tests in `tests/RightBack.Core.Tests`.
+The test suite has 1348 xUnit tests in `tests/RightBack.Core.Tests`.
 
 ## Roadmap
 
