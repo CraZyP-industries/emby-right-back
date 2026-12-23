@@ -81,8 +81,12 @@ namespace RightBack.Core.LiveTv
         }
 
         /// <summary>Creates a provider that uses BreakPlanner with channel/decade matching. Uses its own cooldown tracker so schedules stay repeatable.</summary>
-        public static FillerBreakProvider FromPlanner(IFillerIndex index, int cooldownMinutes = 60)
+        /// <param name="index">The Filler library.</param>
+        /// <param name="cooldownMinutes">Commercial cooldown when the schedule has no tracker of its own.</param>
+        /// <param name="pools">The channels' own filler pools. Null = built from the index alone.</param>
+        public static FillerBreakProvider FromPlanner(IFillerIndex index, int cooldownMinutes = 60, ChannelFillerPools pools = null)
         {
+            pools = pools ?? new ChannelFillerPools(index);
             return (channel, breakIndex, target) =>
             {
                 if (index == null)
@@ -94,8 +98,7 @@ namespace RightBack.Core.LiveTv
                 // each break gets its own, as in v1.4.
                 var ctx = channel.BreakContext;
                 IRecentClipTracker tracker = ctx != null && ctx.Cooldown != null ? ctx.Cooldown : new InMemoryRecentClipTracker(cooldownMinutes);
-                var planner = new BreakPlanner(index, new Random(seed), 90, tracker) { BumperCooldown = ctx?.BumperCooldown };
-                var plan = planner.Build(new BreakRequest
+                Func<IFillerIndex, BreakPlan> build = from => new BreakPlanner(from, new Random(seed), 90, tracker) { BumperCooldown = ctx?.BumperCooldown }.Build(new BreakRequest
                 {
                     Seconds = (int)Math.Round(target),
                     Channel = channel.StationAlias,
@@ -104,13 +107,19 @@ namespace RightBack.Core.LiveTv
                     PreferKeywords = ctx?.SeasonalKeywords,
                     EraWeight = ctx != null ? ctx.EraWeight : 1.0
                 });
+                var plan = build(pools.For(channel));
+                if (ChannelFillerPoolSettings.IsPoolSet(channel.FillerPools?.Commercials) && !plan.Clips.Exists(c => c.Type == FillerClipType.Commercial))
+                {
+                    plan = build(pools.WithNormalCommercials(channel));
+                }
                 return plan.Clips;
             };
         }
 
         /// <summary>Creates the ident / sign-off provider: station + decade first, then station, then generic decade, then generic, else nothing.</summary>
-        public static FillerSlotProvider FromSlotPlanner(IFillerIndex index)
+        public static FillerSlotProvider FromSlotPlanner(IFillerIndex index, ChannelFillerPools pools = null)
         {
+            pools = pools ?? new ChannelFillerPools(index);
             return (channel, key, kind) =>
             {
                 if (index == null || channel == null)
@@ -119,7 +128,7 @@ namespace RightBack.Core.LiveTv
                 }
                 var random = new Random(key & 0x7fffffff);
                 var ctx = channel.BreakContext;
-                var pick = SeasonalFillerPicker.Pick(index, ctx?.SeasonalKeywords, ctx?.BumperCooldown, idx => kind == FillerKind.SignOff
+                var pick = SeasonalFillerPicker.Pick(pools.For(channel), ctx?.SeasonalKeywords, ctx?.BumperCooldown, idx => kind == FillerKind.SignOff
                     ? BumperSelector.SelectSignOff(idx, channel.StationAlias, channel.DecadeValue, null, random)
                     : BumperSelector.SelectIdent(idx, channel.StationAlias, channel.DecadeValue, null, random));
                 if (pick.Clip != null && ctx?.BumperCooldown != null)

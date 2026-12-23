@@ -358,6 +358,22 @@ define(['loading'], function (loading) {
         return el;
     }
 
+    // Key in the Channels JSON, class prefix of the two boxes, label.
+    var FILLER_POOLS = [['commercials', 'wbrbChPoolCommercials', 'Commercial'], ['bumpers', 'wbrbChPoolBumpers', 'Bumper'], ['idents', 'wbrbChPoolIdents', 'Ident']];
+
+    function readFillerPools(wrap) {
+        var pools = {};
+        FILLER_POOLS.forEach(function (p) {
+            var source = {};
+            var tags = textToList(wrap.querySelector('.' + p[1] + 'Tags').value, /[,;\n]+/);
+            var collections = textToList(wrap.querySelector('.' + p[1] + 'Collections').value, /[,;\n]+/);
+            if (tags.length) source.tags = tags;
+            if (collections.length) source.collections = collections;
+            if (tags.length || collections.length) pools[p[0]] = source;
+        });
+        return Object.keys(pools).length ? pools : null;
+    }
+
     function renderDaypartEditor(page) {
         var box = page.querySelector('#daypartChannelList');
         if (!box) return;
@@ -593,6 +609,25 @@ define(['loading'], function (loading) {
             src.appendChild(soBox);
             wrap.appendChild(src);
 
+            var pools = document.createElement('div');
+            pools.className = 'wbrbFillerPoolsRow';
+            pools.style.margin = '6px 0';
+            var poolsTitle = document.createElement('div');
+            poolsTitle.className = 'fieldDescription';
+            poolsTitle.textContent = 'Filler pools: pick this channel\'s filler by Emby tag or collection. Blank, or no usable clips = the normal Filler library.';
+            pools.appendChild(poolsTitle);
+            FILLER_POOLS.forEach(function (p) {
+                var source = (c.fillerPools || {})[p[0]] || {};
+                var row = document.createElement('div');
+                row.style.display = 'flex';
+                row.style.flexWrap = 'wrap';
+                row.style.gap = '12px';
+                addTextField(row, 'input', p[1] + 'Tags', p[2] + ' tags (comma separated)', listToText(source.tags));
+                addTextField(row, 'input', p[1] + 'Collections', p[2] + ' Collections (comma separated)', listToText(source.collections));
+                pools.appendChild(row);
+            });
+            wrap.appendChild(pools);
+
             var summary = document.createElement('div');
             summary.className = 'fieldDescription wbrbDaypartSummary';
             var dps = Array.isArray(c.dayparts) ? c.dayparts : [];
@@ -723,7 +758,10 @@ define(['loading'], function (loading) {
                 if (steps.length) c.signOffSequence = steps; else delete c.signOffSequence;
             }
             var srcAfter = JSON.stringify([c.collectionNames, c.playlistNames, c.sourceCollectionIds, c.signOffSequence, c.logoUrl]);
-            var progChanged = progBefore !== progAfter || srcBefore !== srcAfter;
+            var poolsBefore = JSON.stringify(c.fillerPools || null);
+            var nextPools = readFillerPools(wraps[i]);
+            if (nextPools) c.fillerPools = nextPools; else delete c.fillerPools;
+            var progChanged = progBefore !== progAfter || srcBefore !== srcAfter || poolsBefore !== JSON.stringify(nextPools);
             if (progChanged || (c.enableBumpers !== false) !== bumpers || (c.enableIdents !== false) !== idents ||
                 JSON.stringify(c.dayparts || []) !== JSON.stringify(dps) ||
                 JSON.stringify(c.bug || null) !== JSON.stringify(nextBug)) {

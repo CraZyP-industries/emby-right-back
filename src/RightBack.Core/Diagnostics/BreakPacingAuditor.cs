@@ -38,6 +38,9 @@ namespace RightBack.Core.Diagnostics
         public bool HasSignOffWindow { get; set; }
         public double MaxScheduleGapMinutes { get; set; }
         public string ActiveHolidayName { get; set; }
+
+        /// <summary>Filler pools of the channel that hold no usable clip, so the normal filler plays.</summary>
+        public List<string> EmptyFillerPools { get; set; }
     }
 
     /// <summary>One break-pacing or dead-air finding.</summary>
@@ -47,6 +50,7 @@ namespace RightBack.Core.Diagnostics
         public const string CategoryThinFiller = "thin-filler";
         public const string CategoryLongUnbroken = "long-unbroken";
         public const string CategoryDeadAirGap = "dead-air-gap";
+        public const string CategoryEmptyFillerPool = "empty-filler-pool";
         public const string CategoryMissingSignOffFiller = "missing-signoff-filler";
 
         public string ChannelId { get; set; } = string.Empty;
@@ -280,6 +284,14 @@ namespace RightBack.Core.Diagnostics
                     AddFinding(
                         BreakAuditFinding.CategoryMissingSignOffFiller,
                         "Channel #" + summary.ChannelNumber + " (" + summary.ChannelName + ") has a sign-off window configured but 0 sign-off/off-air clips.");
+                }
+
+                if (ch.EmptyFillerPools != null && ch.EmptyFillerPools.Count > 0)
+                {
+                    AddFinding(
+                        BreakAuditFinding.CategoryEmptyFillerPool,
+                        "Channel #" + summary.ChannelNumber + " (" + summary.ChannelName + ") has no usable clips in its filler pool for "
+                        + string.Join(", ", ch.EmptyFillerPools) + ", so it plays the normal filler. Check the tag and collection names.");
                 }
 
                 // 3. Long unbroken runs (programs missing break marks without fallback breaks)

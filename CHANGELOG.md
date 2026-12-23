@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Filler pools by tag or collection.** A channel can pick its commercials, bumpers and idents by Emby tag or Collection (`fillerPools`, also on the settings page and in Channel Packs). An empty pool plays the normal filler, and the break audit reports it. Channels without pools are unchanged.
+
 ## 1.11.0
 
 ### Added

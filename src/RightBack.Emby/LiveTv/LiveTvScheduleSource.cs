@@ -410,7 +410,7 @@ namespace RightBack.Emby.LiveTv
                         continue;
                     }
                     var set = new HashSet<string>(StringComparer.Ordinal);
-                    foreach (var child in GetMembers(folder, isPlaylist))
+                    foreach (var child in GetMembers(_libraryManager, folder, isPlaylist))
                     {
                         if (child == null)
                         {
@@ -445,7 +445,7 @@ namespace RightBack.Emby.LiveTv
         }
 
         /// <summary>The items a Collection or Playlist holds. Collections are asked two ways (their children, and the CollectionIds query) because Emby versions differ.</summary>
-        private List<BaseItem> GetMembers(Folder folder, bool isPlaylist)
+        internal static List<BaseItem> GetMembers(ILibraryManager libraryManager, Folder folder, bool isPlaylist)
         {
             var list = new List<BaseItem>();
             var seen = new HashSet<long>();
@@ -466,11 +466,11 @@ namespace RightBack.Emby.LiveTv
             {
                 try
                 {
-                    foreach (var child in _libraryManager.GetItemList(new InternalItemsQuery
+                    foreach (var child in libraryManager.GetItemList(new InternalItemsQuery
                     {
                         Recursive = true,
                         CollectionIds = new[] { folder.InternalId },
-                        IncludeItemTypes = new[] { "Movie", "Series", "Episode", "Season" }
+                        IncludeItemTypes = new[] { "Movie", "Series", "Episode", "Season", "Video", "MusicVideo" }
                     }))
                     {
                         if (child != null && seen.Add(child.InternalId))
@@ -584,10 +584,11 @@ namespace RightBack.Emby.LiveTv
         public VirtualChannelScheduler CreateScheduler()
         {
             var index = EmbyFillerIndexService.Instance.GetIndex(_libraryManager, false);
+            var pools = EmbyFillerIndexService.Instance.GetPools(_libraryManager);
             var config = Plugin.Instance?.Configuration;
             // Dayparts and the sign-off window use the configured time zone (blank = the server's own zone).
             var zone = VirtualChannelScheduler.ResolveZone(config?.LiveTvTimeZoneId);
-            return new VirtualChannelScheduler(VirtualChannelScheduler.FromPlanner(index), VirtualChannelScheduler.FromSlotPlanner(index), zone, BuildOptions(config), SignOffStepSelector.FromIndex(index));
+            return new VirtualChannelScheduler(VirtualChannelScheduler.FromPlanner(index, pools: pools), VirtualChannelScheduler.FromSlotPlanner(index, pools), zone, BuildOptions(config), SignOffStepSelector.FromIndex(index));
         }
 
         /// <summary>The v1.5 scheduler options from the plugin settings (marathons, clock pacing, cooldown, break fallback, holidays).</summary>

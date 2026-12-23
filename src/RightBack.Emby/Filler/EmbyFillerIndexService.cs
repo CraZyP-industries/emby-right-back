@@ -6,6 +6,7 @@ using MediaBrowser.Controller.Library;
 using MediaBrowser.Model.Entities;
 using RightBack.Core.Diagnostics;
 using RightBack.Core.Filler;
+using RightBack.Core.LiveTv;
 using RightBack.Core.Models;
 
 namespace RightBack.Emby.Filler
@@ -22,6 +23,9 @@ namespace RightBack.Emby.Filler
 
         private readonly object _refreshSync = new object();
         private readonly InMemoryFillerIndex _index = new InMemoryFillerIndex();
+        private volatile List<FillerClip> _outsideClips = new List<FillerClip>();
+        private volatile string _poolChannelsJson;
+        private volatile string _poolKey = new FillerPoolLookup().Key;
         private DateTime _lastRefreshUtc = DateTime.MinValue;
         private string _lastStatus = "not built yet";
 
@@ -66,6 +70,12 @@ namespace RightBack.Emby.Filler
             return _index;
         }
 
+        /// <summary>The filler each channel picks from: its own pools (tags and collections), or the Filler library.</summary>
+        public ChannelFillerPools GetPools(ILibraryManager libraryManager)
+        {
+            return new ChannelFillerPools(GetIndex(libraryManager, false, false), _outsideClips);
+        }
+
         private bool ForcedRefreshAllowedForNonAdmin()
         {
             lock (_refreshSync)
@@ -87,8 +97,28 @@ namespace RightBack.Emby.Filler
                 return !queuedForce.HasValue || last < queuedForce.Value;
             }
             var config = Plugin.Instance?.Configuration ?? new PluginConfiguration();
+            if (PoolLookupChanged(config))
+            {
+                return true;
+            }
             var maxAge = TimeSpan.FromMinutes(Math.Max(0, config.FillerIndexCacheMinutes));
             return DateTime.UtcNow - last > maxAge;
+        }
+
+        /// <summary>True when the saved channels name filler tags or collections that the cached index was not built for.</summary>
+        private bool PoolLookupChanged(PluginConfiguration config)
+        {
+            var json = config.LiveTvChannelsJson ?? string.Empty;
+            if (json == _poolChannelsJson)
+            {
+                return false;
+            }
+            if (FillerPoolLookup.From(VirtualChannelStore.Parse(json)).Key != _poolKey)
+            {
+                return true;
+            }
+            _poolChannelsJson = json;
+            return false;
         }
 
         public void Refresh(ILibraryManager libraryManager)
@@ -111,6 +141,7 @@ namespace RightBack.Emby.Filler
                     long? folderId = FindLibraryId(libraryManager, libraryName);
                     if (!folderId.HasValue)
                     {
+                        LoadPools(libraryManager, config, new List<FillerClip>());
                         _index.ReplaceAll(new List<FillerClip>());
                         _lastRefreshUtc = DateTime.UtcNow;
                         _lastStatus = "library '" + libraryName + "' not found";
@@ -136,6 +167,7 @@ namespace RightBack.Emby.Filler
                         clips.Add(ToClip(item));
                     }
 
+                    LoadPools(libraryManager, config, clips);
                     _index.ReplaceAll(clips);
                     _lastRefreshUtc = DateTime.UtcNow;
                     var summary = _index.GetSummary();
@@ -147,6 +179,38 @@ namespace RightBack.Emby.Filler
                     _lastStatus = "refresh failed: " + ex.Message;
                     log?.Error("filler", ex);
                 }
+        }
+
+        private void LoadPools(ILibraryManager libraryManager, PluginConfiguration config, List<FillerClip> fillerClips)
+        {
+            var json = config.LiveTvChannelsJson ?? string.Empty;
+            var channels = VirtualChannelStore.Parse(json);
+            var lookup = FillerPoolLookup.From(channels);
+            var outside = new List<FillerClip>();
+            var log = Plugin.Instance?.DebugLog;
+            try
+            {
+                outside = EmbyFillerPoolLoader.Load(libraryManager, lookup, fillerClips);
+            }
+            catch (Exception ex)
+            {
+                log?.Warn("filler", "Filler pool lookup failed, so channels may play the normal filler: " + ex.Message);
+            }
+            _outsideClips = outside;
+            _poolKey = lookup.Key;
+            _poolChannelsJson = json;
+
+            var index = new InMemoryFillerIndex();
+            index.ReplaceAll(fillerClips);
+            var pools = new ChannelFillerPools(index, outside);
+            foreach (var c in channels)
+            {
+                var empty = c.Enabled ? pools.EmptyPools(c) : new List<string>();
+                if (empty.Count > 0)
+                {
+                    log?.Warn("filler", c.Id + ": no usable clips in its filler pool for " + string.Join(", ", empty) + "; playing the normal filler.");
+                }
+            }
         }
 
         internal static FillerClip ToClip(BaseItem item)
@@ -168,6 +232,7 @@ namespace RightBack.Emby.Filler
                 Channel = info.Channel,
                 Decade = info.Decade,
                 Market = info.Market,
+                Tags = new List<string>(item.Tags ?? new string[0]),
                 Weight = FillerWeightParser.Parse(item.Tags, item.Name),
                 DurationSeconds = Math.Round((item.RunTimeTicks ?? 0) / (double)ChapterEntry.TicksPerSecond, 3)
             };

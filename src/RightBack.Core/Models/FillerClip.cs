@@ -138,6 +138,12 @@ namespace RightBack.Core.Models
         /// <summary>Normalized lowercase market tag, e.g. "nyc". Null when none.</summary>
         public string Market { get; set; }
 
+        /// <summary>The Emby tags on the clip, for channel filler pools.</summary>
+        public List<string> Tags { get; set; } = new List<string>();
+
+        /// <summary>Emby Collections that hold the clip. Only collections a channel filler pool names are listed.</summary>
+        public List<string> Collections { get; set; } = new List<string>();
+
         /// <summary>v1.5: picking weight for the break planner. 1 (default) = normal; 2 plays about twice as often; 0 or less counts as 1.</summary>
         public double Weight { get; set; } = 1.0;
     }

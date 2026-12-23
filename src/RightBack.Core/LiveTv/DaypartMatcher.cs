@@ -187,7 +187,8 @@ namespace RightBack.Core.LiveTv
                 EnableBumpers = channel.EnableBumpers,
                 EnableIdents = channel.EnableIdents,
                 SignOffStartHour = channel.SignOffStartHour,
-                SignOffEndHour = channel.SignOffEndHour
+                SignOffEndHour = channel.SignOffEndHour,
+                FillerPools = channel.FillerPools
             };
         }
 
