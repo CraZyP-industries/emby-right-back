@@ -55,6 +55,11 @@ namespace RightBack.Core.Filler
         {
             query = query ?? new FillerQuery();
             var snapshot = Volatile.Read(ref _clips);
+            if (string.IsNullOrWhiteSpace(query.Channel) && string.IsNullOrWhiteSpace(query.Market)
+                && !query.Type.HasValue && !query.Decade.HasValue && !query.MaxDurationSeconds.HasValue)
+            {
+                return snapshot;
+            }
             var result = new List<FillerClip>();
             var channel = Norm(query.Channel);
             var market = Norm(query.Market);
