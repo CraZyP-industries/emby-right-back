@@ -213,6 +213,10 @@ namespace RightBack.Core.LiveTv
         [DataMember(Name = "maxYear", Order = 35, EmitDefaultValue = false)]
         public int? MaxYear { get; set; }
 
+        /// <summary>Optional: commercials, bumpers and idents picked by Emby tag or collection. Missing = the normal Filler library.</summary>
+        [DataMember(Name = "fillerPools", Order = 36, EmitDefaultValue = false)]
+        public ChannelFillerPoolSettings FillerPools { get; set; }
+
         /// <summary>v1.9.0: true when MinYear or MaxYear is configured.</summary>
         public bool HasDateRangeFilter => MinYear.HasValue || MaxYear.HasValue;
 

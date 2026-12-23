@@ -443,9 +443,10 @@ namespace RightBack.Core.LiveTv
                 VirtualChannelDefinition replacement;
                 if (c.Id != null && built.TryGetValue(c.Id, out replacement) && c.EffectiveTier == "cable")
                 {
-                    // v1.3: re-applying presets keeps the user's bumper / ident switches, sign-off window and edited dayparts.
+                    // v1.3: re-applying presets keeps the user's bumper / ident switches, filler pools, sign-off window and edited dayparts.
                     replacement.EnableBumpers = c.EnableBumpers;
                     replacement.EnableIdents = c.EnableIdents;
+                    replacement.FillerPools = c.FillerPools;
                     replacement.SignOffStartHour = c.SignOffStartHour;
                     replacement.SignOffEndHour = c.SignOffEndHour;
                     if (c.Dayparts != null)

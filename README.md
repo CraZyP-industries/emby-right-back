@@ -33,6 +33,26 @@
 - The same commercial is not served again within a 1-hour cooldown (configurable).
 - Channel alias matching maps network or call-sign names to the folders that exist. For example, `nbc` or `wnbc` matches `ny_wnbc`, and the same works for `cbs`, `abc`, `fox`, `wwor`, and others. If nothing matches, shared clips are used.
 
+#### Filler pools by tag or collection
+By default every channel picks from the whole Filler library. A channel can instead pick its commercials, bumpers and idents by **Emby tag** or **Emby Collection**. Set them per channel on the settings page, or as `fillerPools` in the Channels JSON:
+
+```json
+"fillerPools": {
+  "commercials": { "tags": ["90s-ads"], "collections": ["Nick Commercials"] },
+  "bumpers": { "tags": ["nick-bumper"] },
+  "idents": { "collections": ["Nick Idents"] }
+}
+```
+
+- A clip is in the pool if it has any of the tags or is in any of the collections. Names ignore upper and lower case. Put the tag on the clip itself, not on its folder.
+- **Never dead air.** A kind with no pool, or a pool with no usable clips, plays the normal filler. So does a break that no commercial in the pool fits into. The log and the break audit (`empty-filler-pool`) name empty pools.
+- A clip already known as a bumper, ident, commercial or sign-off (from its folder or name) only counts as that kind, so one collection can feed all three. Any other clip counts as whatever you picked it for. Promos count as commercials.
+- The station folder of a pool clip is ignored, because you chose it for the channel. Decade, `weight:N`, cooldown and holiday rules still apply, and idents are still 45 seconds at most.
+- Clips can be in any library. Outside the Filler library only clips up to 5 minutes long are used, so a tag shared with movies does not put a movie in a break.
+- **Smart collections:** Emby's plugin API has no smart collection type. Tools that build them as normal Emby Collections work, because the plugin reads the current members.
+- Settings changes apply at once. Tag and collection edits in Emby show up when the filler index refreshes (`FillerIndexCacheMinutes`, default 15).
+- Channel Packs keep the pools. `/Filler/Break`, sign-off sequences and FieldStation42 exports still use the normal filler.
+
 ### Offline ZIP / DMA local TV lineup
 - `GET /RightBack/Lineup?zip=...` returns the local stations for a US ZIP code.
 - It uses a small built-in table of major markets. A full ZIP-to-DMA TSV/CSV file (`zip_code`, `dma_code`, `dma_description`) can be loaded with the `ZipDmaTablePath` setting.
@@ -42,6 +62,7 @@
 - `GET /RightBack/Export/FieldStation42` exports saved break marks as JSON. Optional `pathFrom` / `pathTo` remap Emby paths to FieldStation42 paths, and `writeFile=true` saves the file on the server.
 - `tools/fs42-sync.py` (Python 3, standard library only) writes those breaks into the `chapter_points` table of `runtime/fs42_fluid.db`, in FieldStation42's own chapter segment format.
 - It is a dry run by default. `--apply` makes a timestamped `.bak` copy (using SQLite's online backup, so the copy is consistent even if FieldStation42 is writing) of the database before writing. Media files are never touched.
+- **Rebuild the schedule after a sync.** FieldStation42 places breaks when it builds a schedule. Breaks synced after a schedule was built only show up once you rebuild that schedule in FieldStation42.
 
 ### Filler encoder planner (no upscaling)
 - `RightBack.Core/Encoding` contains the no-upscale filler encoder planner library. It is unit-tested. The v1.1 filler compatibility converter (below) uses the same no-upscale rules.
@@ -87,9 +108,9 @@ Three scheduled tasks for the Filler library. All are off by default. The settin
 - Default channels: `101 WBRB Classic TV` (episodes) and `102 WBRB Movie Night` (movies). Override them with the `LiveTvChannelsJson` setting (a JSON array with `id`, `number`, `name`, `contentType`, `stationAlias`, `decade`, `breakTargetSeconds`, `enabled`).
 - The schedule is deterministic: each UTC day has its own program order, seeded by channel and date, so the M3U, guide and stream requests agree and the schedule does not jump.
 - Endpoints (any logged-in user, or `?api_key=`):
-  - `GET /RightBack/LiveTv/Channels`: channels and what is on now.
+  - `GET /RightBack/LiveTv/Channels`: channels and what is on now. Cached, see below.
   - `GET /RightBack/LiveTv/channels.m3u`: M3U playlist for Emby's M3U tuner. Stream URLs do not include a key unless `IncludeToken=true` is passed.
-  - `GET /RightBack/LiveTv/guide.xmltv` (or `/RightBack/LiveTv/guide`): XMLTV guide for the next 48 hours. Emby strips a `.xml` ending before matching routes, so use `.xmltv` or `/guide` rather than `/guide.xml`.
+  - `GET /RightBack/LiveTv/guide.xmltv` (or `/RightBack/LiveTv/guide`): XMLTV guide for the next 48 hours. Cached, see below. Emby strips a `.xml` ending before matching routes, so use `.xmltv` or `/guide` rather than `/guide.xml`.
   - `GET /RightBack/LiveTv/stream/{channelId}`: live MPEG-TS stream. Tuning in mid-show starts at the right point on the live clock.
 - Streaming runs one ffmpeg per segment, normalizes to H.264 + AAC stereo 48 kHz MPEG-TS, and moves on to the next slice, break or show. Since v1.1.1 pacing is done by the plugin (see below) instead of ffmpeg's `-re`. ffmpeg is stopped when the client disconnects. Simultaneous streams are capped by `LiveTvMaxConcurrentStreams` (default 2).
 - Settings: `EnableLiveTvChannels` (default true), `LiveTvMaxConcurrentStreams` (1-16), `LiveTvDefaultBreakSeconds` (15-300), `LiveTvChannelsJson`.
@@ -99,11 +120,22 @@ Three scheduled tasks for the Filler library. All are off by default. The settin
   3. Refresh the guide, then open Live TV in the Emby app. After that the plugin keeps the listings current (see below).
 - CLI: `livetv-channels`, `livetv-m3u`, `livetv-guide`.
 
+#### Schedule cache
+
+`Channels` and the guide addresses (also `Combined/guide.xmltv`, up to 48 hours) share finished schedules kept in memory, so a repeated request does not read the library or build schedules again.
+
+- **How long:** 5 minutes. For 10 minutes after that, the old schedules are still used at once while one background build replaces them. Later requests wait for a new build. Requests that arrive during a build share it.
+- **What is on now** is worked out for every `Channels` request, so it is right even when the schedules are cached.
+- **Saving the plugin settings** drops the cache. **Library and break-mark changes** (not each item during an overnight scan) replace it on the first request once it is at least a minute old. That one request can still get the earlier listings.
+- **Privacy:** the schedules contain no server address, user or API key. The guide text is kept once per server address, because picture links start with it. Every request still needs a login.
+- **Header:** `Channels` and the guide addresses, except the combined guide, send `X-Wbrb-Cache: HIT`, `STALE` or `MISS`.
+- The first request after a restart or a settings change still waits for a full build. The guide check below also fills the cache.
+
 #### Keeping Emby's guide in step
 
 Official Emby apps read the listings Emby imported, not the live schedule. The plugin compares the two and runs Emby's own **Refresh Guide** task when they differ.
 
-- **When it checks:** 3 minutes after startup, 15 seconds after the plugin settings are saved, 2 minutes after library or break-mark changes settle (15 minutes at most during a steady stream of changes), and once an hour. A check builds the guide once in memory.
+- **When it checks:** 3 minutes after startup, 15 seconds after the plugin settings are saved, 2 minutes after library or break-mark changes settle (15 minutes at most during a steady stream of changes), and once an hour. A check builds the guide once in memory and keeps it in the schedule cache, so the import that follows does not wait for a build.
 - **When it refreshes:** the listings differ, less than 12 hours of guide is left (or half, if the guide address asks for a short one with `Hours=`), or no import has been seen since the server started. Refreshes are at least 10 minutes apart, or 1 hour while an overnight break scan is running. If Emby runs the task without fetching the guide, the plugin waits 1 hour, then doubles the wait up to 24 hours.
 - **Requirements:** Emby must use one of this plugin's XMLTV addresses as a TV guide provider, and Emby's Live TV needs an active Emby Premiere subscription. Without a plugin provider nothing runs.
 - **What a refresh touches:** Refresh Guide is Emby's normal task, so it also refreshes your other guide providers.
@@ -386,7 +418,7 @@ dotnet build -c Release
 dotnet test
 ```
 
-The test suite has 1370 xUnit tests in `tests/RightBack.Core.Tests`.
+The test suite has 1385 xUnit tests in `tests/RightBack.Core.Tests`.
 
 ## Roadmap
 

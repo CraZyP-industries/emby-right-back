@@ -140,8 +140,14 @@ namespace RightBack.Core.Filler
             }
 
             var indexed = new List<string>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var c in indexedChannels)
             {
+                // The index passes the station of every clip, so most are repeats.
+                if (c == null || !seen.Add(c))
+                {
+                    continue;
+                }
                 var n = Normalize(c);
                 if (n != null && !indexed.Contains(n))
                 {

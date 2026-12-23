@@ -51,9 +51,9 @@ namespace RightBack.Emby.Api
         public bool? IncludeToken { get; set; }
     }
 
-    [Route("/RightBack/LiveTv/guide.xml", "GET", Summary = "XMLTV guide for the next 24 hours")]
-    [Route("/RightBack/LiveTv/guide", "GET", Summary = "XMLTV guide for the next 24 hours")]
-    [Route("/RightBack/LiveTv/guide.xmltv", "GET", Summary = "XMLTV guide for the next 24 hours")]
+    [Route("/RightBack/LiveTv/guide.xml", "GET", Summary = "XMLTV guide for the next 48 hours")]
+    [Route("/RightBack/LiveTv/guide", "GET", Summary = "XMLTV guide for the next 48 hours")]
+    [Route("/RightBack/LiveTv/guide.xmltv", "GET", Summary = "XMLTV guide for the next 48 hours")]
     [Authenticated]
     public class GetRightBackLiveTvGuide
     {
@@ -248,6 +248,10 @@ namespace RightBack.Emby.Api
             }
             var source = new LiveTvScheduleSource(_libraryManager, _itemRepository);
             var scheduler = source.CreateScheduler();
+            ClientCacheStatus cacheStatus;
+            var schedules = source.NowSchedules(out cacheStatus);
+            AddCacheHeader(cacheStatus);
+            // Read the clock after a possible build. "Now" is worked out for every request, so it is right even when the schedules are cached.
             var now = DateTime.UtcNow;
             var baseUrl = BaseUrl();
             var guideOptions = new XmltvGuideOptions { BaseUrl = baseUrl };
@@ -297,25 +301,18 @@ namespace RightBack.Emby.Api
                     var active = scheduler.ResolveDaypart(c, now);
                     dto.ActiveDaypart = active?.Name;
                     dto.ActiveDaypartLabel = active?.EffectiveLabel;
-                    List<LiveTvContentItem> items = null;
-                    List<BroadcastProgram> schedule;
-                    bool isSynth = LiveTvScheduleSource.IsSyntheticChannel(c.Id);
-                    if (isSynth)
+                    dto.ProgramCount = schedules.ContentCount(c.Id);
+                    BroadcastProgram current;
+                    BroadcastProgram next;
+                    schedules.NowAndNext(c.Id, now, out current, out next);
+                    if (current != null)
                     {
-                        dto.ProgramCount = 1;
-                        schedule = LiveTvScheduleSource.BuildSyntheticGuidePrograms(c, now, now.AddHours(6));
+                        dto.NowPlaying = ToNow(current);
+                        dto.NowPlaying.CurrentSegmentKind = current.SegmentAt(now)?.Kind.ToString();
                     }
-                    else
+                    if (next != null)
                     {
-                        items = source.LoadContent(c, config);
-                        dto.ProgramCount = items.Count;
-                        schedule = scheduler.BuildGuide(c, items, now, now.AddHours(6));
-                    }
-                    int idx = schedule.FindIndex(p => p.StartUtc <= now && now < p.EndUtc);
-                    if (idx >= 0)
-                    {
-                        dto.NowPlaying = ToNow(schedule[idx], isSynth ? null : scheduler, isSynth ? null : c, items, now);
-                        if (idx + 1 < schedule.Count) dto.Next = ToNow(schedule[idx + 1], null, null, null, now);
+                        dto.Next = ToNow(next);
                     }
                 }
                 catch (Exception ex)
@@ -327,9 +324,9 @@ namespace RightBack.Emby.Api
             return response;
         }
 
-        private static LiveTvNowPlaying ToNow(BroadcastProgram p, VirtualChannelScheduler scheduler, VirtualChannelDefinition c, List<LiveTvContentItem> items, DateTime now)
+        private static LiveTvNowPlaying ToNow(BroadcastProgram p)
         {
-            var n = new LiveTvNowPlaying
+            return new LiveTvNowPlaying
             {
                 Title = string.IsNullOrEmpty(p.SeriesName) ? p.Title : p.SeriesName + " - " + (p.EpisodeTitle ?? p.Title),
                 SeriesName = p.SeriesName,
@@ -340,12 +337,18 @@ namespace RightBack.Emby.Api
                 ActiveHoliday = p.ActiveHoliday,
                 PadSeconds = p.PadSeconds
             };
-            if (scheduler != null)
+        }
+
+        /// <summary>HIT, STALE (answered from the cache while it is rebuilt) or MISS, as on /RightBack/Client/*.</summary>
+        private void AddCacheHeader(ClientCacheStatus status)
+        {
+            try
             {
-                var plan = scheduler.GetCurrentPlaybackPlan(c, items, now);
-                n.CurrentSegmentKind = plan.CurrentSegment?.Kind.ToString();
+                Request?.Response?.AddHeader(ClientCacheResult.HeaderName, ClientCacheResult.HeaderValueOf(status));
             }
-            return n;
+            catch (Exception)
+            {
+            }
         }
 
         public object Get(GetRightBackLiveTvM3u request)
@@ -371,13 +374,12 @@ namespace RightBack.Emby.Api
             {
                 return Disabled();
             }
-            var source = new LiveTvScheduleSource(_libraryManager, _itemRepository);
-            var channels = LiveTvScheduleSource.ChannelsWithSynthetic(config);
-            var now = DateTime.UtcNow;
-            var until = now.AddHours(LiveTvScheduleSource.GuideHours);
-            var map = source.BuildGuidePrograms(channels, config, now, until);
-            EmbyGuideSync.NoteGuideServed(channels, map, now, until);
-            return new StreamingHttpResult(XmltvGuideBuilder.Build(channels, map, new XmltvGuideOptions { BaseUrl = BaseUrl() }), "application/xml; charset=utf-8");
+            ClientCacheStatus cacheStatus;
+            var schedules = new LiveTvScheduleSource(_libraryManager, _itemRepository).GuideSchedules(out cacheStatus);
+            EmbyGuideSync.NoteGuideServed(schedules.Channels, schedules.Programs, schedules.FromUtc, schedules.UntilUtc);
+            var result = new StreamingHttpResult(new MemoryStream(schedules.GuideXml(BaseUrl()), writable: false), "application/xml; charset=utf-8");
+            result.Headers[ClientCacheResult.HeaderName] = ClientCacheResult.HeaderValueOf(cacheStatus);
+            return result;
         }
 
         public object Get(GetRightBackLiveTvStream request)

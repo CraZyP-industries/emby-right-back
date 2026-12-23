@@ -123,8 +123,13 @@ namespace RightBack.Core.Filler
 
             var exact = new List<FillerClip>();
             var generic = new List<FillerClip>();
+            bool genericBumpsCount = role == FillerKind.BumperOut || role == FillerKind.BumperIn;
             foreach (var c in index.Query(new FillerQuery()))
             {
+                if (c != null && c.Type == FillerClipType.Bump && !genericBumpsCount && role != FillerKind.Bump)
+                {
+                    continue; // never matches, and classifying a generic bump by name is slow
+                }
                 if (c == null || c.DurationSeconds <= 0 || (maxSeconds > 0 && c.DurationSeconds > maxSeconds))
                 {
                     continue;
@@ -142,7 +147,7 @@ namespace RightBack.Core.Filler
                 {
                     exact.Add(c);
                 }
-                else if (kind == FillerKind.Bump && (role == FillerKind.BumperOut || role == FillerKind.BumperIn))
+                else if (kind == FillerKind.Bump && genericBumpsCount)
                 {
                     generic.Add(c);
                 }
@@ -156,15 +161,25 @@ namespace RightBack.Core.Filler
 
             var stationClips = new List<FillerClip>();
             var sharedClips = new List<FillerClip>();
+            var matches = new Dictionary<string, bool>(StringComparer.Ordinal);
             foreach (var c in pool)
             {
                 if (string.IsNullOrEmpty(c.Channel))
                 {
                     sharedClips.Add(c);
                 }
-                else if (wantedStation != null && StationMatches(c.Channel, wantedStation, pool))
+                else if (wantedStation != null)
                 {
-                    stationClips.Add(c);
+                    bool match;
+                    if (!matches.TryGetValue(c.Channel, out match))
+                    {
+                        match = StationMatches(c.Channel, wantedStation);
+                        matches[c.Channel] = match;
+                    }
+                    if (match)
+                    {
+                        stationClips.Add(c);
+                    }
                 }
             }
             // Prefer the exact station over a network affiliate of it.
@@ -217,7 +232,7 @@ namespace RightBack.Core.Filler
             return channel;
         }
 
-        private static bool StationMatches(string clipChannel, string wantedStation, List<FillerClip> pool)
+        private static bool StationMatches(string clipChannel, string wantedStation)
         {
             var clip = ChannelAliasMatcher.Canonical(clipChannel);
             if (clip == null)
