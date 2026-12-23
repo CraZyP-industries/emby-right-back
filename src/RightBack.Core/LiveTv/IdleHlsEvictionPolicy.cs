@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace RightBack.Core.LiveTv
 {
-    /// <summary>Snapshot of one HLS session considered for idle eviction.</summary>
+    /// <summary>Snapshot of one HLS session considered for eviction.</summary>
     public sealed class HlsSessionCandidate
     {
         public string Key { get; set; }
@@ -11,13 +11,24 @@ namespace RightBack.Core.LiveTv
         public DateTime LastAccessUtc { get; set; }
 
         public bool IsAlive { get; set; } = true;
+
+        /// <summary>True when viewer roles are known. False treats every request as active viewing.</summary>
+        public bool HasViewerRoles { get; set; }
+
+        /// <summary>Latest request from a viewer who is watching (not standby), or null when there was none.</summary>
+        public DateTime? LastActiveUtc { get; set; }
+
+        /// <summary>Orders standby sessions: when someone last watched it, or when it started if nobody has.</summary>
+        public DateTime StandbyOrderUtc { get; set; }
     }
 
     /// <summary>
-    /// Decides which idle HLS session (if any) may be closed to free a stream slot when the
-    /// shared concurrent stream cap is full.
+    /// Decides which HLS session (if any) may be closed to free a stream slot when the
+    /// shared concurrent stream cap is full: dead, then idle, then standby-only.
     /// - Only HLS sessions are candidates; raw MPEG-TS connections are never evicted.
-    /// - Active sessions (accessed within IdleEvictionThreshold, default 8 seconds) are never evicted.
+    /// - A session any viewer is watching (an active request within the threshold, default 8 seconds) is never evicted.
+    /// - A session kept warm only by standby requests may be evicted, but only for a stream someone will watch. A standby
+    ///   request never evicts another standby: the evicted player keeps polling, and the two would restart each other forever.
     /// - Among eligible idle sessions, the least recently used (oldest LastAccessUtc) is chosen.
     /// - Dead sessions (IsAlive == false) are always eligible first.
     /// </summary>
@@ -30,7 +41,7 @@ namespace RightBack.Core.LiveTv
             return SelectVictimKey(candidates, nowUtc, DefaultIdleThreshold);
         }
 
-        public static string SelectVictimKey(IEnumerable<HlsSessionCandidate> candidates, DateTime nowUtc, TimeSpan idleThreshold)
+        public static string SelectVictimKey(IEnumerable<HlsSessionCandidate> candidates, DateTime nowUtc, TimeSpan idleThreshold, bool allowStandby = false)
         {
             if (candidates == null)
             {
@@ -43,6 +54,7 @@ namespace RightBack.Core.LiveTv
 
             HlsSessionCandidate bestDead = null;
             HlsSessionCandidate bestIdle = null;
+            HlsSessionCandidate bestStandby = null;
 
             foreach (var c in candidates)
             {
@@ -64,10 +76,17 @@ namespace RightBack.Core.LiveTv
                     {
                         bestIdle = c;
                     }
+                    continue;
+                }
+                if (allowStandby && c.HasViewerRoles
+                    && (!c.LastActiveUtc.HasValue || nowUtc - c.LastActiveUtc.Value >= idleThreshold)
+                    && (bestStandby == null || c.StandbyOrderUtc < bestStandby.StandbyOrderUtc))
+                {
+                    bestStandby = c;
                 }
             }
 
-            return bestDead != null ? bestDead.Key : bestIdle?.Key;
+            return (bestDead ?? bestIdle ?? bestStandby)?.Key;
         }
     }
 

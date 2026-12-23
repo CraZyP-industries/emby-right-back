@@ -27,6 +27,39 @@ namespace RightBack.Emby.Api
 
         [ApiMember(Name = "Profile", Description = "default, crt (720x480 NTSC 4:3) or hd-crt (1080i / 720p / 480p 16:9, alias crt-hd)", DataType = "string", ParameterType = "query")]
         public string Profile { get; set; }
+
+        [ApiMember(Name = "Viewer", Description = "Optional id of one player (1-64 letters, digits, - or _), unique per player item. Needed to promote or demote it with POST /RightBack/LiveTv/HlsRole", DataType = "string", ParameterType = "query")]
+        public string Viewer { get; set; }
+
+        [ApiMember(Name = "Standby", Description = "1 marks a muted pre-warm player that may be closed when an active stream needs the slot", DataType = "string", ParameterType = "query")]
+        public string Standby { get; set; }
+    }
+
+    [Route("/RightBack/LiveTv/HlsRole", "POST", Summary = "Promote or demote one running HLS player between active and standby without changing its URL")]
+    [Authenticated]
+    public class PostRightBackLiveTvHlsRole
+    {
+        [ApiMember(Name = "ChannelId", DataType = "string", ParameterType = "query", IsRequired = true)]
+        public string ChannelId { get; set; }
+
+        [ApiMember(Name = "Profile", Description = "Same value as the player's playlist URL; omit for default", DataType = "string", ParameterType = "query")]
+        public string Profile { get; set; }
+
+        [ApiMember(Name = "Viewer", Description = "Same viewer id as the player's playlist URL", DataType = "string", ParameterType = "query", IsRequired = true)]
+        public string Viewer { get; set; }
+
+        [ApiMember(Name = "Standby", Description = "true = demote to standby, false = promote to active", DataType = "boolean", ParameterType = "query", IsRequired = true)]
+        public bool? Standby { get; set; }
+    }
+
+    public sealed class LiveTvHlsRoleResponse
+    {
+        public string ChannelId { get; set; }
+        public string Viewer { get; set; }
+        public bool Standby { get; set; }
+
+        /// <summary>False when the stream was already closed: load the playlist again instead of showing this player.</summary>
+        public bool SessionActive { get; set; }
     }
 
     public class LiveTvHlsService : IService, IRequiresRequest
@@ -52,6 +85,27 @@ namespace RightBack.Emby.Api
             return new StreamingHttpResult("{\"error\":\"" + message + "\"}", "application/json", status);
         }
 
+        public object Post(PostRightBackLiveTvHlsRole request)
+        {
+            if (!Config.EnableLiveTvChannels)
+            {
+                return Error("Live TV channels are disabled.", 404);
+            }
+            var channelId = request.ChannelId?.Trim();
+            var viewer = request.Viewer?.Trim();
+            if (!LiveTvHls.IsValidChannelId(channelId) || !HlsViewerMark.IsValidViewer(viewer) || !request.Standby.HasValue)
+            {
+                return Error("ChannelId, Viewer and Standby are required.", 400);
+            }
+            return new LiveTvHlsRoleResponse
+            {
+                ChannelId = channelId,
+                Viewer = viewer,
+                Standby = request.Standby.Value,
+                SessionActive = LiveTvHlsSessionManager.Instance.SetViewerRole(channelId, LiveTvFfmpegArgs.ParseProfile(request.Profile), viewer, request.Standby.Value)
+            };
+        }
+
         public object Get(GetRightBackLiveTvHls request)
         {
             var config = Config;
@@ -65,15 +119,16 @@ namespace RightBack.Emby.Api
                 return Error("Unknown channel.", 404);
             }
             var profile = LiveTvFfmpegArgs.ParseProfile(request.Profile);
+            var mark = HlsViewerMark.Parse(request.Viewer, request.Standby);
             var file = request.SegmentFile;
             if (string.IsNullOrEmpty(file) || LiveTvHls.IsPlaylistFileName(file))
             {
-                return GetPlaylist(channelId, config, profile);
+                return GetPlaylist(channelId, config, profile, mark);
             }
-            return GetSegment(channelId, file, profile);
+            return GetSegment(channelId, file, profile, mark);
         }
 
-        private object GetPlaylist(string channelId, PluginConfiguration config, LiveTvStreamProfile profile)
+        private object GetPlaylist(string channelId, PluginConfiguration config, LiveTvStreamProfile profile, HlsViewerMark mark)
         {
             VirtualChannelDefinition channel = null;
             foreach (var c in LiveTvScheduleSource.ChannelsWithSynthetic(config))
@@ -111,7 +166,8 @@ namespace RightBack.Emby.Api
                     profile,
                     config.GetHdCrtSettings(),
                     config.GetFillerLoudnessSettings(),
-                    LiveTvTrackOptions.FromChannel(channel, config.EnableClosedCaptions608));
+                    LiveTvTrackOptions.FromChannel(channel, config.EnableClosedCaptions608),
+                    mark);
             }
             catch (Exception ex)
             {
@@ -128,14 +184,14 @@ namespace RightBack.Emby.Api
                     return Error("Could not start the HLS stream.", 500);
             }
 
-            var text = WaitForPlaylist(session);
+            var text = WaitForPlaylist(session, mark);
             if (text == null)
             {
                 return Error("The stream is still starting. Try again.", 503);
             }
-            session.Touch();
+            LiveTvHlsSessionManager.Instance.Touch(session, mark);
             var apiKey = Request?.QueryString?["api_key"];
-            var result = new StreamingHttpResult(LiveTvHls.PreparePlaylist(text, apiKey, LiveTvFfmpegArgs.ProfileQueryValue(profile)), LiveTvHls.PlaylistContentType);
+            var result = new StreamingHttpResult(LiveTvHls.PreparePlaylist(text, apiKey, LiveTvFfmpegArgs.ProfileQueryValue(profile), mark), LiveTvHls.PlaylistContentType);
             result.Headers["Cache-Control"] = "no-cache, no-store";
             return result;
         }
@@ -145,12 +201,14 @@ namespace RightBack.Emby.Api
         /// detect the playlist type), or until the safety timeout, then serves whatever valid playlist exists.
         /// A warm session already has 3 or more segments and answers on the first read.
         /// </summary>
-        private static string WaitForPlaylist(LiveTvHlsSession session)
+        private static string WaitForPlaylist(LiveTvHlsSession session, HlsViewerMark mark)
         {
             var started = DateTime.UtcNow;
             string last = null;
             while (true)
             {
+                // A cold start can be held longer than the idle threshold, so the waiting viewer must keep the session in use.
+                LiveTvHlsSessionManager.Instance.Touch(session, mark);
                 var text = TryReadPlaylist(session.PlaylistPath);
                 if (text != null)
                 {
@@ -191,13 +249,13 @@ namespace RightBack.Emby.Api
             }
         }
 
-        private object GetSegment(string channelId, string file, LiveTvStreamProfile profile)
+        private object GetSegment(string channelId, string file, LiveTvStreamProfile profile, HlsViewerMark mark)
         {
             if (!LiveTvHls.IsValidSegmentFileName(file))
             {
                 return Error("Invalid segment name.", 400);
             }
-            var session = LiveTvHlsSessionManager.Instance.Find(channelId, profile);
+            var session = LiveTvHlsSessionManager.Instance.Find(channelId, profile, mark);
             if (session == null)
             {
                 return Error("No active stream on this channel. Request live.m3u8 first.", 404);

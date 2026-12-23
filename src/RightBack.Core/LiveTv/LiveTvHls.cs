@@ -125,6 +125,17 @@ namespace RightBack.Core.LiveTv
             return AppendQueryToSegmentLines(text, "profile", profileQueryValue);
         }
 
+        /// <summary>
+        /// Like the overload above, and also carries the viewer id and standby mark to every segment line. Without either,
+        /// the playlist is identical to the overload above.
+        /// </summary>
+        public static string PreparePlaylist(string playlist, string apiKey, string profileQueryValue, HlsViewerMark mark)
+        {
+            var text = PreparePlaylist(playlist, apiKey, profileQueryValue);
+            text = AppendQueryToSegmentLines(text, HlsViewerMark.ViewerQueryName, mark.Viewer);
+            return AppendQueryToSegmentLines(text, HlsViewerMark.StandbyQueryName, mark.Standby ? HlsViewerMark.StandbyQueryValue : null);
+        }
+
         /// <summary>Adds ?name=value (or &amp;name=value) to every media line of a playlist. Blank value returns the playlist unchanged.</summary>
         public static string AppendQueryToSegmentLines(string playlist, string name, string value)
         {

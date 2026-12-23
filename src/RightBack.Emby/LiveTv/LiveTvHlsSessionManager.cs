@@ -32,6 +32,7 @@ namespace RightBack.Emby.LiveTv
         private readonly object _sync = new object();
         private readonly Dictionary<string, LiveTvHlsSession> _sessions = new Dictionary<string, LiveTvHlsSession>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, int> _nextStartNumber = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        private readonly HlsViewerRoles _viewers = new HlsViewerRoles();
         private readonly string _baseDirectory;
         private readonly Timer _timer;
         private bool _disposed;
@@ -83,7 +84,7 @@ namespace RightBack.Emby.LiveTv
         }
 
         /// <summary>Returns the live session for a channel, starting one (and taking a stream slot) if needed.</summary>
-        public HlsStartStatus GetOrStart(string channelId, Func<LivePlaybackPlan> planFactory, string ffmpegPath, int maxStreams, RollingDebugLog log, out LiveTvHlsSession session, HardwareAccelResolution hwAccel = null, ChannelBugConfig bug = null, LiveTvStreamProfile profile = LiveTvStreamProfile.Default, HdCrtSettings hdCrt = null, FillerLoudnessSettings fillerLoudness = null, LiveTvTrackOptions trackOptions = null)
+        public HlsStartStatus GetOrStart(string channelId, Func<LivePlaybackPlan> planFactory, string ffmpegPath, int maxStreams, RollingDebugLog log, out LiveTvHlsSession session, HardwareAccelResolution hwAccel = null, ChannelBugConfig bug = null, LiveTvStreamProfile profile = LiveTvStreamProfile.Default, HdCrtSettings hdCrt = null, FillerLoudnessSettings fillerLoudness = null, LiveTvTrackOptions trackOptions = null, HlsViewerMark mark = default(HlsViewerMark))
         {
             session = null;
             var key = SessionKey(channelId, profile);
@@ -93,6 +94,7 @@ namespace RightBack.Emby.LiveTv
                 {
                     return HlsStartStatus.Failed;
                 }
+                bool standbyRequest = _viewers.Touch(key, mark, DateTime.UtcNow);
                 LiveTvHlsSession existing;
                 bool restart = false;
                 if (_sessions.TryGetValue(key, out existing))
@@ -111,7 +113,7 @@ namespace RightBack.Emby.LiveTv
                 }
 
                 Action release;
-                if (!LiveTvStreamLimiter.TryAcquire(maxStreams, out release, () => TryEvictIdleLocked(DateTime.UtcNow, log)))
+                if (!LiveTvStreamLimiter.TryAcquire(maxStreams, out release, () => DisposeVictim(PopVictimLocked(DateTime.UtcNow, !standbyRequest, log))))
                 {
                     log?.Warn("livetv-hls", "HLS session refused for " + channelId + ": " + LiveTvStreamLimiter.Active + " of " + maxStreams + " streams active");
                     return HlsStartStatus.TooManyStreams;
@@ -163,14 +165,14 @@ namespace RightBack.Emby.LiveTv
         }
 
         /// <summary>Finds a running session without starting one, and marks it as used.</summary>
-        public LiveTvHlsSession Find(string channelId, LiveTvStreamProfile profile = LiveTvStreamProfile.Default)
+        public LiveTvHlsSession Find(string channelId, LiveTvStreamProfile profile = LiveTvStreamProfile.Default, HlsViewerMark mark = default(HlsViewerMark))
         {
             lock (_sync)
             {
                 LiveTvHlsSession s;
                 if (channelId != null && _sessions.TryGetValue(SessionKey(channelId, profile), out s))
                 {
-                    s.Touch();
+                    Touch(s, mark);
                     return s;
                 }
                 return null;
@@ -178,43 +180,56 @@ namespace RightBack.Emby.LiveTv
         }
 
         /// <summary>
-        /// Closes the least recently used idle HLS session (no playlist/segment request for at least
-        /// IdleEvictionThreshold) to free a stream slot. Never closes an active session.
+        /// Frees a stream slot by closing one HLS session nobody is watching: the least recently used idle session first, then
+        /// (when <paramref name="allowStandby"/> is set) one that only standby players keep warm.
         /// </summary>
-        public bool TryEvictIdle(RollingDebugLog log = null)
+        public bool TryEvict(bool allowStandby, RollingDebugLog log = null)
         {
-            return TryEvictIdle(DateTime.UtcNow, log);
-        }
-
-        public bool TryEvictIdle(DateTime nowUtc, RollingDebugLog log = null)
-        {
-            LiveTvHlsSession victim = null;
+            LiveTvHlsSession victim;
             lock (_sync)
             {
-                victim = PopIdleVictimLocked(nowUtc);
+                victim = PopVictimLocked(DateTime.UtcNow, allowStandby, log);
             }
-            if (victim == null)
-            {
-                return false;
-            }
-            log?.Info("livetv-hls", "Evicted idle HLS session on " + victim.ChannelId + " (idle " + (int)Math.Max(0, (nowUtc - victim.LastAccessUtc).TotalSeconds) + "s) to free a stream slot");
-            try { victim.Dispose(); } catch (Exception) { }
-            return true;
+            return DisposeVictim(victim);
         }
 
-        private bool TryEvictIdleLocked(DateTime nowUtc, RollingDebugLog log)
+        private static bool DisposeVictim(LiveTvHlsSession victim)
         {
-            var victim = PopIdleVictimLocked(nowUtc);
             if (victim == null)
             {
                 return false;
             }
-            log?.Info("livetv-hls", "Evicted idle HLS session on " + victim.ChannelId + " (idle " + (int)Math.Max(0, (nowUtc - victim.LastAccessUtc).TotalSeconds) + "s) to free a stream slot");
             try { victim.Dispose(); } catch (Exception) { }
             return true;
         }
 
-        private LiveTvHlsSession PopIdleVictimLocked(DateTime nowUtc)
+        /// <summary>
+        /// Records an explicit promote / demote for one player. Returns true when the channel's session is still running.
+        /// </summary>
+        public bool SetViewerRole(string channelId, LiveTvStreamProfile profile, string viewer, bool standby)
+        {
+            var key = SessionKey(channelId, profile);
+            lock (_sync)
+            {
+                _viewers.SetRole(key, viewer, standby, DateTime.UtcNow);
+                LiveTvHlsSession s;
+                if (!_sessions.TryGetValue(key, out s) || !s.IsAlive)
+                {
+                    return false;
+                }
+                s.Touch();
+                return true;
+            }
+        }
+
+        /// <summary>Marks a session as used by this viewer.</summary>
+        public void Touch(LiveTvHlsSession session, HlsViewerMark mark)
+        {
+            session.Touch();
+            _viewers.Touch(session.SessionKey, mark, DateTime.UtcNow);
+        }
+
+        private LiveTvHlsSession PopVictimLocked(DateTime nowUtc, bool allowStandby, RollingDebugLog log)
         {
             if (_sessions.Count == 0)
             {
@@ -227,10 +242,13 @@ namespace RightBack.Emby.LiveTv
                 {
                     Key = kv.Key,
                     LastAccessUtc = kv.Value.LastAccessUtc,
-                    IsAlive = kv.Value.IsAlive
+                    IsAlive = kv.Value.IsAlive,
+                    HasViewerRoles = true,
+                    LastActiveUtc = _viewers.LastActiveUtc(kv.Key),
+                    StandbyOrderUtc = _viewers.LastWatchedUtc(kv.Key) ?? kv.Value.CreatedUtc
                 });
             }
-            var victimKey = IdleHlsEvictionPolicy.SelectVictimKey(candidates, nowUtc, IdleEvictionThreshold);
+            var victimKey = IdleHlsEvictionPolicy.SelectVictimKey(candidates, nowUtc, IdleEvictionThreshold, allowStandby);
             if (victimKey == null)
             {
                 return null;
@@ -241,7 +259,17 @@ namespace RightBack.Emby.LiveTv
                 return null;
             }
             _sessions.Remove(victimKey);
-            _nextStartNumber.Remove(victimKey);
+            var idle = nowUtc - victim.LastAccessUtc;
+            if (idle >= IdleEvictionThreshold)
+            {
+                _nextStartNumber.Remove(victimKey);
+            }
+            else
+            {
+                // A standby player is still polling. If its channel starts again, segment numbers must keep rising.
+                _nextStartNumber[victimKey] = victim.HighestSegmentNumber() + 1;
+            }
+            log?.Info("livetv-hls", "Evicted " + (idle >= IdleEvictionThreshold ? "idle" : victim.IsAlive ? "standby" : "ended") + " HLS session on " + victim.ChannelId + " (last request " + (int)Math.Max(0, idle.TotalSeconds) + "s ago) to free a stream slot");
             return victim;
         }
 
@@ -253,6 +281,7 @@ namespace RightBack.Emby.LiveTv
 
         public int SweepIdle(DateTime nowUtc)
         {
+            _viewers.Prune(nowUtc);
             var stale = new List<LiveTvHlsSession>();
             lock (_sync)
             {
