@@ -365,3 +365,7 @@ The test suite has 1370 xUnit tests in `tests/RightBack.Core.Tests`.
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+---
+
+Built by [CraZyP Productions](https://crazypproductions.com), a division of [CraZyP Industries LLC](https://crazypindustries.com). We'll Be Right Back works with [RightBack TV](https://crazypproductions.com/rightbacktv) for Apple TV.
