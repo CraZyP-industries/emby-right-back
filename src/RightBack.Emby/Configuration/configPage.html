@@ -242,6 +242,53 @@
                     <input is="emby-input" type="text" id="txtFfprobePath" label="ffprobe path (blank = auto-detect)" />
                 </div>
 
+                <h3>Overnight filler checks (optional)</h3>
+                <div class="fieldDescription">Three scheduled tasks for the Filler library. They only read the media files, one clip at a time at low priority, and pause while anyone is watching. A clip is read once, and again only when its file changes.</div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableFillerCardCheck" />
+                        <span>Find clips with a Periscope Film title card</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Looks for the still card in the first and last 20 seconds and tags those clips <code>PeriscopeFilmCard</code>. They stay in rotation. If you remove the tag, it is not added again unless the file changes.</div>
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableFillerPromoTagging" />
+                        <span>Tag promos for one show or movie</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Finds them by file name and Emby metadata and adds the tag <code>promo-for:&lt;title&gt;</code>, so they only play right before that program. Clips that already have a promo-for tag are left alone, and so are compilations and product ads.</div>
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableFillerLoudnessScan" />
+                        <span>Measure filler loudness ahead of time</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Used by "Limit large jumps" above, so clips do not have to be measured during playback. Audio is not changed.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" min="1" max="5000" id="txtFillerJobsMaxClipsPerNight" label="Max clips per check and night (1-5000)" />
+                    <div class="fieldDescription">Default 300.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" min="0" max="60" id="txtFillerJobsPauseSeconds" label="Rest after each clip in seconds (0-60)" />
+                    <div class="fieldDescription">Default 2. Longer is easier on the disk.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" min="0" max="23" id="txtFillerJobsHour" label="Start hour (0-23)" />
+                    <div class="fieldDescription">Default 1 (1:00 AM). The checks run one after another. Used when Emby first registers the tasks; change later in Dashboard &gt; Scheduled Tasks.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" min="0" max="23" id="txtFillerJobsStopHour" label="Stop hour (0-23)" />
+                    <div class="fieldDescription">Default 7 (7:00 AM). No new clip is started after this. The rest follows the next night.</div>
+                </div>
+
                 <h3>Library Optimizer (optional)</h3>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label>

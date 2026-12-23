@@ -43,6 +43,9 @@
     <EmbeddedResource Include="Configuration\configPage.html" />
     <EmbeddedResource Include="Configuration\configPage.js" />
     <EmbeddedResource Include="..\..\meta\assets\thumbnail-16x9.png" LogicalName="RightBack.Emby.thumb.png" />
+    <!-- RightBack.Core reads these from its own assembly, which is this one here. -->
+    <EmbeddedResource Include="..\RightBack.Core\Filler\Cards\periscope-open.pgm" LogicalName="RightBack.Core.Cards.periscope-open.pgm" />
+    <EmbeddedResource Include="..\RightBack.Core\Filler\Cards\periscope-end.pgm" LogicalName="RightBack.Core.Cards.periscope-end.pgm" />
   </ItemGroup>
 
 </Project>

@@ -11,7 +11,7 @@ namespace RightBack.Emby.LiveTv
 {
     /// <summary>
     /// Measures the loudness of upcoming clips on a background thread while the current segment plays, one low-priority ffmpeg at a time.
-    /// Results are shared by all streams and kept until the file changes. Files are only read.
+    /// Filler measured by the overnight loudness task is not measured again. Results are shared by all streams and kept until the file changes. Files are only read.
     /// </summary>
     internal sealed class LoudnessProbe : IDisposable
     {
@@ -71,7 +71,7 @@ namespace RightBack.Emby.LiveTv
                 while (true)
                 {
                     LoudnessMeasurement found;
-                    if (Cache.TryGetValue(key, out found))
+                    if (TryFind(key, window, out found))
                     {
                         return found;
                     }
@@ -120,7 +120,8 @@ namespace RightBack.Emby.LiveTv
                 foreach (var w in wanted)
                 {
                     key = Key(w);
-                    if (!Cache.ContainsKey(key) && !_failed.Contains(key))
+                    LoudnessMeasurement known;
+                    if (!_failed.Contains(key) && !TryFind(key, w, out known))
                     {
                         next = w;
                         break;
@@ -147,15 +148,35 @@ namespace RightBack.Emby.LiveTv
                     }
                     else
                     {
-                        if (Cache.Count >= MaxCacheEntries)
-                        {
-                            Cache.Clear();
-                        }
-                        Cache[key] = result;
+                        Remember(key, result);
                     }
                     Monitor.PulseAll(_sync);
                 }
             }
+        }
+
+        /// <summary>Measured by a stream before, or by the overnight loudness task.</summary>
+        private static bool TryFind(string key, LoudnessWindow window, out LoudnessMeasurement found)
+        {
+            if (Cache.TryGetValue(key, out found))
+            {
+                return true;
+            }
+            found = Plugin.Instance?.FillerLoudness.LoudnessFor(window);
+            if (found != null)
+            {
+                Remember(key, found);
+            }
+            return found != null;
+        }
+
+        private static void Remember(string key, LoudnessMeasurement value)
+        {
+            if (Cache.Count >= MaxCacheEntries)
+            {
+                Cache.Clear();
+            }
+            Cache[key] = value;
         }
 
         private LoudnessMeasurement Measure(LoudnessWindow window)

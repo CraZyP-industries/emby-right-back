@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### Added
+- **Overnight filler checks.** Three scheduled tasks for the Filler library, all off by default. They only read media files, run at low priority with a rest after every clip, pause while anyone is watching, and look at an unchanged file once.
+  - `EnableFillerCardCheck` tags clips that begin or end with a still Periscope Film title card `PeriscopeFilmCard`. The clips stay in rotation.
+  - `EnableFillerPromoTagging` tags promos for one show or movie `promo-for:<title>`, by file name and Emby metadata. Existing tags are kept.
+  - `EnableFillerLoudnessScan` measures clips ahead of time for `FillerLevelingMode = cap`.
+  - Shared settings: `FillerJobsHour` (1), `FillerJobsStopHour` (7), `FillerJobsMaxClipsPerNight` (300), `FillerJobsPauseSeconds` (2).
 - **Softer joins between filler clips.** In Live TV streams each filler clip fades its audio and picture in and out over 0.2 seconds (6 frames at 30 fps), so a join dips briefly to black and silence instead of cutting. Next to a show only the filler side fades. Repeats of the off-air loop clip do not dip. Filler files are not changed.
 - **Limit on loudness jumps.** New `FillerLevelingMode` (default `cap`) and `FillerMaxJumpDb` (default `6`, clamped `0..20`). Clips keep their own loudness, so a commercial can be louder than the show. Only a step larger than the limit, from the show or from the clip before, is reduced to it. Clips and the last minute of the show are measured in the background before they air. `FillerLevelingMode = match` keeps the earlier behavior of one loudness for every clip.
 
