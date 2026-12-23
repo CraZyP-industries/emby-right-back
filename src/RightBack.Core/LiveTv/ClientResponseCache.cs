@@ -32,16 +32,17 @@ namespace RightBack.Core.LiveTv
         public DateTime CreatedUtc { get; }
         public ClientCacheStatus Status { get; }
 
-        public string CacheHeaderValue
+        public const string HeaderName = "X-Wbrb-Cache";
+
+        public string CacheHeaderValue => HeaderValueOf(Status);
+
+        public static string HeaderValueOf(ClientCacheStatus status)
         {
-            get
+            switch (status)
             {
-                switch (Status)
-                {
-                    case ClientCacheStatus.Hit: return "HIT";
-                    case ClientCacheStatus.Stale: return "STALE";
-                    default: return "MISS";
-                }
+                case ClientCacheStatus.Hit: return "HIT";
+                case ClientCacheStatus.Stale: return "STALE";
+                default: return "MISS";
             }
         }
     }

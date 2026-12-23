@@ -61,8 +61,7 @@ namespace RightBack.Core.LiveTv
         /// </summary>
         /// <param name="key">Cache key of the channel and its content settings.</param>
         /// <param name="loader">Runs the library query.</param>
-        /// <param name="allowStale">False to never return an expired list, whatever <see cref="StaleWindow"/> says.</param>
-        public List<LiveTvContentItem> GetOrLoad(string key, Func<List<LiveTvContentItem>> loader, bool allowStale = true)
+        public List<LiveTvContentItem> GetOrLoad(string key, Func<List<LiveTvContentItem>> loader)
         {
             if (loader == null)
             {
@@ -93,7 +92,7 @@ namespace RightBack.Core.LiveTv
                     {
                         return new List<LiveTvContentItem>(entry.Items);
                     }
-                    if (allowStale && age < Ttl + StaleWindow)
+                    if (age < Ttl + StaleWindow)
                     {
                         if (!entry.Refreshing)
                         {
@@ -129,6 +128,19 @@ namespace RightBack.Core.LiveTv
                     entry.LoadedUtc = _clock();
                 }
                 entry.Refreshing = false;
+            }
+        }
+
+        /// <summary>Keeps a list that was just loaded elsewhere, so the next tune plays from the same items as the guide.</summary>
+        public void Store(string key, List<LiveTvContentItem> items)
+        {
+            if (Ttl <= TimeSpan.Zero || string.IsNullOrEmpty(key) || items == null)
+            {
+                return;
+            }
+            lock (_mapSync)
+            {
+                _entries[key] = new Entry { Items = new List<LiveTvContentItem>(items), LoadedUtc = _clock() };
             }
         }
 

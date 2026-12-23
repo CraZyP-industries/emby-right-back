@@ -54,27 +54,96 @@ namespace RightBack.Emby.LiveTv
         /// </summary>
         public const int GuideHours = 48;
 
-        /// <summary>Listings of every enabled channel, by channel id. A channel that fails gets an empty list, so it never breaks the others.</summary>
-        public Dictionary<string, List<BroadcastProgram>> BuildGuidePrograms(IEnumerable<VirtualChannelDefinition> channels, PluginConfiguration config, DateTime fromUtc, DateTime toUtc)
+        // A little longer than what is served, so a cached build still covers the full window when it is a few minutes old.
+        private static readonly TimeSpan WindowMargin = TimeSpan.FromMinutes(30);
+        private static readonly TimeSpan NowHours = TimeSpan.FromHours(6);
+
+        /// <summary>Schedules for the guides. Host-free and shared by all callers.</summary>
+        private static readonly RefreshingCache<LineupSchedules> GuideCache = NewScheduleCache();
+
+        /// <summary>A shorter build for the channel list, used while no guide is cached, so the first list does not wait for two days of schedules.</summary>
+        private static readonly RefreshingCache<LineupSchedules> NowCache = NewScheduleCache();
+
+        private static RefreshingCache<LineupSchedules> NewScheduleCache()
         {
+            // Fresh + stale must stay below WindowMargin.
+            return new RefreshingCache<LineupSchedules>(TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(1));
+        }
+
+        /// <summary>Settings were saved: cached schedules are wrong.</summary>
+        public static void InvalidateSchedules()
+        {
+            GuideCache.Invalidate();
+            NowCache.Invalidate();
+        }
+
+        /// <summary>The library or break marks changed: cached schedules are replaced soon.</summary>
+        public static void MarkSchedulesChanged()
+        {
+            GuideCache.MarkChanged();
+            NowCache.MarkChanged();
+        }
+
+        /// <summary>Schedules from now to at least <see cref="GuideHours"/> ahead, normally from the cache.</summary>
+        public LineupSchedules GuideSchedules(out ClientCacheStatus status)
+        {
+            return GuideCache.Get(BuildGuideWindow, out status);
+        }
+
+        /// <summary>Schedules from now to at least 6 hours ahead, normally from the cache.</summary>
+        public LineupSchedules NowSchedules(out ClientCacheStatus status)
+        {
+            return GuideCache.HasValue ? GuideCache.Get(BuildGuideWindow, out status) : NowCache.Get(() => BuildSchedules(NowHours + WindowMargin), out status);
+        }
+
+        /// <summary>Builds the guide schedules again from the library as it is now, and keeps them for the next guide request.</summary>
+        public LineupSchedules RebuildGuideSchedules() => GuideCache.Rebuild(BuildGuideWindow);
+
+        private LineupSchedules BuildGuideWindow() => BuildSchedules(TimeSpan.FromHours(GuideHours) + WindowMargin);
+
+        /// <summary>Builds every enabled channel's schedule from a new read of the library. A channel that fails gets an empty list, so it never breaks the others.</summary>
+        public LineupSchedules BuildSchedules(TimeSpan length)
+        {
+            var config = Plugin.Instance?.Configuration ?? new PluginConfiguration();
+            var channels = ChannelsWithSynthetic(config);
+            var fromUtc = DateTime.UtcNow;
+            var toUtc = fromUtc + length;
+            var schedules = new LineupSchedules(channels, fromUtc, toUtc);
             var scheduler = CreateScheduler();
-            var map = new Dictionary<string, List<BroadcastProgram>>(StringComparer.Ordinal);
+            var library = new LibraryRead();
             foreach (var c in channels)
             {
                 if (!c.Enabled) continue;
                 try
                 {
-                    map[c.Id] = IsSyntheticChannel(c.Id)
-                        ? BuildSyntheticGuidePrograms(c, fromUtc, toUtc)
-                        : scheduler.BuildGuide(c, LoadContent(c, config, allowStale: false), fromUtc, toUtc);
+                    if (IsSyntheticChannel(c.Id))
+                    {
+                        schedules.Set(c.Id, BuildSyntheticGuidePrograms(c, fromUtc, toUtc), 1);
+                        continue;
+                    }
+                    var items = LoadContentFiltered(c, config, library);
+                    ContentCache.Ttl = ContentTtl(config);
+                    ContentCache.Store(ContentKey(c, config), items);
+                    schedules.Set(c.Id, scheduler.BuildGuide(c, items, fromUtc, toUtc), items.Count);
                 }
                 catch (Exception ex)
                 {
-                    Plugin.Instance?.DebugLog.Warn("livetv", "Guide failed for " + c.Id + ": " + ex.Message);
-                    map[c.Id] = new List<BroadcastProgram>();
+                    Plugin.Instance?.DebugLog.Warn("livetv", "Schedule failed for " + c.Id + ": " + ex.Message);
+                    schedules.Set(c.Id, new List<BroadcastProgram>(), 0);
                 }
             }
-            return map;
+            return schedules;
+        }
+
+        /// <summary>
+        /// Library items and break marks read so far in one build. Channels mostly draw from the same episodes and movies, and reading the
+        /// chapters of every item again for each channel was most of the time a guide spent loading.
+        /// </summary>
+        private sealed class LibraryRead
+        {
+            public readonly Dictionary<string, BaseItem[]> ItemsByType = new Dictionary<string, BaseItem[]>(StringComparer.Ordinal);
+            public readonly Dictionary<long, List<double>> BreakSeconds = new Dictionary<long, List<double>>();
+            public readonly Dictionary<string, BaseItem> Series = new Dictionary<string, BaseItem>(StringComparer.Ordinal);
         }
 
         public static bool IsSyntheticChannel(string channelId)
@@ -217,13 +286,18 @@ namespace RightBack.Emby.LiveTv
 
         /// <param name="channel">The virtual channel.</param>
         /// <param name="config">Plugin settings.</param>
-        /// <param name="allowStale">False (guide exports) to wait for a reload when the cached list has expired.</param>
-        public List<LiveTvContentItem> LoadContent(VirtualChannelDefinition channel, PluginConfiguration config, bool allowStale = true)
+        public List<LiveTvContentItem> LoadContent(VirtualChannelDefinition channel, PluginConfiguration config)
         {
-            ContentCache.Ttl = TimeSpan.FromSeconds(config?.LiveTvContentCacheSeconds ?? ChannelContentCache.DefaultTtlSeconds);
+            ContentCache.Ttl = ContentTtl(config);
+            return ContentCache.GetOrLoad(ContentKey(channel, config), () => LoadContentFiltered(channel, config, new LibraryRead()));
+        }
+
+        private static TimeSpan ContentTtl(PluginConfiguration config) => TimeSpan.FromSeconds(config?.LiveTvContentCacheSeconds ?? ChannelContentCache.DefaultTtlSeconds);
+
+        private static string ContentKey(VirtualChannelDefinition channel, PluginConfiguration config)
+        {
             var prefix = string.IsNullOrWhiteSpace(config?.BreakChapterLabel) ? BreakMark.DefaultLabel : config.BreakChapterLabel;
-            var key = channel.Id + "|" + (channel.NeedsEpisodes ? "E" : "") + (channel.NeedsMovies ? "M" : "") + "|" + prefix + "|" + ChannelContentFilter.Signature(channel) + "|" + DaypartMatcher.Signature(channel);
-            return ContentCache.GetOrLoad(key, () => LoadContentFiltered(channel, config), allowStale);
+            return channel.Id + "|" + (channel.NeedsEpisodes ? "E" : "") + (channel.NeedsMovies ? "M" : "") + "|" + prefix + "|" + ChannelContentFilter.Signature(channel) + "|" + DaypartMatcher.Signature(channel);
         }
 
         /// <summary>
@@ -231,9 +305,9 @@ namespace RightBack.Emby.LiveTv
         /// A channel with dayparts gets everything it may need (episodes and movies, no channel filter): the scheduler applies the channel
         /// filter outside the blocks and each block's own filter inside them, so live playback and the guide agree.
         /// </summary>
-        private List<LiveTvContentItem> LoadContentFiltered(VirtualChannelDefinition channel, PluginConfiguration config)
+        private List<LiveTvContentItem> LoadContentFiltered(VirtualChannelDefinition channel, PluginConfiguration config, LibraryRead library)
         {
-            var all = LoadContentUncached(channel, config);
+            var all = LoadContentUncached(channel, config, library);
             if (channel.HasDayparts)
             {
                 return all;
@@ -246,7 +320,7 @@ namespace RightBack.Emby.LiveTv
             return filtered.Items;
         }
 
-        private List<LiveTvContentItem> LoadContentUncached(VirtualChannelDefinition channel, PluginConfiguration config)
+        private List<LiveTvContentItem> LoadContentUncached(VirtualChannelDefinition channel, PluginConfiguration config, LibraryRead library)
         {
             var types = new List<string>();
             if (channel.NeedsEpisodes) types.Add("Episode");
@@ -256,16 +330,26 @@ namespace RightBack.Emby.LiveTv
             {
                 return result;
             }
-            var items = _libraryManager.GetItemList(new InternalItemsQuery
+            var items = new List<BaseItem>();
+            foreach (var type in types)
             {
-                Recursive = true,
-                IncludeItemTypes = types.ToArray(),
-                IsVirtualItem = false,
-                MediaTypes = new[] { MediaType.Video }
-            });
+                BaseItem[] ofType;
+                if (!library.ItemsByType.TryGetValue(type, out ofType))
+                {
+                    ofType = _libraryManager.GetItemList(new InternalItemsQuery
+                    {
+                        Recursive = true,
+                        IncludeItemTypes = new[] { type },
+                        IsVirtualItem = false,
+                        MediaTypes = new[] { MediaType.Video }
+                    });
+                    library.ItemsByType[type] = ofType;
+                }
+                items.AddRange(ofType);
+            }
             var prefix = string.IsNullOrWhiteSpace(config?.BreakChapterLabel) ? BreakMark.DefaultLabel : config.BreakChapterLabel;
             bool filterActive = channel.AnyContentFilter;
-            var seriesCache = new Dictionary<string, BaseItem>(StringComparer.Ordinal);
+            var seriesCache = library.Series;
             var sources = channel.HasSourceScope ? LoadSourceMembership(channel) : null;
 
             foreach (var item in items)
@@ -327,27 +411,36 @@ namespace RightBack.Emby.LiveTv
                 {
                     sources.Tag(c, item, ep);
                 }
-                try
+                List<double> breaks;
+                if (!library.BreakSeconds.TryGetValue(item.InternalId, out breaks))
                 {
-                    var chapters = _itemRepository.GetChapters(item);
-                    if (chapters != null)
-                    {
-                        foreach (var ch in chapters)
-                        {
-                            if (ch != null && ch.Name != null && ch.MarkerType == MarkerType.Chapter
-                                && ch.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                            {
-                                c.BreakSeconds.Add(ch.StartPositionTicks / (double)ChapterEntry.TicksPerSecond);
-                            }
-                        }
-                    }
+                    breaks = ReadBreakSeconds(item, prefix);
+                    library.BreakSeconds[item.InternalId] = breaks;
                 }
-                catch (Exception)
-                {
-                }
+                c.BreakSeconds = breaks;
                 result.Add(c);
             }
             return result;
+        }
+
+        private List<double> ReadBreakSeconds(BaseItem item, string prefix)
+        {
+            var breaks = new List<double>();
+            try
+            {
+                foreach (var ch in _itemRepository.GetChapters(item) ?? new List<ChapterInfo>())
+                {
+                    if (ch != null && ch.Name != null && ch.MarkerType == MarkerType.Chapter
+                        && ch.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    {
+                        breaks.Add(ch.StartPositionTicks / (double)ChapterEntry.TicksPerSecond);
+                    }
+                }
+            }
+            catch (Exception)
+            {
+            }
+            return breaks;
         }
 
         /// <summary>Emby-relative thumbnail path (the guide builder adds the server address). Episodes without a picture use the series' one.</summary>

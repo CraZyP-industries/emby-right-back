@@ -536,8 +536,12 @@ namespace RightBack.Emby.Api
                 {
                     var scheduleSource = new LiveTvScheduleSource(_libraryManager, _itemRepository);
                     var channels = LiveTvScheduleSource.Channels(config);
-                    var now = DateTime.UtcNow;
-                    var map = scheduleSource.BuildGuidePrograms(channels, config, now, now.AddHours(hours));
+                    ClientCacheStatus cacheStatus;
+                    var schedules = hours <= LiveTvScheduleSource.GuideHours
+                        ? scheduleSource.GuideSchedules(out cacheStatus)
+                        : scheduleSource.BuildSchedules(TimeSpan.FromHours(hours));
+                    var now = hours <= LiveTvScheduleSource.GuideHours ? DateTime.UtcNow : schedules.FromUtc;
+                    var map = schedules.Window(now, now.AddHours(hours));
                     // The combined M3U names these channels rightback.<id>. The wbrb.<id> copy stays for guides already mapped to it by hand.
                     foreach (var prefix in new[] { XmltvGuideOptions.CombinedTvgIdPrefix, null })
                     {
