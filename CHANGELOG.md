@@ -3,6 +3,8 @@
 ## 1.9.1
 
 ### Added
+- **Picture format and decade in `Client/Lineup`.** Channels gain `AspectRatio`, `AspectRatioValue`, `IsInterlaced` (the file on the air now) and `Decade`. `CurrentProgram` and `NextProgram` gain the first three for the show itself. All are optional and `null` when unknown. Caching and gzip are unchanged.
+- **Emby's guide follows the live schedule.** When the listings Emby imported no longer match the live schedule, the plugin runs Emby's Refresh Guide task. It checks after settings, library and break-mark changes and once an hour. Setting: `LiveTvGuideAutoRefresh` (default true). It acts only when Emby uses this plugin's XMLTV address.
 - **Library Optimizer (optional scheduled task).** Added `RightBackLibraryOptimizer` scheduled task (off by default, `EnableLibraryOptimizerTask = false`) with host-free decision logic in `RightBack.Core/Encoding` (`LibraryOptimizerAuditor`, `LibraryOptimizerEncoder`, `LibraryOptimizerFileSwapper`).
   - **Read-only audit:** Audits admin-selected libraries (`LibraryOptimizerLibraries`, always skipping the Filler library), records video/audio codecs, container, resolution, bitrate, and size, and flags legacy video codecs (`MPEG-2`, `VC-1`, `DivX`/`Xvid`/`mpeg4`) and bloated H.264 above resolution-based bitrate budgets with estimated space savings. Never modifies files.
   - **API report:** Exposed via `GET /RightBack/LibraryOptimizer/Report` (`[Authenticated]`, supports `?Refresh=true`, `?Limit=`, `?FlaggedOnly=true`) so the RightBack TV Apple TV client can read the audit report.
@@ -12,6 +14,15 @@
 - **In-memory single-flight cache + gzip compression for `/RightBack/Client/Lineup` & `/RightBack/Client/TopShelf`.** Host-free `ClientResponseCache` stores pre-serialized UTF-8 JSON and pre-compressed gzip bytes per cache key with a 30-second fresh TTL, 5-minute stale-while-revalidate background refresh, and single-flight deduplication on cold misses. Returns `Vary: Accept-Encoding`, `Cache-Control: private, max-age=15`, `X-Wbrb-Cache: HIT|STALE|MISS`, and `Content-Encoding: gzip` when the client sends `Accept-Encoding: gzip` (>80% smaller payloads for RightBack TV Apple TV startup). Automatically invalidated on plugin config save, stream health updates, Channel Pack import, and Setup Wizard apply, with background warmup support (`WarmClientCaches`).
 - **Era-authentic Weather Channel themes matched to the selected OSD theme.** Added `WeatherChannelThemeResolver` (`1980s WeatherStar 3000`, `1990s WeatherStar 4000`, `2000s WeatherStar XL / IntelliStar`, and `Modern HD Broadcast`), `OsdTheme` (`80s-crt`, `90s-cable`, `2000s-digital`, `modern-hd`, `monochrome`), and `WeatherThemeMode` (`auto` default follows `OsdTheme`, or manual era override). Wired into `WeatherSlideRenderer`, `GET /RightBack/Weather/Current` (`?OsdTheme=` / `?Theme=`), `ChannelPackExchange`, and the Emby settings UI.
 - **Verification.** 1,246 xUnit tests passing (31 new in `V191CacheGzipWeatherThemesTests`), including single-flight concurrency, stale-while-revalidate, >70% gzip compression parity, OSD-to-Weather-Channel theme mapping, and real `ffmpeg` MPEG-TS renders for WeatherStar 3000, WeatherStar 4000, and IntelliStar.
+
+### Changed
+- **Faster cold HLS start.** HLS sessions send their first 8 seconds of video at once (was 4), so the three-segment first playlist no longer waits for real time. In a 4-core software-encoding test the median went from about 2.3 to 0.5 seconds. The playlist lists 8 segments (was 6). The stream cap and eviction rules are unchanged.
+- **The XMLTV guide covers 48 hours** (was 24).
+
+### Fixed
+- **Guide and live schedule disagreed after midnight UTC.** The guide let the last program of the day run over, while the live schedule starts over at 00:00 UTC.
+- **Slow tunes while several streams run.** Every running ffmpeg held a shared worker thread, which could delay the next cold start by seconds.
+- **Combined guide ids.** Virtual channels in `Combined/guide.xmltv` now also use the ids of the combined M3U.
 
 ## 1.9.0
 
