@@ -62,6 +62,21 @@
 - The converter shares the break scan lock, so it never runs while a break scan is running. After files change, the filler index is refreshed; Emby's next library scan picks up renamed `.mp4` files.
 - Per-item outcomes: `Skipped`, `DryRunPlanned`, `ConvertedAndReplaced`, `Quarantined`, `FailedKeptOriginal`. Results are written to the debug log.
 
+### Overnight filler checks: title cards, show promos, loudness (optional)
+Three scheduled tasks for the Filler library. All are off by default. The settings are under "Overnight filler checks (optional)". None of them changes, moves or deletes a media file.
+
+| Task (`We'll Be Right Back: ...`) | Switch | What it does |
+| --- | --- | --- |
+| `Periscope Film card check` | `EnableFillerCardCheck` | Looks at the first and last 20 seconds of each clip for the still Periscope Film opening or ending card and adds the Emby tag `PeriscopeFilmCard`. The clip stays in rotation. Filter the library by the tag to see the flagged clips. |
+| `show promo tagging` | `EnableFillerPromoTagging` | Adds `promo-for:<title>` to clips that promote one show or movie, so they only play right before that program. |
+| `filler loudness measurement` | `EnableFillerLoudnessScan` | Stores the loudness and peak of each clip (first 5 minutes) in `filler-loudness.json` in the plugin's data folder. |
+
+- **Load on the server.** The checks start at `FillerJobsHour` (1:00 AM) and run one after another. Clips are read one at a time by a below-normal-priority ffmpeg, with `FillerJobsPauseSeconds` (2) of rest after each and at most `FillerJobsMaxClipsPerNight` (300) per check. They take turns with the break scan and the filler converter. While anyone is watching, nothing is read. No clip is started after `FillerJobsStopHour` (7); the rest follows the next night.
+- **Once per file.** A clip is read again only when its size or date changes. After 3 failed tries it is skipped until then. Reasons are in the plugin's debug log.
+- **Tags.** Other tags are kept. If you remove a tag that a check added, it is not added again unless the file changes. If a changed file no longer has the card, the check removes its own `PeriscopeFilmCard` tag.
+- **What counts as a show promo.** The file name, title or overview has to say promo, trailer, preview or similar (or the clip is in a `promos` folder) and name one show or movie of your Emby library or of the built-in list. Unknown titles count only when the name says what it is, such as "Blade Runner movie trailer". Clips with any `promo-for` tag, compilations, blocks, station promos, product ads, clips over 4 minutes and names that fit two shows are left alone. This check opens no media files and looks at every untagged clip each night, so shows added later are found too.
+- **Loudness.** Used by `FillerLevelingMode = cap`, which would otherwise measure the clip during playback or not in time. The limit stays `FillerMaxJumpDb`, so clips keep their own loudness and only larger jumps are reduced. `match` mode does not use it.
+
 ### MP4 `+faststart` check (v1.2)
 - `Mp4FastStartChecker` in `RightBack.Core/Encoding` reads only the top-level MP4 box headers to see whether the `moov` box comes before `mdat`. It handles 64-bit box sizes and boxes that run to the end of the file, and it stops safely on truncated or malformed files.
 - During filler audit and convert, MP4 clips are checked this way. An MP4 that is otherwise fine but has `moov` after `mdat` is marked `NeedsRemux` with reason `missing_faststart`, and the converter stream-copies it with `-movflags +faststart` (no quality loss).
