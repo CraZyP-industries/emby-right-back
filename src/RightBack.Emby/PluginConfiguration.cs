@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using MediaBrowser.Model.Plugins;
 
 namespace RightBack.Emby
@@ -559,6 +560,65 @@ namespace RightBack.Emby
             return RightBack.Core.Weather.WeatherChannelThemeResolver.Resolve(
                 string.IsNullOrWhiteSpace(overrideMode) ? WeatherThemeMode : overrideMode,
                 string.IsNullOrWhiteSpace(overrideOsdTheme) ? OsdTheme : overrideOsdTheme);
+        }
+
+        // ---- Library Optimizer (optional scheduled task) ----
+
+        /// <summary>Enable the optional Library Optimizer scheduled task. Off by default.</summary>
+        public bool EnableLibraryOptimizerTask { get; set; } = false;
+
+        /// <summary>Library names selected by the admin for Library Optimizer audits and optional conversions (Filler library is always skipped).</summary>
+        public List<string> LibraryOptimizerLibraries { get; set; } = new List<string>();
+
+        /// <summary>Separate switch to allow Library Optimizer conversions of flagged files. Off by default.</summary>
+        public bool LibraryOptimizerEnableConvert { get; set; } = false;
+
+        /// <summary>Dry-run mode for Library Optimizer conversions: plans and logs commands without modifying files. On by default.</summary>
+        public bool LibraryOptimizerDryRun { get; set; } = true;
+
+        private int _libraryOptimizerMaxItemsPerNight = 5;
+
+        /// <summary>Maximum flagged files converted per scheduled run (1-100, default 5).</summary>
+        public int LibraryOptimizerMaxItemsPerNight
+        {
+            get { return _libraryOptimizerMaxItemsPerNight; }
+            set { _libraryOptimizerMaxItemsPerNight = Math.Max(1, Math.Min(100, value)); }
+        }
+
+        private string _libraryOptimizerVideoCodec = "hevc";
+
+        /// <summary>Target video codec for Library Optimizer conversions: "hevc" (default) or "h264".</summary>
+        public string LibraryOptimizerVideoCodec
+        {
+            get { return _libraryOptimizerVideoCodec; }
+            set { _libraryOptimizerVideoCodec = RightBack.Core.Encoding.LibraryOptimizerAuditor.FormatVideoCodec(RightBack.Core.Encoding.LibraryOptimizerAuditor.ParseVideoCodec(value)); }
+        }
+
+        private string _libraryOptimizerAudioCodec = "aac";
+
+        /// <summary>Fallback audio codec when source audio is not already AAC or AC-3: "aac" (default) or "ac3".</summary>
+        public string LibraryOptimizerAudioCodec
+        {
+            get { return _libraryOptimizerAudioCodec; }
+            set { _libraryOptimizerAudioCodec = RightBack.Core.Encoding.LibraryOptimizerAuditor.FormatAudioCodec(RightBack.Core.Encoding.LibraryOptimizerAuditor.ParseAudioCodec(value)); }
+        }
+
+        private int _libraryOptimizerBackupRetentionDays = 7;
+
+        /// <summary>Days to keep original files as backups after verified replacement before cleanup (0-365, default 7).</summary>
+        public int LibraryOptimizerBackupRetentionDays
+        {
+            get { return _libraryOptimizerBackupRetentionDays; }
+            set { _libraryOptimizerBackupRetentionDays = Math.Max(0, Math.Min(365, value)); }
+        }
+
+        private int _libraryOptimizerHour = 3;
+
+        /// <summary>Default local hour (0-23, default 3 AM) for the Library Optimizer scheduled task trigger.</summary>
+        public int LibraryOptimizerHour
+        {
+            get { return _libraryOptimizerHour; }
+            set { _libraryOptimizerHour = Math.Max(0, Math.Min(23, value)); }
         }
     }
 }

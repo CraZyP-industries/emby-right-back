@@ -199,7 +199,7 @@ namespace RightBack.Emby.Encoding
             }
 
             var exe = ResolveFfprobePath();
-            var args = "-v error -print_format json -show_format -show_streams " + FillerFormatAuditor.Quote(path);
+            var args = "-v error -print_format json -show_format -show_streams -show_chapters " + FillerFormatAuditor.Quote(path);
             var run = await LowPriorityProcess.RunAsync(exe, args, timeout, belowNormal: true, cancellationToken).ConfigureAwait(false);
             if (run.StartFailed)
             {
@@ -227,6 +227,26 @@ namespace RightBack.Emby.Encoding
                 parsed.FileSizeBytes = info.FileSizeBytes;
             }
             return parsed;
+        }
+
+        /// <summary>
+        /// Probes the maximum interval between consecutive video keyframes in seconds using ffprobe.
+        /// Returns null when probing fails or fewer than 2 keyframes are found.
+        /// </summary>
+        public async Task<double?> ProbeMaxKeyframeIntervalAsync(string path, TimeSpan timeout, CancellationToken cancellationToken)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            {
+                return null;
+            }
+            var exe = ResolveFfprobePath();
+            var args = "-v error -select_streams v:0 -skip_frame nokey -show_entries frame=best_effort_timestamp_time -of csv=p=0 " + FillerFormatAuditor.Quote(path);
+            var run = await LowPriorityProcess.RunAsync(exe, args, timeout, belowNormal: true, cancellationToken).ConfigureAwait(false);
+            if (run.StartFailed || run.TimedOut || run.ExitCode != 0)
+            {
+                return null;
+            }
+            return FfprobeJsonParser.ParseMaxKeyframeIntervalSeconds(run.StdOut);
         }
 
         private static string Trim(string s)

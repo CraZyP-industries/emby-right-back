@@ -1087,6 +1087,15 @@ define(['loading'], function (loading) {
         page.querySelector('#txtZipDmaTablePath').value = config.ZipDmaTablePath || '';
         page.querySelector('#chkEnableOvernightFillerConvert').checked = !!config.EnableOvernightFillerConvert;
         page.querySelector('#chkFillerConvertDryRun').checked = config.FillerConvertDryRun !== false;
+        page.querySelector('#chkEnableLibraryOptimizerTask').checked = !!config.EnableLibraryOptimizerTask;
+        page.querySelector('#txtLibraryOptimizerLibraries').value = Array.isArray(config.LibraryOptimizerLibraries) ? config.LibraryOptimizerLibraries.join(', ') : '';
+        page.querySelector('#chkLibraryOptimizerEnableConvert').checked = !!config.LibraryOptimizerEnableConvert;
+        page.querySelector('#chkLibraryOptimizerDryRun').checked = config.LibraryOptimizerDryRun !== false;
+        page.querySelector('#txtLibraryOptimizerMaxItemsPerNight').value = config.LibraryOptimizerMaxItemsPerNight !== undefined ? config.LibraryOptimizerMaxItemsPerNight : 5;
+        page.querySelector('#selLibraryOptimizerVideoCodec').value = config.LibraryOptimizerVideoCodec || 'hevc';
+        page.querySelector('#selLibraryOptimizerAudioCodec').value = config.LibraryOptimizerAudioCodec || 'aac';
+        page.querySelector('#txtLibraryOptimizerBackupRetentionDays').value = config.LibraryOptimizerBackupRetentionDays !== undefined ? config.LibraryOptimizerBackupRetentionDays : 7;
+        page.querySelector('#txtLibraryOptimizerHour').value = config.LibraryOptimizerHour !== undefined ? config.LibraryOptimizerHour : 3;
         page.querySelector('#chkFillerQuarantineCorruptFiles').checked = !!config.FillerQuarantineCorruptFiles;
         page.querySelector('#txtFillerConvertMaxItemsPerRun').value = config.FillerConvertMaxItemsPerRun;
         page.querySelector('#chkFillerConvertUseHardwareAccel').checked = config.FillerConvertUseHardwareAccel !== false;
@@ -1312,6 +1321,18 @@ define(['loading'], function (loading) {
                 config.ZipDmaTablePath = page.querySelector('#txtZipDmaTablePath').value;
                 config.EnableOvernightFillerConvert = page.querySelector('#chkEnableOvernightFillerConvert').checked;
                 config.FillerConvertDryRun = page.querySelector('#chkFillerConvertDryRun').checked;
+                config.EnableLibraryOptimizerTask = page.querySelector('#chkEnableLibraryOptimizerTask').checked;
+                config.LibraryOptimizerLibraries = (page.querySelector('#txtLibraryOptimizerLibraries').value || '')
+                    .split(',')
+                    .map(function (s) { return s.trim(); })
+                    .filter(function (s) { return s.length > 0; });
+                config.LibraryOptimizerEnableConvert = page.querySelector('#chkLibraryOptimizerEnableConvert').checked;
+                config.LibraryOptimizerDryRun = page.querySelector('#chkLibraryOptimizerDryRun').checked;
+                config.LibraryOptimizerMaxItemsPerNight = Math.max(1, Math.min(100, Math.round(num(page, '#txtLibraryOptimizerMaxItemsPerNight', 5))));
+                config.LibraryOptimizerVideoCodec = page.querySelector('#selLibraryOptimizerVideoCodec').value || 'hevc';
+                config.LibraryOptimizerAudioCodec = page.querySelector('#selLibraryOptimizerAudioCodec').value || 'aac';
+                config.LibraryOptimizerBackupRetentionDays = Math.max(0, Math.min(365, Math.round(num(page, '#txtLibraryOptimizerBackupRetentionDays', 7))));
+                config.LibraryOptimizerHour = Math.max(0, Math.min(23, Math.round(num(page, '#txtLibraryOptimizerHour', 3))));
                 config.FillerQuarantineCorruptFiles = page.querySelector('#chkFillerQuarantineCorruptFiles').checked;
                 config.FillerConvertUseHardwareAccel = page.querySelector('#chkFillerConvertUseHardwareAccel').checked;
                 config.EnableFillerLoudnessNormalization = page.querySelector('#chkEnableFillerLoudnessNormalization').checked;

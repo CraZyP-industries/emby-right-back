@@ -103,6 +103,67 @@ namespace RightBack.Emby
         /// <summary>Summary of the last filler audit/convert run.</summary>
         public string LastFillerConvertSummary { get; set; }
 
+        /// <summary>Held by the Library Optimizer scheduled task and on-demand audit/convert so runs never overlap.</summary>
+        public static readonly SemaphoreSlim LibraryOptimizerLock = new SemaphoreSlim(1, 1);
+
+        /// <summary>Summary of the last Library Optimizer run.</summary>
+        public string LastLibraryOptimizerSummary { get; set; }
+
+        private readonly object _libraryOptimizerReportSync = new object();
+        private RightBack.Core.Encoding.LibraryAuditReport _lastLibraryOptimizerReport;
+
+        public string LibraryOptimizerReportPath => string.IsNullOrEmpty(DataFolderPath)
+            ? null
+            : Path.Combine(DataFolderPath, "library-optimizer-report.json");
+
+        public RightBack.Core.Encoding.LibraryAuditReport GetLibraryOptimizerReport()
+        {
+            lock (_libraryOptimizerReportSync)
+            {
+                if (_lastLibraryOptimizerReport != null)
+                {
+                    return _lastLibraryOptimizerReport;
+                }
+                var path = LibraryOptimizerReportPath;
+                if (!string.IsNullOrEmpty(path) && File.Exists(path))
+                {
+                    try
+                    {
+                        _lastLibraryOptimizerReport = RightBack.Core.Encoding.LibraryAuditReport.DeserializeJson(File.ReadAllText(path));
+                    }
+                    catch (Exception)
+                    {
+                    }
+                }
+                return _lastLibraryOptimizerReport;
+            }
+        }
+
+        public void SaveLibraryOptimizerReport(RightBack.Core.Encoding.LibraryAuditReport report)
+        {
+            lock (_libraryOptimizerReportSync)
+            {
+                _lastLibraryOptimizerReport = report;
+                var path = LibraryOptimizerReportPath;
+                if (report != null && !string.IsNullOrEmpty(path))
+                {
+                    try
+                    {
+                        var dir = Path.GetDirectoryName(path);
+                        if (!string.IsNullOrEmpty(dir))
+                        {
+                            Directory.CreateDirectory(dir);
+                        }
+                        File.WriteAllText(path, RightBack.Core.Encoding.LibraryAuditReport.SerializeJson(report));
+                    }
+                    catch (Exception ex)
+                    {
+                        DebugLog?.Warn("library-optimizer", "Could not save library optimizer report: " + ex.Message);
+                    }
+                }
+            }
+        }
+
         public static readonly SemaphoreSlim StreamHealthLock = new SemaphoreSlim(1, 1);
 
         /// <summary>Summary of the last periodic stream health verification run.</summary>
