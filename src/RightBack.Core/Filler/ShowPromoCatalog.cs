@@ -188,6 +188,17 @@ namespace RightBack.Core.Filler
         /// <summary>Number of built-in tagged clips.</summary>
         public static int BuiltInCount => BuiltIn.Count;
 
+        /// <summary>Titles named by the built-in list.</summary>
+        public static IEnumerable<string> BuiltInTitles => BuiltIn.Values;
+
+        /// <summary>True for any promo-for tag, also one without a title.</summary>
+        public static bool IsPromoTag(string tag)
+        {
+            var t = (tag ?? string.Empty).Trim();
+            return t.StartsWith(TagPrefix, StringComparison.OrdinalIgnoreCase)
+                && (t.Length == TagPrefix.Length || t[TagPrefix.Length] == ':' || t[TagPrefix.Length] == '=' || char.IsWhiteSpace(t[TagPrefix.Length]));
+        }
+
         /// <summary>Title from an Emby tag list, or null.</summary>
         public static string TitleFromTags(IEnumerable<string> tags)
         {
@@ -202,11 +213,7 @@ namespace RightBack.Core.Filler
                     continue;
                 }
                 var t = raw.Trim();
-                if (!t.StartsWith(TagPrefix, StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-                if (t.Length > TagPrefix.Length && t[TagPrefix.Length] != ':' && t[TagPrefix.Length] != '=' && !char.IsWhiteSpace(t[TagPrefix.Length]))
+                if (!IsPromoTag(t))
                 {
                     continue;
                 }
@@ -244,7 +251,7 @@ namespace RightBack.Core.Filler
             return TitleFromTags(tags) ?? TitleFromPath(path);
         }
 
-        /// <summary>Lowercase letters and digits only, leading "the " dropped, so "The Twilight Zone" == "twilight zone".</summary>
+        /// <summary>Lowercase letters and digits only, leading "the " dropped and "&amp;" read as "and", so "The Twilight Zone" == "twilight zone".</summary>
         public static string Normalize(string s)
         {
             if (string.IsNullOrWhiteSpace(s))
@@ -261,6 +268,10 @@ namespace RightBack.Core.Filler
                 if (char.IsLetterOrDigit(ch))
                 {
                     sb.Append(char.ToLowerInvariant(ch));
+                }
+                else if (ch == '&')
+                {
+                    sb.Append(" and ");
                 }
                 else
                 {
