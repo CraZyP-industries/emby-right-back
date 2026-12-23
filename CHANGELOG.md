@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- **Channel list and TV guide are cached.** `LiveTv/Channels`, `LiveTv/guide.xmltv` (also `guide.xml` and `guide`) and the combined guide reuse finished schedules for 5 minutes, then for up to 10 more while one background build replaces them. Before, every request built all schedules again, and `Channels` built each one twice. Saving settings drops the cache; library and break-mark changes replace it. Cached data holds no API key, and guides are kept apart by server address. New response header on the first two: `X-Wbrb-Cache`. See "Schedule cache" in the README.
+- **Faster first guide.** One guide build reads the library and break marks once for all channels instead of once per channel, and filler selection does less repeated work. The schedules themselves are unchanged.
+- **Emby's guide import no longer waits for a build** when the plugin starts it: the check that decides on the import leaves its guide in the cache.
+
 ## 1.11.0
 
 ### Added
