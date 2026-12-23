@@ -67,6 +67,8 @@ namespace RightBack.Emby.LiveTv
 
         public string WorkDirectory { get; }
 
+        public DateTime CreatedUtc { get; } = DateTime.UtcNow;
+
         public string PlaylistPath => Path.Combine(WorkDirectory, LiveTvHls.PlaylistFileName);
 
         public DateTime LastAccessUtc => new DateTime(Interlocked.Read(ref _lastAccessTicks), DateTimeKind.Utc);

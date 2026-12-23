@@ -228,6 +228,69 @@
                     <input is="emby-input" type="text" id="txtFfprobePath" label="ffprobe path (blank = auto-detect)" />
                 </div>
 
+                <h3>Library Optimizer (optional)</h3>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableLibraryOptimizerTask" />
+                        <span>Enable Library Optimizer scheduled task</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Audits selected libraries for legacy codecs (MPEG-2, VC-1, DivX/Xvid) and bloated H.264. Always skips the Filler library.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtLibraryOptimizerLibraries" label="Libraries to optimize (comma-separated Emby library names)" />
+                    <div class="fieldDescription">Example: Movies, TV Shows. The Filler library is always skipped because the overnight filler converter handles it.</div>
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkLibraryOptimizerEnableConvert" />
+                        <span>Enable flagged-file conversion</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Separate switch from the read-only audit. Pauses automatically, also in the middle of a file, while anyone is watching Emby or a plugin Live TV stream.</div>
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkLibraryOptimizerDryRun" />
+                        <span>Library Optimizer dry run (plan only)</span>
+                    </label>
+                    <div class="fieldDescription">On by default. Logs planned ffmpeg commands without modifying any files. Turn off only when ready to convert and replace verified files.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtLibraryOptimizerMaxItemsPerNight" label="Max flagged files per night (1-100)" min="1" max="100" />
+                    <div class="fieldDescription">Default 5. Runs at low priority and pauses while anyone is watching. A file that failed 3 times is skipped until it changes, or for 30 days.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <label class="selectLabel" for="selLibraryOptimizerVideoCodec">Target video codec</label>
+                    <select is="emby-select" id="selLibraryOptimizerVideoCodec" class="emby-select-withcolor emby-select">
+                        <option value="hevc">HEVC / H.265 (default)</option>
+                        <option value="h264">H.264 / AVC</option>
+                    </select>
+                    <div class="fieldDescription">Keyframes every 2 seconds. Resolution never goes up. Subtitles and chapters are preserved.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <label class="selectLabel" for="selLibraryOptimizerAudioCodec">Fallback audio codec (for incompatible audio tracks)</label>
+                    <select is="emby-select" id="selLibraryOptimizerAudioCodec" class="emby-select-withcolor emby-select">
+                        <option value="aac">AAC (default)</option>
+                        <option value="ac3">AC-3</option>
+                    </select>
+                    <div class="fieldDescription">Audio tracks that are already AAC or AC-3 are stream-copied without re-encoding.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtLibraryOptimizerBackupRetentionDays" label="Original backup retention in days (0-365)" min="0" max="365" />
+                    <div class="fieldDescription">Default 7. Originals are kept next to the new file as name.wbrb-opt-bak.&lt;timestamp&gt;.avi.bak (with their own extension) after verified replacement. Emby does not list them. Expired backups are cleaned up on every run of this task, also with conversion off or in dry run.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtLibraryOptimizerHour" label="Library Optimizer scheduled hour (0-23)" min="0" max="23" />
+                    <div class="fieldDescription">Default 3 (3:00 AM). Used when Emby first registers the task; change later in Dashboard &gt; Scheduled Tasks.</div>
+                </div>
+
                 <h3>Virtual Live TV channels</h3>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label>

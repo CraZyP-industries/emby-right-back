@@ -16,6 +16,16 @@ namespace RightBack.Core.Encoding
 
         [DataMember(Name = "format")]
         public FfprobeFormat Format { get; set; }
+
+        [DataMember(Name = "chapters")]
+        public List<FfprobeChapter> Chapters { get; set; }
+    }
+
+    [DataContract]
+    internal sealed class FfprobeChapter
+    {
+        [DataMember(Name = "id")]
+        public long? Id { get; set; }
     }
 
     [DataContract]
@@ -51,6 +61,15 @@ namespace RightBack.Core.Encoding
         [DataMember(Name = "duration")]
         public string Duration { get; set; }
 
+        [DataMember(Name = "bit_rate")]
+        public string BitRate { get; set; }
+
+        [DataMember(Name = "avg_frame_rate")]
+        public string AvgFrameRate { get; set; }
+
+        [DataMember(Name = "r_frame_rate")]
+        public string RFrameRate { get; set; }
+
         [DataMember(Name = "disposition")]
         public FfprobeDisposition Disposition { get; set; }
     }
@@ -73,6 +92,9 @@ namespace RightBack.Core.Encoding
 
         [DataMember(Name = "size")]
         public string Size { get; set; }
+
+        [DataMember(Name = "bit_rate")]
+        public string BitRate { get; set; }
     }
 
     /// <summary>Parses ffprobe JSON (-print_format json -show_format -show_streams) into MediaProbeInfo.</summary>
@@ -116,6 +138,15 @@ namespace RightBack.Core.Encoding
             {
                 info.FileSizeBytes = size;
             }
+            long formatBitrate;
+            if (long.TryParse(doc.Format?.BitRate, NumberStyles.Integer, CultureInfo.InvariantCulture, out formatBitrate) && formatBitrate > 0)
+            {
+                info.BitrateBps = formatBitrate;
+            }
+            if (doc.Chapters != null)
+            {
+                info.ChapterCount = doc.Chapters.Count;
+            }
             if (doc.Streams != null)
             {
                 foreach (var s in doc.Streams)
@@ -134,23 +165,49 @@ namespace RightBack.Core.Encoding
                         info.Height = s.Height ?? 0;
                         info.IsInterlaced = IsInterlacedOrder(s.FieldOrder);
                         ParseSar(s.SampleAspectRatio, info);
+                        long vbr;
+                        if (long.TryParse(s.BitRate, NumberStyles.Integer, CultureInfo.InvariantCulture, out vbr) && vbr > 0)
+                        {
+                            info.VideoBitrateBps = vbr;
+                        }
+                        info.FrameRate = ParseFrameRate(s.AvgFrameRate);
+                        if (info.FrameRate <= 0)
+                        {
+                            info.FrameRate = ParseFrameRate(s.RFrameRate);
+                        }
                         if (info.DurationSeconds <= 0)
                         {
                             info.DurationSeconds = ParseDouble(s.Duration);
                         }
                     }
-                    else if (!info.HasAudio && string.Equals(s.CodecType, "audio", StringComparison.OrdinalIgnoreCase))
+                    else if (string.Equals(s.CodecType, "audio", StringComparison.OrdinalIgnoreCase))
                     {
-                        info.HasAudio = true;
-                        info.AudioCodec = s.CodecName;
-                        info.AudioChannels = s.Channels;
-                        int rate;
-                        if (int.TryParse(s.SampleRate, NumberStyles.Integer, CultureInfo.InvariantCulture, out rate))
+                        info.AudioStreamCount++;
+                        if (!string.IsNullOrWhiteSpace(s.CodecName))
                         {
-                            info.AudioSampleRate = rate;
+                            info.AudioCodecs.Add(s.CodecName);
+                        }
+                        if (!info.HasAudio)
+                        {
+                            info.HasAudio = true;
+                            info.AudioCodec = s.CodecName;
+                            info.AudioChannels = s.Channels;
+                            int rate;
+                            if (int.TryParse(s.SampleRate, NumberStyles.Integer, CultureInfo.InvariantCulture, out rate))
+                            {
+                                info.AudioSampleRate = rate;
+                            }
                         }
                     }
+                    else if (string.Equals(s.CodecType, "subtitle", StringComparison.OrdinalIgnoreCase))
+                    {
+                        info.SubtitleStreamCount++;
+                    }
                 }
+            }
+            if (info.BitrateBps <= 0 && info.FileSizeBytes > 0 && info.DurationSeconds > 0)
+            {
+                info.BitrateBps = (long)(info.FileSizeBytes * 8.0 / info.DurationSeconds);
             }
             return info;
         }
@@ -183,6 +240,77 @@ namespace RightBack.Core.Encoding
         {
             double v;
             return double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out v) && !double.IsNaN(v) && !double.IsInfinity(v) ? v : 0;
+        }
+
+        public static double ParseFrameRate(string rate)
+        {
+            if (string.IsNullOrWhiteSpace(rate))
+            {
+                return 0;
+            }
+            var parts = rate.Trim().Split('/');
+            if (parts.Length == 2)
+            {
+                double n = ParseDouble(parts[0]);
+                double d = ParseDouble(parts[1]);
+                return n > 0 && d > 0 ? n / d : 0;
+            }
+            return ParseDouble(rate);
+        }
+
+        /// <summary>
+        /// Computes the maximum gap (in seconds) between consecutive video keyframes from ffprobe CSV output
+        /// (<c>-select_streams v:0 -show_entries packet=pts_time,flags -of csv=p=0</c>). Lines without flags count as keyframes.
+        /// With a single keyframe the gap runs to the end of the file (<paramref name="durationSeconds"/>).
+        /// Returns null when there is no keyframe, or only one and the duration is unknown.
+        /// </summary>
+        public static double? ParseMaxKeyframeIntervalSeconds(string csvOutput, double durationSeconds = 0)
+        {
+            if (string.IsNullOrWhiteSpace(csvOutput))
+            {
+                return null;
+            }
+            double? prev = null;
+            double maxGap = 0;
+            int count = 0;
+            var lines = csvOutput.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            foreach (var raw in lines)
+            {
+                var line = raw.Trim().TrimEnd(',');
+                int comma = line.IndexOf(',');
+                if (comma >= 0)
+                {
+                    if (line.IndexOf('K', comma) < 0)
+                    {
+                        continue;
+                    }
+                    line = line.Substring(0, comma);
+                }
+                if (string.IsNullOrEmpty(line))
+                {
+                    continue;
+                }
+                double t;
+                if (!double.TryParse(line, NumberStyles.Float, CultureInfo.InvariantCulture, out t) || double.IsNaN(t) || double.IsInfinity(t))
+                {
+                    continue;
+                }
+                count++;
+                if (prev.HasValue)
+                {
+                    double gap = t - prev.Value;
+                    if (gap > maxGap)
+                    {
+                        maxGap = gap;
+                    }
+                }
+                prev = t;
+            }
+            if (count == 1 && durationSeconds > prev.Value)
+            {
+                return durationSeconds - prev.Value;
+            }
+            return count >= 2 ? (double?)maxGap : null;
         }
     }
 }

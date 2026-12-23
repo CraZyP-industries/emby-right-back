@@ -1,7 +1,5 @@
 using System;
-using System.Diagnostics;
 using System.IO;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using MediaBrowser.Controller.MediaEncoding;
@@ -10,96 +8,6 @@ using RightBack.Core.Encoding;
 
 namespace RightBack.Emby.Encoding
 {
-    public sealed class ProcessRunResult
-    {
-        public int ExitCode { get; set; } = -1;
-
-        public bool TimedOut { get; set; }
-
-        public bool StartFailed { get; set; }
-
-        public string StdOut { get; set; } = string.Empty;
-
-        public string StdErr { get; set; } = string.Empty;
-
-        public string Error { get; set; }
-    }
-
-    /// <summary>Runs an external tool with both output streams drained, a timeout, cancellation and low priority.</summary>
-    internal static class LowPriorityProcess
-    {
-        public static async Task<ProcessRunResult> RunAsync(string fileName, string arguments, TimeSpan timeout, bool belowNormal, CancellationToken cancellationToken)
-        {
-            var result = new ProcessRunResult();
-            var psi = new ProcessStartInfo
-            {
-                FileName = fileName,
-                Arguments = arguments,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardError = true,
-                RedirectStandardOutput = true
-            };
-            using (var process = new Process { StartInfo = psi })
-            {
-                try
-                {
-                    process.Start();
-                }
-                catch (Exception ex)
-                {
-                    result.StartFailed = true;
-                    result.Error = "Could not start " + fileName + ": " + ex.Message;
-                    return result;
-                }
-                if (belowNormal)
-                {
-                    try { process.PriorityClass = ProcessPriorityClass.BelowNormal; } catch (Exception) { }
-                }
-                var outTask = process.StandardOutput.ReadToEndAsync();
-                var errTask = process.StandardError.ReadToEndAsync();
-                var timeoutMs = (int)Math.Min(int.MaxValue, Math.Max(1000, timeout.TotalMilliseconds));
-                using (cancellationToken.Register(() => TryKill(process)))
-                {
-                    var exited = await Task.Run(() => process.WaitForExit(timeoutMs)).ConfigureAwait(false);
-                    if (!exited)
-                    {
-                        result.TimedOut = true;
-                        TryKill(process);
-                        process.WaitForExit(5000);
-                    }
-                }
-                try
-                {
-                    var both = Task.WhenAll(outTask, errTask);
-                    await Task.WhenAny(both, Task.Delay(5000)).ConfigureAwait(false);
-                    if (outTask.Status == TaskStatus.RanToCompletion) result.StdOut = outTask.Result;
-                    if (errTask.Status == TaskStatus.RanToCompletion) result.StdErr = errTask.Result;
-                }
-                catch (Exception)
-                {
-                }
-                result.ExitCode = process.HasExited ? process.ExitCode : -1;
-            }
-            cancellationToken.ThrowIfCancellationRequested();
-            return result;
-        }
-
-        private static void TryKill(Process process)
-        {
-            try
-            {
-                if (!process.HasExited)
-                {
-                    process.Kill();
-                }
-            }
-            catch (Exception)
-            {
-            }
-        }
-    }
-
     /// <summary>Finds and runs ffprobe, returning MediaProbeInfo (or a failed/corrupt status).</summary>
     public sealed class EmbyFfprobeRunner
     {
@@ -199,11 +107,12 @@ namespace RightBack.Emby.Encoding
             }
 
             var exe = ResolveFfprobePath();
-            var args = "-v error -print_format json -show_format -show_streams " + FillerFormatAuditor.Quote(path);
+            var args = "-v error -print_format json -show_format -show_streams -show_chapters " + FillerFormatAuditor.Quote(path);
             var run = await LowPriorityProcess.RunAsync(exe, args, timeout, belowNormal: true, cancellationToken).ConfigureAwait(false);
             if (run.StartFailed)
             {
                 info.ProbeFailed = true;
+                info.ProbeToolMissing = true;
                 info.ProbeError = run.Error;
                 _log?.Warn("ffprobe", run.Error);
                 return info;
@@ -227,6 +136,27 @@ namespace RightBack.Emby.Encoding
                 parsed.FileSizeBytes = info.FileSizeBytes;
             }
             return parsed;
+        }
+
+        /// <summary>
+        /// Probes the maximum interval between consecutive video keyframes in seconds using ffprobe.
+        /// Reads packet flags instead of decoding, so a long file does not run into the timeout.
+        /// Returns null when probing fails or finds too few keyframes to tell.
+        /// </summary>
+        public async Task<double?> ProbeMaxKeyframeIntervalAsync(string path, double durationSeconds, TimeSpan timeout, CancellationToken cancellationToken)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            {
+                return null;
+            }
+            var exe = ResolveFfprobePath();
+            var args = "-v error -select_streams v:0 -show_entries packet=pts_time,flags -of csv=p=0 " + FillerFormatAuditor.Quote(path);
+            var run = await LowPriorityProcess.RunAsync(exe, args, timeout, belowNormal: true, cancellationToken).ConfigureAwait(false);
+            if (run.StartFailed || run.TimedOut || run.ExitCode != 0)
+            {
+                return null;
+            }
+            return FfprobeJsonParser.ParseMaxKeyframeIntervalSeconds(run.StdOut, durationSeconds);
         }
 
         private static string Trim(string s)

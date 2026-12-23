@@ -59,6 +59,30 @@ namespace RightBack.Core.Encoding
 
         public double DurationSeconds { get; set; }
 
+        /// <summary>Overall media bitrate in bits per second (0 = unknown).</summary>
+        public long BitrateBps { get; set; }
+
+        /// <summary>Video stream bitrate in bits per second (0 = unknown).</summary>
+        public long VideoBitrateBps { get; set; }
+
+        /// <summary>Video frame rate in frames per second (0 = unknown).</summary>
+        public double FrameRate { get; set; }
+
+        /// <summary>All audio stream codecs present in the file.</summary>
+        public List<string> AudioCodecs { get; set; } = new List<string>();
+
+        public int AudioStreamCount { get; set; }
+
+        public int SubtitleStreamCount { get; set; }
+
+        public int ChapterCount { get; set; }
+
+        /// <summary>True when the probe failed because ffprobe itself could not be started, which says nothing about the file.</summary>
+        public bool ProbeToolMissing { get; set; }
+
+        /// <summary>Maximum interval between consecutive video keyframes in seconds, when probed.</summary>
+        public double? MaxKeyframeIntervalSeconds { get; set; }
+
         /// <summary>MP4 faststart: true = moov before mdat, false = mdat before moov, null = not checked/unknown.</summary>
         public bool? HasFastStart { get; set; }
 

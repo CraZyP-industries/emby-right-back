@@ -403,7 +403,7 @@ namespace RightBack.Emby.Api
 
             int max = Math.Max(1, config.LiveTvMaxConcurrentStreams);
             Action release;
-            if (!LiveTvStreamLimiter.TryAcquire(max, out release))
+            if (!LiveTvStreamLimiter.TryAcquire(max, out release, () => LiveTvHlsSessionManager.Instance.TryEvict(true, Plugin.Instance?.DebugLog)))
             {
                 Plugin.Instance?.DebugLog.Warn("livetv", "Live stream refused: " + LiveTvStreamLimiter.Active + " of " + max + " streams active");
                 return new StreamingHttpResult("{\"error\":\"Too many live streams.\"}", "application/json", 503);
