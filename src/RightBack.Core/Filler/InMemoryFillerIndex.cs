@@ -62,6 +62,11 @@ namespace RightBack.Core.Filler
 
             foreach (var c in snapshot)
             {
+                // Show-specific promos never play in ordinary breaks; the scheduler places them right before their program.
+                if (ShowPromoCatalog.IsTagged(c))
+                {
+                    continue;
+                }
                 if (channel != null)
                 {
                     bool same = string.Equals(c.Channel, channel, StringComparison.OrdinalIgnoreCase)

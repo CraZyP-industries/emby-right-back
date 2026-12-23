@@ -169,6 +169,7 @@ namespace RightBack.Emby.Filler
                 Decade = info.Decade,
                 Market = info.Market,
                 Weight = FillerWeightParser.Parse(item.Tags, item.Name),
+                PromotedTitle = ShowPromoCatalog.Resolve(item.Path, item.Tags),
                 DurationSeconds = Math.Round((item.RunTimeTicks ?? 0) / (double)ChapterEntry.TicksPerSecond, 3)
             };
         }
