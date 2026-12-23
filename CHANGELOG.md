@@ -13,6 +13,8 @@
 - **Softer joins between filler clips.** In Live TV streams each filler clip fades its audio and picture in and out over 0.2 seconds (6 frames at 30 fps), so a join dips briefly to black and silence instead of cutting. Next to a show only the filler side fades. Repeats of the off-air loop clip do not dip. Filler files are not changed.
 - **Limit on loudness jumps.** New `FillerLevelingMode` (default `cap`) and `FillerMaxJumpDb` (default `6`, clamped `0..20`). Clips keep their own loudness, so a commercial can be louder than the show. Only a step larger than the limit, from the show or from the clip before, is reduced to it. Clips and the last minute of the show are measured in the background before they air. `FillerLevelingMode = match` keeps the earlier behavior of one loudness for every clip.
 
+- **Filler pools by tag or collection.** A channel can pick its commercials, bumpers and idents by Emby tag or Collection (`fillerPools`, also on the settings page and in Channel Packs). An empty pool plays the normal filler, and the break audit reports it. Channels without pools are unchanged.
+
 ### Changed
 - The Library Optimizer and the new task never replace files at the same time, and the optimizer skips a file that changed since its audit.
 - `EnableFillerLoudnessNormalization` now turns either kind of leveling on or off. `FillerTargetLufs` sets the level in `match` mode; in `cap` mode it is only used when the show's loudness is not known.

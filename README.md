@@ -33,6 +33,26 @@
 - The same commercial is not served again within a 1-hour cooldown (configurable).
 - Channel alias matching maps network or call-sign names to the folders that exist. For example, `nbc` or `wnbc` matches `ny_wnbc`, and the same works for `cbs`, `abc`, `fox`, `wwor`, and others. If nothing matches, shared clips are used.
 
+#### Filler pools by tag or collection
+By default every channel picks from the whole Filler library. A channel can instead pick its commercials, bumpers and idents by **Emby tag** or **Emby Collection**. Set them per channel on the settings page, or as `fillerPools` in the Channels JSON:
+
+```json
+"fillerPools": {
+  "commercials": { "tags": ["90s-ads"], "collections": ["Nick Commercials"] },
+  "bumpers": { "tags": ["nick-bumper"] },
+  "idents": { "collections": ["Nick Idents"] }
+}
+```
+
+- A clip is in the pool if it has any of the tags or is in any of the collections. Names ignore upper and lower case. Put the tag on the clip itself, not on its folder.
+- **Never dead air.** A kind with no pool, or a pool with no usable clips, plays the normal filler. So does a break that no commercial in the pool fits into. The log and the break audit (`empty-filler-pool`) name empty pools.
+- A clip already known as a bumper, ident, commercial or sign-off (from its folder or name) only counts as that kind, so one collection can feed all three. Any other clip counts as whatever you picked it for. Promos count as commercials.
+- The station folder of a pool clip is ignored, because you chose it for the channel. Decade, `weight:N`, cooldown and holiday rules still apply, and idents are still 45 seconds at most.
+- Clips can be in any library. Outside the Filler library only clips up to 5 minutes long are used, so a tag shared with movies does not put a movie in a break.
+- **Smart collections:** Emby's plugin API has no smart collection type. Tools that build them as normal Emby Collections work, because the plugin reads the current members.
+- Settings changes apply at once. Tag and collection edits in Emby show up when the filler index refreshes (`FillerIndexCacheMinutes`, default 15).
+- Channel Packs keep the pools. `/Filler/Break`, sign-off sequences and FieldStation42 exports still use the normal filler.
+
 ### Offline ZIP / DMA local TV lineup
 - `GET /RightBack/Lineup?zip=...` returns the local stations for a US ZIP code.
 - It uses a small built-in table of major markets. A full ZIP-to-DMA TSV/CSV file (`zip_code`, `dma_code`, `dma_description`) can be loaded with the `ZipDmaTablePath` setting.
@@ -42,6 +62,7 @@
 - `GET /RightBack/Export/FieldStation42` exports saved break marks as JSON. Optional `pathFrom` / `pathTo` remap Emby paths to FieldStation42 paths, and `writeFile=true` saves the file on the server.
 - `tools/fs42-sync.py` (Python 3, standard library only) writes those breaks into the `chapter_points` table of `runtime/fs42_fluid.db`, in FieldStation42's own chapter segment format.
 - It is a dry run by default. `--apply` makes a timestamped `.bak` copy (using SQLite's online backup, so the copy is consistent even if FieldStation42 is writing) of the database before writing. Media files are never touched.
+- **Rebuild the schedule after a sync.** FieldStation42 places breaks when it builds a schedule. Breaks synced after a schedule was built only show up once you rebuild that schedule in FieldStation42.
 
 ### Filler encoder planner (no upscaling)
 - `RightBack.Core/Encoding` contains the no-upscale filler encoder planner library. It is unit-tested. The v1.1 filler compatibility converter (below) uses the same no-upscale rules.

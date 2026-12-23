@@ -90,7 +90,7 @@ namespace RightBack.Emby.Api
         {
             var channels = LiveTvScheduleSource.Channels(config);
             var source = new LiveTvScheduleSource(_libraryManager, _itemRepository);
-            var fillerIndex = EmbyFillerIndexService.Instance.GetIndex(_libraryManager, false, false);
+            var fillerPools = EmbyFillerIndexService.Instance.GetPools(_libraryManager);
             var options = BreakAuditOptions.Default;
             var schedulerOptions = LiveTvScheduleSource.BuildOptions(config);
             var inputs = new List<BreakAuditChannelInput>();
@@ -107,6 +107,7 @@ namespace RightBack.Emby.Api
                     out int longUnbroken,
                     out double longestMinutes);
 
+                var fillerIndex = fillerPools.For(c);
                 int? decade = c.DecadeValue;
                 string alias = c.StationAlias;
                 int commercials = fillerIndex.FindClips(alias, FillerKind.Commercial, decade).Count;
@@ -149,7 +150,8 @@ namespace RightBack.Emby.Api
                     IdentPoolCount = idents,
                     SignOffPoolCount = signOffs,
                     HasSignOffWindow = c.HasSignOffWindow,
-                    MaxScheduleGapMinutes = 0
+                    MaxScheduleGapMinutes = 0,
+                    EmptyFillerPools = fillerPools.EmptyPools(c)
                 });
             }
 
