@@ -177,13 +177,27 @@
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label>
                         <input type="checkbox" is="emby-checkbox" id="chkEnableFillerLoudnessNormalization" />
-                        <span>Normalize filler loudness in Live TV streams (EBU R128 loudnorm)</span>
+                        <span>Level filler audio in Live TV streams</span>
                     </label>
-                    <div class="fieldDescription">On by default. Keeps commercials, bumpers, idents, and sign-offs at a steady volume without touching main show audio.</div>
+                    <div class="fieldDescription">On by default. Keeps commercials, bumpers, idents, and sign-offs from jumping too far in volume. Show audio is never changed.</div>
+                </div>
+
+                <div class="selectContainer">
+                    <select is="emby-select" id="selFillerLevelingMode" label="Filler leveling">
+                        <option value="cap">Limit large jumps (default)</option>
+                        <option value="match">Same loudness for every clip</option>
+                    </select>
+                    <div class="fieldDescription">"Limit large jumps" keeps each clip's own loudness, so a commercial can still be louder than the show, and only reduces steps larger than the limit below.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" step="0.5" id="txtFillerMaxJumpDb" label="Largest loudness jump in dB (0 to 20, default 6)" min="0" max="20" />
+                    <div class="fieldDescription">Used by "Limit large jumps", between a show and its break and between two clips. Lower is more even.</div>
                 </div>
 
                 <div class="inputContainer">
                     <input is="emby-input" type="number" step="0.5" id="txtFillerTargetLufs" label="Filler loudness target in LUFS (-30 to -10, default -16)" min="-30" max="-10" />
+                    <div class="fieldDescription">The level of every clip with "Same loudness for every clip". With "Limit large jumps" it is only used when the show's own loudness is not known.</div>
                 </div>
 
                 <div class="inputContainer">
