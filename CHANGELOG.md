@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Baked-in bars (optional scheduled task).** Finds videos with letterbox or pillarbox bars in the file, tags confirmed ones `BakedBars`, and can crop the tagged ones overnight at low priority. Tagging and cropping have separate switches, both off by default, and cropping starts in dry run. Originals stay next to the cropped file as `.wbrb-bars-orig.<timestamp>.<ext>.bak` and are never deleted by the plugin. `POST /RightBack/BakedBars/Restore?ItemId=` undoes a crop. See "Baked-in bars" in the README.
+
+### Changed
+- The Library Optimizer and the new task never replace files at the same time, and the optimizer skips a file that changed since its audit.
+
 ## 1.11.0
 
 ### Added
