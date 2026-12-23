@@ -268,7 +268,7 @@ public class V170HdCrtAndGpuTests
         var svc = Repo("src", "RightBack.Emby", "Api", "LiveTvHlsService.cs");
         Assert.Contains("public string Profile { get; set; }", svc);
         Assert.Contains("LiveTvFfmpegArgs.ParseProfile(request.Profile)", svc);
-        Assert.Contains("Find(channelId, profile)", svc);
+        Assert.Contains("Find(channelId, profile, mark)", svc);
         var ts = Repo("src", "RightBack.Emby", "Api", "LiveTvService.cs");
         Assert.Contains("LiveTvFfmpegArgs.ParseProfile(request.Profile)", ts);
         Assert.Contains("HdCrtStreamPath", ts);
