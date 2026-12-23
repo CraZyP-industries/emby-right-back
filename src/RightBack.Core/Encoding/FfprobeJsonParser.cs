@@ -72,6 +72,28 @@ namespace RightBack.Core.Encoding
 
         [DataMember(Name = "disposition")]
         public FfprobeDisposition Disposition { get; set; }
+
+        [DataMember(Name = "color_primaries")]
+        public string ColorPrimaries { get; set; }
+
+        [DataMember(Name = "color_transfer")]
+        public string ColorTransfer { get; set; }
+
+        [DataMember(Name = "color_space")]
+        public string ColorSpace { get; set; }
+
+        [DataMember(Name = "side_data_list")]
+        public List<FfprobeSideData> SideData { get; set; }
+    }
+
+    [DataContract]
+    internal sealed class FfprobeSideData
+    {
+        [DataMember(Name = "side_data_type")]
+        public string Type { get; set; }
+
+        [DataMember(Name = "rotation")]
+        public double? Rotation { get; set; }
     }
 
     [DataContract]
@@ -165,6 +187,12 @@ namespace RightBack.Core.Encoding
                         info.Height = s.Height ?? 0;
                         info.IsInterlaced = IsInterlacedOrder(s.FieldOrder);
                         ParseSar(s.SampleAspectRatio, info);
+                        info.ColorPrimaries = s.ColorPrimaries;
+                        info.ColorTransfer = s.ColorTransfer;
+                        info.ColorSpace = s.ColorSpace;
+                        info.IsHdr = s.ColorTransfer == "smpte2084" || s.ColorTransfer == "arib-std-b67"
+                            || (s.SideData != null && s.SideData.Exists(d => d?.Type != null && d.Type.IndexOf("DOVI", StringComparison.OrdinalIgnoreCase) >= 0));
+                        info.IsRotated = s.SideData != null && s.SideData.Exists(d => d?.Rotation != null && d.Rotation.Value != 0);
                         long vbr;
                         if (long.TryParse(s.BitRate, NumberStyles.Integer, CultureInfo.InvariantCulture, out vbr) && vbr > 0)
                         {

@@ -143,6 +143,24 @@ A client that keeps muted players warm next to the one on screen should say so. 
 - **Files that fail:** They go behind files that have not failed. After 3 failures a file is skipped until the file or the target codecs change, or for 30 days.
 - **`HlsPath`** is now in `GET /RightBack/LiveTv/Channels` and in the WBRB virtual channels of `GET /RightBack/Client/Lineup` (which also adds an absolute `HlsUrl`).
 
+### Baked-in bars: tag and crop (optional)
+Finds videos whose file has letterbox or pillarbox bars in the picture itself, tags them, and can crop them overnight. Everything is off by default. The settings are under "Baked-in bars (optional)", and the job is the scheduled task `We'll Be Right Back: baked-in bars` (daily at 2:00 AM).
+
+| Emby tag | Meaning |
+| --- | --- |
+| `BakedBars` | The plugin confirmed bars in the file, or you added the tag yourself. **Only videos with this tag are ever cropped.** |
+| `BakedBarsCropped` | The plugin cropped the file. It replaces `BakedBars`. |
+
+- **Finding (`EnableBakedBarsTask`).** Checks up to `BakedBarsMaxScansPerNight` (200) new or changed videos per night in `BakedBarsLibraries` (blank = all). The Filler library is always skipped. It uses the same rules as RightBack TV: flat black or dark gray bars with straight edges on both opposite sides, each at least `BakedBarsMinBarPercent` (2.5) of the picture. It compares 24 frames from across the video, then checks 48 more. Subtitles or picture inside the bars in any of them, or scenes with different shapes, mean no tag. If you remove the tag, it is not added again unless the file changes.
+- **Cropping (`BakedBarsEnableCrop`, with `BakedBarsDryRun` on by default).** Before each crop the tagged video is checked again with 120 frames. The new file replaces the old one only when its length, size, codecs and tracks are right and it has no bars left. Dry run only logs and never changes or deletes a file. Up to `BakedBarsMaxCropsPerNight` (3) per night. `BakedBarsOnlyVisible` leaves out videos that would look the same on a 16:9 screen, such as widescreen movies with black bars.
+- **Low priority.** Software encoding with 2 threads at below-normal priority, paused while anyone is watching. No new video is started after `BakedBarsStopHour` (7), but a running crop finishes.
+- **What changes in the file.** The picture is encoded again (`BakedBarsVideoCodec`, `BakedBarsCrf`), and a few rows or columns next to each bar go too. Sound, subtitles and chapters are copied. Image subtitles may sit differently on the smaller picture. Interlaced video is deinterlaced. MKV, MP4, M4V and MOV keep their name. Other formats, such as AVI, become `.mkv`; Emby sees that as a new item, so watched state and manual edits are lost, but tags are put back on the next run of the task.
+- **Never cropped.** HDR, Dolby Vision and rotated videos, and disc folders.
+- **Originals.** Deleted after the cropped file passes verification and is in its final path. MKV, MP4, M4V and MOV are replaced in place. AVI, TS and similar become `.mkv`, and the old file is then removed. No `.bak` and no leftover original remain. If ffmpeg fails, the crop is paused or cancelled, verification fails, or the new file cannot be moved into place, the original stays untouched and the temporary cropped file is deleted. A crop cannot be undone.
+- **Earlier crops.** `POST /RightBack/BakedBars/Restore?ItemId=<item id>` (administrators and API keys) still puts back an original that an earlier crop left as `Movie.wbrb-bars-orig.<timestamp>.mkv.bak`. A restored video is not cropped again unless you add `BakedBars` to it.
+- **RightBack TV.** The app finds bars in the picture while it plays. A cropped file has none left, so the app does not crop it a second time. Clients can also read the `BakedBarsCropped` tag.
+- **Failures.** After 3 failed tries a video is skipped until the file or these settings change. Reasons are in the plugin's debug log.
+
 ### CRT / analog profile and classic cable presets (v1.2.0)
 
 - **CRT stream profile.** `GET /RightBack/LiveTv/stream/{channelId}?profile=crt` gives a 720x480 NTSC feed for a CRT / analog RF board such as a Raspberry Pi Zero 2 W with a PCM5102A DAC: 29.97 fps (`30000/1001`), SAR 8:9 so the display aspect ratio is 4:3, H.264 Main (level 3.1, 2.5 Mbps, max 3 Mbps) and AAC stereo 48 kHz 128 kbps, in the same paced MPEG-TS (4-second start burst, PCR real-time pacing). Pictures are never cropped: 16:9 is letterboxed, narrower pictures are pillarboxed. The filter first fits the picture inside a 640x480 square-pixel 4:3 box and then stretches it 9/8 to NTSC's 720 wide pixels, so 16:9 stays 16:9 on screen. (A plain `scale=720:480` would squeeze it 11% too narrow.) x264 with `ultrafast` and `zerolatency` uses no B-frames or CABAC, so ffprobe may label the stream "Constrained Baseline", which fits inside Main. Blank or `default` gives the normal stream.

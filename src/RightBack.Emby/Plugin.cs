@@ -139,6 +139,12 @@ namespace RightBack.Emby
         /// <summary>Held by the Library Optimizer scheduled task and on-demand audit/convert so runs never overlap.</summary>
         public static readonly SemaphoreSlim LibraryOptimizerLock = new SemaphoreSlim(1, 1);
 
+        /// <summary>Held by the baked-in bars task and by undoing a crop.</summary>
+        public static readonly SemaphoreSlim BakedBarsLock = new SemaphoreSlim(1, 1);
+
+        /// <summary>Held for each library file that is being converted or cropped, so two jobs never replace the same file.</summary>
+        public static readonly SemaphoreSlim FileReplaceLock = new SemaphoreSlim(1, 1);
+
         /// <summary>Summary of the last Library Optimizer run.</summary>
         public string LastLibraryOptimizerSummary { get; set; }
 
