@@ -182,6 +182,10 @@ namespace RightBack.Core.Tests
             var badKeyframes = MakeProbe("/media/Movies/old.wbrb-opt-tmp.mkv", "hevc", "aac", 1280, 720, 5_000_000, 3600, 1, 2, 8);
             badKeyframes.MaxKeyframeIntervalSeconds = 8.5;
             Assert.False(LibraryOptimizerEncoder.Verify(true, 1000, badKeyframes, orig).Ok);
+            badKeyframes.MaxKeyframeIntervalSeconds = null;
+            Assert.Contains("could not be checked", LibraryOptimizerEncoder.Verify(true, 1000, badKeyframes, orig).Reason);
+            badKeyframes.MaxKeyframeIntervalSeconds = 2;
+            Assert.True(LibraryOptimizerEncoder.Verify(true, 1000, badKeyframes, orig).Ok);
         }
 
         [Fact]

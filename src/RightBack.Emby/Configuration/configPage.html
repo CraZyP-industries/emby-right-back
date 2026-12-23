@@ -247,7 +247,7 @@
                         <input type="checkbox" is="emby-checkbox" id="chkLibraryOptimizerEnableConvert" />
                         <span>Enable flagged-file conversion</span>
                     </label>
-                    <div class="fieldDescription">Off by default. Separate switch from the read-only audit. Pauses automatically while anyone is watching Emby or a plugin Live TV stream.</div>
+                    <div class="fieldDescription">Off by default. Separate switch from the read-only audit. Pauses automatically, also in the middle of a file, while anyone is watching Emby or a plugin Live TV stream.</div>
                 </div>
 
                 <div class="checkboxContainer checkboxContainer-withDescription">
@@ -260,7 +260,7 @@
 
                 <div class="inputContainer">
                     <input is="emby-input" type="number" id="txtLibraryOptimizerMaxItemsPerNight" label="Max flagged files per night (1-100)" min="1" max="100" />
-                    <div class="fieldDescription">Default 5. Runs at low priority and pauses while anyone is watching.</div>
+                    <div class="fieldDescription">Default 5. Runs at low priority and pauses while anyone is watching. A file that failed 3 times is skipped until it changes, or for 30 days.</div>
                 </div>
 
                 <div class="inputContainer">
@@ -283,7 +283,7 @@
 
                 <div class="inputContainer">
                     <input is="emby-input" type="number" id="txtLibraryOptimizerBackupRetentionDays" label="Original backup retention in days (0-365)" min="0" max="365" />
-                    <div class="fieldDescription">Default 7. Originals are kept as .wbrb-opt-bak.&lt;timestamp&gt; backups after verified replacement and cleaned up once expired.</div>
+                    <div class="fieldDescription">Default 7. Originals are kept as .wbrb-opt-bak.&lt;timestamp&gt; backups after verified replacement. Expired backups are cleaned up on every run of this task, also with conversion off or in dry run.</div>
                 </div>
 
                 <div class="inputContainer">

@@ -139,6 +139,46 @@ namespace RightBack.Emby
             }
         }
 
+        private string LibraryOptimizerFailuresPath => string.IsNullOrEmpty(DataFolderPath)
+            ? null
+            : Path.Combine(DataFolderPath, "library-optimizer-failures.json");
+
+        /// <summary>Files that could not be converted on earlier nights. Empty when nothing was saved or it cannot be read.</summary>
+        public RightBack.Core.Encoding.LibraryOptimizerFailureHistory LoadLibraryOptimizerFailures()
+        {
+            var path = LibraryOptimizerFailuresPath;
+            try
+            {
+                if (!string.IsNullOrEmpty(path) && File.Exists(path))
+                {
+                    return RightBack.Core.Encoding.LibraryOptimizerFailureHistory.DeserializeJson(File.ReadAllText(path));
+                }
+            }
+            catch (Exception ex)
+            {
+                DebugLog?.Warn("library-optimizer", "Could not read the list of failed files: " + ex.Message);
+            }
+            return new RightBack.Core.Encoding.LibraryOptimizerFailureHistory();
+        }
+
+        public void SaveLibraryOptimizerFailures(RightBack.Core.Encoding.LibraryOptimizerFailureHistory history)
+        {
+            var path = LibraryOptimizerFailuresPath;
+            if (string.IsNullOrEmpty(path))
+            {
+                return;
+            }
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                File.WriteAllText(path, RightBack.Core.Encoding.LibraryOptimizerFailureHistory.SerializeJson(history));
+            }
+            catch (Exception ex)
+            {
+                DebugLog?.Warn("library-optimizer", "Could not save the list of failed files: " + ex.Message);
+            }
+        }
+
         public void SaveLibraryOptimizerReport(RightBack.Core.Encoding.LibraryAuditReport report)
         {
             lock (_libraryOptimizerReportSync)

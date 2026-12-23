@@ -37,6 +37,9 @@ namespace RightBack.Core.Encoding
         public long ReclaimedBytes { get; set; }
 
         public List<string> DeletedPaths { get; set; } = new List<string>();
+
+        /// <summary>Expired backups that were kept because the converted file is not next to them.</summary>
+        public List<string> KeptWithoutReplacement { get; set; } = new List<string>();
     }
 
     /// <summary>
@@ -210,7 +213,7 @@ namespace RightBack.Core.Encoding
 
         /// <summary>
         /// Deletes expired backup files (<c>*.wbrb-opt-bak.*</c>) older than <paramref name="retentionDays"/>
-        /// under the given root directories.
+        /// under the given root directories. A backup whose converted file is missing may be the only copy, so it is kept.
         /// </summary>
         public static BackupCleanupResult CleanupExpiredBackups(IEnumerable<string> rootDirectories, int retentionDays, DateTime nowUtc)
         {
@@ -232,21 +235,8 @@ namespace RightBack.Core.Encoding
                 {
                     continue;
                 }
-                IEnumerable<string> files;
-                try
+                foreach (var file in EnumerateBackups(fullRoot))
                 {
-                    files = Directory.EnumerateFiles(fullRoot, "*" + BackupMarker + "*", SearchOption.AllDirectories);
-                }
-                catch (Exception)
-                {
-                    continue;
-                }
-                foreach (var file in files)
-                {
-                    if (!IsBackupFile(file))
-                    {
-                        continue;
-                    }
                     try
                     {
                         var fi = new FileInfo(file);
@@ -257,6 +247,11 @@ namespace RightBack.Core.Encoding
                         var backupTime = ParseBackupTimestampUtc(file) ?? fi.LastWriteTimeUtc;
                         if ((nowUtc.ToUniversalTime() - backupTime).TotalDays >= retentionDays)
                         {
+                            if (!NonEmpty(ReplacementPath(file)))
+                            {
+                                result.KeptWithoutReplacement.Add(file);
+                                continue;
+                            }
                             long size = fi.Length;
                             fi.Delete();
                             result.DeletedCount++;
@@ -270,6 +265,35 @@ namespace RightBack.Core.Encoding
                 }
             }
             return result;
+        }
+
+        private static string ReplacementPath(string backupPath)
+        {
+            var name = Path.GetFileName(backupPath);
+            var stem = name.Substring(0, name.IndexOf(BackupMarker, StringComparison.OrdinalIgnoreCase));
+            return Path.Combine(Path.GetDirectoryName(backupPath) ?? string.Empty, stem + ".mkv");
+        }
+
+        /// <summary>Walks folder by folder, so one unreadable folder does not stop the rest from being cleaned.</summary>
+        private static IEnumerable<string> EnumerateBackups(string root)
+        {
+            var pending = new Stack<string>();
+            pending.Push(root);
+            while (pending.Count > 0)
+            {
+                var dir = pending.Pop();
+                string[] files, subDirs;
+                try { files = Directory.GetFiles(dir, "*" + BackupMarker + "*"); } catch (Exception) { files = new string[0]; }
+                try { subDirs = Directory.GetDirectories(dir); } catch (Exception) { subDirs = new string[0]; }
+                foreach (var f in files)
+                {
+                    if (IsBackupFile(f)) yield return f;
+                }
+                foreach (var d in subDirs)
+                {
+                    pending.Push(d);
+                }
+            }
         }
 
         private static bool NonEmpty(string path)

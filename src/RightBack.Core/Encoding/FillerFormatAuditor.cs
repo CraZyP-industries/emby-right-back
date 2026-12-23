@@ -77,6 +77,9 @@ namespace RightBack.Core.Encoding
 
         public int ChapterCount { get; set; }
 
+        /// <summary>True when the probe failed because ffprobe itself could not be started, which says nothing about the file.</summary>
+        public bool ProbeToolMissing { get; set; }
+
         /// <summary>Maximum interval between consecutive video keyframes in seconds, when probed.</summary>
         public double? MaxKeyframeIntervalSeconds { get; set; }
 

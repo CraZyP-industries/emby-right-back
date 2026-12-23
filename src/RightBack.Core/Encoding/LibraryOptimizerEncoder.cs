@@ -283,14 +283,15 @@ namespace RightBack.Core.Encoding
                 }
             }
 
-            if (temp.MaxKeyframeIntervalSeconds.HasValue)
+            if (!temp.MaxKeyframeIntervalSeconds.HasValue)
             {
-                double maxAllowed = Math.Max(1, options.KeyframeIntervalSeconds) + 1.0;
-                if (temp.MaxKeyframeIntervalSeconds.Value > maxAllowed + 1e-6)
-                {
-                    return FillerConvertVerification.Fail("Temp max keyframe interval " + temp.MaxKeyframeIntervalSeconds.Value.ToString("0.###", CultureInfo.InvariantCulture)
-                        + "s exceeds allowed " + maxAllowed.ToString("0.###", CultureInfo.InvariantCulture) + "s.");
-                }
+                return FillerConvertVerification.Fail("Temp keyframe spacing could not be checked.");
+            }
+            double maxAllowed = Math.Max(1, options.KeyframeIntervalSeconds) + 1.0;
+            if (temp.MaxKeyframeIntervalSeconds.Value > maxAllowed + 1e-6)
+            {
+                return FillerConvertVerification.Fail("Temp max keyframe interval " + temp.MaxKeyframeIntervalSeconds.Value.ToString("0.###", CultureInfo.InvariantCulture)
+                    + "s exceeds allowed " + maxAllowed.ToString("0.###", CultureInfo.InvariantCulture) + "s.");
             }
 
             return FillerConvertVerification.Pass("Temp file verified: codec, resolution, duration, tracks, and keyframe spacing OK.");

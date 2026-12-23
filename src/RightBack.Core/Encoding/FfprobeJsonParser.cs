@@ -260,10 +260,11 @@ namespace RightBack.Core.Encoding
 
         /// <summary>
         /// Computes the maximum gap (in seconds) between consecutive video keyframes from ffprobe CSV output
-        /// (<c>-select_streams v:0 -skip_frame nokey -show_entries frame=best_effort_timestamp_time -of csv=p=0</c>).
-        /// Returns null when fewer than 2 timestamps are present.
+        /// (<c>-select_streams v:0 -show_entries packet=pts_time,flags -of csv=p=0</c>). Lines without flags count as keyframes.
+        /// With a single keyframe the gap runs to the end of the file (<paramref name="durationSeconds"/>).
+        /// Returns null when there is no keyframe, or only one and the duration is unknown.
         /// </summary>
-        public static double? ParseMaxKeyframeIntervalSeconds(string csvOutput)
+        public static double? ParseMaxKeyframeIntervalSeconds(string csvOutput, double durationSeconds = 0)
         {
             if (string.IsNullOrWhiteSpace(csvOutput))
             {
@@ -276,6 +277,15 @@ namespace RightBack.Core.Encoding
             foreach (var raw in lines)
             {
                 var line = raw.Trim().TrimEnd(',');
+                int comma = line.IndexOf(',');
+                if (comma >= 0)
+                {
+                    if (line.IndexOf('K', comma) < 0)
+                    {
+                        continue;
+                    }
+                    line = line.Substring(0, comma);
+                }
                 if (string.IsNullOrEmpty(line))
                 {
                     continue;
@@ -295,6 +305,10 @@ namespace RightBack.Core.Encoding
                     }
                 }
                 prev = t;
+            }
+            if (count == 1 && durationSeconds > prev.Value)
+            {
+                return durationSeconds - prev.Value;
             }
             return count >= 2 ? (double?)maxGap : null;
         }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using MediaBrowser.Controller.Entities;
@@ -35,7 +36,13 @@ namespace RightBack.Emby.Encoding
 
         public int FailedKeptOriginal { get; set; }
 
+        /// <summary>Flagged files left out because they failed on several earlier runs.</summary>
+        public int SkippedKnownFailures { get; set; }
+
         public int PausedForPlayback { get; set; }
+
+        /// <summary>Why the run ended before the nightly limit, or null.</summary>
+        public string StoppedEarly { get; set; }
 
         public int ExpiredBackupsDeleted { get; set; }
 
@@ -78,46 +85,66 @@ namespace RightBack.Emby.Encoding
 
         private TimeSpan ProbeTimeout => TimeSpan.FromMinutes(2);
 
-        private TimeSpan ConvertTimeout => TimeSpan.FromMinutes(Math.Max(15, _config.PerItemTimeoutMinutes * 3));
+        // The keyframe check reads the whole converted file, which is slow on a network share.
+        private static readonly TimeSpan KeyframeProbeTimeout = TimeSpan.FromMinutes(20);
 
-        /// <summary>True when any Emby playback session or any plugin virtual Live TV stream is active.</summary>
+        /// <summary>Longest wait for playback to end, per wait and per paused encode, before the run ends for the night.</summary>
+        private static readonly TimeSpan MaxPlaybackWait = TimeSpan.FromHours(6);
+
+        private const int MaxEncodeRestarts = 3;
+
+        /// <summary>Grows with the length of the film: a long film on two threads needs more than a fixed limit. Paused time does not count.</summary>
+        private TimeSpan ConvertTimeout(double durationSeconds)
+        {
+            return TimeSpan.FromMinutes(Math.Max(Math.Max(15, _config.PerItemTimeoutMinutes * 3), durationSeconds / 60.0 * 6));
+        }
+
+        /// <summary>
+        /// True when any Emby playback session or any plugin virtual Live TV stream is active, or when Emby's sessions cannot be read.
+        /// </summary>
         public bool IsAnyoneWatching()
         {
-            if (LiveTvStreamLimiter.Active > 0)
+            string error;
+            var watching = LibraryOptimizerPlayback.IsAnyoneWatching(
+                LiveTvStreamLimiter.Active,
+                () => _sessionManager?.Sessions?.Select(x => x != null && x.NowPlayingItem != null),
+                out error);
+            if (error != null && !_sessionErrorLogged)
+            {
+                _log?.Warn("library-optimizer", "Could not read Emby sessions (" + error + "); treating this as someone watching.");
+            }
+            _sessionErrorLogged = error != null;
+            return watching;
+        }
+
+        private bool _sessionErrorLogged;
+
+        /// <summary>Waits until nobody is watching. Returns false when that takes longer than MaxPlaybackWait.</summary>
+        private async Task<bool> WaitUntilIdleAsync(LibraryOptimizeRunResult run, CancellationToken ct)
+        {
+            if (!IsAnyoneWatching())
             {
                 return true;
             }
-            try
+            run.PausedForPlayback++;
+            _log?.Info("library-optimizer", "Pausing Library Optimizer while playback or live stream is active.");
+            var waited = Stopwatch.StartNew();
+            do
             {
-                var sessions = _sessionManager?.Sessions;
-                if (sessions != null)
+                if (waited.Elapsed >= MaxPlaybackWait)
                 {
-                    foreach (var s in sessions)
-                    {
-                        if (s != null && s.NowPlayingItem != null)
-                        {
-                            return true;
-                        }
-                    }
+                    return false;
                 }
+                await Task.Delay(TimeSpan.FromSeconds(15), ct).ConfigureAwait(false);
             }
-            catch (Exception)
-            {
-            }
-            return false;
+            while (IsAnyoneWatching());
+            return true;
         }
 
         /// <summary>Read-only audit of the selected libraries. Never modifies any file.</summary>
         public Task<LibraryAuditReport> AuditLibrariesAsync(IEnumerable<string> selectedLibraries, CancellationToken ct)
         {
-            List<string> roots;
-            return AuditLibrariesInternalAsync(selectedLibraries, ct, out roots);
-        }
-
-        private Task<LibraryAuditReport> AuditLibrariesInternalAsync(IEnumerable<string> selectedLibraries, CancellationToken ct, out List<string> libraryRoots)
-        {
             var sw = Stopwatch.StartNew();
-            libraryRoots = new List<string>();
             var targetCodec = LibraryOptimizerAuditor.ParseVideoCodec(_config.LibraryOptimizerVideoCodec);
             var report = new LibraryAuditReport
             {
@@ -170,10 +197,6 @@ namespace RightBack.Emby.Encoding
                     continue;
                 }
                 report.LibrariesAudited.Add(libName);
-                if (vf.Locations != null)
-                {
-                    libraryRoots.AddRange(vf.Locations);
-                }
 
                 var items = _libraryManager.GetItemList(new InternalItemsQuery
                 {
@@ -224,123 +247,61 @@ namespace RightBack.Emby.Encoding
                 ConversionEnabled = _config.LibraryOptimizerEnableConvert
             };
 
-            List<string> roots;
-            var report = await AuditLibrariesInternalAsync(_config.LibraryOptimizerLibraries, ct, out roots).ConfigureAwait(false);
+            var report = await AuditLibrariesAsync(_config.LibraryOptimizerLibraries, ct).ConfigureAwait(false);
             run.AuditedFiles = report.TotalFiles;
             run.FlaggedFiles = report.FlaggedFiles;
+            CleanupExpiredBackups(run);
             progress?.Report(25);
 
             if (!run.ConversionEnabled)
             {
-                run.Summary = "Library Optimizer audit complete: " + run.AuditedFiles + " files audited, " + run.FlaggedFiles + " flagged (conversion switch is off).";
+                run.Summary = "Library Optimizer audit complete: " + run.AuditedFiles + " files audited, " + run.FlaggedFiles
+                    + " flagged (conversion switch is off), backups cleaned " + run.ExpiredBackupsDeleted + ".";
                 _plugin.LastLibraryOptimizerSummary = run.Summary;
                 progress?.Report(100);
                 return run;
             }
 
-            if (!run.DryRun && roots.Count > 0)
-            {
-                var cleanup = LibraryOptimizerFileSwapper.CleanupExpiredBackups(roots, _config.LibraryOptimizerBackupRetentionDays, DateTime.UtcNow);
-                run.ExpiredBackupsDeleted = cleanup.DeletedCount;
-                run.ReclaimedBackupBytes = cleanup.ReclaimedBytes;
-                if (cleanup.DeletedCount > 0)
-                {
-                    _log?.Info("library-optimizer", "Cleaned up " + cleanup.DeletedCount + " expired backup(s), reclaiming " + (cleanup.ReclaimedBytes / (1024 * 1024)) + " MB.");
-                }
-            }
-
-            var flagged = new List<LibraryAuditItem>();
-            foreach (var it in report.Items)
-            {
-                if (it != null && it.IsFlaggedForConversion)
-                {
-                    flagged.Add(it);
-                }
-            }
-
-            int maxPerNight = Math.Max(1, _config.LibraryOptimizerMaxItemsPerNight);
-            int limit = Math.Min(flagged.Count, maxPerNight);
             var options = new LibraryOptimizerOptions
             {
                 VideoCodec = LibraryOptimizerAuditor.ParseVideoCodec(_config.LibraryOptimizerVideoCodec),
                 AudioCodec = LibraryOptimizerAuditor.ParseAudioCodec(_config.LibraryOptimizerAudioCodec),
                 KeyframeIntervalSeconds = 2
             };
+            var failures = _plugin.LoadLibraryOptimizerFailures();
+            int skipped;
+            var candidates = failures.SelectCandidates(
+                report.Items.Where(it => it != null && it.IsFlaggedForConversion),
+                path => FileSignature(path, options), DateTime.UtcNow, out skipped);
+            run.SkippedKnownFailures = skipped;
+            int limit = Math.Min(candidates.Count, Math.Max(1, _config.LibraryOptimizerMaxItemsPerNight));
 
             var ffmpeg = new Detection.EmbyFfmpegProber(_mediaEncoder, null, _config.FfmpegPath, _log).ResolveFfmpegPath();
 
-            for (int i = 0; i < limit; i++)
+            foreach (var item in candidates)
             {
                 ct.ThrowIfCancellationRequested();
-
-                // Pause while anyone is watching (active Emby playback or active plugin live streams).
-                while (IsAnyoneWatching())
+                if (run.Considered >= limit || run.StoppedEarly != null)
                 {
-                    run.PausedForPlayback++;
-                    _log?.Info("library-optimizer", "Pausing Library Optimizer while playback or live stream is active.");
-                    await Task.Delay(TimeSpan.FromSeconds(15), ct).ConfigureAwait(false);
+                    break;
+                }
+                if (!await WaitUntilIdleAsync(run, ct).ConfigureAwait(false))
+                {
+                    run.StoppedEarly = "someone was watching for too long";
+                    break;
+                }
+                var signature = FileSignature(item.Path, options);
+                if (signature == null)
+                {
+                    _log?.Warn("library-optimizer", "Skipping " + item.Path + ": the file cannot be read right now.", item.ItemId);
+                    continue;
                 }
 
-                var item = flagged[i];
                 run.Considered++;
+                string failure;
                 try
                 {
-                    var probe = await _ffprobe.ProbeAsync(item.Path, ProbeTimeout, ct).ConfigureAwait(false);
-                    if (probe.ProbeFailed || !probe.FileExists || !probe.HasVideo)
-                    {
-                        run.FailedKeptOriginal++;
-                        _log?.Warn("library-optimizer", "Skipping " + item.Path + ": ffprobe failed (" + probe.ProbeError + ").", item.ItemId);
-                        continue;
-                    }
-
-                    var paths = LibraryOptimizerFileSwapper.Plan(item.Path, DateTime.UtcNow);
-                    var args = LibraryOptimizerEncoder.BuildConvertArguments(probe, options, paths.TempPath);
-
-                    if (run.DryRun)
-                    {
-                        run.DryRunPlanned++;
-                        _log?.Info("library-optimizer", "Dry run planned for " + item.Path + ": " + FillerFormatAuditor.Quote(ffmpeg) + " " + args, item.ItemId);
-                        continue;
-                    }
-
-                    TryDelete(paths.TempPath);
-                    var enc = await LowPriorityProcess.RunAsync(ffmpeg, args, ConvertTimeout, belowNormal: true, ct).ConfigureAwait(false);
-                    if (enc.StartFailed || enc.TimedOut || enc.ExitCode != 0)
-                    {
-                        TryDelete(paths.TempPath);
-                        run.FailedKeptOriginal++;
-                        _log?.Warn("library-optimizer", "Conversion failed for " + item.Path + " (exit " + enc.ExitCode + "); original untouched.", item.ItemId);
-                        continue;
-                    }
-
-                    bool exists = File.Exists(paths.TempPath);
-                    long size = exists ? new FileInfo(paths.TempPath).Length : 0;
-                    var tempProbe = exists && size > 0 ? await _ffprobe.ProbeAsync(paths.TempPath, ProbeTimeout, ct).ConfigureAwait(false) : null;
-                    if (tempProbe != null && !tempProbe.ProbeFailed)
-                    {
-                        tempProbe.MaxKeyframeIntervalSeconds = await _ffprobe.ProbeMaxKeyframeIntervalAsync(paths.TempPath, ProbeTimeout, ct).ConfigureAwait(false);
-                    }
-
-                    var verdict = LibraryOptimizerEncoder.Verify(exists, size, tempProbe, probe, options);
-                    if (!verdict.Ok)
-                    {
-                        TryDelete(paths.TempPath);
-                        run.FailedKeptOriginal++;
-                        _log?.Warn("library-optimizer", "Verification failed for " + item.Path + ": " + verdict.Reason + " Original untouched.", item.ItemId);
-                        continue;
-                    }
-
-                    var swap = LibraryOptimizerFileSwapper.SwapWithBackup(paths);
-                    if (!swap.Success)
-                    {
-                        TryDelete(paths.TempPath);
-                        run.FailedKeptOriginal++;
-                        _log?.Warn("library-optimizer", "Swap failed for " + item.Path + ": " + swap.Message, item.ItemId);
-                        continue;
-                    }
-
-                    run.Converted++;
-                    _log?.Info("library-optimizer", swap.Message, item.ItemId);
+                    failure = await ProcessItemAsync(item, signature, ffmpeg, options, run, ct).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                 {
@@ -348,20 +309,188 @@ namespace RightBack.Emby.Encoding
                 }
                 catch (Exception ex)
                 {
-                    run.FailedKeptOriginal++;
                     _log?.Error("library-optimizer", ex, item.ItemId);
+                    failure = ex.Message;
+                }
+                if (failure != null)
+                {
+                    run.FailedKeptOriginal++;
+                    int attempts = failures.RecordFailure(item.Path, signature, failure, DateTime.UtcNow);
+                    _plugin.SaveLibraryOptimizerFailures(failures);
+                    _log?.Warn("library-optimizer", item.Path + ": " + failure + " Failed attempt " + attempts
+                        + (attempts >= LibraryOptimizerFailureHistory.MaxAttempts
+                            ? "; skipped until the file or the target codecs change, or for " + LibraryOptimizerFailureHistory.RetryAfter.TotalDays + " days."
+                            : "; files that have not failed go first."), item.ItemId);
                 }
 
-                progress?.Report(25 + (75.0 * (i + 1) / Math.Max(1, limit)));
+                progress?.Report(25 + (75.0 * run.Considered / Math.Max(1, limit)));
             }
 
             run.Summary = "Library Optimizer (" + (run.DryRun ? "dry run" : "apply") + "): audited " + run.AuditedFiles
                 + ", flagged " + run.FlaggedFiles + ", planned " + run.DryRunPlanned + ", converted " + run.Converted
-                + ", failed " + run.FailedKeptOriginal + ", backups cleaned " + run.ExpiredBackupsDeleted + ".";
+                + ", failed " + run.FailedKeptOriginal + ", skipped after repeated failures " + run.SkippedKnownFailures
+                + ", backups cleaned " + run.ExpiredBackupsDeleted + "."
+                + (run.StoppedEarly != null ? " Stopped early: " + run.StoppedEarly + "." : string.Empty);
             _plugin.LastLibraryOptimizerSummary = run.Summary;
             _log?.Info("library-optimizer", run.Summary);
             progress?.Report(100);
             return run;
+        }
+
+        /// <summary>
+        /// Converts (or plans) one file. Returns why the file failed, or null when it did not. Problems that are not
+        /// the file's fault end the run through StoppedEarly instead of counting as a failure.
+        /// </summary>
+        private async Task<string> ProcessItemAsync(LibraryAuditItem item, string signature, string ffmpeg, LibraryOptimizerOptions options, LibraryOptimizeRunResult run, CancellationToken ct)
+        {
+            var probe = await _ffprobe.ProbeAsync(item.Path, ProbeTimeout, ct).ConfigureAwait(false);
+            if (probe.ProbeToolMissing)
+            {
+                run.StoppedEarly = "ffprobe could not be started";
+                return null;
+            }
+            if (probe.ProbeFailed || !probe.FileExists || !probe.HasVideo)
+            {
+                return "ffprobe failed (" + (probe.ProbeError ?? "no video stream") + ").";
+            }
+
+            var paths = LibraryOptimizerFileSwapper.Plan(item.Path, DateTime.UtcNow);
+            if (!string.Equals(paths.FinalPath, item.Path, StringComparison.OrdinalIgnoreCase) && File.Exists(paths.FinalPath))
+            {
+                return "A different file already exists at " + paths.FinalPath + ".";
+            }
+            var args = LibraryOptimizerEncoder.BuildConvertArguments(probe, options, paths.TempPath);
+            if (run.DryRun)
+            {
+                run.DryRunPlanned++;
+                _log?.Info("library-optimizer", "Dry run planned for " + item.Path + ": " + FillerFormatAuditor.Quote(ffmpeg) + " " + args, item.ItemId);
+                return null;
+            }
+
+            try
+            {
+                var pause = new ProcessPauseOptions
+                {
+                    ShouldPause = IsAnyoneWatching,
+                    MaxPause = MaxPlaybackWait,
+                    OnChange = paused =>
+                    {
+                        if (paused) run.PausedForPlayback++;
+                        _log?.Info("library-optimizer", paused ? "Encode paused: someone is watching." : "Encode resumed.", item.ItemId);
+                    }
+                };
+                ProcessRunResult enc;
+                for (int restarts = 0; ; restarts++)
+                {
+                    TryDelete(paths.TempPath);
+                    enc = await LowPriorityProcess.RunAsync(ffmpeg, args, ConvertTimeout(probe.DurationSeconds), belowNormal: true, ct, pause).ConfigureAwait(false);
+                    if (!enc.StoppedByPause)
+                    {
+                        break;
+                    }
+                    // The encode could not be frozen, so it was ended. Start this file again once nobody is watching.
+                    if (enc.PauseLimitReached || restarts >= MaxEncodeRestarts || !await WaitUntilIdleAsync(run, ct).ConfigureAwait(false))
+                    {
+                        run.StoppedEarly = "someone was watching for too long";
+                        return null;
+                    }
+                }
+                if (enc.StartFailed)
+                {
+                    run.StoppedEarly = "ffmpeg could not be started";
+                    _log?.Warn("library-optimizer", enc.Error, item.ItemId);
+                    return null;
+                }
+                if (enc.TimedOut || enc.ExitCode != 0)
+                {
+                    return enc.TimedOut ? "Conversion timed out." : "Conversion failed (ffmpeg exit " + enc.ExitCode + ").";
+                }
+
+                // Reading back and swapping a large file also disturbs playback.
+                if (!await WaitUntilIdleAsync(run, ct).ConfigureAwait(false))
+                {
+                    run.StoppedEarly = "someone was watching for too long";
+                    return null;
+                }
+                bool exists = File.Exists(paths.TempPath);
+                long size = exists ? new FileInfo(paths.TempPath).Length : 0;
+                var tempProbe = exists && size > 0 ? await _ffprobe.ProbeAsync(paths.TempPath, ProbeTimeout, ct).ConfigureAwait(false) : null;
+                if (tempProbe != null && !tempProbe.ProbeFailed)
+                {
+                    tempProbe.MaxKeyframeIntervalSeconds = await _ffprobe.ProbeMaxKeyframeIntervalAsync(paths.TempPath, tempProbe.DurationSeconds, KeyframeProbeTimeout, ct).ConfigureAwait(false);
+                }
+                var verdict = LibraryOptimizerEncoder.Verify(exists, size, tempProbe, probe, options);
+                if (!verdict.Ok)
+                {
+                    return "Verification failed: " + verdict.Reason;
+                }
+                if (!await WaitUntilIdleAsync(run, ct).ConfigureAwait(false))
+                {
+                    run.StoppedEarly = "someone was watching for too long";
+                    return null;
+                }
+                if (FileSignature(item.Path, options) != signature)
+                {
+                    _log?.Warn("library-optimizer", item.Path + " changed while it was being converted; the converted copy was discarded.", item.ItemId);
+                    return null;
+                }
+
+                var swap = LibraryOptimizerFileSwapper.SwapWithBackup(paths);
+                if (!swap.Success)
+                {
+                    return "Swap failed: " + swap.Message;
+                }
+                run.Converted++;
+                _log?.Info("library-optimizer", swap.Message, item.ItemId);
+                return null;
+            }
+            finally
+            {
+                TryDelete(paths.TempPath);
+            }
+        }
+
+        /// <summary>
+        /// Runs whenever the task is enabled, also with conversion off or in dry run, and looks in every library:
+        /// backups can be left in a library that is no longer selected.
+        /// </summary>
+        private void CleanupExpiredBackups(LibraryOptimizeRunResult run)
+        {
+            try
+            {
+                var roots = (_libraryManager.GetVirtualFolders() ?? new List<MediaBrowser.Model.Entities.VirtualFolderInfo>())
+                    .Where(vf => vf?.Locations != null)
+                    .SelectMany(vf => vf.Locations);
+                var cleanup = LibraryOptimizerFileSwapper.CleanupExpiredBackups(roots, _config.LibraryOptimizerBackupRetentionDays, DateTime.UtcNow);
+                run.ExpiredBackupsDeleted = cleanup.DeletedCount;
+                run.ReclaimedBackupBytes = cleanup.ReclaimedBytes;
+                if (cleanup.DeletedCount > 0)
+                {
+                    _log?.Info("library-optimizer", "Cleaned up " + cleanup.DeletedCount + " expired backup(s), reclaiming " + (cleanup.ReclaimedBytes / (1024 * 1024)) + " MB.");
+                }
+                foreach (var kept in cleanup.KeptWithoutReplacement)
+                {
+                    _log?.Warn("library-optimizer", "Kept expired backup " + kept + ": the converted file is not next to it, so this may be the only copy.");
+                }
+            }
+            catch (Exception ex)
+            {
+                _log?.Error("library-optimizer", ex);
+            }
+        }
+
+        /// <summary>Null when the file cannot be read.</summary>
+        private static string FileSignature(string path, LibraryOptimizerOptions options)
+        {
+            try
+            {
+                var fi = new FileInfo(path);
+                return fi.Exists ? LibraryOptimizerFailureHistory.Signature(fi.Length, fi.LastWriteTimeUtc.Ticks, options.VideoCodec, options.AudioCodec) : null;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
         }
 
         private long? ResolveFolderId(MediaBrowser.Model.Entities.VirtualFolderInfo vf)
