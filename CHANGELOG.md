@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- **Automatic channel logos.** When a channel has no custom `logoUrl`, the plugin serves a built-in 320x180 PNG from `GET /RightBack/Logos/{key}` (`Content-Type: image/png`, cached in memory and on disk). Every built-in market affiliate gets a local badge with callsign, channel number and network colors; every cable preset, default virtual channel, TV Guide and Local Weather channel gets a distinct badge. Custom `logoUrl` values still win. Logos appear on `/RightBack/Client/Lineup`, `/RightBack/Client/TopShelf` (`ArtworkUrl` fallback), XMLTV `<icon>`, M3U `tvg-logo`, and `/RightBack/LiveTv/Channels` (`LogoUrl` / `ImageUrl` / `HasImage`). The logo GET is unauthenticated so Apple TV and Emby image loaders can fetch it on the LAN.
 - **Baked-in bars (optional scheduled task).** Finds videos with letterbox or pillarbox bars in the file, tags confirmed ones `BakedBars`, and can crop the tagged ones overnight at low priority. Tagging and cropping have separate switches, both off by default, and cropping starts in dry run. After a verified crop the original is removed, including when the container changes. A failed crop leaves the original untouched. Dry run never changes a file. See "Baked-in bars" in the README.
 
 - **Overnight filler checks.** Three scheduled tasks for the Filler library, all off by default. They only read media files, run at low priority with a rest after every clip, pause while anyone is watching, and look at an unchanged file once.

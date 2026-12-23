@@ -153,6 +153,15 @@ namespace RightBack.Emby.Api
         public int? MaxYear { get; set; }
         public bool IsSynthetic { get; set; }
 
+        /// <summary>Absolute channel logo URL (custom logoUrl, or the plugin's built-in PNG).</summary>
+        public string LogoUrl { get; set; }
+
+        /// <summary>True when <see cref="LogoUrl"/> is set, matching Emby Live TV channel image flags.</summary>
+        public bool HasImage { get; set; }
+
+        /// <summary>Alias of <see cref="LogoUrl"/> for clients that look for ImageUrl.</summary>
+        public string ImageUrl { get; set; }
+
         public LiveTvNowPlaying NowPlaying { get; set; }
         public LiveTvNowPlaying Next { get; set; }
     }
@@ -241,9 +250,11 @@ namespace RightBack.Emby.Api
             var scheduler = source.CreateScheduler();
             var now = DateTime.UtcNow;
             var baseUrl = BaseUrl();
+            var guideOptions = new XmltvGuideOptions { BaseUrl = baseUrl };
             foreach (var c in LiveTvScheduleSource.ChannelsWithSynthetic(config))
             {
                 if (!c.Enabled) continue;
+                var logoUrl = guideOptions.ResolveUrl(ChannelLogoResolver.EffectiveLogoUrl(c));
                 var dto = new LiveTvChannelDto
                 {
                     Id = c.Id,
@@ -275,7 +286,10 @@ namespace RightBack.Emby.Api
                     BurnInSubtitles = c.BurnInSubtitles,
                     MinYear = c.MinYear,
                     MaxYear = c.MaxYear,
-                    IsSynthetic = LiveTvScheduleSource.IsSyntheticChannel(c.Id)
+                    IsSynthetic = LiveTvScheduleSource.IsSyntheticChannel(c.Id),
+                    LogoUrl = logoUrl,
+                    ImageUrl = logoUrl,
+                    HasImage = !string.IsNullOrWhiteSpace(logoUrl)
                 };
                 try
                 {

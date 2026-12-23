@@ -377,7 +377,7 @@ public class FastStartAndLiveTvTests
         var channels = VirtualChannelStore.DefaultChannels();
         var m3u = M3uPlaylistBuilder.Build(channels, "http://emby.local:8096/", "SECRET", false);
         Assert.StartsWith("#EXTM3U\n", m3u);
-        Assert.Contains("#EXTINF:-1 tvg-id=\"wbrb.classic-tv\" tvg-name=\"WBRB Classic TV\" tvg-chno=\"101\" group-title=\"We'll Be Right Back\",WBRB Classic TV", m3u);
+        Assert.Contains("#EXTINF:-1 tvg-id=\"wbrb.classic-tv\" tvg-name=\"WBRB Classic TV\" tvg-chno=\"101\" tvg-logo=\"http://emby.local:8096/RightBack/Logos/classic-tv.png\" group-title=\"We'll Be Right Back\",WBRB Classic TV", m3u);
         Assert.Contains("http://emby.local:8096/RightBack/LiveTv/stream/classic-tv\n", m3u);
         Assert.DoesNotContain("SECRET", m3u);
         Assert.Contains("stream/movie-night", m3u);

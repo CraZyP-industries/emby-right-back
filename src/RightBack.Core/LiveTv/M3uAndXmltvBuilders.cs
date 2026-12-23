@@ -25,7 +25,13 @@ namespace RightBack.Core.LiveTv
                         continue;
                     }
                     sb.Append("#EXTINF:-1 tvg-id=\"").Append(Attr(c.TvgId)).Append("\" tvg-name=\"").Append(Attr(c.Name))
-                      .Append("\" tvg-chno=\"").Append(Attr(c.Number)).Append("\" group-title=\"We'll Be Right Back\",").Append(Text(c.Name)).Append('\n');
+                      .Append("\" tvg-chno=\"").Append(Attr(c.Number)).Append("\"");
+                    var logo = new XmltvGuideOptions { BaseUrl = root }.ResolveUrl(ChannelLogoResolver.EffectiveLogoUrl(c));
+                    if (!string.IsNullOrEmpty(logo))
+                    {
+                        sb.Append(" tvg-logo=\"").Append(Attr(logo)).Append("\"");
+                    }
+                    sb.Append(" group-title=\"We'll Be Right Back\",").Append(Text(c.Name)).Append('\n');
                     sb.Append(root).Append("/RightBack/LiveTv/stream/").Append(Uri.EscapeDataString(c.Id ?? string.Empty));
                     if (includeToken && !string.IsNullOrEmpty(token))
                     {
@@ -142,7 +148,7 @@ namespace RightBack.Core.LiveTv
                 {
                     sb.Append("    <display-name>").Append(Esc(c.Number)).Append("</display-name>\n");
                 }
-                var logo = options.ResolveUrl(c.LogoUrl);
+                var logo = options.ResolveUrl(ChannelLogoResolver.EffectiveLogoUrl(c));
                 if (logo != null)
                 {
                     sb.Append("    <icon src=\"").Append(Esc(logo)).Append("\" />\n");
