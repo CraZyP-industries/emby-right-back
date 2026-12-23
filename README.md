@@ -42,6 +42,7 @@
 - `GET /RightBack/Export/FieldStation42` exports saved break marks as JSON. Optional `pathFrom` / `pathTo` remap Emby paths to FieldStation42 paths, and `writeFile=true` saves the file on the server.
 - `tools/fs42-sync.py` (Python 3, standard library only) writes those breaks into the `chapter_points` table of `runtime/fs42_fluid.db`, in FieldStation42's own chapter segment format.
 - It is a dry run by default. `--apply` makes a timestamped `.bak` copy (using SQLite's online backup, so the copy is consistent even if FieldStation42 is writing) of the database before writing. Media files are never touched.
+- **Rebuild the schedule after a sync.** FieldStation42 places breaks when it builds a schedule. Breaks synced after a schedule was built only show up once you rebuild that schedule in FieldStation42.
 
 ### Filler encoder planner (no upscaling)
 - `RightBack.Core/Encoding` contains the no-upscale filler encoder planner library. It is unit-tested. The v1.1 filler compatibility converter (below) uses the same no-upscale rules.
