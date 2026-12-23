@@ -307,7 +307,7 @@ See `release-pkg/INSTALL.txt` for details. `release-pkg/` is a local build folde
 - **Remote smoke test.** `scripts/live-emby-smoke.py` needs only Python 3. Put an Emby admin API key in `EMBY_API_KEY` and run it from any machine that can reach Emby:
 
 ```bash
-EMBY_API_KEY=... scripts/live-emby-smoke.py --base-url http://192.168.1.244:9096 --channel nickelodeon --expect-version 1.9.1.0
+EMBY_API_KEY=... scripts/live-emby-smoke.py --base-url http://192.168.1.244:9096 --channel nickelodeon --expect-version 1.11.0.0
 ```
 
   Options: `--base-url`, `--channel`, `--expect-version`, `--skip-crt`, `--json`, `--require-selftest`. It checks the plugin, HardwareAccel, Channels, Holidays, Client Lineup and TopShelf, the FieldStation42 export, the M3U and XMLTV feeds, a live HLS tune (segments, UTC timestamps, MPEG-TS sync bytes) and the CRT stream, then runs the server self test. It prints a pass / warn / fail table and exits 1 if any check failed. The two stream checks each take one stream slot for a few seconds. The key is only sent in the `X-Emby-Token` header and is never printed.
@@ -347,7 +347,7 @@ dotnet build -c Release
 dotnet test
 ```
 
-The test suite has 1348 xUnit tests in `tests/RightBack.Core.Tests`.
+The test suite has 1370 xUnit tests in `tests/RightBack.Core.Tests`.
 
 ## Roadmap
 
