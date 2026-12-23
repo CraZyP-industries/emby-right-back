@@ -198,6 +198,32 @@ namespace RightBack.Core.Encoding
             map[key] = n + 1;
         }
 
+        /// <summary>
+        /// A copy for the API. Administrators get the libraries and items (flagged first). Everyone else gets totals only,
+        /// because items hold server file paths and titles from libraries that the user may not be allowed to see.
+        /// </summary>
+        public LibraryAuditReport ForApi(bool isAdmin, int limit, bool flaggedOnly)
+        {
+            var copy = (LibraryAuditReport)MemberwiseClone();
+            copy.Items = new List<LibraryAuditItem>();
+            if (!isAdmin)
+            {
+                copy.LibrariesAudited = new List<string>();
+                return copy;
+            }
+            var all = Items ?? new List<LibraryAuditItem>();
+            copy.Items.AddRange(all.FindAll(i => i != null && i.IsFlaggedForConversion));
+            if (!flaggedOnly)
+            {
+                copy.Items.AddRange(all.FindAll(i => i != null && !i.IsFlaggedForConversion));
+            }
+            if (copy.Items.Count > limit)
+            {
+                copy.Items.RemoveRange(limit, copy.Items.Count - limit);
+            }
+            return copy;
+        }
+
         public static string SerializeJson(LibraryAuditReport report)
         {
             if (report == null)
