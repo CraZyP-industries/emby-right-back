@@ -61,6 +61,7 @@ namespace RightBack.Emby
             try
             {
                 _itemRepository.SaveChapters(item.InternalId, list);
+                LiveTv.EmbyGuideSync.BreakMarksChanged();
                 _debugLog?.Info("chapters", "Saved " + list.Count + " chapter(s) to Emby's database", itemId);
             }
             catch (Exception ex)

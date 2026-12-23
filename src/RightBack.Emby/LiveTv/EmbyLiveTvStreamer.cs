@@ -5,7 +5,6 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Threading;
-using System.Threading.Tasks;
 using RightBack.Core.Diagnostics;
 using RightBack.Core.Encoding;
 using RightBack.Core.LiveTv;
@@ -40,7 +39,6 @@ namespace RightBack.Emby.LiveTv
         private int _index;
         private Process _process;
         private Stream _stdout;
-        private Task _stderrDrain;
         private double _timeline;
         private double _lastSegmentDuration;
         private bool _closed;
@@ -58,7 +56,8 @@ namespace RightBack.Emby.LiveTv
             ChannelBugConfig bug = null,
             HdCrtSettings hdCrt = null,
             FillerLoudnessSettings fillerLoudness = null,
-            LiveTvTrackOptions trackOptions = null)
+            LiveTvTrackOptions trackOptions = null,
+            double burstSeconds = LiveTvFfmpegArgs.DefaultBurstSeconds)
         {
             _profile = profile;
             _hdCrt = hdCrt ?? HdCrtSettings.Default;
@@ -73,7 +72,7 @@ namespace RightBack.Emby.LiveTv
             _token = token;
             _onClose = onClose;
             _log = log;
-            _pacer = new MpegTsPacer(LiveTvFfmpegArgs.DefaultBurstSeconds);
+            _pacer = new MpegTsPacer(burstSeconds);
         }
 
         public override bool CanRead => true;
@@ -233,11 +232,7 @@ namespace RightBack.Emby.LiveTv
                 _process = p;
                 _stdout = p.StandardOutput.BaseStream;
                 _segmentProducedOutput = false;
-                var err = p.StandardError;
-                _stderrDrain = Task.Run(() =>
-                {
-                    try { err.ReadToEnd(); } catch (Exception) { }
-                });
+                StderrDrain.Start(p.StandardError, "encoder");
                 return true;
             }
             catch (Exception ex)

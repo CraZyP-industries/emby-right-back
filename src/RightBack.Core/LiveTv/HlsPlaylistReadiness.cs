@@ -29,7 +29,7 @@ namespace RightBack.Core.LiveTv
         public const double DefaultColdStartTimeoutSeconds = 12;
 
         /// <summary>How often the playlist file is re-read while waiting (milliseconds).</summary>
-        public const int PollIntervalMilliseconds = 120;
+        public const int PollIntervalMilliseconds = 40;
 
         /// <summary>Counts the #EXTINF: entries (segments) in a media playlist. Null, empty or invalid text gives 0.</summary>
         public static int CountSegments(string playlistText)

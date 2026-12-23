@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using MediaBrowser.Controller.Library;
@@ -153,8 +154,17 @@ namespace RightBack.Emby.Api
             var hwAccel = HardwareAccelProbe.Shared.Resolve(ffmpeg, config.LiveTvHardwareAccelMode, config.LiveTvVaapiDevicePath).WithHardwareDecode(config.LiveTvEnableHardwareDecode);
             LiveTvHlsSession session;
             HlsStartStatus status;
+            var timer = Stopwatch.StartNew();
+            long contentMs = 0;
+            bool cold = !LiveTvHlsSessionManager.Instance.IsRunning(channel.Id, profile);
             try
             {
+                if (cold && !LiveTvScheduleSource.IsSyntheticChannel(channel.Id))
+                {
+                    // Fill the content cache here: the session manager builds the plan under the lock every other player's requests need.
+                    source.LoadContent(channel, config);
+                    contentMs = timer.ElapsedMilliseconds;
+                }
                 status = LiveTvHlsSessionManager.Instance.GetOrStart(
                     channel.Id,
                     () => LiveTvScheduleSource.IsSyntheticChannel(channel.Id)
@@ -187,7 +197,13 @@ namespace RightBack.Emby.Api
                     return Error("Could not start the HLS stream.", 500);
             }
 
+            long startedMs = timer.ElapsedMilliseconds;
             var text = WaitForPlaylist(session, mark);
+            if (cold)
+            {
+                log?.Info("livetv-hls", "Cold start on " + channel.Id + ": " + (text == null ? "no playlist" : "first playlist") + " after " + timer.ElapsedMilliseconds
+                    + " ms (library " + contentMs + ", schedule and session " + (startedMs - contentMs) + ", encoding " + (timer.ElapsedMilliseconds - startedMs) + ")");
+            }
             if (text == null)
             {
                 return Error("The stream is still starting. Try again.", 503);

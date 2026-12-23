@@ -295,7 +295,7 @@ namespace RightBack.Emby.Api
                     {
                         items = source.LoadContent(c, config);
                         dto.ProgramCount = items.Count;
-                        schedule = scheduler.BuildSchedule(c, items, now, now.AddHours(6));
+                        schedule = scheduler.BuildGuide(c, items, now, now.AddHours(6));
                     }
                     int idx = schedule.FindIndex(p => p.StartUtc <= now && now < p.EndUtc);
                     if (idx >= 0)
@@ -358,25 +358,11 @@ namespace RightBack.Emby.Api
                 return Disabled();
             }
             var source = new LiveTvScheduleSource(_libraryManager, _itemRepository);
-            var scheduler = source.CreateScheduler();
             var channels = LiveTvScheduleSource.ChannelsWithSynthetic(config);
             var now = DateTime.UtcNow;
-            var map = new Dictionary<string, List<BroadcastProgram>>(StringComparer.Ordinal);
-            foreach (var c in channels)
-            {
-                if (!c.Enabled) continue;
-                try
-                {
-                    map[c.Id] = LiveTvScheduleSource.IsSyntheticChannel(c.Id)
-                        ? LiveTvScheduleSource.BuildSyntheticGuidePrograms(c, now, now.AddHours(24))
-                        : scheduler.BuildSchedule(c, source.LoadContent(c, config), now, now.AddHours(24));
-                }
-                catch (Exception ex)
-                {
-                    Plugin.Instance?.DebugLog.Warn("livetv", "Guide failed for " + c.Id + ": " + ex.Message);
-                    map[c.Id] = new List<BroadcastProgram>();
-                }
-            }
+            var until = now.AddHours(LiveTvScheduleSource.GuideHours);
+            var map = source.BuildGuidePrograms(channels, config, now, until);
+            EmbyGuideSync.NoteGuideServed(channels, map, now, until);
             return new StreamingHttpResult(XmltvGuideBuilder.Build(channels, map, new XmltvGuideOptions { BaseUrl = BaseUrl() }), "application/xml; charset=utf-8");
         }
 
