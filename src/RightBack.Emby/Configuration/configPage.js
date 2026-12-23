@@ -1112,6 +1112,8 @@ define(['loading'], function (loading) {
         page.querySelector('#txtFillerConvertMaxItemsPerRun').value = config.FillerConvertMaxItemsPerRun;
         page.querySelector('#chkFillerConvertUseHardwareAccel').checked = config.FillerConvertUseHardwareAccel !== false;
         page.querySelector('#chkEnableFillerLoudnessNormalization').checked = config.EnableFillerLoudnessNormalization !== false;
+        page.querySelector('#selFillerLevelingMode').value = config.FillerLevelingMode || 'cap';
+        page.querySelector('#txtFillerMaxJumpDb').value = config.FillerMaxJumpDb !== undefined ? config.FillerMaxJumpDb : 6;
         page.querySelector('#txtFillerTargetLufs').value = config.FillerTargetLufs !== undefined ? config.FillerTargetLufs : -16;
         page.querySelector('#txtFillerVolumeDb').value = config.FillerVolumeDb !== undefined ? config.FillerVolumeDb : -2;
         page.querySelector('#chkFillerConvertNormalizeAudio').checked = config.FillerConvertNormalizeAudio !== false;
@@ -1142,6 +1144,13 @@ define(['loading'], function (loading) {
         page.querySelector('#selFillerConvertProfile').value = config.FillerConvertProfile || 'UniversalMp4';
         page.querySelector('#txtFillerConvertHour').value = config.FillerConvertHour;
         page.querySelector('#txtFillerQuarantineFolder').value = config.FillerQuarantineFolder || '';
+        page.querySelector('#chkEnableFillerCardCheck').checked = !!config.EnableFillerCardCheck;
+        page.querySelector('#chkEnableFillerPromoTagging').checked = !!config.EnableFillerPromoTagging;
+        page.querySelector('#chkEnableFillerLoudnessScan').checked = !!config.EnableFillerLoudnessScan;
+        page.querySelector('#txtFillerJobsMaxClipsPerNight').value = config.FillerJobsMaxClipsPerNight !== undefined ? config.FillerJobsMaxClipsPerNight : 300;
+        page.querySelector('#txtFillerJobsPauseSeconds').value = config.FillerJobsPauseSeconds !== undefined ? config.FillerJobsPauseSeconds : 2;
+        page.querySelector('#txtFillerJobsHour').value = config.FillerJobsHour !== undefined ? config.FillerJobsHour : 1;
+        page.querySelector('#txtFillerJobsStopHour').value = config.FillerJobsStopHour !== undefined ? config.FillerJobsStopHour : 7;
         page.querySelector('#txtFfprobePath').value = config.FfprobePath || '';
         page.querySelector('#chkEnableLiveTvChannels').checked = config.EnableLiveTvChannels !== false;
         page.querySelector('#chkLiveTvGuideAutoRefresh').checked = config.LiveTvGuideAutoRefresh !== false;
@@ -1364,6 +1373,8 @@ define(['loading'], function (loading) {
                 config.FillerQuarantineCorruptFiles = page.querySelector('#chkFillerQuarantineCorruptFiles').checked;
                 config.FillerConvertUseHardwareAccel = page.querySelector('#chkFillerConvertUseHardwareAccel').checked;
                 config.EnableFillerLoudnessNormalization = page.querySelector('#chkEnableFillerLoudnessNormalization').checked;
+                config.FillerLevelingMode = page.querySelector('#selFillerLevelingMode').value || 'cap';
+                config.FillerMaxJumpDb = Math.max(0, Math.min(20, num(page, '#txtFillerMaxJumpDb', 6)));
                 config.FillerTargetLufs = Math.max(-30, Math.min(-10, num(page, '#txtFillerTargetLufs', -16)));
                 config.FillerVolumeDb = Math.max(-12, Math.min(6, num(page, '#txtFillerVolumeDb', -2)));
                 config.FillerConvertNormalizeAudio = page.querySelector('#chkFillerConvertNormalizeAudio').checked;
@@ -1385,6 +1396,13 @@ define(['loading'], function (loading) {
                 config.FillerConvertProfile = page.querySelector('#selFillerConvertProfile').value || 'UniversalMp4';
                 config.FillerConvertHour = Math.max(0, Math.min(23, Math.round(num(page, '#txtFillerConvertHour', config.FillerConvertHour))));
                 config.FillerQuarantineFolder = page.querySelector('#txtFillerQuarantineFolder').value;
+                config.EnableFillerCardCheck = page.querySelector('#chkEnableFillerCardCheck').checked;
+                config.EnableFillerPromoTagging = page.querySelector('#chkEnableFillerPromoTagging').checked;
+                config.EnableFillerLoudnessScan = page.querySelector('#chkEnableFillerLoudnessScan').checked;
+                config.FillerJobsMaxClipsPerNight = Math.max(1, Math.min(5000, Math.round(num(page, '#txtFillerJobsMaxClipsPerNight', 300))));
+                config.FillerJobsPauseSeconds = Math.max(0, Math.min(60, Math.round(num(page, '#txtFillerJobsPauseSeconds', 2))));
+                config.FillerJobsHour = Math.max(0, Math.min(23, Math.round(num(page, '#txtFillerJobsHour', 1))));
+                config.FillerJobsStopHour = Math.max(0, Math.min(23, Math.round(num(page, '#txtFillerJobsStopHour', 7))));
                 config.FfprobePath = page.querySelector('#txtFfprobePath').value;
                 config.EnableLiveTvChannels = page.querySelector('#chkEnableLiveTvChannels').checked;
                 config.LiveTvGuideAutoRefresh = page.querySelector('#chkLiveTvGuideAutoRefresh').checked;

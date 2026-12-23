@@ -291,8 +291,29 @@ namespace RightBack.Emby
 
         // ---- v1.8.0: Filler loudness control ----
 
-        /// <summary>v1.8.0: apply EBU R128 loudness normalization (loudnorm) to Live TV filler segments (commercials, bumpers, idents, sign-offs). Default true.</summary>
+        /// <summary>v1.8.0: level the audio of Live TV filler segments (commercials, bumpers, idents, sign-offs) as FillerLevelingMode says. Default true.</summary>
         public bool EnableFillerLoudnessNormalization { get; set; } = true;
+
+        private string _fillerLevelingMode = "cap";
+
+        /// <summary>
+        /// "cap" (default): clips keep their own loudness and only steps larger than FillerMaxJumpDb are reduced.
+        /// "match": every clip is brought to FillerTargetLufs.
+        /// </summary>
+        public string FillerLevelingMode
+        {
+            get { return _fillerLevelingMode; }
+            set { _fillerLevelingMode = RightBack.Core.LiveTv.FillerLoudnessFilter.FormatMode(RightBack.Core.LiveTv.FillerLoudnessFilter.ParseMode(value)); }
+        }
+
+        private double _fillerMaxJumpDb = RightBack.Core.LiveTv.FillerLoudnessSettings.DefaultMaxJumpDb;
+
+        /// <summary>Largest loudness step in dB between a show and a filler clip, or between two clips, in "cap" mode. Clamped to 0..20 (default 6).</summary>
+        public double FillerMaxJumpDb
+        {
+            get { return _fillerMaxJumpDb; }
+            set { _fillerMaxJumpDb = RightBack.Core.LiveTv.FillerLoudnessFilter.ClampMaxJumpDb(value); }
+        }
 
         private double _fillerTargetLufs = RightBack.Core.LiveTv.FillerLoudnessSettings.DefaultTargetLufs;
 
@@ -321,10 +342,59 @@ namespace RightBack.Emby
             return new RightBack.Core.LiveTv.FillerLoudnessSettings
             {
                 EnableFillerLoudnessNormalization = EnableFillerLoudnessNormalization,
+                LevelingMode = RightBack.Core.LiveTv.FillerLoudnessFilter.ParseMode(FillerLevelingMode),
+                FillerMaxJumpDb = FillerMaxJumpDb,
                 FillerTargetLufs = FillerTargetLufs,
                 FillerVolumeDb = FillerVolumeDb,
                 FillerConvertNormalizeAudio = FillerConvertNormalizeAudio
             };
+        }
+
+        // ---- Overnight filler checks: title cards, show promos, loudness ----
+
+        /// <summary>Find filler clips with a still Periscope Film title card at the start or end and tag them. Nothing else is changed. Default false (opt-in).</summary>
+        public bool EnableFillerCardCheck { get; set; } = false;
+
+        /// <summary>Find promos for one show or movie and tag them promo-for:&lt;title&gt;. Default false (opt-in).</summary>
+        public bool EnableFillerPromoTagging { get; set; } = false;
+
+        /// <summary>Measure filler clips ahead of time for the "cap" leveling mode. Default false (opt-in).</summary>
+        public bool EnableFillerLoudnessScan { get; set; } = false;
+
+        private int _fillerJobsHour = 1;
+
+        /// <summary>Hour (0-23, server local time) the three filler checks start. Used only when Emby first registers the tasks.</summary>
+        public int FillerJobsHour
+        {
+            get { return _fillerJobsHour; }
+            set { _fillerJobsHour = Math.Max(0, Math.Min(23, value)); }
+        }
+
+        private int _fillerJobsStopHour = 7;
+
+        /// <summary>No new clip is started after this hour (0-23).</summary>
+        public int FillerJobsStopHour
+        {
+            get { return _fillerJobsStopHour; }
+            set { _fillerJobsStopHour = Math.Max(0, Math.Min(23, value)); }
+        }
+
+        private int _fillerJobsMaxClipsPerNight = 300;
+
+        /// <summary>Limit for each of the three checks. Clamped to 1-5000.</summary>
+        public int FillerJobsMaxClipsPerNight
+        {
+            get { return _fillerJobsMaxClipsPerNight; }
+            set { _fillerJobsMaxClipsPerNight = Math.Max(1, Math.Min(5000, value)); }
+        }
+
+        private int _fillerJobsPauseSeconds = 2;
+
+        /// <summary>Rest for the disk after every clip. Clamped to 0-60.</summary>
+        public int FillerJobsPauseSeconds
+        {
+            get { return _fillerJobsPauseSeconds; }
+            set { _fillerJobsPauseSeconds = Math.Max(0, Math.Min(60, value)); }
         }
 
         // ---- v1.5 programming: marathons, clock-aligned break pacing, filler cooldown, break fallback, holidays ----

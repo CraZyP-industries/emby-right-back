@@ -101,6 +101,38 @@ namespace RightBack.Emby
         /// <summary>Held by the filler converter (task or endpoint). It also takes ScanLock, so converting never overlaps break scanning.</summary>
         public static readonly SemaphoreSlim ConvertLock = new SemaphoreSlim(1, 1);
 
+        /// <summary>Held by the overnight filler checks (cards, promos, loudness), so only one of them runs at a time.</summary>
+        public static readonly SemaphoreSlim FillerJobsLock = new SemaphoreSlim(1, 1);
+
+        private readonly object _fillerLoudnessSync = new object();
+        private FillerJobLedger _fillerLoudness;
+
+        public string FillerLoudnessPath => string.IsNullOrEmpty(DataFolderPath) ? null : Path.Combine(DataFolderPath, "filler-loudness.json");
+
+        /// <summary>Loudness measured overnight. Shared by the task that writes it and the streams that read it.</summary>
+        public FillerJobLedger FillerLoudness
+        {
+            get
+            {
+                lock (_fillerLoudnessSync)
+                {
+                    if (_fillerLoudness == null)
+                    {
+                        try
+                        {
+                            _fillerLoudness = FillerJobLedger.Load(FillerLoudnessPath);
+                        }
+                        catch (Exception ex)
+                        {
+                            DebugLog?.Warn("filler-jobs", "Could not read the stored loudness, clips are measured again: " + ex.Message);
+                            _fillerLoudness = new FillerJobLedger();
+                        }
+                    }
+                    return _fillerLoudness;
+                }
+            }
+        }
+
         /// <summary>Summary of the last filler audit/convert run.</summary>
         public string LastFillerConvertSummary { get; set; }
 
