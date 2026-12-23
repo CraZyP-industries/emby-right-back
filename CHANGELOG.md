@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Softer joins between filler clips.** In Live TV streams each filler clip fades its audio and picture in and out over 0.2 seconds (6 frames at 30 fps), so a join dips briefly to black and silence instead of cutting. Next to a show only the filler side fades. Repeats of the off-air loop clip do not dip. Filler files are not changed.
+- **Limit on loudness jumps.** New `FillerLevelingMode` (default `cap`) and `FillerMaxJumpDb` (default `6`, clamped `0..20`). Clips keep their own loudness, so a commercial can be louder than the show. Only a step larger than the limit, from the show or from the clip before, is reduced to it. Clips and the last minute of the show are measured in the background before they air. `FillerLevelingMode = match` keeps the earlier behavior of one loudness for every clip.
+
+### Changed
+- `EnableFillerLoudnessNormalization` now turns either kind of leveling on or off. `FillerTargetLufs` sets the level in `match` mode; in `cap` mode it is only used when the show's loudness is not known.
+
+### Fixed
+- **Corrupt-packet marks at joins.** MPEG-TS continuity counters no longer restart at every segment, which made readers mark the last picture before each join as corrupt.
+
 ## 1.11.0
 
 ### Added

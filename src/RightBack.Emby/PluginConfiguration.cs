@@ -291,8 +291,29 @@ namespace RightBack.Emby
 
         // ---- v1.8.0: Filler loudness control ----
 
-        /// <summary>v1.8.0: apply EBU R128 loudness normalization (loudnorm) to Live TV filler segments (commercials, bumpers, idents, sign-offs). Default true.</summary>
+        /// <summary>v1.8.0: level the audio of Live TV filler segments (commercials, bumpers, idents, sign-offs) as FillerLevelingMode says. Default true.</summary>
         public bool EnableFillerLoudnessNormalization { get; set; } = true;
+
+        private string _fillerLevelingMode = "cap";
+
+        /// <summary>
+        /// "cap" (default): clips keep their own loudness and only steps larger than FillerMaxJumpDb are reduced.
+        /// "match": every clip is brought to FillerTargetLufs.
+        /// </summary>
+        public string FillerLevelingMode
+        {
+            get { return _fillerLevelingMode; }
+            set { _fillerLevelingMode = RightBack.Core.LiveTv.FillerLoudnessFilter.FormatMode(RightBack.Core.LiveTv.FillerLoudnessFilter.ParseMode(value)); }
+        }
+
+        private double _fillerMaxJumpDb = RightBack.Core.LiveTv.FillerLoudnessSettings.DefaultMaxJumpDb;
+
+        /// <summary>Largest loudness step in dB between a show and a filler clip, or between two clips, in "cap" mode. Clamped to 0..20 (default 6).</summary>
+        public double FillerMaxJumpDb
+        {
+            get { return _fillerMaxJumpDb; }
+            set { _fillerMaxJumpDb = RightBack.Core.LiveTv.FillerLoudnessFilter.ClampMaxJumpDb(value); }
+        }
 
         private double _fillerTargetLufs = RightBack.Core.LiveTv.FillerLoudnessSettings.DefaultTargetLufs;
 
@@ -321,6 +342,8 @@ namespace RightBack.Emby
             return new RightBack.Core.LiveTv.FillerLoudnessSettings
             {
                 EnableFillerLoudnessNormalization = EnableFillerLoudnessNormalization,
+                LevelingMode = RightBack.Core.LiveTv.FillerLoudnessFilter.ParseMode(FillerLevelingMode),
+                FillerMaxJumpDb = FillerMaxJumpDb,
                 FillerTargetLufs = FillerTargetLufs,
                 FillerVolumeDb = FillerVolumeDb,
                 FillerConvertNormalizeAudio = FillerConvertNormalizeAudio

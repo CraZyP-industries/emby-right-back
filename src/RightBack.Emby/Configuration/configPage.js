@@ -1100,6 +1100,8 @@ define(['loading'], function (loading) {
         page.querySelector('#txtFillerConvertMaxItemsPerRun').value = config.FillerConvertMaxItemsPerRun;
         page.querySelector('#chkFillerConvertUseHardwareAccel').checked = config.FillerConvertUseHardwareAccel !== false;
         page.querySelector('#chkEnableFillerLoudnessNormalization').checked = config.EnableFillerLoudnessNormalization !== false;
+        page.querySelector('#selFillerLevelingMode').value = config.FillerLevelingMode || 'cap';
+        page.querySelector('#txtFillerMaxJumpDb').value = config.FillerMaxJumpDb !== undefined ? config.FillerMaxJumpDb : 6;
         page.querySelector('#txtFillerTargetLufs').value = config.FillerTargetLufs !== undefined ? config.FillerTargetLufs : -16;
         page.querySelector('#txtFillerVolumeDb').value = config.FillerVolumeDb !== undefined ? config.FillerVolumeDb : -2;
         page.querySelector('#chkFillerConvertNormalizeAudio').checked = config.FillerConvertNormalizeAudio !== false;
@@ -1337,6 +1339,8 @@ define(['loading'], function (loading) {
                 config.FillerQuarantineCorruptFiles = page.querySelector('#chkFillerQuarantineCorruptFiles').checked;
                 config.FillerConvertUseHardwareAccel = page.querySelector('#chkFillerConvertUseHardwareAccel').checked;
                 config.EnableFillerLoudnessNormalization = page.querySelector('#chkEnableFillerLoudnessNormalization').checked;
+                config.FillerLevelingMode = page.querySelector('#selFillerLevelingMode').value || 'cap';
+                config.FillerMaxJumpDb = Math.max(0, Math.min(20, num(page, '#txtFillerMaxJumpDb', 6)));
                 config.FillerTargetLufs = Math.max(-30, Math.min(-10, num(page, '#txtFillerTargetLufs', -16)));
                 config.FillerVolumeDb = Math.max(-12, Math.min(6, num(page, '#txtFillerVolumeDb', -2)));
                 config.FillerConvertNormalizeAudio = page.querySelector('#chkFillerConvertNormalizeAudio').checked;
