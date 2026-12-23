@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 
 namespace RightBack.Core.LiveTv
 {
@@ -17,20 +18,30 @@ namespace RightBack.Core.LiveTv
             public readonly object Sync = new object();
             public List<LiveTvContentItem> Items;
             public DateTime LoadedUtc;
+            public bool Refreshing;
         }
 
         private readonly object _mapSync = new object();
         private readonly Dictionary<string, Entry> _entries = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
         private readonly Func<DateTime> _clock;
+        private readonly Action<Action> _runInBackground;
 
-        public ChannelContentCache(TimeSpan? ttl = null, Func<DateTime> clock = null)
+        public ChannelContentCache(TimeSpan? ttl = null, Func<DateTime> clock = null, TimeSpan? staleWindow = null, Action<Action> runInBackground = null)
         {
+            StaleWindow = staleWindow ?? TimeSpan.Zero;
+            _runInBackground = runInBackground ?? (work => Task.Run(work));
             Ttl = ttl ?? TimeSpan.FromSeconds(DefaultTtlSeconds);
             _clock = clock ?? (() => DateTime.UtcNow);
         }
 
         /// <summary>How long a loaded list stays fresh.</summary>
         public TimeSpan Ttl { get; set; }
+
+        /// <summary>
+        /// How long after the TTL an expired list may still be returned at once while one background load replaces it,
+        /// so a tune never waits for the library query. Zero (the default) always reloads before answering.
+        /// </summary>
+        public TimeSpan StaleWindow { get; set; }
 
         /// <summary>Number of cached channels (fresh or stale).</summary>
         public int Count
@@ -48,7 +59,10 @@ namespace RightBack.Core.LiveTv
         /// Returns a copy of the cached list when it is fresh, otherwise runs the loader and caches its result.
         /// Callers that tune the same channel at the same moment share one load.
         /// </summary>
-        public List<LiveTvContentItem> GetOrLoad(string key, Func<List<LiveTvContentItem>> loader)
+        /// <param name="key">Cache key of the channel and its content settings.</param>
+        /// <param name="loader">Runs the library query.</param>
+        /// <param name="allowStale">False to never return an expired list, whatever <see cref="StaleWindow"/> says.</param>
+        public List<LiveTvContentItem> GetOrLoad(string key, Func<List<LiveTvContentItem>> loader, bool allowStale = true)
         {
             if (loader == null)
             {
@@ -72,14 +86,49 @@ namespace RightBack.Core.LiveTv
             lock (entry.Sync)
             {
                 var now = _clock();
-                if (entry.Items != null && now >= entry.LoadedUtc && now - entry.LoadedUtc < Ttl)
+                if (entry.Items != null && now >= entry.LoadedUtc)
                 {
-                    return new List<LiveTvContentItem>(entry.Items);
+                    var age = now - entry.LoadedUtc;
+                    if (age < Ttl)
+                    {
+                        return new List<LiveTvContentItem>(entry.Items);
+                    }
+                    if (allowStale && age < Ttl + StaleWindow)
+                    {
+                        if (!entry.Refreshing)
+                        {
+                            entry.Refreshing = true;
+                            _runInBackground(() => Refresh(entry, loader));
+                        }
+                        return new List<LiveTvContentItem>(entry.Items);
+                    }
                 }
                 var loaded = loader() ?? new List<LiveTvContentItem>();
                 entry.Items = new List<LiveTvContentItem>(loaded);
                 entry.LoadedUtc = _clock();
                 return loaded;
+            }
+        }
+
+        private void Refresh(Entry entry, Func<List<LiveTvContentItem>> loader)
+        {
+            List<LiveTvContentItem> loaded = null;
+            try
+            {
+                loaded = loader() ?? new List<LiveTvContentItem>();
+            }
+            catch (Exception)
+            {
+                // Keep the old list. The next caller tries again, and once the stale window ends it sees the error itself.
+            }
+            lock (entry.Sync)
+            {
+                if (loaded != null)
+                {
+                    entry.Items = loaded;
+                    entry.LoadedUtc = _clock();
+                }
+                entry.Refreshing = false;
             }
         }
 

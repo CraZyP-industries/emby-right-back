@@ -184,14 +184,17 @@ namespace RightBack.Emby.LiveTv
         }
 
         /// <summary>Shared 60-second per-channel content cache (setting: LiveTvContentCacheSeconds).</summary>
-        public static readonly ChannelContentCache ContentCache = new ChannelContentCache();
+        public static readonly ChannelContentCache ContentCache = new ChannelContentCache(staleWindow: TimeSpan.FromMinutes(10));
 
-        public List<LiveTvContentItem> LoadContent(VirtualChannelDefinition channel, PluginConfiguration config)
+        /// <param name="channel">The virtual channel.</param>
+        /// <param name="config">Plugin settings.</param>
+        /// <param name="allowStale">False (guide exports) to wait for a reload when the cached list has expired.</param>
+        public List<LiveTvContentItem> LoadContent(VirtualChannelDefinition channel, PluginConfiguration config, bool allowStale = true)
         {
             ContentCache.Ttl = TimeSpan.FromSeconds(config?.LiveTvContentCacheSeconds ?? ChannelContentCache.DefaultTtlSeconds);
             var prefix = string.IsNullOrWhiteSpace(config?.BreakChapterLabel) ? BreakMark.DefaultLabel : config.BreakChapterLabel;
             var key = channel.Id + "|" + (channel.NeedsEpisodes ? "E" : "") + (channel.NeedsMovies ? "M" : "") + "|" + prefix + "|" + ChannelContentFilter.Signature(channel) + "|" + DaypartMatcher.Signature(channel);
-            return ContentCache.GetOrLoad(key, () => LoadContentFiltered(channel, config));
+            return ContentCache.GetOrLoad(key, () => LoadContentFiltered(channel, config), allowStale);
         }
 
         /// <summary>

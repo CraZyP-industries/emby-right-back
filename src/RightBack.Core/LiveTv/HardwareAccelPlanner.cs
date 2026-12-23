@@ -311,13 +311,16 @@ namespace RightBack.Core.LiveTv
     /// </summary>
     public sealed class HardwareAccelProbe
     {
-        public static readonly HardwareAccelProbe Shared = new HardwareAccelProbe();
+        public static readonly HardwareAccelProbe Shared = new HardwareAccelProbe(staleWindow: TimeSpan.FromHours(24));
 
         private readonly Func<string, bool> _fileExists;
         private readonly Func<string, string> _runFfmpegEncoders;
         private readonly Func<bool> _checkNvidiaSmi;
         private readonly Func<DateTime> _clock;
         private readonly TimeSpan _cacheTtl;
+        private readonly TimeSpan _staleWindow;
+        private readonly Action<Action> _runInBackground;
+        private readonly HashSet<string> _refreshing = new HashSet<string>(StringComparer.Ordinal);
 
         private readonly object _sync = new object();
         private readonly Dictionary<string, HardwareAccelCapabilities> _cache = new Dictionary<string, HardwareAccelCapabilities>(StringComparer.Ordinal);
@@ -327,8 +330,12 @@ namespace RightBack.Core.LiveTv
             Func<string, string> runFfmpegEncoders = null,
             Func<bool> checkNvidiaSmi = null,
             Func<DateTime> clock = null,
-            TimeSpan? cacheTtl = null)
+            TimeSpan? cacheTtl = null,
+            TimeSpan? staleWindow = null,
+            Action<Action> runInBackground = null)
         {
+            _staleWindow = staleWindow ?? TimeSpan.Zero;
+            _runInBackground = runInBackground ?? (work => System.Threading.Tasks.Task.Run(work));
             _fileExists = fileExists ?? DefaultFileExists;
             _runFfmpegEncoders = runFfmpegEncoders ?? DefaultRunFfmpegEncoders;
             _checkNvidiaSmi = checkNvidiaSmi ?? DefaultCheckNvidiaSmi;
@@ -336,6 +343,10 @@ namespace RightBack.Core.LiveTv
             _cacheTtl = cacheTtl ?? TimeSpan.FromMinutes(5);
         }
 
+        /// <summary>
+        /// Cached capabilities. An expired result is still returned at once for the stale window (24 hours on <see cref="Shared"/>)
+        /// while one background probe replaces it, so a channel start never waits for ffmpeg -encoders or nvidia-smi.
+        /// </summary>
         public HardwareAccelCapabilities Probe(string ffmpegPath, string vaapiDevicePath = null, bool forceRefresh = false)
         {
             var normalizedDevice = HardwareAccelPlanner.NormalizeVaapiDevicePath(vaapiDevicePath);
@@ -347,9 +358,34 @@ namespace RightBack.Core.LiveTv
                 lock (_sync)
                 {
                     HardwareAccelCapabilities cached;
-                    if (_cache.TryGetValue(key, out cached) && (now - cached.ProbedAtUtc) < _cacheTtl)
+                    if (_cache.TryGetValue(key, out cached))
                     {
-                        return cached;
+                        var age = now - cached.ProbedAtUtc;
+                        if (age < _cacheTtl)
+                        {
+                            return cached;
+                        }
+                        if (age < _cacheTtl + _staleWindow)
+                        {
+                            if (_refreshing.Add(key))
+                            {
+                                _runInBackground(() =>
+                                {
+                                    try
+                                    {
+                                        Probe(ffmpegPath, vaapiDevicePath, true);
+                                    }
+                                    finally
+                                    {
+                                        lock (_sync)
+                                        {
+                                            _refreshing.Remove(key);
+                                        }
+                                    }
+                                });
+                            }
+                            return cached;
+                        }
                     }
                 }
             }
