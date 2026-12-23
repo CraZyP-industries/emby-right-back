@@ -154,6 +154,16 @@ namespace RightBack.Emby.LiveTv
             }
         }
 
+        /// <summary>True when the channel already has a live session, so a request will not start one.</summary>
+        public bool IsRunning(string channelId, LiveTvStreamProfile profile)
+        {
+            lock (_sync)
+            {
+                LiveTvHlsSession s;
+                return _sessions.TryGetValue(SessionKey(channelId, profile), out s) && s.IsAlive;
+            }
+        }
+
         /// <summary>
         /// One session per channel and output profile (v1.7.0): the default profile keeps the plain channel id, other profiles
         /// (crt, hd-crt) add "|profile", so a CRT viewer and an Apple TV viewer never share one encode.

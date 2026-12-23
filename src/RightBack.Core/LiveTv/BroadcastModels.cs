@@ -205,6 +205,17 @@ namespace RightBack.Core.LiveTv
         public double TotalDurationSeconds { get; set; }
 
         public List<BroadcastSegment> Segments { get; set; } = new List<BroadcastSegment>();
+
+        /// <summary>The act slice or filler clip on the air at a UTC instant, or null when the program is not on then.</summary>
+        public BroadcastSegment SegmentAt(DateTime utc)
+        {
+            double into = (utc - StartUtc).TotalSeconds;
+            if (into < 0 || utc >= EndUtc)
+            {
+                return null;
+            }
+            return Segments.FindLast(s => s.ChannelStartOffsetSeconds <= into + 1e-6);
+        }
     }
 
     /// <summary>What to play when tuning in at a given time.</summary>

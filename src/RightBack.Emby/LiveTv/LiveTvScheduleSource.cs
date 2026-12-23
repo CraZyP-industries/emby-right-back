@@ -48,6 +48,35 @@ namespace RightBack.Emby.LiveTv
             return list;
         }
 
+        /// <summary>
+        /// Hours of listings in the XMLTV guides. Emby imports the guide once a day by default, so a single day would leave the end of its
+        /// listings empty before the next import.
+        /// </summary>
+        public const int GuideHours = 48;
+
+        /// <summary>Listings of every enabled channel, by channel id. A channel that fails gets an empty list, so it never breaks the others.</summary>
+        public Dictionary<string, List<BroadcastProgram>> BuildGuidePrograms(IEnumerable<VirtualChannelDefinition> channels, PluginConfiguration config, DateTime fromUtc, DateTime toUtc)
+        {
+            var scheduler = CreateScheduler();
+            var map = new Dictionary<string, List<BroadcastProgram>>(StringComparer.Ordinal);
+            foreach (var c in channels)
+            {
+                if (!c.Enabled) continue;
+                try
+                {
+                    map[c.Id] = IsSyntheticChannel(c.Id)
+                        ? BuildSyntheticGuidePrograms(c, fromUtc, toUtc)
+                        : scheduler.BuildGuide(c, LoadContent(c, config, allowStale: false), fromUtc, toUtc);
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Instance?.DebugLog.Warn("livetv", "Guide failed for " + c.Id + ": " + ex.Message);
+                    map[c.Id] = new List<BroadcastProgram>();
+                }
+            }
+            return map;
+        }
+
         public static bool IsSyntheticChannel(string channelId)
         {
             return string.Equals(channelId, TvGuideChannelBuilder.ChannelId, StringComparison.OrdinalIgnoreCase)
@@ -155,7 +184,7 @@ namespace RightBack.Emby.LiveTv
                 try
                 {
                     var items = LoadContent(c, config);
-                    var sched = scheduler.BuildSchedule(c, items, utcNow, utcNow.AddHours(3));
+                    var sched = scheduler.BuildGuide(c, items, utcNow, utcNow.AddHours(3));
                     int idx = sched.FindIndex(p => p.StartUtc <= utcNow && utcNow < p.EndUtc);
                     if (idx >= 0)
                     {
@@ -184,14 +213,17 @@ namespace RightBack.Emby.LiveTv
         }
 
         /// <summary>Shared 60-second per-channel content cache (setting: LiveTvContentCacheSeconds).</summary>
-        public static readonly ChannelContentCache ContentCache = new ChannelContentCache();
+        public static readonly ChannelContentCache ContentCache = new ChannelContentCache(staleWindow: TimeSpan.FromMinutes(10));
 
-        public List<LiveTvContentItem> LoadContent(VirtualChannelDefinition channel, PluginConfiguration config)
+        /// <param name="channel">The virtual channel.</param>
+        /// <param name="config">Plugin settings.</param>
+        /// <param name="allowStale">False (guide exports) to wait for a reload when the cached list has expired.</param>
+        public List<LiveTvContentItem> LoadContent(VirtualChannelDefinition channel, PluginConfiguration config, bool allowStale = true)
         {
             ContentCache.Ttl = TimeSpan.FromSeconds(config?.LiveTvContentCacheSeconds ?? ChannelContentCache.DefaultTtlSeconds);
             var prefix = string.IsNullOrWhiteSpace(config?.BreakChapterLabel) ? BreakMark.DefaultLabel : config.BreakChapterLabel;
             var key = channel.Id + "|" + (channel.NeedsEpisodes ? "E" : "") + (channel.NeedsMovies ? "M" : "") + "|" + prefix + "|" + ChannelContentFilter.Signature(channel) + "|" + DaypartMatcher.Signature(channel);
-            return ContentCache.GetOrLoad(key, () => LoadContentFiltered(channel, config));
+            return ContentCache.GetOrLoad(key, () => LoadContentFiltered(channel, config), allowStale);
         }
 
         /// <summary>

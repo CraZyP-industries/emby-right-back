@@ -43,6 +43,9 @@ namespace RightBack.Core.LiveTv
         /// <summary>v1.5: name of the active holiday / seasonal override, otherwise null.</summary>
         public string ActiveHoliday { get; set; }
 
+        /// <summary>Picture shape of the program's own file. Null when unknown or for upstream guide entries.</summary>
+        public PictureFormat Picture { get; set; }
+
         public bool IsMarathon => !string.IsNullOrEmpty(MarathonLabel);
 
         public bool IsMultiPart => !string.IsNullOrEmpty(MultiPartLabel);
@@ -55,6 +58,9 @@ namespace RightBack.Core.LiveTv
 
         /// <summary>v1.6: live break / bumper / countdown state, set for WBRB virtual channels only.</summary>
         public ChannelLiveState Live { get; set; }
+
+        /// <summary>Picture shape of whatever is on the air now: the show, or the commercial or bumper during a break.</summary>
+        public PictureFormat OnAirPicture { get; set; }
     }
 
     /// <summary>

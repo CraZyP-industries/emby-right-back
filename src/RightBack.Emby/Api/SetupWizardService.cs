@@ -221,6 +221,7 @@ namespace RightBack.Emby.Api
             config.HasCompletedSetupWizard = request.MarkCompleted ?? true;
             plugin?.SaveConfiguration();
                 CombinedLiveTvService.ClientCache.InvalidateAll();
+            RightBack.Emby.LiveTv.EmbyGuideSync.SettingsChanged();
             Plugin.Instance?.DebugLog.Info("wizard", "Setup wizard applied: profile=" + rec.DisplayProfile + ", zip=" + (rec.ZipCode ?? "") + ", added=" + addedCount + ", total=" + merged.Count);
 
             return new SetupWizardApplyResultDto

@@ -27,6 +27,11 @@ namespace RightBack.Emby.Tasks
     /// </summary>
     public sealed class OvernightBreakScanTask : IScheduledTask
     {
+        private static volatile bool _isRunning;
+
+        /// <summary>True while a scan runs. It can save break marks for hours, so the guide sync refreshes less often meanwhile.</summary>
+        internal static bool IsRunning => _isRunning;
+
         private readonly ILibraryManager _libraryManager;
         private readonly IItemRepository _itemRepository;
         private readonly IMediaEncoder _mediaEncoder;
@@ -72,11 +77,14 @@ namespace RightBack.Emby.Tasks
             await Plugin.ScanLock.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
+                _isRunning = true;
                 await ExecuteCore(cancellationToken, progress).ConfigureAwait(false);
             }
             finally
             {
+                _isRunning = false;
                 Plugin.ScanLock.Release();
+                LiveTv.EmbyGuideSync.BreakMarksChanged();
             }
         }
 
@@ -230,14 +238,6 @@ namespace RightBack.Emby.Tasks
                         continue;
                     }
 
-                    if (config.SkipItemsWithRealChapters && planner.HasRealChapters(chapters))
-                    {
-                        entry.Action = "Skipped: has real chapters";
-                        log.Debug("scan", entry.Action, itemId);
-                        report.Items.Add(entry);
-                        continue;
-                    }
-
                     analyzed++;
                     var timeout = TimeSpan.FromMinutes(Math.Max(1, config.PerItemTimeoutMinutes));
                     var analysis = await prober.AnalyzeAsync(item.Path, detection, entry.DurationSeconds > 0 ? entry.DurationSeconds : (double?)null, timeout, cancellationToken).ConfigureAwait(false);
@@ -278,7 +278,7 @@ namespace RightBack.Emby.Tasks
                     else
                     {
                         var result = coordinator.Apply(itemId, breaks, cancellationToken);
-                        entry.Action = "Wrote " + breaks.Count + " break mark(s)" + (result.SnapshotCreated ? " (original chapters snapshotted)" : string.Empty);
+                        entry.Action = "Wrote " + breaks.Count + " break mark(s)" + (planner.HasRealChapters(chapters) ? ", kept the existing chapters" : string.Empty) + (result.SnapshotCreated ? " (original chapters snapshotted)" : string.Empty);
                         if (result.SnapshotCreated)
                         {
                             log.Info("snapshot", "Saved original chapters before first write", itemId);

@@ -347,6 +347,17 @@ namespace RightBack.Core.Chapters
             return new ChapterWriteResult { Outcome = ChapterWriteOutcome.Repaired, Chapters = merged };
         }
 
+        /// <summary>A break can share its time with a disc chapter, so time alone does not give a stable order.</summary>
+        private static int ByTimeKindName(ChapterEntry x, ChapterEntry y)
+        {
+            int cmp = x.StartPositionTicks.CompareTo(y.StartPositionTicks);
+            if (cmp == 0)
+            {
+                cmp = ((int)x.MarkerKind).CompareTo((int)y.MarkerKind);
+            }
+            return cmp != 0 ? cmp : string.CompareOrdinal(x.Name, y.Name);
+        }
+
         private static bool SameList(IReadOnlyList<ChapterEntry> a, IReadOnlyList<ChapterEntry> b)
         {
             if (a.Count != b.Count)
@@ -356,8 +367,8 @@ namespace RightBack.Core.Chapters
             // Compare as sets ordered by time; the store returns chapters sorted by time.
             var la = new List<ChapterEntry>(a);
             var lb = new List<ChapterEntry>(b);
-            la.Sort((x, y) => x.StartPositionTicks.CompareTo(y.StartPositionTicks));
-            lb.Sort((x, y) => x.StartPositionTicks.CompareTo(y.StartPositionTicks));
+            la.Sort(ByTimeKindName);
+            lb.Sort(ByTimeKindName);
             for (int i = 0; i < la.Count; i++)
             {
                 if (!la[i].SameMeaningAs(lb[i]))

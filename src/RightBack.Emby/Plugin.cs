@@ -27,6 +27,7 @@ namespace RightBack.Emby
         {
             base.UpdateConfiguration(configuration);
             Api.CombinedLiveTvService.ClientCache.InvalidateAll();
+            LiveTv.EmbyGuideSync.SettingsChanged();
         }
 
         public override string Name => "We'll Be Right Back";

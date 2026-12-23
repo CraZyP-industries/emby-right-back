@@ -92,7 +92,7 @@ namespace RightBack.Emby.Api
             var source = new LiveTvScheduleSource(_libraryManager, _itemRepository);
             var fillerIndex = EmbyFillerIndexService.Instance.GetIndex(_libraryManager, false, false);
             var options = BreakAuditOptions.Default;
-            bool hasFallback = config.UnscannedFallbackBreakIntervalMinutes > 0;
+            var schedulerOptions = LiveTvScheduleSource.BuildOptions(config);
             var inputs = new List<BreakAuditChannelInput>();
 
             foreach (var c in channels)
@@ -143,7 +143,7 @@ namespace RightBack.Emby.Api
                     UnscannedProgramCount = unscanned,
                     LongUnbrokenCount = longUnbroken,
                     LongestUnbrokenMinutes = longestMinutes,
-                    HasFallbackBreaks = hasFallback,
+                    HasFallbackBreaks = schedulerOptions.ResolveFallbackIntervalMinutes(c) > 0,
                     CommercialPoolCount = commercials,
                     BumperPoolCount = bumpers,
                     IdentPoolCount = idents,

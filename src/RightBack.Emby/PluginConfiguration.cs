@@ -58,9 +58,6 @@ namespace RightBack.Emby
         /// <summary>Scan movies.</summary>
         public bool ScanMovies { get; set; } = true;
 
-        /// <summary>Skip items that already have real (non-uniform) chapters.</summary>
-        public bool SkipItemsWithRealChapters { get; set; } = true;
-
         /// <summary>Optional full path to ffmpeg. Blank means use Emby's configured ffmpeg.</summary>
         public string FfmpegPath { get; set; } = string.Empty;
 
@@ -219,6 +216,12 @@ namespace RightBack.Emby
             get { return _liveTvContentCacheSeconds; }
             set { _liveTvContentCacheSeconds = Math.Max(0, Math.Min(600, value)); }
         }
+
+        /// <summary>
+        /// Runs Emby's Refresh Guide task when its imported listings no longer match the live schedule. Does nothing unless an Emby Live TV
+        /// guide provider uses this plugin's XMLTV address. Default true.
+        /// </summary>
+        public bool LiveTvGuideAutoRefresh { get; set; } = true;
 
         private int _liveTvDefaultBreakSeconds = 90;
 

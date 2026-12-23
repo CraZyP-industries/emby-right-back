@@ -38,6 +38,12 @@ namespace RightBack.Core.LiveTv
         /// <summary>Seconds of video that may be sent ahead of the wall clock. The first few seconds go out at once.</summary>
         public const double DefaultBurstSeconds = 4;
 
+        /// <summary>
+        /// The same head start for native HLS sessions. A player needs three 2-second segments before it can start, so the
+        /// burst has to cover those plus the keyframe that closes the third one; otherwise a cold start waits on the wall clock.
+        /// </summary>
+        public const double HlsBurstSeconds = 8;
+
         /// <summary>Keyframe interval in frames (about 1 second at 30 fps).</summary>
         public const int GopFrames = 30;
 
@@ -45,7 +51,11 @@ namespace RightBack.Core.LiveTv
 
         public const int DefaultHlsSegmentSeconds = 2;
 
-        public const int DefaultHlsListSize = 6;
+        /// <summary>
+        /// Segments in the live playlist. The live edge runs up to <see cref="HlsBurstSeconds"/> ahead of the player, so the window is
+        /// long enough to keep at least 8 seconds behind the clock for a player that starts late or stalls.
+        /// </summary>
+        public const int DefaultHlsListSize = 8;
 
         /// <summary>Query value that selects <see cref="LiveTvStreamProfile.CrtNtsc"/>.</summary>
         public const string CrtProfileQueryValue = "crt";
