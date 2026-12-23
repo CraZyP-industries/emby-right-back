@@ -146,5 +146,8 @@ namespace RightBack.Core.Models
 
         /// <summary>v1.5: picking weight for the break planner. 1 (default) = normal; 2 plays about twice as often; 0 or less counts as 1.</summary>
         public double Weight { get; set; } = 1.0;
+
+        /// <summary>Show or movie this clip promotes (Emby tag "promo-for:&lt;title&gt;" or the built-in list). Null = ordinary filler.</summary>
+        public string PromotedTitle { get; set; }
     }
 }

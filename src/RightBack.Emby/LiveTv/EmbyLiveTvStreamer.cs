@@ -35,7 +35,16 @@ namespace RightBack.Emby.LiveTv
         private readonly FillerLoudnessSettings _fillerLoudness;
         private readonly LiveTvTrackOptions _trackOptions;
 
+        private readonly MpegTsContinuity _continuity = new MpegTsContinuity();
+        private readonly LoudnessProbe _loudnessProbe;
+
+        /// <summary>How long a join may wait for a loudness measurement. Well inside the seconds the viewer has buffered.</summary>
+        private static readonly TimeSpan MaxLoudnessWait = TimeSpan.FromSeconds(1.5);
+
         private HardwareAccelResolution _hwAccel;
+        private int _leveledIndex = -1;
+        private FillerLevel _level;
+        private double? _previousLufs;
         private int _index;
         private Process _process;
         private Stream _stdout;
@@ -73,6 +82,10 @@ namespace RightBack.Emby.LiveTv
             _onClose = onClose;
             _log = log;
             _pacer = new MpegTsPacer(burstSeconds);
+            if (_fillerLoudness.EnableFillerLoudnessNormalization && _fillerLoudness.LevelingMode == FillerLevelingMode.CapJumps)
+            {
+                _loudnessProbe = new LoudnessProbe(_ffmpeg, _trackOptions, TimeSpan.FromSeconds(_firstRemaining > 30 ? 5 : 0));
+            }
         }
 
         public override bool CanRead => true;
@@ -105,6 +118,7 @@ namespace RightBack.Emby.LiveTv
                 if (n > 0)
                 {
                     _segmentProducedOutput = true;
+                    _continuity.Rewrite(buffer, offset, n);
                     if (!WaitForPace(_pacer.Observe(buffer, offset, n)))
                     {
                         return 0;
@@ -182,8 +196,15 @@ namespace RightBack.Emby.LiveTv
                 {
                     continue;
                 }
-                if (StartProcess(seg, seek, duration))
+                if (i != _leveledIndex)
                 {
+                    // Once per queue entry: a retry of the same clip keeps its level.
+                    _leveledIndex = i;
+                    _level = PlanLevel(seg, i);
+                }
+                if (StartProcess(seg, seek, duration, FillerJoinFades.For(_queue, i, _timeline > 0)))
+                {
+                    _loudnessProbe?.Want(FillerLevelPlanner.Upcoming(_queue, i));
                     _lastSegmentDuration = duration;
                     _timeline += duration;
                     return true;
@@ -197,7 +218,24 @@ namespace RightBack.Emby.LiveTv
             return false;
         }
 
-        private bool StartProcess(BroadcastSegment seg, double seek, double duration)
+        /// <summary>Level of a filler clip next to the show and the clip before it, or null for shows and when jumps are not capped.</summary>
+        private FillerLevel PlanLevel(BroadcastSegment seg, int index)
+        {
+            if (_loudnessProbe == null || seg.Kind != SegmentKind.Filler || seg.IsSynthetic)
+            {
+                _previousLufs = null;
+                return null;
+            }
+            // A cold start never waits; if the clip is new, loudnorm levels it instead.
+            var deadline = DateTime.UtcNow + (_timeline > 0 ? MaxLoudnessWait : TimeSpan.Zero);
+            var show = _loudnessProbe.Get(FillerLevelPlanner.ShowWindow(_queue, index), deadline);
+            var clip = _loudnessProbe.Get(FillerLevelPlanner.ClipWindow(seg), deadline);
+            var level = FillerLevelPlanner.Plan(_fillerLoudness, clip, show, _previousLufs);
+            _previousLufs = level.OutputLufs ?? _previousLufs;
+            return level;
+        }
+
+        private bool StartProcess(BroadcastSegment seg, double seek, double duration, FillerJoinFades fades)
         {
             var args = seg.IsSynthetic
                 ? seg.SyntheticFfmpegArgs
@@ -213,7 +251,9 @@ namespace RightBack.Emby.LiveTv
                     File.Exists,
                     _hdCrt,
                     _fillerLoudness,
-                    _trackOptions);
+                    _trackOptions,
+                    fades,
+                    _level);
 
             var psi = new ProcessStartInfo
             {
@@ -232,6 +272,7 @@ namespace RightBack.Emby.LiveTv
                 _process = p;
                 _stdout = p.StandardOutput.BaseStream;
                 _segmentProducedOutput = false;
+                _continuity.StartSegment();
                 StderrDrain.Start(p.StandardError, "encoder");
                 return true;
             }
@@ -273,6 +314,7 @@ namespace RightBack.Emby.LiveTv
             {
                 _closed = true;
                 StopProcess();
+                _loudnessProbe?.Dispose();
                 try { _onClose?.Invoke(); } catch (Exception) { }
             }
             base.Dispose(disposing);

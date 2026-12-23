@@ -142,7 +142,8 @@ namespace RightBack.Core.Filler
                         Decade = c.Decade,
                         Weight = c.Weight,
                         Tags = c.Tags,
-                        Collections = c.Collections
+                        Collections = c.Collections,
+                        PromotedTitle = c.PromotedTitle
                     });
                 }
             }

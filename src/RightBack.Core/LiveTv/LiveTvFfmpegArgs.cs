@@ -169,7 +169,9 @@ namespace RightBack.Core.LiveTv
             Func<string, bool> fileExists = null,
             HdCrtSettings hdCrt = null,
             FillerLoudnessSettings fillerLoudness = null,
-            LiveTvTrackOptions trackOptions = null)
+            LiveTvTrackOptions trackOptions = null,
+            FillerJoinFades fades = null,
+            FillerLevel fillerLevel = null)
         {
             var ci = CultureInfo.InvariantCulture;
             var sb = new StringBuilder();
@@ -220,10 +222,15 @@ namespace RightBack.Core.LiveTv
             var subMap = ClosedCaptionArgs.BuildSubtitleMapArguments(trackOptions, segmentKind, sidecarInputIndex, fileExists);
             var burnSubFilter = ClosedCaptionArgs.BuildBurnInSubtitleFilter(trackOptions, mediaPath, segmentKind, fileExists);
 
+            var videoFade = segmentKind == SegmentKind.Filler && fades != null ? fades.BuildVideoFilter(durationSeconds) : string.Empty;
             var hwTail = ChannelBugFilterBuilder.GetHardwareUploadFilterTail(effectiveHw);
             if (applyBug)
             {
                 var filterComplex = ChannelBugFilterBuilder.BuildFilterComplex(bug, profile, effectiveHw, hdCrt);
+                if (!string.IsNullOrEmpty(videoFade))
+                {
+                    filterComplex = "[0:v]" + videoFade + "[faded];" + filterComplex.Replace("[0:v]", "[faded]");
+                }
                 sb.Append(" -filter_complex \"").Append(filterComplex).Append('"');
                 sb.Append(" -map \"[vout]\" ").Append(audioMap).Append(subMap).Append(" -threads 2");
             }
@@ -231,6 +238,10 @@ namespace RightBack.Core.LiveTv
             {
                 sb.Append(" -map 0:v:0 ").Append(audioMap).Append(subMap).Append(" -threads 2");
                 var vfParts = new System.Collections.Generic.List<string>();
+                if (!string.IsNullOrEmpty(videoFade))
+                {
+                    vfParts.Add(videoFade);
+                }
                 if (hdProfile)
                 {
                     vfParts.Add(HdCrtProfile.BuildVideoFilter(hdCrt, effectiveHw));
@@ -278,7 +289,12 @@ namespace RightBack.Core.LiveTv
                 sb.Append(" -c:a aac -b:a 160k -ac 2 -ar 48000");
             }
 
-            var fillerAudioFilter = FillerLoudnessFilter.BuildLiveTvAudioFilter(fillerLoudness, segmentKind);
+            var fillerAudioFilter = FillerLoudnessFilter.BuildLiveTvAudioFilter(fillerLoudness, segmentKind, fillerLevel);
+            var audioFade = segmentKind == SegmentKind.Filler && fades != null ? fades.BuildAudioFilter(durationSeconds) : string.Empty;
+            if (!string.IsNullOrEmpty(audioFade))
+            {
+                fillerAudioFilter = string.IsNullOrEmpty(fillerAudioFilter) ? audioFade : fillerAudioFilter + "," + audioFade;
+            }
             if (!string.IsNullOrEmpty(fillerAudioFilter))
             {
                 sb.Append(" -af \"").Append(fillerAudioFilter).Append('"');

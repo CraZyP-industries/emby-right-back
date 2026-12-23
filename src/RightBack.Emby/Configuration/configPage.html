@@ -177,13 +177,27 @@
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label>
                         <input type="checkbox" is="emby-checkbox" id="chkEnableFillerLoudnessNormalization" />
-                        <span>Normalize filler loudness in Live TV streams (EBU R128 loudnorm)</span>
+                        <span>Level filler audio in Live TV streams</span>
                     </label>
-                    <div class="fieldDescription">On by default. Keeps commercials, bumpers, idents, and sign-offs at a steady volume without touching main show audio.</div>
+                    <div class="fieldDescription">On by default. Keeps commercials, bumpers, idents, and sign-offs from jumping too far in volume. Show audio is never changed.</div>
+                </div>
+
+                <div class="selectContainer">
+                    <select is="emby-select" id="selFillerLevelingMode" label="Filler leveling">
+                        <option value="cap">Limit large jumps (default)</option>
+                        <option value="match">Same loudness for every clip</option>
+                    </select>
+                    <div class="fieldDescription">"Limit large jumps" keeps each clip's own loudness, so a commercial can still be louder than the show, and only reduces steps larger than the limit below.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" step="0.5" id="txtFillerMaxJumpDb" label="Largest loudness jump in dB (0 to 20, default 6)" min="0" max="20" />
+                    <div class="fieldDescription">Used by "Limit large jumps", between a show and its break and between two clips. Lower is more even.</div>
                 </div>
 
                 <div class="inputContainer">
                     <input is="emby-input" type="number" step="0.5" id="txtFillerTargetLufs" label="Filler loudness target in LUFS (-30 to -10, default -16)" min="-30" max="-10" />
+                    <div class="fieldDescription">The level of every clip with "Same loudness for every clip". With "Limit large jumps" it is only used when the show's own loudness is not known.</div>
                 </div>
 
                 <div class="inputContainer">
@@ -226,6 +240,53 @@
 
                 <div class="inputContainer">
                     <input is="emby-input" type="text" id="txtFfprobePath" label="ffprobe path (blank = auto-detect)" />
+                </div>
+
+                <h3>Overnight filler checks (optional)</h3>
+                <div class="fieldDescription">Three scheduled tasks for the Filler library. They only read the media files, one clip at a time at low priority, and pause while anyone is watching. A clip is read once, and again only when its file changes.</div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableFillerCardCheck" />
+                        <span>Find clips with a Periscope Film title card</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Looks for the still card in the first and last 20 seconds and tags those clips <code>PeriscopeFilmCard</code>. They stay in rotation. If you remove the tag, it is not added again unless the file changes.</div>
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableFillerPromoTagging" />
+                        <span>Tag promos for one show or movie</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Finds them by file name and Emby metadata and adds the tag <code>promo-for:&lt;title&gt;</code>, so they only play right before that program. Clips that already have a promo-for tag are left alone, and so are compilations and product ads.</div>
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableFillerLoudnessScan" />
+                        <span>Measure filler loudness ahead of time</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Used by "Limit large jumps" above, so clips do not have to be measured during playback. Audio is not changed.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" min="1" max="5000" id="txtFillerJobsMaxClipsPerNight" label="Max clips per check and night (1-5000)" />
+                    <div class="fieldDescription">Default 300.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" min="0" max="60" id="txtFillerJobsPauseSeconds" label="Rest after each clip in seconds (0-60)" />
+                    <div class="fieldDescription">Default 2. Longer is easier on the disk.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" min="0" max="23" id="txtFillerJobsHour" label="Start hour (0-23)" />
+                    <div class="fieldDescription">Default 1 (1:00 AM). The checks run one after another. Used when Emby first registers the tasks; change later in Dashboard &gt; Scheduled Tasks.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" min="0" max="23" id="txtFillerJobsStopHour" label="Stop hour (0-23)" />
+                    <div class="fieldDescription">Default 7 (7:00 AM). No new clip is started after this. The rest follows the next night.</div>
                 </div>
 
                 <h3>Library Optimizer (optional)</h3>
@@ -289,6 +350,84 @@
                 <div class="inputContainer">
                     <input is="emby-input" type="number" id="txtLibraryOptimizerHour" label="Library Optimizer scheduled hour (0-23)" min="0" max="23" />
                     <div class="fieldDescription">Default 3 (3:00 AM). Used when Emby first registers the task; change later in Dashboard &gt; Scheduled Tasks.</div>
+                </div>
+
+                <h3>Baked-in bars (optional)</h3>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableBakedBarsTask" />
+                        <span>Find videos with baked-in bars and tag them</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Looks for letterbox and pillarbox bars, black or gray, that are part of the picture, and tags confirmed videos <code>BakedBars</code>. Always skips the Filler library. If you remove the tag, it is not added again unless the file changes.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtBakedBarsLibraries" label="Libraries to check (comma-separated Emby library names, blank = all)" />
+                    <div class="fieldDescription">Example: Movies, TV Shows. Applies to tagging and cropping.</div>
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkBakedBarsEnableCrop" />
+                        <span>Crop tagged videos overnight</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Only videos tagged <code>BakedBars</code> are cropped. Runs at low priority and pauses while anyone is watching. A cropped video gets the tag <code>BakedBarsCropped</code> instead.</div>
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkBakedBarsDryRun" />
+                        <span>Dry run (only log what would be cropped)</span>
+                    </label>
+                    <div class="fieldDescription">On by default. Turn off to crop. Dry run only logs what would be cropped and never changes or deletes a file. A real crop deletes the original only after the cropped file is verified and in place. A failed crop leaves the original untouched.</div>
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkBakedBarsOnlyVisible" />
+                        <span>Skip crops that make no difference on a 16:9 screen</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Leaves out videos such as widescreen movies with black bars, where the TV would show the same black bars anyway.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" min="1" max="5000" id="txtBakedBarsMaxScansPerNight" label="Max videos checked per night (1-5000)" />
+                    <div class="fieldDescription">Default 200. Each video is checked once, and again when the file changes.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" min="1" max="100" id="txtBakedBarsMaxCropsPerNight" label="Max videos cropped per night (1-100)" />
+                    <div class="fieldDescription">Default 3. Cropping encodes the picture again. Sound and subtitles are copied.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" min="2.5" max="20" step="0.5" id="txtBakedBarsMinBarPercent" label="Smallest bar on each side, in percent of the picture (2.5-20)" />
+                    <div class="fieldDescription">Default 2.5, the same as RightBack TV.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <label class="selectLabel" for="selBakedBarsVideoCodec">Video codec of cropped files</label>
+                    <select is="emby-select" id="selBakedBarsVideoCodec" class="emby-select-withcolor emby-select">
+                        <option value="auto">Same as the original (default)</option>
+                        <option value="h264">H.264 / AVC</option>
+                        <option value="hevc">HEVC / H.265</option>
+                    </select>
+                    <div class="fieldDescription">Older codecs become H.264. 10-bit video is always HEVC.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" min="12" max="28" id="txtBakedBarsCrf" label="Picture quality of cropped files (CRF 12-28)" />
+                    <div class="fieldDescription">Default 18. Lower is better and larger.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" min="0" max="23" id="txtBakedBarsHour" label="Start hour (0-23)" />
+                    <div class="fieldDescription">Default 2 (2:00 AM). Used when Emby first registers the task; change later in Dashboard &gt; Scheduled Tasks.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" min="0" max="23" id="txtBakedBarsStopHour" label="Stop hour (0-23)" />
+                    <div class="fieldDescription">Default 7 (7:00 AM). No new video is started after this. A crop that is already running finishes.</div>
                 </div>
 
                 <h3>Virtual Live TV channels</h3>

@@ -83,6 +83,21 @@ By default every channel picks from the whole Filler library. A channel can inst
 - The converter shares the break scan lock, so it never runs while a break scan is running. After files change, the filler index is refreshed; Emby's next library scan picks up renamed `.mp4` files.
 - Per-item outcomes: `Skipped`, `DryRunPlanned`, `ConvertedAndReplaced`, `Quarantined`, `FailedKeptOriginal`. Results are written to the debug log.
 
+### Overnight filler checks: title cards, show promos, loudness (optional)
+Three scheduled tasks for the Filler library. All are off by default. The settings are under "Overnight filler checks (optional)". None of them changes, moves or deletes a media file.
+
+| Task (`We'll Be Right Back: ...`) | Switch | What it does |
+| --- | --- | --- |
+| `Periscope Film card check` | `EnableFillerCardCheck` | Looks at the first and last 20 seconds of each clip for the still Periscope Film opening or ending card and adds the Emby tag `PeriscopeFilmCard`. The clip stays in rotation. Filter the library by the tag to see the flagged clips. |
+| `show promo tagging` | `EnableFillerPromoTagging` | Adds `promo-for:<title>` to clips that promote one show or movie, so they only play right before that program. |
+| `filler loudness measurement` | `EnableFillerLoudnessScan` | Stores the loudness and peak of each clip (first 5 minutes) in `filler-loudness.json` in the plugin's data folder. |
+
+- **Load on the server.** The checks start at `FillerJobsHour` (1:00 AM) and run one after another. Clips are read one at a time by a below-normal-priority ffmpeg, with `FillerJobsPauseSeconds` (2) of rest after each and at most `FillerJobsMaxClipsPerNight` (300) per check. They take turns with the break scan and the filler converter. While anyone is watching, nothing is read. No clip is started after `FillerJobsStopHour` (7); the rest follows the next night.
+- **Once per file.** A clip is read again only when its size or date changes. After 3 failed tries it is skipped until then. Reasons are in the plugin's debug log.
+- **Tags.** Other tags are kept. If you remove a tag that a check added, it is not added again unless the file changes. If a changed file no longer has the card, the check removes its own `PeriscopeFilmCard` tag.
+- **What counts as a show promo.** The file name, title or overview has to say promo, trailer, preview or similar (or the clip is in a `promos` folder) and name one show or movie of your Emby library or of the built-in list. Unknown titles count only when the name says what it is, such as "Blade Runner movie trailer". Clips with any `promo-for` tag, compilations, blocks, station promos, product ads, clips over 4 minutes and names that fit two shows are left alone. This check opens no media files and looks at every untagged clip each night, so shows added later are found too.
+- **Loudness.** Used by `FillerLevelingMode = cap`, which would otherwise measure the clip during playback or not in time. The limit stays `FillerMaxJumpDb`, so clips keep their own loudness and only larger jumps are reduced. `match` mode does not use it.
+
 ### MP4 `+faststart` check (v1.2)
 - `Mp4FastStartChecker` in `RightBack.Core/Encoding` reads only the top-level MP4 box headers to see whether the `moov` box comes before `mdat`. It handles 64-bit box sizes and boxes that run to the end of the file, and it stops safely on truncated or malformed files.
 - During filler audit and convert, MP4 clips are checked this way. An MP4 that is otherwise fine but has `moov` after `mdat` is marked `NeedsRemux` with reason `missing_faststart`, and the converter stream-copies it with `-movflags +faststart` (no quality loss).
@@ -93,9 +108,9 @@ By default every channel picks from the whole Filler library. A channel can inst
 - Default channels: `101 WBRB Classic TV` (episodes) and `102 WBRB Movie Night` (movies). Override them with the `LiveTvChannelsJson` setting (a JSON array with `id`, `number`, `name`, `contentType`, `stationAlias`, `decade`, `breakTargetSeconds`, `enabled`).
 - The schedule is deterministic: each UTC day has its own program order, seeded by channel and date, so the M3U, guide and stream requests agree and the schedule does not jump.
 - Endpoints (any logged-in user, or `?api_key=`):
-  - `GET /RightBack/LiveTv/Channels`: channels and what is on now.
+  - `GET /RightBack/LiveTv/Channels`: channels and what is on now. Cached, see below.
   - `GET /RightBack/LiveTv/channels.m3u`: M3U playlist for Emby's M3U tuner. Stream URLs do not include a key unless `IncludeToken=true` is passed.
-  - `GET /RightBack/LiveTv/guide.xmltv` (or `/RightBack/LiveTv/guide`): XMLTV guide for the next 48 hours. Emby strips a `.xml` ending before matching routes, so use `.xmltv` or `/guide` rather than `/guide.xml`.
+  - `GET /RightBack/LiveTv/guide.xmltv` (or `/RightBack/LiveTv/guide`): XMLTV guide for the next 48 hours. Cached, see below. Emby strips a `.xml` ending before matching routes, so use `.xmltv` or `/guide` rather than `/guide.xml`.
   - `GET /RightBack/LiveTv/stream/{channelId}`: live MPEG-TS stream. Tuning in mid-show starts at the right point on the live clock.
 - Streaming runs one ffmpeg per segment, normalizes to H.264 + AAC stereo 48 kHz MPEG-TS, and moves on to the next slice, break or show. Since v1.1.1 pacing is done by the plugin (see below) instead of ffmpeg's `-re`. ffmpeg is stopped when the client disconnects. Simultaneous streams are capped by `LiveTvMaxConcurrentStreams` (default 2).
 - Settings: `EnableLiveTvChannels` (default true), `LiveTvMaxConcurrentStreams` (1-16), `LiveTvDefaultBreakSeconds` (15-300), `LiveTvChannelsJson`.
@@ -105,11 +120,22 @@ By default every channel picks from the whole Filler library. A channel can inst
   3. Refresh the guide, then open Live TV in the Emby app. After that the plugin keeps the listings current (see below).
 - CLI: `livetv-channels`, `livetv-m3u`, `livetv-guide`.
 
+#### Schedule cache
+
+`Channels` and the guide addresses (also `Combined/guide.xmltv`, up to 48 hours) share finished schedules kept in memory, so a repeated request does not read the library or build schedules again.
+
+- **How long:** 5 minutes. For 10 minutes after that, the old schedules are still used at once while one background build replaces them. Later requests wait for a new build. Requests that arrive during a build share it.
+- **What is on now** is worked out for every `Channels` request, so it is right even when the schedules are cached.
+- **Saving the plugin settings** drops the cache. **Library and break-mark changes** (not each item during an overnight scan) replace it on the first request once it is at least a minute old. That one request can still get the earlier listings.
+- **Privacy:** the schedules contain no server address, user or API key. The guide text is kept once per server address, because picture links start with it. Every request still needs a login.
+- **Header:** `Channels` and the guide addresses, except the combined guide, send `X-Wbrb-Cache: HIT`, `STALE` or `MISS`.
+- The first request after a restart or a settings change still waits for a full build. The guide check below also fills the cache.
+
 #### Keeping Emby's guide in step
 
 Official Emby apps read the listings Emby imported, not the live schedule. The plugin compares the two and runs Emby's own **Refresh Guide** task when they differ.
 
-- **When it checks:** 3 minutes after startup, 15 seconds after the plugin settings are saved, 2 minutes after library or break-mark changes settle (15 minutes at most during a steady stream of changes), and once an hour. A check builds the guide once in memory.
+- **When it checks:** 3 minutes after startup, 15 seconds after the plugin settings are saved, 2 minutes after library or break-mark changes settle (15 minutes at most during a steady stream of changes), and once an hour. A check builds the guide once in memory and keeps it in the schedule cache, so the import that follows does not wait for a build.
 - **When it refreshes:** the listings differ, less than 12 hours of guide is left (or half, if the guide address asks for a short one with `Hours=`), or no import has been seen since the server started. Refreshes are at least 10 minutes apart, or 1 hour while an overnight break scan is running. If Emby runs the task without fetching the guide, the plugin waits 1 hour, then doubles the wait up to 24 hours.
 - **Requirements:** Emby must use one of this plugin's XMLTV addresses as a TV guide provider, and Emby's Live TV needs an active Emby Premiere subscription. Without a plugin provider nothing runs.
 - **What a refresh touches:** Refresh Guide is Emby's normal task, so it also refreshes your other guide providers.
@@ -148,6 +174,24 @@ A client that keeps muted players warm next to the one on screen should say so. 
 - **Backup cleanup:** Runs every time the task runs, also with conversion off or in dry run, and covers all libraries. Nothing is cleaned while the task itself is off. An expired backup is kept, with a log warning, when the converted `.mkv` is not next to it, because it may be the only copy.
 - **Files that fail:** They go behind files that have not failed. After 3 failures a file is skipped until the file or the target codecs change, or for 30 days.
 - **`HlsPath`** is now in `GET /RightBack/LiveTv/Channels` and in the WBRB virtual channels of `GET /RightBack/Client/Lineup` (which also adds an absolute `HlsUrl`).
+
+### Baked-in bars: tag and crop (optional)
+Finds videos whose file has letterbox or pillarbox bars in the picture itself, tags them, and can crop them overnight. Everything is off by default. The settings are under "Baked-in bars (optional)", and the job is the scheduled task `We'll Be Right Back: baked-in bars` (daily at 2:00 AM).
+
+| Emby tag | Meaning |
+| --- | --- |
+| `BakedBars` | The plugin confirmed bars in the file, or you added the tag yourself. **Only videos with this tag are ever cropped.** |
+| `BakedBarsCropped` | The plugin cropped the file. It replaces `BakedBars`. |
+
+- **Finding (`EnableBakedBarsTask`).** Checks up to `BakedBarsMaxScansPerNight` (200) new or changed videos per night in `BakedBarsLibraries` (blank = all). The Filler library is always skipped. It uses the same rules as RightBack TV: flat black or dark gray bars with straight edges on both opposite sides, each at least `BakedBarsMinBarPercent` (2.5) of the picture. It compares 24 frames from across the video, then checks 48 more. Subtitles or picture inside the bars in any of them, or scenes with different shapes, mean no tag. If you remove the tag, it is not added again unless the file changes.
+- **Cropping (`BakedBarsEnableCrop`, with `BakedBarsDryRun` on by default).** Before each crop the tagged video is checked again with 120 frames. The new file replaces the old one only when its length, size, codecs and tracks are right and it has no bars left. Dry run only logs and never changes or deletes a file. Up to `BakedBarsMaxCropsPerNight` (3) per night. `BakedBarsOnlyVisible` leaves out videos that would look the same on a 16:9 screen, such as widescreen movies with black bars.
+- **Low priority.** Software encoding with 2 threads at below-normal priority, paused while anyone is watching. No new video is started after `BakedBarsStopHour` (7), but a running crop finishes.
+- **What changes in the file.** The picture is encoded again (`BakedBarsVideoCodec`, `BakedBarsCrf`), and a few rows or columns next to each bar go too. Sound, subtitles and chapters are copied. Image subtitles may sit differently on the smaller picture. Interlaced video is deinterlaced. MKV, MP4, M4V and MOV keep their name. Other formats, such as AVI, become `.mkv`; Emby sees that as a new item, so watched state and manual edits are lost, but tags are put back on the next run of the task.
+- **Never cropped.** HDR, Dolby Vision and rotated videos, and disc folders.
+- **Originals.** Deleted after the cropped file passes verification and is in its final path. MKV, MP4, M4V and MOV are replaced in place. AVI, TS and similar become `.mkv`, and the old file is then removed. No `.bak` and no leftover original remain. If ffmpeg fails, the crop is paused or cancelled, verification fails, or the new file cannot be moved into place, the original stays untouched and the temporary cropped file is deleted. A crop cannot be undone.
+- **Earlier crops.** `POST /RightBack/BakedBars/Restore?ItemId=<item id>` (administrators and API keys) still puts back an original that an earlier crop left as `Movie.wbrb-bars-orig.<timestamp>.mkv.bak`. A restored video is not cropped again unless you add `BakedBars` to it.
+- **RightBack TV.** The app finds bars in the picture while it plays. A cropped file has none left, so the app does not crop it a second time. Clients can also read the `BakedBarsCropped` tag.
+- **Failures.** After 3 failed tries a video is skipped until the file or these settings change. Reasons are in the plugin's debug log.
 
 ### CRT / analog profile and classic cable presets (v1.2.0)
 
@@ -317,7 +361,12 @@ See `release-pkg/INSTALL.txt` for details. `release-pkg/` is a local build folde
 
 ### Interop, filler loudness, Channel Packs, and break audit (v1.8.0)
 
-- **Filler loudness control.** `EnableFillerLoudnessNormalization` (default `true`), `FillerTargetLufs` (default `-16.0`, clamped `-30.0..-10.0`), and `FillerVolumeDb` (default `-2.0` dB, clamped `-12.0..+6.0`) normalize commercials, bumpers, idents, and sign-offs in Live TV streams without altering main program audio. `FillerConvertNormalizeAudio` (default `true`) applies `loudnorm` when the overnight Filler converter re-encodes audio (never forcing remux-only clips to re-encode).
+- **Filler loudness control.** `EnableFillerLoudnessNormalization` (default `true`) levels commercials, bumpers, idents, and sign-offs in Live TV streams. Show audio is never changed. `FillerLevelingMode` picks how:
+  - `cap` (default): clips keep their own loudness, plus the `FillerVolumeDb` trim. A clip is only moved when it would air more than `FillerMaxJumpDb` (default `6` dB, clamped `0..20`) louder or quieter than the show or than the clip before it, and then only to that limit. The show is measured over the last minute before the break. A clip that is not measured in time, such as the first one after tuning in, is brought to the show's level (or `FillerTargetLufs`) with `loudnorm`.
+  - `match`: every clip is brought to `FillerTargetLufs` (default `-16.0`, clamped `-30.0..-10.0`) with `loudnorm`.
+
+  `FillerVolumeDb` (default `-2.0` dB, clamped `-12.0..+6.0`) is an extra trim in both modes. `FillerConvertNormalizeAudio` (default `true`) applies `loudnorm` when the overnight Filler converter re-encodes audio (never forcing remux-only clips to re-encode).
+- **Joins between filler clips.** Each filler clip fades its audio and picture in and out over 0.2 seconds, a quick dip to black. Next to a show only the filler side fades.
 - **Channel Pack export & import.** `GET /RightBack/ChannelPack/Export` exports channels, dayparts, holiday presets, and break/loudness settings as a portable `schemaVersion: 1` JSON file (never exporting secrets or API keys). `POST /RightBack/ChannelPack/Import` supports `mode=merge` (default, skipping channel-number collisions) or `mode=replace` with `dryRun=true` preview.
 - **FieldStation42 Station API (`:4242`) & `streaming` station export.** `GET /RightBack/LiveTv/FieldStation42/Export?Mode=streaming&Profile=crt` outputs FS42 `network_type: "streaming"` configs pointing at WBRB HLS playlists. Set `Fs42ApiBaseUrl` and optional `Fs42ApiKey` (sent via `X-API-Key`, never logged or exported) to push directly with `POST /RightBack/FieldStation42/Push`.
 - **Break-pacing & dead-air audit.** `GET /RightBack/Diagnostics/BreakAudit` (and the non-fatal `BreakPacingAudit` check inside `POST /RightBack/Diagnostics/SelfTest`) flags channels with empty program pools, thin filler pools, long unbroken runs without break marks, or schedule gaps. A channel's own fallback break interval counts before the global one, and 0 on the channel means off.
@@ -368,7 +417,7 @@ dotnet build -c Release
 dotnet test
 ```
 
-The test suite has 1389 xUnit tests in `tests/RightBack.Core.Tests`.
+The test suite has 1385 xUnit tests in `tests/RightBack.Core.Tests`.
 
 ## Roadmap
 
@@ -386,3 +435,7 @@ The test suite has 1389 xUnit tests in `tests/RightBack.Core.Tests`.
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+---
+
+Built by [CraZyP Productions](https://crazypproductions.com), a division of [CraZyP Industries LLC](https://crazypindustries.com). We'll Be Right Back works with [RightBack TV](https://crazypproductions.com/rightbacktv) for Apple TV.

@@ -134,7 +134,7 @@ namespace RightBack.Emby.Filler
                 var plugin = Plugin.Instance;
                 var config = plugin?.Configuration ?? new PluginConfiguration();
                 var log = plugin?.DebugLog;
-                var libraryName = string.IsNullOrWhiteSpace(config.FillerLibraryName) ? "Filler" : config.FillerLibraryName.Trim();
+                var libraryName = LibraryName(config);
 
                 try
                 {
@@ -149,21 +149,9 @@ namespace RightBack.Emby.Filler
                         return;
                     }
 
-                    var items = libraryManager.GetItemList(new InternalItemsQuery
-                    {
-                        Recursive = true,
-                        AncestorIds = new[] { folderId.Value },
-                        MediaTypes = new[] { MediaType.Video },
-                        IsVirtualItem = false
-                    });
-
                     var clips = new List<FillerClip>();
-                    foreach (var item in items)
+                    foreach (var item in FindClips(libraryManager, folderId.Value))
                     {
-                        if (item == null || item.IsFolder || string.IsNullOrEmpty(item.Path))
-                        {
-                            continue;
-                        }
                         clips.Add(ToClip(item));
                     }
 
@@ -213,6 +201,31 @@ namespace RightBack.Emby.Filler
             }
         }
 
+        internal static string LibraryName(PluginConfiguration config)
+        {
+            return string.IsNullOrWhiteSpace(config.FillerLibraryName) ? "Filler" : config.FillerLibraryName.Trim();
+        }
+
+        /// <summary>Every clip of the Filler library with this folder ID.</summary>
+        internal static List<BaseItem> FindClips(ILibraryManager libraryManager, long folderId)
+        {
+            var clips = new List<BaseItem>();
+            foreach (var item in libraryManager.GetItemList(new InternalItemsQuery
+            {
+                Recursive = true,
+                AncestorIds = new[] { folderId },
+                MediaTypes = new[] { MediaType.Video },
+                IsVirtualItem = false
+            }))
+            {
+                if (item != null && !item.IsFolder && !string.IsNullOrEmpty(item.Path))
+                {
+                    clips.Add(item);
+                }
+            }
+            return clips;
+        }
+
         internal static FillerClip ToClip(BaseItem item)
         {
             var info = FillerPathParser.Parse(item.Path);
@@ -234,11 +247,12 @@ namespace RightBack.Emby.Filler
                 Market = info.Market,
                 Tags = new List<string>(item.Tags ?? new string[0]),
                 Weight = FillerWeightParser.Parse(item.Tags, item.Name),
+                PromotedTitle = ShowPromoCatalog.Resolve(item.Path, item.Tags),
                 DurationSeconds = Math.Round((item.RunTimeTicks ?? 0) / (double)ChapterEntry.TicksPerSecond, 3)
             };
         }
 
-        private static long? FindLibraryId(ILibraryManager libraryManager, string libraryName)
+        internal static long? FindLibraryId(ILibraryManager libraryManager, string libraryName)
         {
             foreach (var vf in libraryManager.GetVirtualFolders() ?? new List<VirtualFolderInfo>())
             {
