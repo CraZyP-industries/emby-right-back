@@ -14,7 +14,7 @@ public class StandbyStreamEvictionTests
 
     private static HlsViewerMark Active(string? viewer = null) => HlsViewerMark.Parse(viewer!, null!);
 
-    private static HlsViewerMark Standby(string? viewer = null) => HlsViewerMark.Parse(viewer!, "1");
+    private static HlsViewerMark Standby(string? viewer = null) => HlsViewerMark.Parse(viewer!, "standby");
 
     private bool Request(string key, HlsViewerMark mark, double at)
     {
@@ -116,14 +116,16 @@ public class StandbyStreamEvictionTests
     }
 
     [Fact]
-    public void DemotedOnAStandbyUrl_IsClearedByALaterUnmarkedRequest()
+    public void LatestStoredRole_Wins_OverAnyRoleInTheUrl()
     {
         Request("ch", Standby("p"), 0);
         _roles.SetRole("ch", "p", false, At(1));
         _roles.SetRole("ch", "p", true, At(2));
-        Assert.True(Request("ch", Standby("p"), 3));
-        Assert.False(Request("ch", Active("p"), 4));
-        Assert.Null(Victim(5));
+        Assert.True(Request("ch", HlsViewerMark.Parse("p", "active"), 3));
+        Assert.Equal("ch", Victim(4));
+        _roles.SetRole("ch", "p", false, At(5));
+        Assert.False(Request("ch", Standby("p"), 6));
+        Assert.Null(Victim(6));
     }
 
     [Fact]
@@ -149,18 +151,20 @@ public class StandbyStreamEvictionTests
     }
 
     [Theory]
-    [InlineData("a-B_9", "1", "a-B_9", true)]
-    [InlineData("a", "TRUE", "a", true)]
-    [InlineData("a", "0", "a", false)]
-    [InlineData("a", "", "a", false)]
-    [InlineData("bad&x=1", "1", null, true)]
-    [InlineData("", null, null, false)]
-    public void Mark_Parses(string viewer, string? standby, string? expectedViewer, bool expectedStandby)
+    [InlineData("9F1C-ab_2", "standby", "9F1C-ab_2", "standby")]
+    [InlineData("p:1/x=y&z", "STANDBY", "p:1/x=y&z", "standby")]
+    [InlineData("p", "active", "p", "active")]
+    [InlineData("p", "other", "p", null)]
+    [InlineData("p", null, "p", null)]
+    [InlineData("a b", "standby", null, "standby")]
+    [InlineData(null, null, null, null)]
+    public void Mark_Parses(string? viewer, string? role, string? expectedViewer, string? expectedRole)
     {
-        var m = HlsViewerMark.Parse(viewer, standby!);
+        var m = HlsViewerMark.Parse(viewer!, role!);
         Assert.Equal(expectedViewer, m.Viewer);
-        Assert.Equal(expectedStandby, m.Standby);
-        Assert.False(HlsViewerMark.IsValidViewer(new string('a', 65)));
+        Assert.Equal(expectedRole, m.Role);
+        Assert.Equal(expectedRole == "standby", m.Standby);
+        Assert.False(HlsViewerMark.IsValidViewer(new string('a', 129)));
     }
 
     [Fact]
@@ -168,9 +172,10 @@ public class StandbyStreamEvictionTests
     {
         const string pl = "#EXTM3U\n#EXTINF:2.0,\nseg_00001.ts\n#EXTINF:2.0,\nseg_00002.ts\n";
         var marked = LiveTvHls.PreparePlaylist(pl, "k", "crt", Standby("p1"));
-        Assert.Contains("seg_00001.ts?api_key=k&profile=crt&viewer=p1&standby=1\n", marked);
-        Assert.Contains("seg_00002.ts?api_key=k&profile=crt&viewer=p1&standby=1\n", marked);
-        Assert.Contains("seg_00001.ts?viewer=p1\n", LiveTvHls.PreparePlaylist(pl, null!, null!, Active("p1")));
+        Assert.Contains("seg_00001.ts?api_key=k&profile=crt&rbviewer=p1&rbrole=standby\n", marked);
+        Assert.Contains("seg_00002.ts?api_key=k&profile=crt&rbviewer=p1&rbrole=standby\n", marked);
+        Assert.Contains("?rbviewer=p%261&rbrole=active\n", LiveTvHls.PreparePlaylist(pl, null!, null!, HlsViewerMark.Parse("p&1", "active")));
+        Assert.Contains("seg_00001.ts?rbviewer=p1\n", LiveTvHls.PreparePlaylist(pl, null!, null!, Active("p1")));
         Assert.Equal(LiveTvHls.PreparePlaylist(pl, "k", "crt"), LiveTvHls.PreparePlaylist(pl, "k", "crt", Unmarked));
     }
 }

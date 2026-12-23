@@ -91,21 +91,19 @@
 - **Native HLS for RightBack TV / AVPlayer.** `GET /RightBack/LiveTv/hls/{channelId}/live.m3u8` and `GET /RightBack/LiveTv/hls/{channelId}/seg_NNNNN.ts` (both need a normal Emby login or `api_key`). One rolling session per channel pipes the live MPEG-TS into `ffmpeg -c copy -f hls` (2-second segments, 6 in the list), so nothing is encoded twice. If the request has `?api_key=`, the playlist adds it to every segment line. Segment names are strictly validated (`^[a-zA-Z0-9._-]+\.ts$`). A session stops (ffmpeg stopped, temp folder deleted) after 30 seconds with no requests, and all sessions are cleaned up on shutdown. Sessions count toward `LiveTvMaxConcurrentStreams` (default 2). When the cap is full and a new HLS or raw MPEG-TS stream needs a slot, the least recently used idle HLS session (no playlist or segment request for at least 8 seconds) is evicted automatically so channel surfing does not hit HTTP 503; active HLS sessions and open raw MPEG-TS connections are never evicted. Sessions used only by standby players can also be evicted, see below.
 
 #### Standby players (HLS)
-A client that keeps muted players warm next to the one on screen should say so. A standby stream then gives up its slot when a stream someone will watch needs it. Clients that send none of this work as before: every request counts as watching.
+A client that keeps muted players warm next to the one on screen should say so. A standby stream then gives up its slot when a foreground stream needs it. Clients that send none of this work as before: a request with no role is foreground.
 
-| What | How |
+| Parameter | Value |
 | --- | --- |
-| Identify the player | Add `viewer=<id>` to `live.m3u8`. 1-64 letters, digits, `-` or `_`. Use a new random id (a UUID) for each player item, active or standby. |
-| Start as standby | Also add `standby=1` to `live.m3u8`. Leave it out for the stream on screen. |
-| Promote a running player | `POST /RightBack/LiveTv/HlsRole?ChannelId=<channel>&Viewer=<id>&Standby=false` |
-| Demote a running player | The same call with `Standby=true` |
+| `rbviewer` | Opaque id, unique to one player instance. 1-128 characters, no spaces, URL-encoded. A UUID works. |
+| `rbrole` | `standby` or `active`. Missing or unknown means foreground. |
 
-- The playlist copies `viewer` and `standby` to every segment URL, so AVPlayer needs no custom headers.
-- AVPlayer keeps requesting its original URL after a swap, so **a running player must be promoted or demoted with the POST**. The POST wins over the URL mark, takes effect at once, and affects only that viewer. Add `Profile=` if the playlist URL has `profile=`. It needs the normal Emby login or `api_key`.
-- The POST returns `{"ChannelId","Viewer","Standby","SessionActive"}`. If `SessionActive` is `false`, the stream was already closed: load the channel normally with a new `viewer` id.
-- If the client loads a new URL instead, an unmarked request clears the standby mark. A viewer without the POST counts as watching for 8 seconds after its last unmarked request.
-- Eviction order when the cap is full: idle sessions first, then standby-only sessions, the one watched longest ago first. If any viewer of a shared session (same channel and profile) is watching, it is protected.
-- A standby request never evicts another standby. When the cap is full it gets HTTP 503, and an evicted standby player gets 404 / 503 on its next requests. Drop that player and retry later, never in a tight loop.
+- **Playlist:** `GET /RightBack/LiveTv/hls/{channelId}/live.m3u8?rbviewer=<id>&rbrole=standby`. Both parameters are copied to every segment URL, so AVPlayer needs no custom headers.
+- **Promote or demote a running player:** `POST /RightBack/LiveTv/hls/{channelId}/role?rbviewer=<id>&rbrole=active` (or `standby`), also reachable under `/emby`. Same login or `api_key` as the HLS endpoint. Send the parameters in the query string, and add `profile=` when the playlist URL has it.
+- The latest posted role is stored for that viewer on that channel and profile, and overrides the role in its existing URLs, because AVPlayer keeps requesting its original URL. It is forgotten after 2 minutes without a request from that viewer.
+- The POST returns `{"ChannelId","RbViewer","RbRole","SessionActive"}`. `SessionActive: false` means the stream is not running (for example it was evicted), so load the channel again. Status 400: `rbviewer` or `rbrole` missing or invalid.
+- **Eviction order** when the cap is full: ended sessions, idle sessions (no request for 8 seconds), then a standby-only session, the one watched longest ago first. A session with any foreground viewer in the last 8 seconds is never evicted, nor is an open raw MPEG-TS connection. A posted demotion takes effect at once.
+- **A standby request never evicts another standby**, only ended or idle sessions. Otherwise it gets HTTP 503. An evicted standby player gets 404 or 503 on its next requests: drop it and retry later.
 
 ### Library Optimizer (optional)
 - **Scheduled task (`We'll Be Right Back: library optimizer`, off by default).** Audits admin-selected Emby libraries (`LibraryOptimizerLibraries`, always skipping the Filler library) and records video/audio codecs, container, resolution, bitrate, and size. Flags legacy video codecs (MPEG-2, VC-1, DivX/Xvid) and bloated H.264 above resolution-based bitrate budgets with estimated savings.

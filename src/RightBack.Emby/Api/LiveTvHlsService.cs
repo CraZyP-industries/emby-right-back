@@ -28,37 +28,36 @@ namespace RightBack.Emby.Api
         [ApiMember(Name = "Profile", Description = "default, crt (720x480 NTSC 4:3) or hd-crt (1080i / 720p / 480p 16:9, alias crt-hd)", DataType = "string", ParameterType = "query")]
         public string Profile { get; set; }
 
-        [ApiMember(Name = "Viewer", Description = "Optional id of one player (1-64 letters, digits, - or _), unique per player item. Needed to promote or demote it with POST /RightBack/LiveTv/HlsRole", DataType = "string", ParameterType = "query")]
-        public string Viewer { get; set; }
+        [ApiMember(Name = "RbViewer", Description = "Optional opaque id of one player instance", DataType = "string", ParameterType = "query")]
+        public string RbViewer { get; set; }
 
-        [ApiMember(Name = "Standby", Description = "1 marks a muted pre-warm player that may be closed when an active stream needs the slot", DataType = "string", ParameterType = "query")]
-        public string Standby { get; set; }
+        [ApiMember(Name = "RbRole", Description = "standby (muted pre-warm player, may be closed when a foreground stream needs the slot) or active. No role means active", DataType = "string", ParameterType = "query")]
+        public string RbRole { get; set; }
     }
 
-    [Route("/RightBack/LiveTv/HlsRole", "POST", Summary = "Promote or demote one running HLS player between active and standby without changing its URL")]
+    [Route("/RightBack/LiveTv/hls/{ChannelId}/role", "POST", Summary = "Promote or demote one running HLS player between active and standby without changing its URL")]
     [Authenticated]
-    public class PostRightBackLiveTvHlsRole
+    public class PostRightBackLiveTvHlsRole : IReturn<LiveTvHlsRoleResponse>
     {
-        [ApiMember(Name = "ChannelId", DataType = "string", ParameterType = "query", IsRequired = true)]
         public string ChannelId { get; set; }
 
         [ApiMember(Name = "Profile", Description = "Same value as the player's playlist URL; omit for default", DataType = "string", ParameterType = "query")]
         public string Profile { get; set; }
 
-        [ApiMember(Name = "Viewer", Description = "Same viewer id as the player's playlist URL", DataType = "string", ParameterType = "query", IsRequired = true)]
-        public string Viewer { get; set; }
+        [ApiMember(Name = "RbViewer", Description = "Same id as the player's playlist URL", DataType = "string", ParameterType = "query", IsRequired = true)]
+        public string RbViewer { get; set; }
 
-        [ApiMember(Name = "Standby", Description = "true = demote to standby, false = promote to active", DataType = "boolean", ParameterType = "query", IsRequired = true)]
-        public bool? Standby { get; set; }
+        [ApiMember(Name = "RbRole", Description = "standby or active", DataType = "string", ParameterType = "query", IsRequired = true)]
+        public string RbRole { get; set; }
     }
 
     public sealed class LiveTvHlsRoleResponse
     {
         public string ChannelId { get; set; }
-        public string Viewer { get; set; }
-        public bool Standby { get; set; }
+        public string RbViewer { get; set; }
+        public string RbRole { get; set; }
 
-        /// <summary>False when the stream was already closed: load the playlist again instead of showing this player.</summary>
+        /// <summary>False when the stream is not running (for example already evicted). The role is remembered either way.</summary>
         public bool SessionActive { get; set; }
     }
 
@@ -92,17 +91,21 @@ namespace RightBack.Emby.Api
                 return Error("Live TV channels are disabled.", 404);
             }
             var channelId = request.ChannelId?.Trim();
-            var viewer = request.Viewer?.Trim();
-            if (!LiveTvHls.IsValidChannelId(channelId) || !HlsViewerMark.IsValidViewer(viewer) || !request.Standby.HasValue)
+            if (!LiveTvHls.IsValidChannelId(channelId))
             {
-                return Error("ChannelId, Viewer and Standby are required.", 400);
+                return Error("Unknown channel.", 404);
+            }
+            var mark = HlsViewerMark.Parse(request.RbViewer, request.RbRole);
+            if (mark.Viewer == null || mark.Role == null)
+            {
+                return Error("rbviewer and rbrole (standby or active) are required.", 400);
             }
             return new LiveTvHlsRoleResponse
             {
                 ChannelId = channelId,
-                Viewer = viewer,
-                Standby = request.Standby.Value,
-                SessionActive = LiveTvHlsSessionManager.Instance.SetViewerRole(channelId, LiveTvFfmpegArgs.ParseProfile(request.Profile), viewer, request.Standby.Value)
+                RbViewer = mark.Viewer,
+                RbRole = mark.Role,
+                SessionActive = LiveTvHlsSessionManager.Instance.SetViewerRole(channelId, LiveTvFfmpegArgs.ParseProfile(request.Profile), mark.Viewer, mark.Standby)
             };
         }
 
@@ -119,7 +122,7 @@ namespace RightBack.Emby.Api
                 return Error("Unknown channel.", 404);
             }
             var profile = LiveTvFfmpegArgs.ParseProfile(request.Profile);
-            var mark = HlsViewerMark.Parse(request.Viewer, request.Standby);
+            var mark = HlsViewerMark.Parse(request.RbViewer, request.RbRole);
             var file = request.SegmentFile;
             if (string.IsNullOrEmpty(file) || LiveTvHls.IsPlaylistFileName(file))
             {

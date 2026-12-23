@@ -1,46 +1,62 @@
 using System;
 using System.Collections.Generic;
-using System.Text.RegularExpressions;
 
 namespace RightBack.Core.LiveTv
 {
-    /// <summary>Who sent an HLS request, and whether the request URL marks it as standby.</summary>
+    /// <summary>The rbviewer and rbrole values of one HLS request.</summary>
     public struct HlsViewerMark
     {
-        public const string ViewerQueryName = "viewer";
-        public const string StandbyQueryName = "standby";
-        public const string StandbyQueryValue = "1";
+        public const string ViewerQueryName = "rbviewer";
+        public const string RoleQueryName = "rbrole";
+        public const string StandbyRole = "standby";
+        public const string ActiveRole = "active";
+        public const int MaxViewerLength = 128;
 
-        private static readonly Regex ViewerPattern = new Regex("^[a-zA-Z0-9_-]{1,64}$", RegexOptions.CultureInvariant);
-
-        /// <summary>Player id chosen by the client, or null for clients that send none.</summary>
+        /// <summary>Opaque id of one player instance, or null when the client sent none.</summary>
         public string Viewer { get; private set; }
 
-        public bool Standby { get; private set; }
+        /// <summary>"standby", "active", or null when the request has no (or an unknown) role. No role means foreground.</summary>
+        public string Role { get; private set; }
 
+        public bool Standby => Role == StandbyRole;
+
+        /// <summary>The id is opaque: only blank, very long, or whitespace / control-character values are refused.</summary>
         public static bool IsValidViewer(string viewer)
         {
-            return !string.IsNullOrEmpty(viewer) && ViewerPattern.IsMatch(viewer) && !viewer.EndsWith("\n", StringComparison.Ordinal);
+            if (string.IsNullOrEmpty(viewer) || viewer.Length > MaxViewerLength)
+            {
+                return false;
+            }
+            foreach (var ch in viewer)
+            {
+                if (char.IsWhiteSpace(ch) || char.IsControl(ch) || char.IsSurrogate(ch))
+                {
+                    return false;
+                }
+            }
+            return true;
         }
 
-        /// <summary>Reads the query values. An invalid viewer id is ignored; anything but 1 / true means not standby.</summary>
-        public static HlsViewerMark Parse(string viewer, string standby)
+        /// <summary>Returns "standby" or "active", or null for anything else.</summary>
+        public static string NormalizeRole(string role)
+        {
+            var r = role?.Trim();
+            return string.Equals(r, StandbyRole, StringComparison.OrdinalIgnoreCase) ? StandbyRole
+                : string.Equals(r, ActiveRole, StringComparison.OrdinalIgnoreCase) ? ActiveRole
+                : null;
+        }
+
+        public static HlsViewerMark Parse(string viewer, string role)
         {
             var id = viewer?.Trim();
-            var flag = standby?.Trim();
-            return new HlsViewerMark
-            {
-                Viewer = IsValidViewer(id) ? id : null,
-                Standby = flag == StandbyQueryValue || string.Equals(flag, "true", StringComparison.OrdinalIgnoreCase)
-            };
+            return new HlsViewerMark { Viewer = IsValidViewer(id) ? id : null, Role = NormalizeRole(role) };
         }
     }
 
     /// <summary>
     /// Tracks which viewers of each shared HLS session are watching and which only keep it warm. Thread-safe.
-    /// A viewer is watching from any unmarked request until the idle threshold passes without another one, so overlapping
-    /// requests from an old standby URL cannot expose a stream that is on screen.
-    /// An explicit role (SetRole) wins over the URL mark, because AVPlayer keeps requesting its original URL after the
+    /// A foreground request protects the session until the idle threshold passes without another one.
+    /// A stored role (SetRole) always wins over the role in that viewer's URLs, because AVPlayer keeps requesting its original URL after the
     /// app promotes or demotes it. Roles outlive the session, so an evicted standby player that keeps polling is still
     /// recognized as standby.
     /// </summary>
@@ -49,16 +65,12 @@ namespace RightBack.Core.LiveTv
         /// <summary>A viewer that sends nothing for this long is forgotten.</summary>
         public static readonly TimeSpan ViewerRetention = TimeSpan.FromMinutes(2);
 
-        private enum ExplicitRole { None, Active, Standby }
-
         private sealed class ViewerState
         {
             public DateTime LastSeenUtc;
             public DateTime? LastActiveUtc;
             public DateTime? LastWatchedUtc;
-            public ExplicitRole Role;
-            public bool LastMarkStandby;
-            public bool DemotedOnUnmarkedUrl;
+            public bool? StoredStandby;
         }
 
         private readonly object _sync = new object();
@@ -72,13 +84,7 @@ namespace RightBack.Core.LiveTv
             {
                 var v = GetOrAdd(sessionKey, mark.Viewer);
                 v.LastSeenUtc = nowUtc;
-                v.LastMarkStandby = mark.Standby;
-                if (v.Role == ExplicitRole.Standby && !mark.Standby && !v.DemotedOnUnmarkedUrl)
-                {
-                    // It was demoted on a standby=1 URL, so an unmarked request means the client moved it to an active URL.
-                    v.Role = ExplicitRole.None;
-                }
-                bool standby = v.Role == ExplicitRole.Standby || (v.Role == ExplicitRole.None && mark.Standby);
+                bool standby = v.StoredStandby ?? mark.Standby;
                 if (!standby)
                 {
                     v.LastActiveUtc = nowUtc;
@@ -100,8 +106,7 @@ namespace RightBack.Core.LiveTv
                 var v = GetOrAdd(sessionKey, viewer);
                 v.LastSeenUtc = nowUtc;
                 v.LastWatchedUtc = nowUtc;
-                v.Role = standby ? ExplicitRole.Standby : ExplicitRole.Active;
-                v.DemotedOnUnmarkedUrl = standby && !v.LastMarkStandby;
+                v.StoredStandby = standby;
                 v.LastActiveUtc = standby ? (DateTime?)null : nowUtc;
             }
         }
