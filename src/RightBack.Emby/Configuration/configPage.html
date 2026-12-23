@@ -291,6 +291,84 @@
                     <div class="fieldDescription">Default 3 (3:00 AM). Used when Emby first registers the task; change later in Dashboard &gt; Scheduled Tasks.</div>
                 </div>
 
+                <h3>Baked-in bars (optional)</h3>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableBakedBarsTask" />
+                        <span>Find videos with baked-in bars and tag them</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Looks for letterbox and pillarbox bars, black or gray, that are part of the picture, and tags confirmed videos <code>BakedBars</code>. Always skips the Filler library. If you remove the tag, it is not added again unless the file changes.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtBakedBarsLibraries" label="Libraries to check (comma-separated Emby library names, blank = all)" />
+                    <div class="fieldDescription">Example: Movies, TV Shows. Applies to tagging and cropping.</div>
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkBakedBarsEnableCrop" />
+                        <span>Crop tagged videos overnight</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Only videos tagged <code>BakedBars</code> are cropped. Runs at low priority and pauses while anyone is watching. A cropped video gets the tag <code>BakedBarsCropped</code> instead.</div>
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkBakedBarsDryRun" />
+                        <span>Dry run (only log what would be cropped)</span>
+                    </label>
+                    <div class="fieldDescription">On by default. Turn off to crop. The original stays next to the cropped file as name.wbrb-bars-orig.&lt;timestamp&gt;.mkv.bak (with its own extension) and is never deleted by the plugin, so each cropped video needs extra disk space.</div>
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkBakedBarsOnlyVisible" />
+                        <span>Skip crops that make no difference on a 16:9 screen</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Leaves out videos such as widescreen movies with black bars, where the TV would show the same black bars anyway.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" min="1" max="5000" id="txtBakedBarsMaxScansPerNight" label="Max videos checked per night (1-5000)" />
+                    <div class="fieldDescription">Default 200. Each video is checked once, and again when the file changes.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" min="1" max="100" id="txtBakedBarsMaxCropsPerNight" label="Max videos cropped per night (1-100)" />
+                    <div class="fieldDescription">Default 3. Cropping encodes the picture again. Sound and subtitles are copied.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" min="2.5" max="20" step="0.5" id="txtBakedBarsMinBarPercent" label="Smallest bar on each side, in percent of the picture (2.5-20)" />
+                    <div class="fieldDescription">Default 2.5, the same as RightBack TV.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <label class="selectLabel" for="selBakedBarsVideoCodec">Video codec of cropped files</label>
+                    <select is="emby-select" id="selBakedBarsVideoCodec" class="emby-select-withcolor emby-select">
+                        <option value="auto">Same as the original (default)</option>
+                        <option value="h264">H.264 / AVC</option>
+                        <option value="hevc">HEVC / H.265</option>
+                    </select>
+                    <div class="fieldDescription">Older codecs become H.264. 10-bit video is always HEVC.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" min="12" max="28" id="txtBakedBarsCrf" label="Picture quality of cropped files (CRF 12-28)" />
+                    <div class="fieldDescription">Default 18. Lower is better and larger.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" min="0" max="23" id="txtBakedBarsHour" label="Start hour (0-23)" />
+                    <div class="fieldDescription">Default 2 (2:00 AM). Used when Emby first registers the task; change later in Dashboard &gt; Scheduled Tasks.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" min="0" max="23" id="txtBakedBarsStopHour" label="Stop hour (0-23)" />
+                    <div class="fieldDescription">Default 7 (7:00 AM). No new video is started after this. A crop that is already running finishes.</div>
+                </div>
+
                 <h3>Virtual Live TV channels</h3>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label>

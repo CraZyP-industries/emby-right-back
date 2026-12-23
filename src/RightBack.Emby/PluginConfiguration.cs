@@ -623,5 +623,85 @@ namespace RightBack.Emby
             get { return _libraryOptimizerHour; }
             set { _libraryOptimizerHour = Math.Max(0, Math.Min(23, value)); }
         }
+
+        // ---- Baked-in bars (optional scheduled task) ----
+
+        /// <summary>Find videos with bars in the picture itself and tag confirmed ones BakedBars. Off by default.</summary>
+        public bool EnableBakedBarsTask { get; set; } = false;
+
+        /// <summary>Libraries to check. Empty = all. The Filler library is always skipped.</summary>
+        public List<string> BakedBarsLibraries { get; set; } = new List<string>();
+
+        /// <summary>Separate switch: crop videos that have the BakedBars tag. Off by default.</summary>
+        public bool BakedBarsEnableCrop { get; set; } = false;
+
+        /// <summary>Only log what would be cropped. On by default. Tagging is not affected.</summary>
+        public bool BakedBarsDryRun { get; set; } = true;
+
+        private int _bakedBarsMaxScansPerNight = 200;
+
+        /// <summary>Most videos checked for bars per run (1-5000, default 200).</summary>
+        public int BakedBarsMaxScansPerNight
+        {
+            get { return _bakedBarsMaxScansPerNight; }
+            set { _bakedBarsMaxScansPerNight = Math.Max(1, Math.Min(5000, value)); }
+        }
+
+        private int _bakedBarsMaxCropsPerNight = 3;
+
+        /// <summary>Most videos cropped per run (1-100, default 3).</summary>
+        public int BakedBarsMaxCropsPerNight
+        {
+            get { return _bakedBarsMaxCropsPerNight; }
+            set { _bakedBarsMaxCropsPerNight = Math.Max(1, Math.Min(100, value)); }
+        }
+
+        private int _bakedBarsHour = 2;
+
+        /// <summary>Local start hour (0-23, default 2 AM), used when Emby first registers the task.</summary>
+        public int BakedBarsHour
+        {
+            get { return _bakedBarsHour; }
+            set { _bakedBarsHour = Math.Max(0, Math.Min(23, value)); }
+        }
+
+        private int _bakedBarsStopHour = 7;
+
+        /// <summary>No new video is started after this local hour (0-23, default 7 AM).</summary>
+        public int BakedBarsStopHour
+        {
+            get { return _bakedBarsStopHour; }
+            set { _bakedBarsStopHour = Math.Max(0, Math.Min(23, value)); }
+        }
+
+        private double _bakedBarsMinBarPercent = 2.5;
+
+        /// <summary>Smallest bar on each side, in percent of the frame (2.5-20, default 2.5, the same as RightBack TV).</summary>
+        public double BakedBarsMinBarPercent
+        {
+            get { return _bakedBarsMinBarPercent; }
+            set { _bakedBarsMinBarPercent = double.IsNaN(value) ? 2.5 : Math.Max(2.5, Math.Min(20, value)); }
+        }
+
+        /// <summary>Skip crops that make no difference on a 16:9 screen, such as black letterbox bars of a widescreen movie. Off by default.</summary>
+        public bool BakedBarsOnlyVisible { get; set; } = false;
+
+        private string _bakedBarsVideoCodec = "auto";
+
+        /// <summary>"auto" (keep H.264 or HEVC, H.264 for anything else), "h264" or "hevc". 10-bit video is always HEVC.</summary>
+        public string BakedBarsVideoCodec
+        {
+            get { return _bakedBarsVideoCodec; }
+            set { _bakedBarsVideoCodec = RightBack.Core.Encoding.BakedBarCropper.NormalizeCodecSetting(value); }
+        }
+
+        private int _bakedBarsCrf = 18;
+
+        /// <summary>Picture quality of the cropped file (CRF 12-28, lower = better and larger, default 18).</summary>
+        public int BakedBarsCrf
+        {
+            get { return _bakedBarsCrf; }
+            set { _bakedBarsCrf = Math.Max(12, Math.Min(28, value)); }
+        }
     }
 }

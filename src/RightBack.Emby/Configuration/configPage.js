@@ -1096,6 +1096,18 @@ define(['loading'], function (loading) {
         page.querySelector('#selLibraryOptimizerAudioCodec').value = config.LibraryOptimizerAudioCodec || 'aac';
         page.querySelector('#txtLibraryOptimizerBackupRetentionDays').value = config.LibraryOptimizerBackupRetentionDays !== undefined ? config.LibraryOptimizerBackupRetentionDays : 7;
         page.querySelector('#txtLibraryOptimizerHour').value = config.LibraryOptimizerHour !== undefined ? config.LibraryOptimizerHour : 3;
+        page.querySelector('#chkEnableBakedBarsTask').checked = !!config.EnableBakedBarsTask;
+        page.querySelector('#chkBakedBarsEnableCrop').checked = !!config.BakedBarsEnableCrop;
+        page.querySelector('#chkBakedBarsOnlyVisible').checked = !!config.BakedBarsOnlyVisible;
+        page.querySelector('#chkBakedBarsDryRun').checked = config.BakedBarsDryRun !== false;
+        page.querySelector('#txtBakedBarsLibraries').value = Array.isArray(config.BakedBarsLibraries) ? config.BakedBarsLibraries.join(', ') : '';
+        page.querySelector('#selBakedBarsVideoCodec').value = config.BakedBarsVideoCodec || 'auto';
+        page.querySelector('#txtBakedBarsMaxScansPerNight').value = config.BakedBarsMaxScansPerNight !== undefined ? config.BakedBarsMaxScansPerNight : 200;
+        page.querySelector('#txtBakedBarsMaxCropsPerNight').value = config.BakedBarsMaxCropsPerNight !== undefined ? config.BakedBarsMaxCropsPerNight : 3;
+        page.querySelector('#txtBakedBarsMinBarPercent').value = config.BakedBarsMinBarPercent !== undefined ? config.BakedBarsMinBarPercent : 2.5;
+        page.querySelector('#txtBakedBarsCrf').value = config.BakedBarsCrf !== undefined ? config.BakedBarsCrf : 18;
+        page.querySelector('#txtBakedBarsHour').value = config.BakedBarsHour !== undefined ? config.BakedBarsHour : 2;
+        page.querySelector('#txtBakedBarsStopHour').value = config.BakedBarsStopHour !== undefined ? config.BakedBarsStopHour : 7;
         page.querySelector('#chkFillerQuarantineCorruptFiles').checked = !!config.FillerQuarantineCorruptFiles;
         page.querySelector('#txtFillerConvertMaxItemsPerRun').value = config.FillerConvertMaxItemsPerRun;
         page.querySelector('#chkFillerConvertUseHardwareAccel').checked = config.FillerConvertUseHardwareAccel !== false;
@@ -1334,6 +1346,21 @@ define(['loading'], function (loading) {
                 config.LibraryOptimizerAudioCodec = page.querySelector('#selLibraryOptimizerAudioCodec').value || 'aac';
                 config.LibraryOptimizerBackupRetentionDays = Math.max(0, Math.min(365, Math.round(num(page, '#txtLibraryOptimizerBackupRetentionDays', 7))));
                 config.LibraryOptimizerHour = Math.max(0, Math.min(23, Math.round(num(page, '#txtLibraryOptimizerHour', 3))));
+                config.EnableBakedBarsTask = page.querySelector('#chkEnableBakedBarsTask').checked;
+                config.BakedBarsEnableCrop = page.querySelector('#chkBakedBarsEnableCrop').checked;
+                config.BakedBarsOnlyVisible = page.querySelector('#chkBakedBarsOnlyVisible').checked;
+                config.BakedBarsDryRun = page.querySelector('#chkBakedBarsDryRun').checked;
+                config.BakedBarsLibraries = (page.querySelector('#txtBakedBarsLibraries').value || '')
+                    .split(',')
+                    .map(function (s) { return s.trim(); })
+                    .filter(function (s) { return s.length > 0; });
+                config.BakedBarsVideoCodec = page.querySelector('#selBakedBarsVideoCodec').value || 'auto';
+                config.BakedBarsMaxScansPerNight = Math.max(1, Math.min(5000, Math.round(num(page, '#txtBakedBarsMaxScansPerNight', 200))));
+                config.BakedBarsMaxCropsPerNight = Math.max(1, Math.min(100, Math.round(num(page, '#txtBakedBarsMaxCropsPerNight', 3))));
+                config.BakedBarsMinBarPercent = Math.max(2.5, Math.min(20, num(page, '#txtBakedBarsMinBarPercent', 2.5)));
+                config.BakedBarsCrf = Math.max(12, Math.min(28, Math.round(num(page, '#txtBakedBarsCrf', 18))));
+                config.BakedBarsHour = Math.max(0, Math.min(23, Math.round(num(page, '#txtBakedBarsHour', 2))));
+                config.BakedBarsStopHour = Math.max(0, Math.min(23, Math.round(num(page, '#txtBakedBarsStopHour', 7))));
                 config.FillerQuarantineCorruptFiles = page.querySelector('#chkFillerQuarantineCorruptFiles').checked;
                 config.FillerConvertUseHardwareAccel = page.querySelector('#chkFillerConvertUseHardwareAccel').checked;
                 config.EnableFillerLoudnessNormalization = page.querySelector('#chkEnableFillerLoudnessNormalization').checked;
