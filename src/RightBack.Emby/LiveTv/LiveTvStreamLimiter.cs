@@ -1,4 +1,5 @@
 using System;
+using RightBack.Core.LiveTv;
 
 namespace RightBack.Emby.LiveTv
 {
@@ -9,45 +10,17 @@ namespace RightBack.Emby.LiveTv
     /// </summary>
     public static class LiveTvStreamLimiter
     {
-        private static readonly object Sync = new object();
-        private static int _active;
+        private static readonly StreamSlotLimiter Limiter = new StreamSlotLimiter();
 
-        public static int Active
-        {
-            get
-            {
-                lock (Sync)
-                {
-                    return _active;
-                }
-            }
-        }
+        public static int Active => Limiter.Active;
 
-        /// <summary>Takes a slot if fewer than max are in use. Call the returned action once to give it back.</summary>
-        public static bool TryAcquire(int max, out Action release)
+        /// <summary>
+        /// Takes a slot if fewer than max are in use. When full and <paramref name="tryEvictIdle"/> is provided,
+        /// attempts to evict an idle HLS session outside the lock and retry. Call the returned action once to give it back.
+        /// </summary>
+        public static bool TryAcquire(int max, out Action release, Func<bool> tryEvictIdle = null)
         {
-            lock (Sync)
-            {
-                if (_active >= Math.Max(1, max))
-                {
-                    release = null;
-                    return false;
-                }
-                _active++;
-            }
-            bool released = false;
-            release = () =>
-            {
-                lock (Sync)
-                {
-                    if (!released)
-                    {
-                        released = true;
-                        _active--;
-                    }
-                }
-            };
-            return true;
+            return Limiter.TryAcquire(max, out release, tryEvictIdle);
         }
     }
 }

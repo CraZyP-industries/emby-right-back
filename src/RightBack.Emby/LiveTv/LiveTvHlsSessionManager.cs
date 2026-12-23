@@ -24,6 +24,8 @@ namespace RightBack.Emby.LiveTv
     {
         public static readonly TimeSpan IdleTimeout = TimeSpan.FromSeconds(30);
 
+        public static readonly TimeSpan IdleEvictionThreshold = IdleHlsEvictionPolicy.DefaultIdleThreshold;
+
         private static readonly object InstanceSync = new object();
         private static LiveTvHlsSessionManager _instance;
 
@@ -109,7 +111,7 @@ namespace RightBack.Emby.LiveTv
                 }
 
                 Action release;
-                if (!LiveTvStreamLimiter.TryAcquire(maxStreams, out release))
+                if (!LiveTvStreamLimiter.TryAcquire(maxStreams, out release, () => TryEvictIdleLocked(DateTime.UtcNow, log)))
                 {
                     log?.Warn("livetv-hls", "HLS session refused for " + channelId + ": " + LiveTvStreamLimiter.Active + " of " + maxStreams + " streams active");
                     return HlsStartStatus.TooManyStreams;
@@ -173,6 +175,74 @@ namespace RightBack.Emby.LiveTv
                 }
                 return null;
             }
+        }
+
+        /// <summary>
+        /// Closes the least recently used idle HLS session (no playlist/segment request for at least
+        /// IdleEvictionThreshold) to free a stream slot. Never closes an active session.
+        /// </summary>
+        public bool TryEvictIdle(RollingDebugLog log = null)
+        {
+            return TryEvictIdle(DateTime.UtcNow, log);
+        }
+
+        public bool TryEvictIdle(DateTime nowUtc, RollingDebugLog log = null)
+        {
+            LiveTvHlsSession victim = null;
+            lock (_sync)
+            {
+                victim = PopIdleVictimLocked(nowUtc);
+            }
+            if (victim == null)
+            {
+                return false;
+            }
+            log?.Info("livetv-hls", "Evicted idle HLS session on " + victim.ChannelId + " (idle " + (int)Math.Max(0, (nowUtc - victim.LastAccessUtc).TotalSeconds) + "s) to free a stream slot");
+            try { victim.Dispose(); } catch (Exception) { }
+            return true;
+        }
+
+        private bool TryEvictIdleLocked(DateTime nowUtc, RollingDebugLog log)
+        {
+            var victim = PopIdleVictimLocked(nowUtc);
+            if (victim == null)
+            {
+                return false;
+            }
+            log?.Info("livetv-hls", "Evicted idle HLS session on " + victim.ChannelId + " (idle " + (int)Math.Max(0, (nowUtc - victim.LastAccessUtc).TotalSeconds) + "s) to free a stream slot");
+            try { victim.Dispose(); } catch (Exception) { }
+            return true;
+        }
+
+        private LiveTvHlsSession PopIdleVictimLocked(DateTime nowUtc)
+        {
+            if (_sessions.Count == 0)
+            {
+                return null;
+            }
+            var candidates = new List<HlsSessionCandidate>(_sessions.Count);
+            foreach (var kv in _sessions)
+            {
+                candidates.Add(new HlsSessionCandidate
+                {
+                    Key = kv.Key,
+                    LastAccessUtc = kv.Value.LastAccessUtc,
+                    IsAlive = kv.Value.IsAlive
+                });
+            }
+            var victimKey = IdleHlsEvictionPolicy.SelectVictimKey(candidates, nowUtc, IdleEvictionThreshold);
+            if (victimKey == null)
+            {
+                return null;
+            }
+            LiveTvHlsSession victim;
+            if (!_sessions.TryGetValue(victimKey, out victim))
+            {
+                return null;
+            }
+            _sessions.Remove(victimKey);
+            _nextStartNumber.Remove(victimKey);
+            return victim;
         }
 
         /// <summary>Stops sessions that have not been asked for in the last 30 seconds.</summary>
