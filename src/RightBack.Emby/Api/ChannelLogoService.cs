@@ -1,16 +1,19 @@
 using System;
 using System.IO;
+using MediaBrowser.Controller.Net;
 using MediaBrowser.Model.Services;
 using RightBack.Core.LiveTv;
 
 namespace RightBack.Emby.Api
 {
     /// <summary>
-    /// Built-in channel logo PNGs. Unauthenticated GET so Emby clients, XMLTV importers and
-    /// Apple TV AsyncImage / UIImage can load them over LAN/VPN the same way as other image URLs.
+    /// Built-in channel logo PNGs. Emby 4.8.0.37+ authenticates plugin routes by default, so this
+    /// request is marked <see cref="UnauthenticatedAttribute"/> and Emby image loaders, XMLTV
+    /// importers and Apple TV can fetch it without a token. A token still works when present.
     /// </summary>
     [Route("/RightBack/Logos/{Key}", "GET", Summary = "Built-in PNG channel logo (unauthenticated)")]
     [Route("/RightBack/Logos/{Key}.png", "GET", Summary = "Built-in PNG channel logo (unauthenticated)")]
+    [Unauthenticated]
     public class GetRightBackChannelLogo
     {
         public string Key { get; set; }

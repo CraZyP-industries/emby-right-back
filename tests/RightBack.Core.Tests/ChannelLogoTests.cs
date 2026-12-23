@@ -135,7 +135,9 @@ public class ChannelLogoTests
         Assert.Contains("/RightBack/Logos/{Key}", logoSvc);
         Assert.Contains("image/png", logoSvc);
         Assert.Contains("Cache-Control", logoSvc);
+        Assert.Contains("[Unauthenticated]", logoSvc);
         Assert.DoesNotContain("[Authenticated]", logoSvc);
+        Assert.Contains("using MediaBrowser.Controller.Net;", logoSvc);
 
         var combined = File.ReadAllText(Path.Combine(root, "src", "RightBack.Emby", "Api", "CombinedLiveTvService.cs"));
         Assert.Contains("ChannelLogoResolver.EffectiveLogoUrl", combined);
@@ -145,6 +147,110 @@ public class ChannelLogoTests
         Assert.Contains("HasImage", live);
         Assert.Contains("ImageUrl", live);
         Assert.Contains("ChannelLogoResolver.EffectiveLogoUrl", live);
+        Assert.Contains("ChannelLogoUrlAuth.AppendApiKeyToPluginLogoUrls", live);
+        Assert.Contains("GuideXmlForCaller", live);
+        Assert.Contains("schedules.GuideXml(BaseUrl())", live);
+
+        var combinedSrc = File.ReadAllText(Path.Combine(root, "src", "RightBack.Emby", "Api", "CombinedLiveTvService.cs"));
+        Assert.Contains("ChannelLogoUrlAuth.AppendApiKeyToPluginLogoUrls", combinedSrc);
+        Assert.DoesNotContain("api_key=", File.ReadAllText(Path.Combine(root, "src", "RightBack.Core", "LiveTv", "LineupSchedules.cs")));
+    }
+
+    [Fact]
+    public void EmbySdk_ExposesUnauthenticatedAttribute()
+    {
+        var attr = typeof(MediaBrowser.Controller.Net.AuthenticatedAttribute).Assembly
+            .GetType("MediaBrowser.Controller.Net.UnauthenticatedAttribute");
+        Assert.NotNull(attr);
+        Assert.True(typeof(Attribute).IsAssignableFrom(attr));
+        Assert.Null(typeof(MediaBrowser.Controller.Net.AuthenticatedAttribute).Assembly
+            .GetType("MediaBrowser.Controller.Net.AllowAnonymousAttribute"));
+    }
+
+    [Fact]
+    public void XmltvAndM3u_AppendApiKeyOnlyToPluginHostedLogos()
+    {
+        var mtv = CableChannelCatalog.ToChannel(CableChannelCatalog.FindById("mtv")!, "33", true);
+        var custom = new VirtualChannelDefinition { Id = "custom", Name = "Custom", Number = "50", LogoUrl = "https://logos.example/c.png", Enabled = true };
+        var channels = new[] { mtv, custom };
+        var xml = XmltvGuideBuilder.Build(channels, new Dictionary<string, List<BroadcastProgram>>
+        {
+            ["mtv"] = new List<BroadcastProgram>
+            {
+                new BroadcastProgram
+                {
+                    Title = "Show",
+                    StartUtc = new DateTime(2026, 12, 23, 12, 0, 0, DateTimeKind.Utc),
+                    EndUtc = new DateTime(2026, 12, 23, 13, 0, 0, DateTimeKind.Utc),
+                    ImagePath = "/Items/12/Images/Primary?maxWidth=400"
+                }
+            }
+        }, new XmltvGuideOptions { BaseUrl = "http://nas:8096/emby" });
+        var m3u = M3uPlaylistBuilder.Build(channels, "http://nas:8096/emby");
+
+        Assert.DoesNotContain("api_key=", xml);
+        Assert.DoesNotContain("api_key=", m3u);
+
+        const string pluginBase = "http://nas:8096/emby";
+        var xmlKeyed = ChannelLogoUrlAuth.AppendApiKeyToPluginLogoUrls(xml, "caller-a", pluginBase);
+        var m3uKeyed = ChannelLogoUrlAuth.AppendApiKeyToPluginLogoUrls(m3u, "caller-a", pluginBase);
+        Assert.Contains("<icon src=\"http://nas:8096/emby/RightBack/Logos/mtv.png?api_key=caller-a\" />", xmlKeyed);
+        Assert.Contains("<icon src=\"https://logos.example/c.png\" />", xmlKeyed);
+        Assert.Contains("<icon src=\"http://nas:8096/emby/Items/12/Images/Primary?maxWidth=400\" />", xmlKeyed);
+        Assert.DoesNotContain("https://logos.example/c.png?api_key=", xmlKeyed);
+        Assert.DoesNotContain("/Items/12/Images/Primary?maxWidth=400&api_key=", xmlKeyed);
+        Assert.Contains("tvg-logo=\"http://nas:8096/emby/RightBack/Logos/mtv.png?api_key=caller-a\"", m3uKeyed);
+        Assert.Contains("tvg-logo=\"https://logos.example/c.png\"", m3uKeyed);
+        Assert.DoesNotContain("https://logos.example/c.png?api_key=", m3uKeyed);
+
+        var otherCaller = ChannelLogoUrlAuth.AppendApiKeyToPluginLogoUrls(xml, "caller-b", pluginBase);
+        Assert.Contains("api_key=caller-b", otherCaller);
+        Assert.DoesNotContain("caller-a", otherCaller);
+        Assert.DoesNotContain("api_key=", xml);
+
+        Assert.Equal(xml, ChannelLogoUrlAuth.AppendApiKeyToPluginLogoUrls(xml, null, pluginBase));
+        Assert.Equal(xml, ChannelLogoUrlAuth.AppendApiKeyToPluginLogoUrls(xml, "  ", pluginBase));
+        Assert.Equal("https://logos.example/c.png", ChannelLogoUrlAuth.AppendApiKey("https://logos.example/c.png", "secret", pluginBase));
+        Assert.Equal("/RightBack/Logos/mtv.png?api_key=a%20b", ChannelLogoUrlAuth.AppendApiKey("/RightBack/Logos/mtv.png", "a b"));
+        Assert.Equal(
+            "https://cdn.example/RightBack/Logos/mtv.png",
+            ChannelLogoUrlAuth.AppendApiKey("https://cdn.example/RightBack/Logos/mtv.png", "secret", pluginBase));
+        Assert.DoesNotContain(
+            "api_key=",
+            ChannelLogoUrlAuth.AppendApiKeyToPluginLogoUrls(
+                "<icon src=\"https://cdn.example/RightBack/Logos/mtv.png\" />",
+                "secret",
+                pluginBase));
+        Assert.True(ChannelLogoUrlAuth.IsPluginHostedLogoUrl("http://nas:8096/RightBack/Logos/mtv.png"));
+        Assert.True(ChannelLogoUrlAuth.IsPluginHostedLogoUrl("/emby/RightBack/Logos/mtv.png"));
+        Assert.True(ChannelLogoUrlAuth.IsPluginLocalLogoUrl("http://nas:8096/emby/RightBack/Logos/mtv.png", pluginBase));
+        Assert.False(ChannelLogoUrlAuth.IsPluginLocalLogoUrl("https://cdn.example/RightBack/Logos/mtv.png", pluginBase));
+        Assert.False(ChannelLogoUrlAuth.IsPluginHostedLogoUrl("http://nas:8096/emby/Items/12/Images/Primary"));
+    }
+
+    [Fact]
+    public void CachedGuideXml_StaysTokenFree_WhenCallersHaveDifferentApiKeys()
+    {
+        var mtv = CableChannelCatalog.ToChannel(CableChannelCatalog.FindById("mtv")!, "33", true);
+        var schedules = new LineupSchedules(new[] { mtv }, DateTime.UtcNow, DateTime.UtcNow.AddHours(2));
+        schedules.Set(mtv.Id, new List<BroadcastProgram>(), 0);
+        var cached = schedules.GuideXml("http://nas:8096/emby");
+        var cachedText = System.Text.Encoding.UTF8.GetString(cached);
+        Assert.Contains("/RightBack/Logos/mtv.png", cachedText);
+        Assert.DoesNotContain("api_key=", cachedText);
+
+        var callerA = ChannelLogoUrlAuth.AppendApiKeyToPluginLogoUrls(cachedText, "token-aaa", "http://nas:8096/emby");
+        var callerB = ChannelLogoUrlAuth.AppendApiKeyToPluginLogoUrls(cachedText, "token-bbb", "http://nas:8096/emby");
+        Assert.Contains("api_key=token-aaa", callerA);
+        Assert.DoesNotContain("token-bbb", callerA);
+        Assert.Contains("api_key=token-bbb", callerB);
+        Assert.DoesNotContain("token-aaa", callerB);
+
+        var cachedAgain = System.Text.Encoding.UTF8.GetString(schedules.GuideXml("http://nas:8096/emby"));
+        Assert.Equal(cachedText, cachedAgain);
+        Assert.DoesNotContain("token-aaa", cachedAgain);
+        Assert.DoesNotContain("token-bbb", cachedAgain);
+        Assert.Same(cached, schedules.GuideXml("http://nas:8096/emby"));
     }
 
     [Fact]

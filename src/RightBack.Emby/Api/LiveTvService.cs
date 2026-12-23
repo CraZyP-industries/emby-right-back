@@ -364,6 +364,7 @@ namespace RightBack.Emby.Api
                 token = Request?.QueryString?["api_key"];
             }
             var m3u = M3uPlaylistBuilder.Build(LiveTvScheduleSource.ChannelsWithSynthetic(config), BaseUrl(), token, request.IncludeToken == true);
+            m3u = ChannelLogoUrlAuth.AppendApiKeyToPluginLogoUrls(m3u, IncomingApiKey(), BaseUrl());
             return new StreamingHttpResult(m3u, "audio/x-mpegurl");
         }
 
@@ -377,9 +378,42 @@ namespace RightBack.Emby.Api
             ClientCacheStatus cacheStatus;
             var schedules = new LiveTvScheduleSource(_libraryManager, _itemRepository).GuideSchedules(out cacheStatus);
             EmbyGuideSync.NoteGuideServed(schedules.Channels, schedules.Programs, schedules.FromUtc, schedules.UntilUtc);
-            var result = new StreamingHttpResult(new MemoryStream(schedules.GuideXml(BaseUrl()), writable: false), "application/xml; charset=utf-8");
+            var xmlBytes = GuideXmlForCaller(schedules.GuideXml(BaseUrl()));
+            var result = new StreamingHttpResult(new MemoryStream(xmlBytes, writable: false), "application/xml; charset=utf-8");
             result.Headers[ClientCacheResult.HeaderName] = ClientCacheResult.HeaderValueOf(cacheStatus);
             return result;
+        }
+
+        /// <summary>
+        /// Cached XMLTV never stores an api_key. When this caller fetched the guide with ?api_key=,
+        /// plugin-hosted logo URLs on the response get that same key so Emby's image downloader can load them.
+        /// </summary>
+        private byte[] GuideXmlForCaller(byte[] cachedXml)
+        {
+            var apiKey = IncomingApiKey();
+            if (cachedXml == null || cachedXml.Length == 0 || string.IsNullOrWhiteSpace(apiKey))
+            {
+                return cachedXml;
+            }
+            var xml = System.Text.Encoding.UTF8.GetString(cachedXml);
+            var rewritten = ChannelLogoUrlAuth.AppendApiKeyToPluginLogoUrls(xml, apiKey, BaseUrl());
+            if (string.Equals(xml, rewritten, StringComparison.Ordinal))
+            {
+                return cachedXml;
+            }
+            return System.Text.Encoding.UTF8.GetBytes(rewritten);
+        }
+
+        private string IncomingApiKey()
+        {
+            try
+            {
+                return Request?.QueryString?["api_key"];
+            }
+            catch (Exception)
+            {
+                return null;
+            }
         }
 
         public object Get(GetRightBackLiveTvStream request)

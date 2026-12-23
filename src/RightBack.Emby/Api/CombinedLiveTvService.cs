@@ -519,6 +519,7 @@ namespace RightBack.Emby.Api
                 out includedSources);
 
             string m3u = CombinedLineupBuilder.BuildM3u(lineup.Channels);
+            m3u = ChannelLogoUrlAuth.AppendApiKeyToPluginLogoUrls(m3u, IncomingApiKey(), BaseUrl());
             return new StreamingHttpResult(m3u, "audio/x-mpegurl; charset=utf-8");
         }
 
@@ -582,7 +583,20 @@ namespace RightBack.Emby.Api
             }
 
             var merged = XmltvMerger.Merge(xmlSources);
-            return new StreamingHttpResult(merged.MergedXml, "application/xml; charset=utf-8");
+            var mergedXml = ChannelLogoUrlAuth.AppendApiKeyToPluginLogoUrls(merged.MergedXml, IncomingApiKey(), BaseUrl());
+            return new StreamingHttpResult(mergedXml, "application/xml; charset=utf-8");
+        }
+
+        private string IncomingApiKey()
+        {
+            try
+            {
+                return Request?.QueryString?["api_key"];
+            }
+            catch (Exception)
+            {
+                return null;
+            }
         }
 
         public object Get(GetRightBackClientLineup request)
