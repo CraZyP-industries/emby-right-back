@@ -180,30 +180,83 @@ public class BakedBarsTests
 
     [Theory]
     [InlineData("Movie [1980].mkv", "Movie [1980].mkv")]
+    [InlineData("Movie.mp4", "Movie.mp4")]
     [InlineData("Show.S01E01.avi", "Show.S01E01.mkv")]
-    public void Swap_KeepsTheOriginal_OutOfReachOfBackupCleanup_AndCanBeUndone(string name, string final) => InFolder(dir =>
+    [InlineData("Show.ts", "Show.mkv")]
+    public void VerifiedSwap_RemovesTheOriginal_AndLeavesNoBackup(string name, string final) => InFolder(dir =>
     {
         var original = Path.Combine(dir, name);
         File.WriteAllText(original, "original");
-        var signature = BakedBarLedger.SignatureOf(original);
         var plan = BakedBarCropper.Plan(original, Now);
         Assert.Equal(Path.Combine(dir, final), plan.FinalPath);
         File.WriteAllText(plan.TempPath, "cropped");
-        Assert.True(LibraryOptimizerFileSwapper.SwapWithBackup(plan).Success);
+        var swap = BakedBarCropper.ReplaceAndRemoveOriginal(plan);
+        Assert.True(swap.Success, swap.Message);
         Assert.Equal("cropped", File.ReadAllText(plan.FinalPath));
-        Assert.Equal("original", File.ReadAllText(plan.BackupPath));
+        Assert.False(File.Exists(plan.BackupPath));
+        Assert.False(File.Exists(plan.TempPath));
+        if (!string.Equals(original, plan.FinalPath, StringComparison.Ordinal))
+        {
+            Assert.False(File.Exists(original));
+        }
+        Assert.Equal(plan.FinalPath, Assert.Single(Directory.GetFiles(dir)));
+        Assert.DoesNotContain(Directory.GetFiles(dir), f => f.EndsWith(".bak", StringComparison.OrdinalIgnoreCase) || f.Contains(BakedBarCropper.OriginalMarker));
+    });
 
-        LibraryOptimizerFileSwapper.CleanupExpiredBackups(new[] { dir }, 0, Now.AddYears(5));
-        Assert.True(File.Exists(plan.BackupPath));
+    [Theory]
+    [InlineData("Movie.mkv")]
+    [InlineData("Show.avi")]
+    public void FailedSwap_LeavesTheOriginal_AndTheCallerRemovesTheTemp(string name) => InFolder(dir =>
+    {
+        var original = Path.Combine(dir, name);
+        File.WriteAllText(original, "original");
+        var plan = BakedBarCropper.Plan(original, Now);
 
+        Assert.False(BakedBarCropper.ReplaceAndRemoveOriginal(plan).Success);
+        Assert.Equal("original", File.ReadAllText(original));
+        Assert.False(File.Exists(plan.BackupPath));
+
+        File.WriteAllText(plan.TempPath, string.Empty);
+        Assert.False(BakedBarCropper.ReplaceAndRemoveOriginal(plan).Success);
+        Assert.Equal("original", File.ReadAllText(original));
+        File.Delete(plan.TempPath);
+
+        File.WriteAllText(plan.TempPath, "cropped");
+        if (!string.Equals(plan.OriginalPath, plan.FinalPath, StringComparison.Ordinal))
+        {
+            Directory.CreateDirectory(plan.FinalPath);
+            var blocked = BakedBarCropper.ReplaceAndRemoveOriginal(plan);
+            Assert.False(blocked.Success, blocked.Message);
+            Assert.Equal("original", File.ReadAllText(original));
+            Assert.False(File.Exists(plan.BackupPath));
+            Directory.Delete(plan.FinalPath);
+        }
+        else
+        {
+            File.WriteAllText(plan.BackupPath, "in the way");
+            Assert.False(BakedBarCropper.ReplaceAndRemoveOriginal(plan).Success);
+            Assert.Equal("original", File.ReadAllText(original));
+            File.Delete(plan.BackupPath);
+        }
+
+        File.Delete(plan.TempPath);
+        Assert.Equal("original", File.ReadAllText(Assert.Single(Directory.GetFiles(dir))));
+    });
+
+    [Fact]
+    public void Restore_StillPutsBackAnOriginalLeftByAnEarlierCrop() => InFolder(dir =>
+    {
+        var original = Path.Combine(dir, "Movie.mkv");
+        File.WriteAllText(original, "original");
+        var signature = BakedBarLedger.SignatureOf(original);
+        var plan = BakedBarCropper.Plan(original, Now);
+        File.WriteAllText(plan.TempPath, "cropped");
+        Assert.True(LibraryOptimizerFileSwapper.SwapWithBackup(plan).Success);
         var undo = BakedBarCropper.Restore(plan.FinalPath);
         Assert.True(undo.Success, undo.Message);
-        Assert.Equal(original, undo.FinalPath);
         Assert.Equal(signature, BakedBarLedger.SignatureOf(original));
         Assert.Equal("original", File.ReadAllText(Assert.Single(Directory.GetFiles(dir))));
-        Assert.False(BakedBarCropper.Restore(original).Success);
         Assert.Contains("no longer", BakedBarCropper.Restore(Path.Combine(dir, "Gone.mkv")).Message);
-        Assert.True(File.Exists(original));
     });
 
     [Theory]
@@ -244,6 +297,17 @@ public class BakedBarsTests
     }
 
     // ---- Settings page ----
+
+    [Fact]
+    public void DryRun_ReturnsBeforeTheOriginalCanBeReplaced()
+    {
+        var src = File.ReadAllText(Path.Combine(V160LiveStateTests.FindRepoRoot(), "src", "RightBack.Emby", "Encoding", "EmbyBakedBars.cs"));
+        int dry = src.IndexOf("if (_config.BakedBarsDryRun)", StringComparison.Ordinal);
+        int replace = src.IndexOf("ReplaceAndRemoveOriginal", StringComparison.Ordinal);
+        Assert.True(dry >= 0 && replace > dry);
+        Assert.Contains("return true;", src.Substring(dry, replace - dry));
+        Assert.DoesNotContain("SwapWithBackup", src);
+    }
 
     [Theory]
     [InlineData("chkEnableBakedBarsTask", "EnableBakedBarsTask")]
@@ -323,6 +387,17 @@ public class BakedBarsTests
             Assert.Equal(probe.AudioCodec, result.AudioCodec);
             Assert.Equal((probe.SarNum, probe.SarDen), (result.SarNum, result.SarDen));
             Assert.Equal(BakedBarVerdict.NotConfirmed, AnalyzeFile(result, dir).Verdict);
+
+            var swap = BakedBarCropper.ReplaceAndRemoveOriginal(plan);
+            Assert.True(swap.Success, swap.Message);
+            Assert.True(File.Exists(plan.FinalPath));
+            Assert.False(File.Exists(plan.BackupPath));
+            Assert.False(File.Exists(plan.TempPath));
+            if (!string.Equals(path, plan.FinalPath, StringComparison.Ordinal))
+            {
+                Assert.False(File.Exists(path));
+            }
+            Assert.DoesNotContain(Directory.GetFiles(dir), f => f.EndsWith(".bak", StringComparison.OrdinalIgnoreCase));
 
             result.DurationSeconds -= 5;
             Assert.False(BakedBarCropper.Verify(result, probe, area, options).Ok);

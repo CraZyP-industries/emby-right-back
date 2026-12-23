@@ -17,8 +17,8 @@ using RightBack.Emby.LiveTv;
 namespace RightBack.Emby.Encoding
 {
     /// <summary>
-    /// Finds videos with baked-in bars, tags the confirmed ones, and crops tagged videos. Every original is kept next to
-    /// the cropped file. The rules are in RightBack.Core (BakedBarAnalyzer, BakedBarLedger, BakedBarCropper).
+    /// Finds videos with baked-in bars, tags the confirmed ones, and crops tagged videos. After a verified crop the
+    /// original is removed. The rules are in RightBack.Core (BakedBarAnalyzer, BakedBarLedger, BakedBarCropper).
     /// </summary>
     public sealed class EmbyBakedBars
     {
@@ -397,7 +397,8 @@ namespace RightBack.Emby.Encoding
                     return true;
                 }
 
-                var swap = LibraryOptimizerFileSwapper.SwapWithBackup(paths);
+                // Verification already passed. The original is deleted only after the cropped file is in its final path.
+                var swap = BakedBarCropper.ReplaceAndRemoveOriginal(paths);
                 if (!swap.Success)
                 {
                     Fail(item, signature, BakedBarOutcome.CropFailed, swap.Message, CropSettings);
@@ -405,11 +406,10 @@ namespace RightBack.Emby.Encoding
                 }
                 _cropped++;
                 var tags = BakedBarTags.Change(current.Tags, BakedBarTags.Cropped, BakedBarTags.Confirmed);
-                _ledger.Set(path, signature, BakedBarOutcome.OriginalOfCrop, "Kept at " + paths.BackupPath, CropSettings, DateTime.UtcNow);
                 _ledger.Set(paths.FinalPath, BakedBarLedger.SignatureOf(paths.FinalPath), BakedBarOutcome.CropResult, analysis.Reason, CropSettings, DateTime.UtcNow,
                     paths.FinalPath == path ? null : tags);
                 _ledger.Save(LedgerPath);
-                _log.Info(Log, "Cropped " + path + " from " + probe.Width + "x" + probe.Height + " to " + area.Width + "x" + area.Height + ". Original kept at " + paths.BackupPath, item.GetClientId());
+                _log.Info(Log, "Cropped " + path + " from " + probe.Width + "x" + probe.Height + " to " + area.Width + "x" + area.Height + ". Original removed.", item.GetClientId());
                 ChangeTags(current, BakedBarTags.Cropped, BakedBarTags.Confirmed);
                 _libraryMonitor.ReportFileSystemChanged(paths.FinalPath);
                 return true;
@@ -420,7 +420,7 @@ namespace RightBack.Emby.Encoding
             }
         }
 
-        /// <summary>Undoes one crop. The caller holds BakedBarsLock.</summary>
+        /// <summary>Puts back an original left by an earlier crop. New crops delete the original. The caller holds BakedBarsLock.</summary>
         public LibrarySwapResult Restore(BaseItem item)
         {
             // Files cropped by an older or lost record are still restored by name.
@@ -524,7 +524,7 @@ namespace RightBack.Emby.Encoding
             return !ShouldStop;
         }
 
-        /// <summary>The original stays, so the cropped file needs its own space. Unknown free space does not block.</summary>
+        /// <summary>The original stays until the cropped file is verified, so the crop needs its own space. Unknown free space does not block.</summary>
         private static bool HasRoom(string path, long originalBytes)
         {
             try

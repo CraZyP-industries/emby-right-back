@@ -8,7 +8,7 @@ using RightBack.Emby.Encoding;
 
 namespace RightBack.Emby.Api
 {
-    [Route("/RightBack/BakedBars/Restore", "POST", Summary = "Undo the baked-in bar crop of one video: puts the kept original back and removes the cropped file")]
+    [Route("/RightBack/BakedBars/Restore", "POST", Summary = "Undo a baked-in bar crop only when a kept original from an earlier crop is still next to the file. New crops delete the original.")]
     [Authenticated(Roles = "Admin")]
     public class PostRightBackBakedBarsRestore : IReturn<BakedBarsRestoreResult>
     {

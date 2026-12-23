@@ -38,7 +38,7 @@ namespace RightBack.Core.Encoding
         NoBars = 0,
         Tagged = 1,
 
-        /// <summary>The untouched original of a crop. Seeing it again means someone undid the crop.</summary>
+        /// <summary>The untouched original of a crop that was undone. New crops delete the original, so this is only for a crop that was later restored.</summary>
         OriginalOfCrop = 2,
 
         /// <summary>A file this plugin wrote.</summary>

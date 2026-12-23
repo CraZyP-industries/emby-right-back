@@ -318,7 +318,7 @@
                         <input type="checkbox" is="emby-checkbox" id="chkBakedBarsDryRun" />
                         <span>Dry run (only log what would be cropped)</span>
                     </label>
-                    <div class="fieldDescription">On by default. Turn off to crop. The original stays next to the cropped file as name.wbrb-bars-orig.&lt;timestamp&gt;.mkv.bak (with its own extension) and is never deleted by the plugin, so each cropped video needs extra disk space.</div>
+                    <div class="fieldDescription">On by default. Turn off to crop. Dry run only logs what would be cropped and never changes or deletes a file. A real crop deletes the original only after the cropped file is verified and in place. A failed crop leaves the original untouched.</div>
                 </div>
 
                 <div class="checkboxContainer checkboxContainer-withDescription">

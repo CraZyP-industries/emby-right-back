@@ -14,13 +14,16 @@ namespace RightBack.Core.Encoding
         public int Crf { get; set; } = 18;
     }
 
-    /// <summary>Builds the ffmpeg commands for baked-in bars, checks the cropped file and swaps it with the original.</summary>
+    /// <summary>Builds the ffmpeg commands for baked-in bars, checks the cropped file and replaces the original with it.</summary>
     public static class BakedBarCropper
     {
         /// <summary>Not a video extension, so Emby never lists a half-written file.</summary>
         public const string TempSuffix = ".wbrb-bars-tmp";
 
-        /// <summary>Marks a kept original: Movie.wbrb-bars-orig.20261224020000.mkv.bak. Nothing in the plugin deletes these.</summary>
+        /// <summary>
+        /// The original is moved here only while the cropped file is put in place: Movie.wbrb-bars-orig.20261224020000.mkv.bak.
+        /// After a verified crop it is deleted. Restore still finds one left by an earlier crop.
+        /// </summary>
         public const string OriginalMarker = ".wbrb-bars-orig.";
 
         private static readonly string[] SameContainer = { ".mkv", ".mp4", ".m4v", ".mov" };
@@ -61,7 +64,61 @@ namespace RightBack.Core.Encoding
             };
         }
 
-        /// <summary>The newest kept original of a cropped file, or null.</summary>
+        /// <summary>
+        /// Puts a verified cropped file in place, then deletes the original. The original is moved aside only for the
+        /// swap, and is put back if the cropped file cannot take its place. Same-container files (MKV, MP4, M4V, MOV)
+        /// and container changes (AVI, TS and the like become MKV) both end with no original and no .bak left.
+        /// </summary>
+        public static LibrarySwapResult ReplaceAndRemoveOriginal(LibrarySwapPaths p)
+        {
+            var swap = LibraryOptimizerFileSwapper.SwapWithBackup(p);
+            if (!swap.Success)
+            {
+                return swap;
+            }
+            try
+            {
+                if (!string.IsNullOrEmpty(p.BackupPath) && File.Exists(p.BackupPath))
+                {
+                    File.Delete(p.BackupPath);
+                }
+            }
+            catch (Exception ex)
+            {
+                swap.Success = false;
+                swap.Message = "The cropped file is in place, but the original could not be deleted and is at " + p.BackupPath + ": " + ex.Message;
+                return swap;
+            }
+            if (!string.IsNullOrEmpty(p.BackupPath) && File.Exists(p.BackupPath))
+            {
+                swap.Success = false;
+                swap.Message = "The cropped file is in place, but the original is still at " + p.BackupPath + ".";
+                return swap;
+            }
+            if (!SameContainerPath(p.OriginalPath, p.FinalPath) && File.Exists(p.OriginalPath))
+            {
+                swap.Success = false;
+                swap.Message = "The cropped file is in place, but the original is still at " + p.OriginalPath + ".";
+                return swap;
+            }
+            swap.BackupPath = null;
+            swap.Message = "Replaced with " + Path.GetFileName(p.FinalPath) + ". The original was removed.";
+            return swap;
+        }
+
+        private static bool SameContainerPath(string a, string b)
+        {
+            try
+            {
+                return string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
+            }
+            catch (Exception)
+            {
+                return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        /// <summary>The newest kept original of a cropped file, or null. New crops do not leave one.</summary>
         public static string FindOriginal(string croppedPath)
         {
             var dir = Path.GetDirectoryName(croppedPath);

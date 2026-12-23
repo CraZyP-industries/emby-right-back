@@ -33,7 +33,7 @@ namespace RightBack.Emby.Tasks
 
         public string Key => "RightBackBakedBars";
 
-        public string Description => "Finds videos with letterbox or pillarbox bars in the picture itself, tags them BakedBars, and optionally crops tagged videos overnight at low priority. Originals are kept. Off by default.";
+        public string Description => "Finds videos with letterbox or pillarbox bars in the picture itself, tags them BakedBars, and optionally crops tagged videos overnight at low priority. After a verified crop the original is removed. Off by default.";
 
         public string Category => "We'll Be Right Back";
 
