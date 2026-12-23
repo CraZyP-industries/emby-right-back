@@ -58,6 +58,8 @@ namespace RightBack.Emby.Api
                 KeepMultiPartEpisodesTogether = config.KeepMultiPartEpisodesTogether,
                 EnableHolidayOverrides = config.EnableHolidayOverrides,
                 EnableFillerLoudnessNormalization = config.EnableFillerLoudnessNormalization,
+                FillerLevelingMode = config.FillerLevelingMode,
+                FillerMaxJumpDb = config.FillerMaxJumpDb,
                 FillerTargetLufs = config.FillerTargetLufs,
                 FillerVolumeDb = config.FillerVolumeDb,
                 OsdTheme = config.OsdTheme,
@@ -134,6 +136,8 @@ namespace RightBack.Emby.Api
                     config.KeepMultiPartEpisodesTogether = bs.KeepMultiPartEpisodesTogether;
                     config.EnableHolidayOverrides = bs.EnableHolidayOverrides;
                     config.EnableFillerLoudnessNormalization = bs.EnableFillerLoudnessNormalization;
+                    if (!string.IsNullOrWhiteSpace(bs.FillerLevelingMode)) config.FillerLevelingMode = bs.FillerLevelingMode;
+                    if (bs.FillerMaxJumpDb.HasValue) config.FillerMaxJumpDb = bs.FillerMaxJumpDb.Value;
                     config.FillerTargetLufs = bs.FillerTargetLufs;
                     config.FillerVolumeDb = bs.FillerVolumeDb;
                     if (!string.IsNullOrWhiteSpace(bs.OsdTheme)) config.OsdTheme = bs.OsdTheme;

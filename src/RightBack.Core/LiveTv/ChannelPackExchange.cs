@@ -82,6 +82,13 @@ namespace RightBack.Core.LiveTv
         /// <summary>v1.9.1: Weather Channel era theme mode ("auto" or explicit weatherstar-3000/4000/intellistar/modern-hd).</summary>
         [DataMember(Name = "weatherThemeMode", Order = 16, EmitDefaultValue = false)]
         public string WeatherThemeMode { get; set; }
+
+        /// <summary>"cap" or "match". Null in packs from versions without it, and then left as it is on import.</summary>
+        [DataMember(Name = "fillerLevelingMode", Order = 17, EmitDefaultValue = false)]
+        public string FillerLevelingMode { get; set; }
+
+        [DataMember(Name = "fillerMaxJumpDb", Order = 18, EmitDefaultValue = false)]
+        public double? FillerMaxJumpDb { get; set; }
     }
 
     /// <summary>

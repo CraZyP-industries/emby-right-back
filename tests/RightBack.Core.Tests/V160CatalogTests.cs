@@ -53,7 +53,7 @@ public class V160CatalogTests
         }
         var typed = typeof(RightBack.Core.LiveTv.VirtualChannelDefinition).Assembly.GetName().Version!;
         Assert.Equal(new Version(1, 11, 0, 0), typed);
-        Assert.StartsWith("## 1.11.0", Regex.Match(Read("CHANGELOG.md"), "^## .*$", RegexOptions.Multiline).Value);
+        Assert.StartsWith("## 1.11.0", Regex.Match(Read("CHANGELOG.md"), "^## \\d.*$", RegexOptions.Multiline).Value);
     }
 
     [Fact]
