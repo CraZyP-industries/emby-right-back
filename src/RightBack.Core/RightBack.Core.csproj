@@ -16,4 +16,9 @@
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
   </PropertyGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Filler\Cards\periscope-open.pgm" LogicalName="RightBack.Core.Cards.periscope-open.pgm" />
+    <EmbeddedResource Include="Filler\Cards\periscope-end.pgm" LogicalName="RightBack.Core.Cards.periscope-end.pgm" />
+  </ItemGroup>
+
 </Project>
