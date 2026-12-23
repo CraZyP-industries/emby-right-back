@@ -35,6 +35,8 @@ namespace RightBack.Emby.LiveTv
         private readonly FillerLoudnessSettings _fillerLoudness;
         private readonly LiveTvTrackOptions _trackOptions;
 
+        private readonly MpegTsContinuity _continuity = new MpegTsContinuity();
+
         private HardwareAccelResolution _hwAccel;
         private int _index;
         private Process _process;
@@ -105,6 +107,7 @@ namespace RightBack.Emby.LiveTv
                 if (n > 0)
                 {
                     _segmentProducedOutput = true;
+                    _continuity.Rewrite(buffer, offset, n);
                     if (!WaitForPace(_pacer.Observe(buffer, offset, n)))
                     {
                         return 0;
@@ -232,6 +235,7 @@ namespace RightBack.Emby.LiveTv
                 _process = p;
                 _stdout = p.StandardOutput.BaseStream;
                 _segmentProducedOutput = false;
+                _continuity.StartSegment();
                 StderrDrain.Start(p.StandardError, "encoder");
                 return true;
             }
