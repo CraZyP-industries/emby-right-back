@@ -1,11 +1,12 @@
 # We'll Be Right Back
 
-**We'll Be Right Back** is a pure managed C# plugin for Emby (MIT license). It finds natural commercial-break points in classic TV episodes and movies and saves them as chapter marks in Emby's database. It never writes into media files. It also serves channel- and decade-aware filler breaks, and connects Emby with [FieldStation42](https://github.com/shane-mason/FieldStation42) (CRT / analog broadcast), Nostalgex (HDTV), and direct Emby playback.
+**We'll Be Right Back** is a pure managed C# plugin for Emby and Jellyfin (MIT license). It finds natural commercial-break points in classic TV episodes and movies and saves them as chapter marks in the server database. It never writes into media files. It also serves channel- and decade-aware filler breaks, and connects the library with [FieldStation42](https://github.com/shane-mason/FieldStation42) (CRT / analog broadcast), Nostalgex (HDTV), and direct playback.
 
 ## Architecture
 
 - **Emby v1:** one self-contained `RightBack.Emby.dll`. The `RightBack.Core` sources are compiled straight into it, because Emby 4.10+ did not load a separate companion `RightBack.Core.dll` from the plugins folder.
-- **`RightBack.Core`:** host-free `netstandard2.0` logic with no Emby references. It is kept as its own project for unit tests and a future Jellyfin v2. There are no plans for Plex.
+- **Jellyfin v2:** `RightBack.Jellyfin.dll` on .NET 10 for Jellyfin 12.x, plus `RightBack.Core.dll` in the same plugin folder. See [docs/JELLYFIN-V2.md](docs/JELLYFIN-V2.md).
+- **`RightBack.Core`:** host-free `netstandard2.0` logic with no Emby or Jellyfin references. Both hosts share channel scheduling, break scanning, filler selection, local lineups, logo generation, and the M3U and XMLTV builders. There are no plans for Plex.
 
 ## Features
 
@@ -109,16 +110,47 @@ Three scheduled tasks for the Filler library. All are off by default. The settin
 - The schedule is deterministic: each UTC day has its own program order, seeded by channel and date, so the M3U, guide and stream requests agree and the schedule does not jump.
 - Endpoints (any logged-in user, or `?api_key=`):
   - `GET /RightBack/LiveTv/Channels`: channels and what is on now. Cached, see below.
-  - `GET /RightBack/LiveTv/channels.m3u`: M3U playlist for Emby's M3U tuner. Stream URLs do not include a key unless `IncludeToken=true` is passed. Add `?profile=crt`, `?profile=hd-crt` or `?profile=low-power` to put that stream profile on every channel URL.
+  - `GET /RightBack/LiveTv/channels.m3u`: M3U playlist for Emby's M3U tuner. Stream URLs do not include a key unless `IncludeToken=true` is passed. By default each WBRB channel points at the MPEG-TS stream (`/RightBack/LiveTv/stream/{channelId}`). Set the plugin default `LiveTvM3uStreamFormat` to `hls`, or pass `?format=hls`, to point those URLs at the native HLS playlist (`/RightBack/LiveTv/hls/{channelId}/live.m3u8`). `?format=ts` or `?format=mpegts` forces MPEG-TS. `profile` and, when `IncludeToken=true`, `api_key` are copied onto the stream URLs. Add `?profile=crt`, `?profile=hd-crt` or `?profile=low-power` to put that stream profile on every channel URL.
   - `GET /RightBack/LiveTv/guide.xmltv` (or `/RightBack/LiveTv/guide`): XMLTV guide for the next 48 hours. Cached, see below. Emby strips a `.xml` ending before matching routes, so use `.xmltv` or `/guide` rather than `/guide.xml`.
   - `GET /RightBack/LiveTv/stream/{channelId}`: live MPEG-TS stream. Tuning in mid-show starts at the right point on the live clock.
 - Streaming runs one ffmpeg per segment, normalizes to H.264 + AAC stereo 48 kHz MPEG-TS, and moves on to the next slice, break or show. Since v1.1.1 pacing is done by the plugin (see below) instead of ffmpeg's `-re`. ffmpeg is stopped when the client disconnects. Simultaneous streams are capped by `LiveTvMaxConcurrentStreams` (default 2).
-- Settings: `EnableLiveTvChannels` (default true), `LiveTvMaxConcurrentStreams` (1-16), `LiveTvDefaultBreakSeconds` (15-300), `LiveTvChannelsJson`.
+- Settings: `EnableLiveTvChannels` (default true), `LiveTvM3uStreamFormat` (`ts` default, or `hls`), `LiveTvMaxConcurrentStreams` (1-16), `LiveTvDefaultBreakSeconds` (15-300), `LiveTvChannelsJson`.
+- Optional HLS timeshift: `EnableLiveTvTimeshift` (default false), `LiveTvTimeshiftWindowMinutes` (5-120, default 30), `LiveTvTimeshiftMaxDiskMb` (32-4096, default 512 per channel session).
 - Quick setup in Emby:
   1. Dashboard > Live TV > add a **Tuner** of type **M3U**, URL `http://<emby-host>:8096/RightBack/LiveTv/channels.m3u?api_key=<your Emby API key>`.
   2. Add a **TV Guide** provider of type **XMLTV**, URL `http://<emby-host>:8096/RightBack/LiveTv/guide.xmltv?api_key=<your Emby API key>`.
   3. Refresh the guide, then open Live TV in the Emby app. After that the plugin keeps the listings current (see below).
 - CLI: `livetv-channels`, `livetv-m3u`, `livetv-guide`.
+
+#### Categories and genres in IPTV apps
+
+Apps such as TiviMate, UHF, Channels DVR, Jellyfin and Plex can sort channels by the playlist's `group-title` and programs by the guide's `<category>`.
+
+**Channel groups.** Both `channels.m3u` and `Combined/channels.m3u` give each virtual channel a `group-title`. The first rule that applies wins:
+
+| Channel | Group |
+| --- | --- |
+| Has `groupTitle` set | that text |
+| `tier` is `local` | `Locals` |
+| Built-in: TV Guide, Local Weather | `Guide`, `Weather` |
+| Built-in: 101 Classic TV, TV Land | `Classic TV` |
+| Built-in: 102 Movie Night, Classic Movies | `Movies` |
+| Built-in: MTV, VH1 | `Music` |
+| Built-in: Nickelodeon, Cartoon Network, Disney Channel | `Kids` |
+| Built-in: Comedy Central, TBS | `Comedy` |
+| Built-in: USA, TNT | `Drama` |
+| Built-in: Syfy, Discovery, Classic Sports | `Sci-Fi`, `Documentary`, `Sports` |
+| `contentType` is `Movie` | `Movies` |
+| Has `includeGenres` | from the first genre the plugin knows, for example `Animation` = `Kids`, `Sitcom` = `Comedy`, `Crime` = `Drama` |
+| No `tier`, number below 100 | `Locals` |
+| `decade` or `maxYear` before 2000 | `Classic TV` |
+| Anything else | `We'll Be Right Back` |
+
+"Built-in" means the channel has that default or preset id. To choose your own group, fill in **M3U group for IPTV apps** on the settings page, or add `"groupTitle": "Favorites"` to the channel in `LiveTvChannelsJson`. Set it to `We'll Be Right Back` on every channel to keep them in one group. Proxy channels keep the group from their source playlist. The `Group` field of `GET /RightBack/Client/Lineup` shows the same value.
+
+**Program genres.** The XMLTV guides write the Emby genres of each program as `<category>` tags, after any daypart, holiday and marathon categories, with no duplicates. An episode also gets the genres of its series.
+
+Apps keep what they imported until they reload the playlist and guide.
 
 #### Schedule cache
 
@@ -149,6 +181,17 @@ Official Emby apps read the listings Emby imported, not the live schedule. The p
 - **Pacing without `-re`.** Emby 4.10.3.0 ships ffmpeg 5.1, which has `-readrate` but not `-readrate_initial_burst` (added in 6.1). So the plugin paces the stream itself from the PCR clock in the MPEG-TS (`MpegTsPacer`): the first 4 seconds (8 for HLS sessions) go out at once, then the stream is held to real time. While it waits, the pipe fills and ffmpeg blocks. This works the same on every ffmpeg version.
 - **60-second content cache.** Each channel's library content is cached for 60 seconds, so zapping does not re-query Emby's database. Setting: `LiveTvContentCacheSeconds` (0-600, default 60, 0 turns it off). For 10 minutes after it expires, a list is still used at once while a background load replaces it, so a tune does not wait for the library.
 - **Native HLS for RightBack TV / AVPlayer.** `GET /RightBack/LiveTv/hls/{channelId}/live.m3u8` and `GET /RightBack/LiveTv/hls/{channelId}/seg_NNNNN.ts` (both need a normal Emby login or `api_key`). The playlist honours `?profile=crt`, `?profile=hd-crt` and `?profile=low-power`; each profile has its own HLS session, and every segment line carries the same `profile=` value. One rolling session per channel pipes the live MPEG-TS into `ffmpeg -c copy -f hls` (2-second segments, 8 in the list), so nothing is encoded twice. If the request has `?api_key=`, the playlist adds it to every segment line. Segment names are strictly validated (`^[a-zA-Z0-9._-]+\.ts$`). A session stops (ffmpeg stopped, temp folder deleted) after 30 seconds with no requests, and all sessions are cleaned up on shutdown. Sessions count toward `LiveTvMaxConcurrentStreams` (default 2). When the cap is full and a new HLS or raw MPEG-TS stream needs a slot, the least recently used idle HLS session (no playlist or segment request for at least 8 seconds) is evicted automatically so channel surfing does not hit HTTP 503; active HLS sessions and open raw MPEG-TS connections are never evicted. Sessions used only by standby players can also be evicted, see below.
+
+#### Live TV timeshift / live rewind (opt-in)
+
+Off by default. Turn on **Enable Live TV timeshift / live rewind** on the plugin settings page, or set `EnableLiveTvTimeshift` to true.
+
+- **What it does.** Native HLS sessions keep older 2-second `.ts` segments instead of deleting them as soon as they leave the 8-segment live list. Viewers can pause and rewind inside the rolling window. New playback still starts near the live edge.
+- **Window.** `LiveTvTimeshiftWindowMinutes` (default 30, clamped 5–120). The playlist is a live sliding window: no `#EXT-X-ENDLIST`, rising `#EXT-X-MEDIA-SEQUENCE`, and `#EXT-X-START:TIME-OFFSET=-6.000` once the window is longer than the normal live list. Apple TV AVPlayer and Emby clients treat that as live and can seek backward inside the listed segments.
+- **Disk cap.** `LiveTvTimeshiftMaxDiskMb` (default 512, clamped 32–4096) is the most one HLS session (one channel and profile) may keep. Oldest segments go first. The live list is kept even if those few files are over the cap, so playback does not stall. Worst-case disk use is about this cap times `LiveTvMaxConcurrentStreams`.
+- **Cleanup.** Idle timeout (90 seconds while timeshift is on, otherwise 30), slot eviction, packager restart and plugin shutdown delete the session folder and every retained segment. A leftover folder from a crash is removed the next time the HLS manager starts.
+- **Capabilities.** `GET /RightBack/Capabilities` includes `Features.LiveTvTimeshift` and `Features.LiveTvTimeshiftWindowMinutes` (0 when timeshift is off).
+- Changing these settings applies to HLS sessions started after the save.
 
 #### Standby players (HLS)
 A client that keeps muted players warm next to the one on screen should say so. A standby stream then gives up its slot when a foreground stream needs it. Clients that send none of this work as before: a request with no role is foreground.
@@ -205,6 +248,7 @@ Finds videos whose file has letterbox or pillarbox bars in the picture itself, t
 - **Picture.** Fixed 720x480 4:3 canvas, 29.97 fps, SAR 8:9, same letterbox / pillarbox rules as `?profile=crt`. Nothing is cropped. A source smaller than the 640x480 square-pixel box is never scaled up; it sits centered with black borders.
 - **Encode.** H.264 Constrained Baseline Level 3.1, no B-frames, one reference frame, CAVLC, x264 `ultrafast` + `fastdecode`, 1.5 Mbps target and peak. Audio is AAC stereo 48 kHz 128 kbps. Hardware encoders (NVENC / QSV / VAAPI) use the same Baseline / Constrained Baseline profile and bitrate cap, with the usual software fallback.
 - **Where it shows up.** `LowPowerStreamPath`, `LowPowerStreamUrl` and `LowPowerHlsPath` on `GET /RightBack/LiveTv/Channels`. `LowPowerStreamPath` / `LowPowerStreamUrl` on WBRB channels in `GET /RightBack/Client/Lineup`. `GET /RightBack/Capabilities` lists `StreamProfiles` (`default`, `crt`, `hd-crt`, `low-power`). The settings page has a "Low-power stream profile" section. TV Guide, Local Weather, and FieldStation42 streaming export (`Profile=low-power`) honour it. Each profile keeps its own HLS session.
+- **Hardware setup.** Composite, RF coax, FieldStation42, and CEA-608 notes for a real SD CRT are in [docs/SD-CRT-SETUP.md](docs/SD-CRT-SETUP.md). Overview: [docs/CRT-HARDWARE-GUIDES.md](docs/CRT-HARDWARE-GUIDES.md).
 - **Classic cable presets (`tier: "cable"`).** 14 selectable channels: MTV, VH1, Nickelodeon, Cartoon Network, Disney Channel, Comedy Central, USA Network, TNT, TBS, Sci-Fi (Syfy), Discovery, Classic Movies, Classic Sports, TV Land / Nick at Nite. Each has a content type, station alias for era-style filler, default decade, break length and genre filter.
 - **Market-aware numbering.** Pick a mode: `digital` (201-214, clear of all locals, the default), `classic-cable` (iconic slots such as 25 Nick, 33 MTV, 50 VH1) or `crt-uhf` (non-adjacent UHF 14, 16, 18, ... for an RF modulator). Numbers avoid your home market's locals from the ZIP/DMA lineup (`DefaultZipCode` / `DefaultDmaOverride`) and every other configured channel. A collision moves the preset to the next free number, in catalog order, so results are the same every time. In `crt-uhf` mode UHF locals and their neighbours (+/-1) are skipped, because adjacent channels interfere on RF. Every number can be typed over by the user.
 - **Genre / tag / studio filters.** Channels have optional `includeGenres`, `includeTags` and `includeStudios` lists (case-insensitive; episodes also match their series). An item must match any value in each list that is set. If nothing in the library matches: by default the channel is empty (strict). Set `fallbackToAllWhenEmpty` to play all library content instead. The cable presets set it to true, so a small library still gets playable channels (the trade-off is that MTV may then show non-music shows). Old channel JSON loads unchanged.
@@ -279,7 +323,7 @@ Finds videos whose file has letterbox or pillarbox bars in the picture itself, t
   - `GET /RightBack/LiveTv/Proxy/Sources`: effective proxy sources (custom + enabled catalog).
 - **Periodic stream health verifier:** Low-priority Emby scheduled task ("We'll Be Right Back: Stream Health Check", default every 6 hours) probes enabled proxy streams with lightweight HEAD/prefix-GET checks, tracks consecutive failures (default threshold `2` so brief blips don't drop channels), persists state to `<plugin data>/stream-health.json`, auto-hides offline streams when `AutoHideOfflineStreams` is enabled (or `?hideOffline=true`), and automatically restores channels when they come back online.
 - **Combined M3U, merged XMLTV & Apple TV / mobile client JSON API:**
-  - `GET /RightBack/LiveTv/Combined/channels.m3u`: unified M3U combining WBRB virtual channels and enabled proxy sources (supports `?sources=`, `?dedupe=true|false`, `?hideOffline=true|false`, `?maxChannels=750`, and `?profile=crt|hd-crt|low-power` on the WBRB virtual channel URLs).
+  - `GET /RightBack/LiveTv/Combined/channels.m3u`: unified M3U combining WBRB virtual channels and enabled proxy sources (supports `?sources=`, `?dedupe=true|false`, `?hideOffline=true|false`, `?maxChannels=750`, `?format=hls|ts|mpegts`, `?profile=crt|hd-crt|low-power`, and `?IncludeToken=true`). `format` only rewrites WBRB channel URLs; upstream FAST/IPTV stream URLs stay as they are.
   - `GET /RightBack/LiveTv/Combined/guide.xmltv`: resilient merged XMLTV guide (gzip-aware `.xml.gz` support with per-source error isolation).
   - `GET /RightBack/Client/Lineup`: fast JSON lineup with health status, `isLocal`/`isWbrbVirtual` flags, and cached current/next program data. `LogoUrl` is the custom logo or the built-in PNG. Picture format and decade fields are described below.
   - `GET /RightBack/Client/TopShelf`: lightweight JSON payload of local and featured live channels with current program title, progress, artwork, and deep links for Apple TV Top Shelf. `ArtworkUrl` falls back to the channel logo when the program has no thumbnail.
@@ -297,7 +341,7 @@ Finds videos whose file has letterbox or pillarbox bars in the picture itself, t
 
 ### Capabilities
 - `GET /RightBack/Capabilities` is available to any logged-in Emby user (not admin-only).
-- It returns the plugin name, ID, version, API version, chapter prefix, feature flags (including whether debug endpoints are enabled), endpoint paths, the cached filler clip count (0 if the index has not been built yet), and `StreamProfiles` (`default`, `crt`, `hd-crt`, `low-power`).
+- It returns the plugin name, ID, version, API version, chapter prefix, feature flags (including whether debug endpoints are enabled, whether Live TV timeshift is on, and the timeshift window in minutes), endpoint paths, the cached filler clip count (0 if the index has not been built yet), and `StreamProfiles` (`default`, `crt`, `hd-crt`, `low-power`).
 - It contains no server file paths, private addresses, or secrets, and never starts a filler index scan.
 - CLI: `rightback-remote.py capabilities`.
 
@@ -313,11 +357,25 @@ The debug endpoints (`/RightBack/Debug/...`) require an Emby admin user. `Enable
 
 ## Installation
 
+### Emby
+
 1. Stop Emby Server.
 2. Copy **only** `RightBack.Emby.dll` into Emby's `plugins/` folder. If an older `RightBack.Core.dll` is there, delete it.
 3. Start Emby Server and open Dashboard > Plugins. "We'll Be Right Back" has a settings page.
 
+### Jellyfin 12
+
+Install from **Dashboard → Plugins → Repositories**, or copy `RightBack.Jellyfin.dll` and `RightBack.Core.dll` into the plugin folder. The repository manifest, Jellyfin 12 upgrade notes, and `ApiKey` authentication are in [docs/JELLYFIN-V2.md](docs/JELLYFIN-V2.md).
+
 See `release-pkg/INSTALL.txt` for details. `release-pkg/` is a local build folder and is not stored in git.
+
+## CRT hardware setup
+
+Hardware guides for feeding We'll Be Right Back Live TV to real CRTs. The plugin encodes the digital stream; the playback hardware makes the analog picture.
+
+- [docs/CRT-HARDWARE-GUIDES.md](docs/CRT-HARDWARE-GUIDES.md) — which profile to use, shared settings, and a troubleshooting checklist (overscan, aspect ratio, audio, captions).
+- [docs/SD-CRT-SETUP.md](docs/SD-CRT-SETUP.md) — SD CRT over composite or RF coax with `?profile=crt` (720x480 NTSC 4:3), Raspberry Pi Zero 2 W composite, FieldStation42, and CEA-608 line-21.
+- [docs/HD-CRT-SETUP.md](docs/HD-CRT-SETUP.md) — HD CRT over analog component (YPbPr) with `?profile=hd-crt` (480p / 720p / 1080i).
 
 ### HD CRT profile, GPU decode and GPU Filler converter (v1.7.0)
 
@@ -330,6 +388,7 @@ See `release-pkg/INSTALL.txt` for details. `release-pkg/` is a local build folde
   | `480p` | 720x480 progressive, 16:9 anamorphic (SAR 32:27) | 29.97 fps | Main L3.1 | about 3.5 Mbps |
 
   Audio is AAC stereo 48 kHz at 192 kbps. 4:3 pictures are pillarboxed and never stretched. With `HdCrtAvoidUpscalingSd = false` (default since v1.7.1), 4:3 SD sources are scaled cleanly to full height with pillarbox bars on 1080i and 720p HD CRTs. Set it to `true` to keep SD sources (576 lines or fewer) at their own size, centered with black borders. If you want the HD CRT itself to do the upscaling, use the `480p` mode, which outputs true 480p. Only the software encoder writes true interlaced 1080i; GPU encoders send 1080 at 29.97 fps progressive. `GET /RightBack/LiveTv/Channels` shows `HdCrtStreamPath` / `HdCrtStreamUrl`. The SD `?profile=crt` is unchanged.
+- **Hardware setup.** Analog component (YPbPr) wiring, CEA-770.2 / CEA-770.3 mode choice, and scanline-effect notes are in [docs/HD-CRT-SETUP.md](docs/HD-CRT-SETUP.md). Overview: [docs/CRT-HARDWARE-GUIDES.md](docs/CRT-HARDWARE-GUIDES.md).
 
 ### Hardware-accelerated transcoding and on-screen channel bugs (v1.4.0)
 
@@ -366,7 +425,7 @@ See `release-pkg/INSTALL.txt` for details. `release-pkg/` is a local build folde
 - **Free Local Weather & "Local on the 8s" Channel:** Uses free NOAA/NWS (`api.weather.gov`, zero API key) for US ZIP codes with a 30-minute cache and graceful offline fallback. Exposes `GET /RightBack/Weather/Current` and an optional retro weather channel (`weather-local`, default channel `36`) + weather bumper renderer.
 - **Rolling TV Guide / Prevue Channel:** Optional synthetic `tv-guide` channel (default slot `99`, auto-shifted on conflict) rendering live "Now & Next" listings across all enabled WBRB channels as a playable MPEG-TS and HLS stream (Default, `?profile=crt`, `?profile=hd-crt`, and `?profile=low-power`).
 - **Multi-Audio, Subtitles & Date-Range Filtering:** Per-channel `preferredAudioLanguage` (e.g. `eng`, `spa`, `jpn` mapped safely with fallback to `0:a:0?`), `preferredSubtitleLanguage`, `burnInSubtitles`, and `minYear` / `maxYear` content date-range filtering (e.g. `1985`–`1999` for a 90s channel), preserved in Channel Pack export/import.
-- **CEA-608 Closed Captions (opt-in):** `EnableClosedCaptions608` enables ATSC A/53 closed-caption SEI pass-through (`-a53cc 1` on `libx264` and NVENC) and copies caption/subtitle tracks on MPEG-TS streams. Note: digital ATSC/HD-CRT/MPEG-TS closed captions work directly in `ffmpeg`; analog composite Line 21 VBI output on SD CRTs still requires an external hardware VBI inserter or composite VBI driver.
+- **CEA-608 Closed Captions (opt-in):** `EnableClosedCaptions608` enables ATSC A/53 closed-caption SEI pass-through (`-a53cc 1` on `libx264` and NVENC) and copies caption/subtitle tracks on MPEG-TS streams. Note: digital ATSC/HD-CRT/MPEG-TS closed captions work directly in `ffmpeg`; analog composite Line 21 VBI output on SD CRTs still requires an external hardware VBI inserter or composite VBI driver. See [docs/SD-CRT-SETUP.md](docs/SD-CRT-SETUP.md).
 
 ### Interop, filler loudness, Channel Packs, and break audit (v1.8.0)
 
@@ -419,14 +478,14 @@ We'll Be Right Back encodes every live channel stream itself, so the hardware yo
 
 ## Building and testing from source
 
-Requires the .NET 8 SDK.
+Requires the .NET 10 SDK to build the Jellyfin host. The same SDK builds the Emby plugin, `RightBack.Core`, and the tests.
 
 ```bash
-dotnet build -c Release
-dotnet test
+dotnet build RightBack.sln -c Release
+dotnet test RightBack.sln -c Release
 ```
 
-The test suite has 1385 xUnit tests in `tests/RightBack.Core.Tests`.
+The test suite covers `RightBack.Core`, the Emby host, and the Jellyfin host.
 
 ## Roadmap
 
@@ -440,7 +499,7 @@ The test suite has 1385 xUnit tests in `tests/RightBack.Core.Tests`.
 - **Remote self test and live smoke test script (done in v1.6.1).**
 - **HD CRT profile, GPU decode for Live TV and a GPU Filler converter (done in v1.7.0).**
 - **Low-power Live TV stream profile for small clients (done in v1.13.0).**
-- **Jellyfin v2.0 (next major milestone):** Add a thin Jellyfin plugin host on top of the existing host-free `RightBack.Core`.
+- **Jellyfin v2.0:** Jellyfin 12 host on .NET 10 over `RightBack.Core`, with Media Segments, JPRM packaging, and repository install notes in [docs/JELLYFIN-V2.md](docs/JELLYFIN-V2.md).
 
 ## License
 

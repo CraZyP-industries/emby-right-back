@@ -50,8 +50,12 @@ namespace RightBack.Emby.Api
         /// <summary>Set true to add the caller's api_key to stream URLs (only when the tuner cannot send headers).</summary>
         public bool? IncludeToken { get; set; }
 
-        /// <summary>Optional stream profile for every channel URL: default, crt, hd-crt (alias crt-hd) or low-power.</summary>
-        [ApiMember(Name = "Profile", Description = "default, crt, hd-crt or low-power. Adds ?profile= to every stream URL.", DataType = "string", ParameterType = "query")]
+        /// <summary>Optional stream format: hls, ts or mpegts (case-insensitive). Blank uses LiveTvM3uStreamFormat.</summary>
+        [ApiMember(Name = "Format", Description = "hls, ts or mpegts. Blank uses the plugin default (MPEG-TS).", DataType = "string", ParameterType = "query")]
+        public string Format { get; set; }
+
+        /// <summary>Optional output profile copied onto every stream URL: crt, hd-crt (alias crt-hd) or low-power.</summary>
+        [ApiMember(Name = "Profile", Description = "default, crt, hd-crt or low-power. Copied onto each WBRB stream URL.", DataType = "string", ParameterType = "query")]
         public string Profile { get; set; }
     }
 
@@ -386,7 +390,8 @@ namespace RightBack.Emby.Api
             {
                 token = Request?.QueryString?["api_key"];
             }
-            var m3u = M3uPlaylistBuilder.Build(LiveTvScheduleSource.ChannelsWithSynthetic(config), BaseUrl(), token, request.IncludeToken == true, LiveTvFfmpegArgs.ParseProfile(request.Profile));
+            var format = M3uStreamFormats.Resolve(request.Format, config.LiveTvM3uStreamFormat);
+            var m3u = M3uPlaylistBuilder.Build(LiveTvScheduleSource.ChannelsWithSynthetic(config), BaseUrl(), token, request.IncludeToken == true, format, request.Profile);
             m3u = ChannelLogoUrlAuth.AppendApiKeyToPluginLogoUrls(m3u, IncomingApiKey(), BaseUrl());
             return new StreamingHttpResult(m3u, "audio/x-mpegurl");
         }

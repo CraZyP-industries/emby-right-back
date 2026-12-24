@@ -439,6 +439,14 @@
                     <div class="fieldDescription">On by default. Serves the M3U playlist, XMLTV guide and live MPEG-TS streams.</div>
                 </div>
 
+                <div class="selectContainer">
+                    <select is="emby-select" id="selLiveTvM3uStreamFormat" label="Default M3U stream format">
+                        <option value="ts">MPEG-TS (default, /RightBack/LiveTv/stream/{channelId})</option>
+                        <option value="hls">HLS (/RightBack/LiveTv/hls/{channelId}/live.m3u8)</option>
+                    </select>
+                    <div class="fieldDescription">Used by <code>/RightBack/LiveTv/channels.m3u</code> and <code>/RightBack/LiveTv/Combined/channels.m3u</code> when the request has no <code>format</code> query. Override per client with <code>?format=hls</code> or <code>?format=ts</code> (also <code>mpegts</code>). HLS helps TiviMate, UHF, Channels DVR, Jellyfin and similar players that tune HLS more reliably. Upstream FAST/IPTV channels in the combined playlist keep their own URLs. MPEG-TS stays the default so existing tuners keep working.</div>
+                </div>
+
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label>
                         <input type="checkbox" is="emby-checkbox" id="chkLiveTvGuideAutoRefresh" />
@@ -449,6 +457,22 @@
 
                 <div class="inputContainer">
                     <input is="emby-input" type="number" id="txtLiveTvMaxConcurrentStreams" label="Maximum simultaneous Live TV streams (1-16)" min="1" max="16" />
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableLiveTvTimeshift" />
+                        <span>Enable Live TV timeshift / live rewind</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Keeps a rolling window of HLS segments so viewers can pause and rewind a virtual channel. Live playback still starts near the live edge. Each channel session is capped so retained segments cannot fill the disk.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtLiveTvTimeshiftWindowMinutes" label="Timeshift window (5-120 minutes)" min="5" max="120" />
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtLiveTvTimeshiftMaxDiskMb" label="Timeshift disk cap per channel (32-4096 MB)" min="32" max="4096" />
                 </div>
 
                 <div class="inputContainer">
@@ -518,7 +542,7 @@
                     <div class="fieldDescription">Each source: {"id":"pluto","name":"Pluto TV","sourceUrl":"https://...","reservePreset":"broadcast","offset":5000}. Use the proxy URL /RightBack/LiveTv/Proxy/m3u?source=pluto as the Emby tuner URL so low IPTV channel numbers move out of the reserved range.</div>
                 </div>
 
-                <div class="fieldDescription">Emby Live TV setup: add an M3U tuner with playlist URL <span id="lblLiveTvM3u"></span> and an XMLTV guide with URL <span id="lblLiveTvGuide"></span>. Add your Emby API key as ?api_key=YOUR_KEY if the tuner cannot send login headers. For small clients, add <code>?profile=low-power</code> (or <code>crt</code> / <code>hd-crt</code>) to the M3U URL so every channel uses that stream profile.</div>
+                <div class="fieldDescription">Emby Live TV setup: add an M3U tuner with playlist URL <span id="lblLiveTvM3u"></span> and an XMLTV guide with URL <span id="lblLiveTvGuide"></span>. Add your Emby API key as ?api_key=YOUR_KEY if the tuner cannot send login headers. Add <code>?format=hls</code> or <code>?format=ts</code> to pick a stream format for that tuner; otherwise the default M3U stream format above is used. Add <code>IncludeToken=true</code> to copy the API key onto each stream URL, and <code>profile=crt</code> or <code>profile=hd-crt</code> to keep a CRT profile on those URLs. For small clients, add <code>?profile=low-power</code> so every channel uses that stream profile.</div>
 
                 <h3>Classic Cable Channel Presets</h3>
                 <div class="fieldDescription">Pick classic US cable channels (MTV, Nickelodeon, TNT, ...). Each one plays the matching genre from your library with era-style commercial breaks. Numbers follow your home market (ZIP / DMA in the local lineup settings) so they never land on a local channel, and every number can be edited. Applying only adds or updates cable presets; your local and custom channels are never removed.</div>
@@ -760,7 +784,7 @@
 
                 <div class="fieldDescription" style="margin-bottom: 14px;">
                     <strong>Combined &amp; Client endpoints:</strong><br />
-                    Combined M3U: <code id="lblCombinedM3u"></code><br />
+                    Combined M3U: <code id="lblCombinedM3u"></code> (same <code>?format=hls</code> / <code>?format=ts</code> choice; only WBRB channels change)<br />
                     Merged XMLTV: <code id="lblCombinedGuide"></code><br />
                     Client Lineup JSON: <code id="lblClientLineup"></code><br />
                     Apple TV Top Shelf JSON (now with live break / bumper / countdown fields): <code id="lblClientTopShelf"></code><br />

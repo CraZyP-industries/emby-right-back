@@ -1,0 +1,229 @@
+using System;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Threading;
+using RightBack.Core.Diagnostics;
+using RightBack.Core.LiveTv;
+
+namespace RightBack.Jellyfin.LiveTv
+{
+    /// <summary>
+    /// One rolling HLS session for one virtual channel. The continuous MPEG-TS from LiveTvMpegTsStream
+    /// (shows, breaks and slices, with rising timestamps) is piped into a single ffmpeg "-c copy -f hls"
+    /// packager, so the playlist keeps going across show and break boundaries and nothing is encoded twice.
+    /// </summary>
+    public sealed class LiveTvHlsSession : IDisposable
+    {
+        private readonly string _ffmpeg;
+        private readonly LivePlaybackPlan _plan;
+        private readonly int _startNumber;
+        private readonly bool _discontinuityAtStart;
+        private readonly Action _onDisposed;
+        private readonly RollingDebugLog _log;
+        private readonly HardwareAccelResolution _hwAccel;
+        private readonly ChannelBugConfig _bug;
+        private readonly LiveTvStreamProfile _profile;
+        private readonly HdCrtSettings _hdCrt;
+        private readonly FillerLoudnessSettings _fillerLoudness;
+        private readonly LiveTvTrackOptions _trackOptions;
+        private readonly CancellationTokenSource _cts = new CancellationTokenSource();
+        private readonly object _disposeSync = new object();
+
+        private Process _process;
+        private LiveTvMpegTsStream _source;
+        private Thread _pump;
+        private long _lastAccessTicks;
+        private bool _disposed;
+        private volatile bool _sourceEnded;
+
+        public LiveTvHlsSession(string channelId, string workDirectory, string ffmpegPath, LivePlaybackPlan plan, int startNumber, bool discontinuityAtStart, Action onDisposed, RollingDebugLog log, HardwareAccelResolution hwAccel = null, ChannelBugConfig bug = null, LiveTvStreamProfile profile = LiveTvStreamProfile.Default, HdCrtSettings hdCrt = null, FillerLoudnessSettings fillerLoudness = null, LiveTvTrackOptions trackOptions = null)
+        {
+            ChannelId = channelId;
+            _profile = profile;
+            _hdCrt = hdCrt;
+            _fillerLoudness = fillerLoudness;
+            _trackOptions = trackOptions;
+            WorkDirectory = workDirectory;
+            _ffmpeg = ffmpegPath;
+            _plan = plan;
+            _startNumber = startNumber;
+            _discontinuityAtStart = discontinuityAtStart;
+            _onDisposed = onDisposed;
+            _log = log;
+            _hwAccel = hwAccel;
+            _bug = bug;
+            Touch();
+        }
+
+        public string ChannelId { get; }
+
+        public LiveTvStreamProfile Profile => _profile;
+
+        /// <summary>Key in the session manager: the channel id, plus the profile for CRT / HD CRT sessions.</summary>
+        public string SessionKey => LiveTvHlsSessionManager.SessionKey(ChannelId, _profile);
+
+        public string WorkDirectory { get; }
+
+        public DateTime CreatedUtc { get; } = DateTime.UtcNow;
+
+        public string PlaylistPath => Path.Combine(WorkDirectory, LiveTvHls.PlaylistFileName);
+
+        public DateTime LastAccessUtc => new DateTime(Interlocked.Read(ref _lastAccessTicks), DateTimeKind.Utc);
+
+        public void Touch()
+        {
+            Interlocked.Exchange(ref _lastAccessTicks, DateTime.UtcNow.Ticks);
+        }
+
+        /// <summary>True while the packager is running and the source has not run dry.</summary>
+        public bool IsAlive
+        {
+            get
+            {
+                if (_disposed || _sourceEnded)
+                {
+                    return false;
+                }
+                try
+                {
+                    return _process != null && !_process.HasExited;
+                }
+                catch (Exception)
+                {
+                    return false;
+                }
+            }
+        }
+
+        public void Start()
+        {
+            Directory.CreateDirectory(WorkDirectory);
+            var pattern = Path.Combine(WorkDirectory, "seg_%05d.ts");
+            var args = LiveTvFfmpegArgs.BuildHlsMuxerArguments(PlaylistPath, pattern, LiveTvFfmpegArgs.DefaultHlsSegmentSeconds, LiveTvFfmpegArgs.DefaultHlsListSize, _startNumber, _discontinuityAtStart);
+            var psi = new ProcessStartInfo
+            {
+                FileName = _ffmpeg,
+                Arguments = args,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardInput = true,
+                RedirectStandardError = true,
+                WorkingDirectory = WorkDirectory
+            };
+            var p = new Process { StartInfo = psi };
+            p.Start();
+            try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch (Exception) { }
+            _process = p;
+            StderrDrain.Start(p.StandardError, ChannelId, text =>
+            {
+                if (!_disposed)
+                {
+                    _log?.Warn("livetv-hls", "HLS packager on " + ChannelId + " said: " + Trim(text, 400));
+                }
+            });
+
+            _source = new LiveTvMpegTsStream(_plan, _ffmpeg, _cts.Token, null, _log, _profile, _hwAccel, _bug, _hdCrt, _fillerLoudness, _trackOptions, LiveTvFfmpegArgs.HlsBurstSeconds);
+            _pump = new Thread(Pump) { IsBackground = true, Name = "wbrb-hls-" + ChannelId };
+            _pump.Start();
+        }
+
+        private void Pump()
+        {
+            var buffer = new byte[64 * 1024];
+            try
+            {
+                var stdin = _process.StandardInput.BaseStream;
+                int n;
+                while (!_cts.IsCancellationRequested && (n = _source.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    stdin.Write(buffer, 0, n);
+                    stdin.Flush();
+                }
+                try { stdin.Dispose(); } catch (Exception) { }
+            }
+            catch (Exception ex)
+            {
+                if (!_disposed)
+                {
+                    _log?.Warn("livetv-hls", "HLS feed for " + ChannelId + " stopped: " + ex.Message);
+                }
+            }
+            finally
+            {
+                _sourceEnded = true;
+            }
+        }
+
+        /// <summary>Highest segment number written so far, or startNumber - 1 when none.</summary>
+        public int HighestSegmentNumber()
+        {
+            int best = _startNumber - 1;
+            try
+            {
+                foreach (var f in Directory.GetFiles(WorkDirectory, "seg_*.ts"))
+                {
+                    var name = Path.GetFileNameWithoutExtension(f);
+                    int v;
+                    if (name.Length > 4 && int.TryParse(name.Substring(4), NumberStyles.Integer, CultureInfo.InvariantCulture, out v) && v > best)
+                    {
+                        best = v;
+                    }
+                }
+            }
+            catch (Exception)
+            {
+            }
+            return best;
+        }
+
+        public void Dispose()
+        {
+            lock (_disposeSync)
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+                _disposed = true;
+            }
+            try { _cts.Cancel(); } catch (Exception) { }
+            try { _source?.Dispose(); } catch (Exception) { }
+            var p = _process;
+            if (p != null)
+            {
+                try
+                {
+                    if (!p.HasExited)
+                    {
+                        p.Kill();
+                    }
+                    p.WaitForExit(3000);
+                }
+                catch (Exception) { }
+                try { p.Dispose(); } catch (Exception) { }
+            }
+            try { _pump?.Join(3000); } catch (Exception) { }
+            try
+            {
+                if (Directory.Exists(WorkDirectory))
+                {
+                    Directory.Delete(WorkDirectory, true);
+                }
+            }
+            catch (Exception ex)
+            {
+                _log?.Warn("livetv-hls", "Could not delete HLS temp folder " + WorkDirectory + ": " + ex.Message);
+            }
+            try { _onDisposed?.Invoke(); } catch (Exception) { }
+            try { _cts.Dispose(); } catch (Exception) { }
+        }
+
+        private static string Trim(string s, int max)
+        {
+            s = s.Replace("\r", " ").Replace("\n", " ").Trim();
+            return s.Length <= max ? s : s.Substring(0, max);
+        }
+    }
+}

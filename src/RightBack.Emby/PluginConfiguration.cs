@@ -198,6 +198,18 @@ namespace RightBack.Emby
         /// <summary>Enables the virtual Live TV endpoints (channels, M3U, XMLTV guide, streams). Default true.</summary>
         public bool EnableLiveTvChannels { get; set; } = true;
 
+        private string _liveTvM3uStreamFormat = RightBack.Core.LiveTv.M3uStreamFormats.DefaultConfigValue;
+
+        /// <summary>
+        /// Default stream format written into /RightBack/LiveTv/channels.m3u and Combined/channels.m3u:
+        /// "ts" (MPEG-TS, default, backward compatible) or "hls". A request ?format= value overrides this.
+        /// </summary>
+        public string LiveTvM3uStreamFormat
+        {
+            get { return _liveTvM3uStreamFormat; }
+            set { _liveTvM3uStreamFormat = RightBack.Core.LiveTv.M3uStreamFormats.ToConfigValue(value); }
+        }
+
         private int _liveTvMaxConcurrentStreams = 2;
 
         /// <summary>Maximum simultaneous Live TV streams. Clamped to 1-16.</summary>
@@ -205,6 +217,39 @@ namespace RightBack.Emby
         {
             get { return _liveTvMaxConcurrentStreams; }
             set { _liveTvMaxConcurrentStreams = Math.Max(1, Math.Min(16, value)); }
+        }
+
+        /// <summary>
+        /// Opt-in rolling timeshift / live rewind on native HLS channels. Off by default.
+        /// When on, older .ts segments are kept up to the window and disk cap so a viewer can pause and rewind.
+        /// </summary>
+        public bool EnableLiveTvTimeshift { get; set; } = false;
+
+        private int _liveTvTimeshiftWindowMinutes = RightBack.Core.LiveTv.LiveTvTimeshift.DefaultWindowMinutes;
+
+        /// <summary>How far back a timeshift HLS playlist can rewind, in minutes. Clamped to 5-120. Default 30.</summary>
+        public int LiveTvTimeshiftWindowMinutes
+        {
+            get { return _liveTvTimeshiftWindowMinutes; }
+            set { _liveTvTimeshiftWindowMinutes = RightBack.Core.LiveTv.LiveTvTimeshift.ClampWindowMinutes(value); }
+        }
+
+        private int _liveTvTimeshiftMaxDiskMb = RightBack.Core.LiveTv.LiveTvTimeshift.DefaultMaxDiskMb;
+
+        /// <summary>
+        /// Disk cap for retained timeshift segments on one HLS session, in megabytes. Clamped to 32-4096. Default 512.
+        /// Oldest segments are dropped first so a runaway channel cannot fill the disk.
+        /// </summary>
+        public int LiveTvTimeshiftMaxDiskMb
+        {
+            get { return _liveTvTimeshiftMaxDiskMb; }
+            set { _liveTvTimeshiftMaxDiskMb = RightBack.Core.LiveTv.LiveTvTimeshift.ClampMaxDiskMb(value); }
+        }
+
+        /// <summary>Timeshift settings with clamps applied. Disabled settings keep the short live playlist.</summary>
+        public RightBack.Core.LiveTv.LiveTvTimeshiftSettings GetLiveTvTimeshiftSettings()
+        {
+            return RightBack.Core.LiveTv.LiveTvTimeshift.Resolve(EnableLiveTvTimeshift, LiveTvTimeshiftWindowMinutes, LiveTvTimeshiftMaxDiskMb);
         }
 
         private int _liveTvContentCacheSeconds = ChannelContentCacheDefault;

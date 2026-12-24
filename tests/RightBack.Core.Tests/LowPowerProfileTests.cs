@@ -195,7 +195,7 @@ public class LowPowerProfileTests
         Assert.Contains("stream/movie-night?profile=low-power\n", lp);
 
         var withToken = M3uPlaylistBuilder.Build(channels, "http://emby.local:8096", "SECRET", true, LiveTvStreamProfile.LowPower);
-        Assert.Contains("stream/classic-tv?api_key=SECRET&profile=low-power\n", withToken);
+        Assert.Contains("stream/classic-tv?profile=low-power&api_key=SECRET\n", withToken);
 
         var crt = M3uPlaylistBuilder.Build(channels, "http://emby.local:8096", null, false, LiveTvStreamProfile.CrtNtsc);
         Assert.Contains("?profile=crt\n", crt);

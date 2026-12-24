@@ -22,7 +22,15 @@ namespace RightBack.Emby.Api
         public bool? HideOffline { get; set; }
         public int? MaxChannels { get; set; }
 
-        /// <summary>Optional stream profile for WBRB virtual channel URLs: default, crt, hd-crt or low-power. Proxy URLs are unchanged.</summary>
+        /// <summary>Set true to add the caller's api_key to WBRB stream URLs (only when the tuner cannot send headers).</summary>
+        public bool? IncludeToken { get; set; }
+
+        /// <summary>Optional stream format for WBRB channels: hls, ts or mpegts (case-insensitive). Blank uses LiveTvM3uStreamFormat.</summary>
+        [ApiMember(Name = "Format", Description = "hls, ts or mpegts. Blank uses the plugin default (MPEG-TS). Upstream channels are unchanged.", DataType = "string", ParameterType = "query")]
+        public string Format { get; set; }
+
+        /// <summary>Optional output profile copied onto every WBRB stream URL: crt, hd-crt (alias crt-hd) or low-power.</summary>
+        [ApiMember(Name = "Profile", Description = "default, crt, hd-crt or low-power. Copied onto each WBRB stream URL. Upstream channels are unchanged.", DataType = "string", ParameterType = "query")]
         public string Profile { get; set; }
     }
 
@@ -374,7 +382,7 @@ namespace RightBack.Emby.Api
                 {
                     Number = c.Number,
                     Name = c.Name,
-                    Group = "We'll Be Right Back",
+                    Group = ChannelGroupResolver.Resolve(c),
                     SourceId = "wbrb",
                     SourceName = "We'll Be Right Back",
                     TvgId = tvgId,
@@ -522,7 +530,14 @@ namespace RightBack.Emby.Api
                 out virtualNowNext,
                 out includedSources);
 
-            string m3u = CombinedLineupBuilder.BuildM3u(lineup.Channels, LiveTvFfmpegArgs.ParseProfile(request.Profile));
+            string token = null;
+            if (request.IncludeToken == true)
+            {
+                token = IncomingApiKey();
+            }
+            var format = M3uStreamFormats.Resolve(request.Format, config.LiveTvM3uStreamFormat);
+            M3uStreamFormats.ApplyToCombinedChannels(lineup.Channels, BaseUrl(), format, request.Profile, token, request.IncludeToken == true);
+            string m3u = CombinedLineupBuilder.BuildM3u(lineup.Channels);
             m3u = ChannelLogoUrlAuth.AppendApiKeyToPluginLogoUrls(m3u, IncomingApiKey(), BaseUrl());
             return new StreamingHttpResult(m3u, "audio/x-mpegurl; charset=utf-8");
         }
