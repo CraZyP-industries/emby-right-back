@@ -562,6 +562,22 @@
                     <input is="emby-input" type="number" id="txtLiveTvDefaultBreakSeconds" label="Default Live TV break length (15-300 seconds)" min="15" max="300" />
                 </div>
 
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableOnDemandBroadcast" />
+                        <span>Enable on-demand live-style broadcast playback</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Plays one movie or episode as a finite live stream with filler at WBRB Break marks. Fast-forward and rewind stay unavailable. Pause is allowed. Sessions count toward the Live TV stream cap. Library play of the original file stays seekable.</div>
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableOnDemandClosingBumper" />
+                        <span>Play a closing bumper after an on-demand broadcast</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. When on, a station ident may play after the credits.</div>
+                </div>
+
                 <div class="inputContainer">
                     <textarea is="emby-textarea" id="txtLiveTvChannelsJson" label="Channels JSON (blank = defaults: 101 WBRB Classic TV, 102 WBRB Movie Night)" rows="4"></textarea>
                 </div>

@@ -7,6 +7,7 @@
 - **Bundled public-domain ZIP-to-market map.** Generated from the US Census 2020 ZCTA-to-county file and a project-authored county map. `ZipDmaTablePath` remains an admin override. Sources, the generator (`tools/generate-zip-market-map.py`), and licensing are in `docs/DATA-LICENSE.md`.
 - Client policy docs for Argosy / AYN Thor Max and Nostalgex: [docs/ARGOSY-AND-NOSTALGEX.md](docs/ARGOSY-AND-NOSTALGEX.md). Argosy on Thor Max is a best-effort handheld path behind Jellyfin Android TV and the stock Jellyfin app. Handheld Live TV starts with default HLS; `?profile=low-power` is documented when the default stream is too heavy. Nostalgex integration stays API-based in this repository, with stable JSON examples under `docs/examples/`.
 - Locked **no commercial skip** rule in the user-facing docs: keep Jellyfin **Commercial skip = None** so 180 s Commercial Media Segment spans never skip show footage.
+- **Opt-in on-demand live-style broadcast playback.** `EnableOnDemandBroadcast` (default `false`) plays one movie or episode as a finite live stream with era-matched filler at `WBRB Break` marks. Unscanned episodes get mid-roll fallback. Closing bumper is off by default. MPEG-TS, native HLS, and a one-item M3U are available to any logged-in user or API key. Sessions count toward `LiveTvMaxConcurrentStreams`. Pause is allowed. Commercial skip stays None.
 
 ## 1.13.0
 

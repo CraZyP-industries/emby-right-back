@@ -15,6 +15,7 @@ namespace RightBack.Jellyfin.LiveTv
         public Task StopAsync(CancellationToken cancellationToken)
         {
             LiveTvHlsSessionManager.ShutdownShared();
+            OnDemandSessionManager.ShutdownShared();
             return Task.CompletedTask;
         }
     }

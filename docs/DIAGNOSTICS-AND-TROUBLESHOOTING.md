@@ -94,7 +94,7 @@ Break scans, filler jobs, and Live TV each start their own ffmpeg. The plugin do
 - GPU overlay compositing is a separate Emby switch (`EnableGpuOverlayCompositing`). A missing overlay filter falls back to the CPU `overlay` filter first; encoder fallback can still happen after that.
 - The overnight filler converter (`FillerConvertUseHardwareAccel`, default true) uses the same probe order and falls back to `libx264`. It never upscales.
 
-`LiveTvMaxConcurrentStreams` (1-16) caps simultaneous streams. HTTP 503 means the cap is full. Idle HLS sessions can be evicted; an open MPEG-TS connection is not.
+`LiveTvMaxConcurrentStreams` (1-16) caps simultaneous streams, including on-demand broadcast sessions. HTTP 503 means the cap is full. Idle HLS sessions can be evicted; an open MPEG-TS connection is not.
 
 ## Emby 4.9 / 4.10 Linux
 

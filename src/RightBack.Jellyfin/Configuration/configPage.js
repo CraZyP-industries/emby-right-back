@@ -1201,6 +1201,8 @@ define(['loading'], function (loading) {
         page.querySelector('#chkLiveTvGuideAutoRefresh').checked = config.LiveTvGuideAutoRefresh !== false;
         page.querySelector('#txtLiveTvMaxConcurrentStreams').value = config.LiveTvMaxConcurrentStreams;
         page.querySelector('#txtLiveTvDefaultBreakSeconds').value = config.LiveTvDefaultBreakSeconds;
+        page.querySelector('#chkEnableOnDemandBroadcast').checked = config.EnableOnDemandBroadcast === true;
+        page.querySelector('#chkEnableOnDemandClosingBumper').checked = config.EnableOnDemandClosingBumper === true;
         savedChannelsJson = config.LiveTvChannelsJson || '';
         page.querySelector('#txtLiveTvChannelsJson').value = savedChannelsJson;
         page.querySelector('#txtCustomLogoDirectory').value = config.CustomLogoDirectory || '';
@@ -1461,6 +1463,8 @@ define(['loading'], function (loading) {
                 config.LiveTvGuideAutoRefresh = page.querySelector('#chkLiveTvGuideAutoRefresh').checked;
                 config.LiveTvMaxConcurrentStreams = Math.max(1, Math.min(16, Math.round(num(page, '#txtLiveTvMaxConcurrentStreams', config.LiveTvMaxConcurrentStreams))));
                 config.LiveTvDefaultBreakSeconds = Math.max(15, Math.min(300, Math.round(num(page, '#txtLiveTvDefaultBreakSeconds', config.LiveTvDefaultBreakSeconds))));
+                config.EnableOnDemandBroadcast = page.querySelector('#chkEnableOnDemandBroadcast').checked;
+                config.EnableOnDemandClosingBumper = page.querySelector('#chkEnableOnDemandClosingBumper').checked;
                 config.LiveTvChannelsJson = page.querySelector('#txtLiveTvChannelsJson').value;
                 channelsJsonToSave = config.LiveTvChannelsJson;
                 config.CustomLogoDirectory = (page.querySelector('#txtCustomLogoDirectory').value || '').trim();

@@ -21,6 +21,8 @@ Related: [Getting started](GETTING-STARTED.md), [Third-party clients](THIRD-PART
 | `LiveTvVaapiDevicePath` | `/dev/dri/renderD128` | VAAPI / QSV render node |
 | `LiveTvEnableHardwareDecode` | `true` | GPU decode when the encoder is NVENC, QSV, or VAAPI |
 | `LiveTvM3uStreamFormat` | `ts` | Emby default for M3U stream URLs: `ts` or `hls` |
+| `EnableOnDemandBroadcast` | `false` | Opt-in finite live-style playback of one movie or episode |
+| `EnableOnDemandClosingBumper` | `false` | Optional station ident after an on-demand broadcast |
 
 Emby Live TV setup:
 
@@ -56,7 +58,29 @@ Emby strips a `.xml` ending before matching routes. Use `/RightBack/LiveTv/guide
 
 `GET /RightBack/LiveTv/Channels` includes `CrtStreamPath` / `CrtStreamUrl`, `HdCrtStreamPath` / `HdCrtStreamUrl`, and on Emby `LowPowerStreamPath` / `LowPowerStreamUrl` / `LowPowerHlsPath` / `HlsPath`. Stream URLs in that JSON do not include an API key.
 
-`GET /RightBack/Capabilities` lists `StreamProfiles`: `default`, `crt`, `hd-crt`, `low-power`. On Emby it also reports `Features.LiveTvTimeshift` and `Features.LiveTvTimeshiftWindowMinutes` (0 when timeshift is off). It is available to any logged-in user and contains no server paths or secrets.
+`GET /RightBack/Capabilities` lists `StreamProfiles`: `default`, `crt`, `hd-crt`, `low-power`. On Emby it also reports `Features.LiveTvTimeshift` and `Features.LiveTvTimeshiftWindowMinutes` (0 when timeshift is off). `Features.OnDemandBroadcast` is true only when that setting is on. Endpoint paths for the on-demand routes are always listed. It is available to any logged-in user and contains no server paths or secrets.
+
+## Opt-in on-demand live-style broadcast
+
+Off by default (`EnableOnDemandBroadcast = false`). When off, `/RightBack/OnDemand/*` returns HTTP 404 and library play is unchanged. When on, any logged-in user or API key can start a finite live-style session for one movie or episode. Creating a session takes one `LiveTvMaxConcurrentStreams` slot. HTTP 503 means the cap is full.
+
+The queue starts at the beginning, inserts era-matched filler at saved `WBRB Break` marks, and stops after the last content slice. It does not wrap to another title. Movies with no marks use the 900-second movie grid. Unscanned episodes use mid-roll fallback (`UnscannedFallbackBreakIntervalMinutes`, or 10 minutes when that Live TV setting is 0). Uniform 5-minute auto-chapters are ignored. `EnableOnDemandClosingBumper` is off by default.
+
+Fast-forward and rewind stay unavailable on this route. Pause is allowed. Timeshift requests are ignored, including when Emby `EnableLiveTvTimeshift` is on. Keep Commercial skip set to **None**. Library play of the original file stays seekable.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/RightBack/OnDemand/Sessions` | `ItemId` required. Optional `Channel`, `Decade`, `Market`, `Profile`, `BreakSeconds`. |
+| GET | `/RightBack/OnDemand/{SessionId}` | Status: item, position, current slice (`Content` / `Filler`), remaining seconds. |
+| GET | `/RightBack/OnDemand/{SessionId}/stream` | Finite MPEG-TS of the queue. |
+| GET | `/RightBack/OnDemand/{SessionId}/live.m3u8` | Native HLS playlist. Same 3-segment cold start as channel HLS. |
+| GET | `/RightBack/OnDemand/{SessionId}/seg_NNNNN.ts` | HLS segment. |
+| GET | `/RightBack/OnDemand/{SessionId}/channels.m3u` | One-item tuner playlist. Host Live TV treats it as an infinite stream (`IsInfiniteStream`). |
+| POST | `/RightBack/OnDemand/{SessionId}/Stop` | Tear down ffmpeg and delete the work folder. |
+
+While the queue is running, the HLS playlist stays live: no `#EXT-X-PLAYLIST-TYPE:EVENT`, and no `#EXT-X-ENDLIST`. When the finite queue ends, the playlist writes `#EXT-X-ENDLIST` so the client returns to the library page. Idle timeout is 30 seconds. On-demand sessions do not use the 90-second timeshift idle timeout.
+
+The one-item M3U is a separate URL. It is not added to the 24-hour `channels.m3u` lineup. Android TV “force conversion of mpegts” can remux a live MPEG-TS into seekable HLS and is unsupported for this route.
 
 ### Channel logos
 

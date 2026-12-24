@@ -120,6 +120,10 @@ Nostalgex can also play the native HLS playlists at `/RightBack/LiveTv/hls/{chan
 
 Argosy on AYN Thor Max is a **best-effort** handheld path behind Jellyfin Android TV and the stock Jellyfin app. Argosy plays Jellyfin library items in its own player. `WBRB Break` chapters appear as bookmarks. Keep Commercial skip = **None**. Start Live TV with default HLS. If the handheld struggles, add `?profile=low-power`. Details: [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md).
 
+## On-demand live-style broadcast
+
+Off until `EnableOnDemandBroadcast` is true. After `POST /RightBack/OnDemand/Sessions`, clients can play `/RightBack/OnDemand/{SessionId}/stream`, `/RightBack/OnDemand/{SessionId}/live.m3u8`, or the one-item tuner playlist `/RightBack/OnDemand/{SessionId}/channels.m3u`. Keep Commercial skip set to **None**. Pause is allowed. Fast-forward and rewind are not part of this route. Details: [Live TV and channels](LIVE-TV-AND-CHANNELS.md).
+
 ## RightBack TV
 
 RightBack TV for Apple TV uses `GET /RightBack/Client/Lineup` and `GET /RightBack/Client/TopShelf` with `X-Emby-Token` (Emby) or the Jellyfin token. Logo URLs stay token-free; `GET /RightBack/Logos/{key}.png` does not need a token. Standby HLS players should send `rbviewer` and `rbrole`.

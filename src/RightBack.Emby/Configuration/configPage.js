@@ -1313,6 +1313,8 @@ define(['loading'], function (loading) {
         page.querySelector('#txtLiveTvTimeshiftWindowMinutes').value = config.LiveTvTimeshiftWindowMinutes !== undefined ? config.LiveTvTimeshiftWindowMinutes : 30;
         page.querySelector('#txtLiveTvTimeshiftMaxDiskMb').value = config.LiveTvTimeshiftMaxDiskMb !== undefined ? config.LiveTvTimeshiftMaxDiskMb : 512;
         page.querySelector('#txtLiveTvDefaultBreakSeconds').value = config.LiveTvDefaultBreakSeconds;
+        page.querySelector('#chkEnableOnDemandBroadcast').checked = config.EnableOnDemandBroadcast === true;
+        page.querySelector('#chkEnableOnDemandClosingBumper').checked = config.EnableOnDemandClosingBumper === true;
         savedChannelsJson = config.LiveTvChannelsJson || '';
         page.querySelector('#txtLiveTvChannelsJson').value = savedChannelsJson;
         page.querySelector('#txtCustomLogoDirectory').value = config.CustomLogoDirectory || '';
@@ -1675,6 +1677,8 @@ define(['loading'], function (loading) {
                 config.LiveTvTimeshiftWindowMinutes = Math.max(5, Math.min(120, Math.round(num(page, '#txtLiveTvTimeshiftWindowMinutes', config.LiveTvTimeshiftWindowMinutes || 30))));
                 config.LiveTvTimeshiftMaxDiskMb = Math.max(32, Math.min(4096, Math.round(num(page, '#txtLiveTvTimeshiftMaxDiskMb', config.LiveTvTimeshiftMaxDiskMb || 512))));
                 config.LiveTvDefaultBreakSeconds = Math.max(15, Math.min(300, Math.round(num(page, '#txtLiveTvDefaultBreakSeconds', config.LiveTvDefaultBreakSeconds))));
+                config.EnableOnDemandBroadcast = page.querySelector('#chkEnableOnDemandBroadcast').checked;
+                config.EnableOnDemandClosingBumper = page.querySelector('#chkEnableOnDemandClosingBumper').checked;
                 config.LiveTvChannelsJson = page.querySelector('#txtLiveTvChannelsJson').value;
                 channelsJsonToSave = config.LiveTvChannelsJson;
                 config.CustomLogoDirectory = (page.querySelector('#txtCustomLogoDirectory').value || '').trim();

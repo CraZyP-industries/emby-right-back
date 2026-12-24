@@ -10,7 +10,7 @@ Start with [Getting started](GETTING-STARTED.md). The top-level [README](../READ
 | --- | --- |
 | [Getting started](GETTING-STARTED.md) | Install on Emby 4.8–4.10 and Jellyfin 12, first settings, Filler library layout, overnight break scan, uniform 5-minute chapters, and no-upscale encoding |
 | [Filler staging import](FILLER-STAGING.md) | `_inbox` drop folder, `MaxClipSeconds`, `_review` buckets, dry-run apply, and the read-only `/fieldstation42` policy |
-| [Live TV and channels](LIVE-TV-AND-CHANNELS.md) | Virtual channels, ZIP / DMA lineups, decade and holiday channels, Local Weather, TV Guide, M3U groups, XMLTV genres, HLS vs MPEG-TS, stream profiles, timeshift, and GPU overlays |
+| [Live TV and channels](LIVE-TV-AND-CHANNELS.md) | Virtual channels, ZIP / DMA lineups, decade and holiday channels, Local Weather, TV Guide, M3U groups, XMLTV genres, HLS vs MPEG-TS, stream profiles, timeshift, GPU overlays, and opt-in on-demand broadcast playback |
 | [Station history](STATION-HISTORY.md) | Historical call signs, optional lineup `Year`, and admin `ApplyYear` |
 | [Station data license](DATA-LICENSE.md) | Census / FCC sources, generator script, and public-domain licensing |
 | [Third-party clients](THIRD-PARTY-CLIENTS.md) | HDHomeRun tuner emulation, Xtream Codes API, FieldStation42 export / sync, and Nostalgex filler endpoints |

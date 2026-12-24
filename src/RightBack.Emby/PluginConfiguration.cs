@@ -281,6 +281,15 @@ namespace RightBack.Emby
         /// <summary>Enables the virtual Live TV endpoints (channels, M3U, XMLTV guide, streams). Default true.</summary>
         public bool EnableLiveTvChannels { get; set; } = true;
 
+        /// <summary>
+        /// Opt-in on-demand live-style broadcast playback for one movie or episode. Default false.
+        /// When false, /RightBack/OnDemand routes return HTTP 404 and library play is unchanged.
+        /// </summary>
+        public bool EnableOnDemandBroadcast { get; set; } = false;
+
+        /// <summary>Play a closing ident after the credits on an on-demand broadcast. Default false.</summary>
+        public bool EnableOnDemandClosingBumper { get; set; } = false;
+
         // ---- Xtream Codes API for IPTV apps ----
 
         /// <summary>Enables the Xtream Codes API. Off by default. It also needs a username and password, and the virtual Live TV channels turned on.</summary>
