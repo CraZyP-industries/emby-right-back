@@ -184,4 +184,114 @@ public class StationHistoryTests
         Assert.DoesNotContain(names, n => n.StartsWith("Jellyfin", StringComparison.OrdinalIgnoreCase));
         Assert.DoesNotContain(names, n => n.StartsWith("Microsoft.AspNetCore", StringComparison.OrdinalIgnoreCase));
     }
+
+    [Theory]
+    [InlineData(803, 1978, "2", "KNXT", "CBS")]
+    [InlineData(803, 1978, "9", "KHJ-TV", "IND")]
+    [InlineData(803, 1986, "11", "KTTV", "FOX")]
+    [InlineData(602, 1978, "32", "WFLD", "IND")]
+    [InlineData(602, 1986, "32", "WFLD", "FOX")]
+    [InlineData(504, 1985, "29", "WTAF", "IND")]
+    [InlineData(504, 1988, "29", "WTXF", "FOX")]
+    [InlineData(511, 1978, "9", "WDVM-TV", "CBS")]
+    [InlineData(511, 1986, "9", "WUSA", "CBS")]
+    [InlineData(506, 1978, "7", "WNAC-TV", "CBS")]
+    [InlineData(506, 1985, "25", "WXNE", "IND")]
+    [InlineData(506, 1987, "25", "WFXT", "FOX")]
+    [InlineData(505, 1977, "4", "WWJ-TV", "NBC")]
+    [InlineData(505, 1978, "4", "WDIV", "NBC")]
+    [InlineData(528, 1978, "4", "WTVJ", "NBC")]
+    [InlineData(528, 1978, "6", "WCIX", "IND")]
+    [InlineData(528, 1995, "4", "WFOR", "CBS")]
+    [InlineData(528, 1995, "6", "WTVJ", "NBC")]
+    public void OtherMarketHistory_ResolvesCallSignAndNetwork(int market, int year, string channel, string call, string network)
+    {
+        var identity = StationHistoryCatalog.Default.Resolve(market, channel, year);
+        Assert.NotNull(identity);
+        Assert.Equal(call, identity!.CallSign);
+        Assert.Equal(network, identity.Network);
+    }
+
+    [Theory]
+    [InlineData("90001", "2 KCBS", "4 KNBC", "5 KTLA", "7 KABC", "9 KCAL", "11 KTTV", "13 KCOP")]
+    [InlineData("60601", "2 WBBM", "5 WMAQ", "7 WLS", "9 WGN", "11 WTTW", "32 WFLD")]
+    [InlineData("19102", "3 KYW", "6 WPVI", "10 WCAU", "17 WPHL", "29 WTXF", "35 WYBE")]
+    [InlineData("02108", "4 WBZ", "5 WCVB", "7 WHDH", "25 WFXT", "38 WSBK", "44 WGBX")]
+    [InlineData("20001", "4 WRC", "5 WTTG", "7 WJLA", "9 WUSA", "20 WDCA", "26 WETA")]
+    [InlineData("48201", "2 WJBK", "4 WDIV", "7 WXYZ", "20 WMYD", "56 WTVS", "62 WWJ")]
+    [InlineData("33101", "2 WPBT", "4 WFOR", "6 WTVJ", "7 WSVN", "10 WPLG", "33 WBFS")]
+    public void AsOfYearNull_KeepsCurrentBuiltInCallSigns_OtherMarkets(string zip, params string[] expected)
+    {
+        var lineup = new LineupResolver().Resolve(zip);
+        Assert.Null(lineup.AsOfYear);
+        Assert.Equal(expected, lineup.Stations.Select(s => s.ChannelNumber + " " + s.CallSign).ToArray());
+        Assert.All(lineup.Stations, s =>
+        {
+            Assert.Null(s.AsOfYear);
+            Assert.Null(s.HistoricalCallSign);
+            Assert.Null(s.HistoricalNetwork);
+        });
+    }
+
+    [Fact]
+    public void NycYearLookup_RemainsUnchanged()
+    {
+        var identity = StationHistoryCatalog.Default.Resolve(501, "5", 1978);
+        Assert.NotNull(identity);
+        Assert.Equal("WNEW-TV", identity!.CallSign);
+        Assert.Equal("IND", identity.Network);
+
+        var lineup = new LineupResolver().Resolve("10001", null, null, 1978);
+        var ch5 = lineup.Stations.Single(s => s.ChannelNumber == "5");
+        Assert.Equal("WNEW-TV", ch5.CallSign);
+        Assert.Equal("IND", ch5.Network);
+        Assert.Equal("fox", new LineupResolver().Resolve("10001").Stations.Single(s => s.ChannelNumber == "5").FillerChannelKey);
+    }
+
+    [Fact]
+    public void FindStationByCallSign_PrefersCurrentWtvjAndWwj()
+    {
+        var catalog = StationHistoryCatalog.Default;
+        Assert.Equal("6", catalog.FindStationByCallSign("WTVJ")!.VirtualChannel);
+        Assert.Equal(528, catalog.FindStationByCallSign("WTVJ")!.MarketCode);
+        Assert.Equal("62", catalog.FindStationByCallSign("WWJ")!.VirtualChannel);
+        Assert.Equal(505, catalog.FindStationByCallSign("WWJ")!.MarketCode);
+        Assert.Equal("6", catalog.FindStationByCallSign("WCIX")!.VirtualChannel);
+        Assert.Equal("4", catalog.FindStationByCallSign("WWJ-TV")!.VirtualChannel);
+    }
+
+    [Fact]
+    public void Catalog_HistorySpansHaveValidNonOverlappingYears()
+    {
+        foreach (var station in StationHistoryCatalog.Default.Document.Stations!)
+        {
+            Assert.NotNull(station.History);
+            Assert.NotEmpty(station.History!);
+            StationHistorySpan? previous = null;
+            foreach (var span in station.History!)
+            {
+                Assert.False(string.IsNullOrWhiteSpace(span.CallSign));
+                Assert.False(string.IsNullOrWhiteSpace(span.Network));
+                if (span.StartYear.HasValue && span.EndYear.HasValue)
+                {
+                    Assert.True(span.StartYear.Value <= span.EndYear.Value, station.StationId);
+                }
+                if (previous != null)
+                {
+                    Assert.True(previous.EndYear.HasValue, station.StationId + " open span before the last row");
+                    Assert.True(span.StartYear.HasValue, station.StationId + " later span missing startYear");
+                    // New York keeps inclusive same-year handoffs such as WNBT/WRCA-TV in 1954.
+                    Assert.True(
+                        span.StartYear!.Value >= previous.EndYear!.Value,
+                        station.StationId + " overlapping years");
+                    if (station.MarketCode != 501)
+                    {
+                        Assert.Equal(previous.EndYear.Value + 1, span.StartYear.Value);
+                    }
+                }
+                previous = span;
+            }
+            Assert.Null(station.History![station.History.Count - 1].EndYear);
+        }
+    }
 }

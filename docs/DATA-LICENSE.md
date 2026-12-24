@@ -8,7 +8,7 @@ The historical call-sign catalog and ZIP-to-market map shipped with We'll Be Rig
 | --- | --- | --- | --- |
 | `src/RightBack.Core/Lineup/Data/zip-to-market.v1.tsv` | US Census 2020 ZCTA-to-county relationship file `tab20_zcta520_county20_natl.txt`, joined to the project county map below | US government work, public domain | 2026-12-24 |
 | `src/RightBack.Core/Lineup/Data/county-to-market.v1.csv` | Project-authored county FIPS membership for the 12 built-in markets, using Census county names | Original compilation in this repository | 2026-12-24 |
-| `src/RightBack.Core/Lineup/Data/station-history.v1.json` | Project-authored New York call-sign and affiliation history; current call signs from the built-in lineups; FCC LMS `facility.dat` for facility ids, current call signs, and community of license | Project-authored rows: original compilation. FCC LMS: US government work, public domain | 2026-12-24 |
+| `src/RightBack.Core/Lineup/Data/station-history.v1.json` | Project-authored call-sign and affiliation history for the 12 built-in markets; current call signs from the built-in lineups; FCC LMS `facility.dat` for facility ids, current call signs, and community of license; FCC CDBS `call_sign_history.dat`, FCC LMS facility history, FCC history cards, FCC 92D-40, FCC 95-469, and the FCC significantly viewed list for historical call letters and selected affiliation years | Project-authored rows: original compilation. FCC records: US government work, public domain | 2026-12-24 |
 
 Census download used:
 

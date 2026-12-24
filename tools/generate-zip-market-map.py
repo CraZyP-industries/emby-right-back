@@ -6,7 +6,7 @@ Sources (public domain / project-authored only):
   * US Census 2020 county gazetteer (county names / FIPS)
   * FCC LMS facility.dat (facility id, call sign, community of license)
   * Project-authored county-to-market membership
-  * Project-authored New York call-sign and affiliation history
+  * Project-authored call-sign and affiliation history for the 12 built-in markets
 
 This script never reads Nielsen, RabbitEars, or other proprietary tables.
 The LMS nielsen_dma_rank column is ignored on purpose.
@@ -27,6 +27,9 @@ import sys
 import urllib.request
 import zipfile
 from collections import defaultdict
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from station_history_spans import HISTORY
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 DATA_DIR = os.path.join(ROOT, "src", "RightBack.Core", "Lineup", "Data")
@@ -268,7 +271,7 @@ def build_stations(facilities: dict[str, dict]) -> list[dict]:
     for market, _name, _slug in MARKETS:
         for channel, call, network in CURRENT[market]:
             fac = lookup_facility(facilities, call)
-            history = NY_HISTORY.get(channel) if market == 501 else None
+            history = NY_HISTORY.get(channel) if market == 501 else HISTORY.get(market, {}).get(channel)
             if history is None:
                 source = "fcc-lms" if fac else "project-authored"
                 history = [{
