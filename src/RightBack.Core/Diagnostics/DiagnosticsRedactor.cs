@@ -45,7 +45,7 @@ namespace RightBack.Core.Diagnostics
             RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
         private static readonly Regex SecretAssignmentRegex = new Regex(
-            @"(?i)\b(?:api[_-]?key|access[_-]?token|auth[_-]?token|token|password|passwd|pass|pwd|secret|client[_-]?secret|fs42ApiKey|X-Emby-Token)\s*[=:]\s*([^\s&;,'""]+)",
+            @"(?i)(?<key>(?:[""'])?(?:api[_-]?key|access[_-]?token|auth[_-]?token|token|password|passwd|pass|pwd|secret|client[_-]?secret|fs42ApiKey|X-Emby-Token)(?:[""'])?)\s*[=:]\s*(?<val>""[^""]*""|'[^']*'|[^\s&;,'""]+)",
             RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
         private static readonly Regex BearerRegex = new Regex(
@@ -56,13 +56,15 @@ namespace RightBack.Core.Diagnostics
             @"\b(?:[A-Fa-f0-9]{32}|[A-Fa-f0-9]{40}|[A-Fa-f0-9]{64}|[A-Fa-f0-9]{128})\b",
             RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
-        private static readonly Regex WindowsPathRegex = new Regex(
-            @"(?:[A-Za-z]:\\|\\\\)[^\s""'<>|*?]+",
+        private static readonly Regex FileExtensionRegex = new Regex(
+            @"\.[A-Za-z0-9]{1,8}$",
             RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
-        private static readonly Regex UnixPathRegex = new Regex(
-            @"(?<![A-Za-z0-9_])/(?:mnt|home|var|opt|Users|usr|root|tmp|media|srv|data|private|Volumes)(?:/[^\s""'<>|:]+)+/?",
-            RegexOptions.CultureInvariant | RegexOptions.Compiled);
+        private static readonly string[] PathStopWords =
+        {
+            "failed", "error", "missing", "denied", "not", "is", "was", "at", "in", "from",
+            "to", "for", "and", "or", "the", "with", "while", "after", "before", "could", "cannot"
+        };
 
         private static readonly Regex Ipv4Regex = new Regex(
             @"\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b",
@@ -116,8 +118,8 @@ namespace RightBack.Core.Diagnostics
                 s = UserAssignmentRegex.Replace(s, m => ReplaceKeepKey(m, RedactedUser));
                 s = TitleAssignmentRegex.Replace(s, m => ReplaceKeepKey(m, RedactedTitle));
                 s = QuotedTitleRegex.Replace(s, m => m.Value.Replace(m.Groups[1].Value, RedactedTitle));
-                s = WindowsPathRegex.Replace(s, RedactedPath);
-                s = UnixPathRegex.Replace(s, RedactedPath);
+                s = RedactWindowsPaths(s);
+                s = RedactUnixPaths(s);
                 s = Ipv6Regex.Replace(s, RedactedIp);
                 s = Ipv4Regex.Replace(s, ReplaceIpv4);
                 s = PrivateHostRegex.Replace(s, RedactedUrl);
@@ -199,17 +201,197 @@ namespace RightBack.Core.Diagnostics
 
         private static string ReplaceKeepKey(Match m, string replacement)
         {
-            string value = m.Value;
-            int sep = value.IndexOf('=');
-            if (sep < 0)
+            if (m.Groups["key"].Success)
             {
-                sep = value.IndexOf(':');
+                string key = m.Groups["key"].Value;
+                string sep = m.Value.IndexOf('=') >= 0 && (m.Value.IndexOf(':') < 0 || m.Value.IndexOf('=') < m.Value.IndexOf(':')) ? "=" : ":";
+                return key + sep + replacement;
             }
-            if (sep < 0)
+            string value = m.Value;
+            int eq = value.IndexOf('=');
+            int colon = value.IndexOf(':');
+            int sepAt = eq < 0 ? colon : (colon < 0 ? eq : Math.Min(eq, colon));
+            if (sepAt < 0)
             {
                 return replacement;
             }
-            return value.Substring(0, sep + 1) + replacement;
+            return value.Substring(0, sepAt + 1) + replacement;
+        }
+
+        private static string RedactWindowsPaths(string text)
+        {
+            return RedactPaths(text, FindWindowsPathStart, ConsumePath);
+        }
+
+        private static string RedactUnixPaths(string text)
+        {
+            return RedactPaths(text, FindUnixPathStart, ConsumePath);
+        }
+
+        private static string RedactPaths(string text, Func<string, int, int> findStart, Func<string, int, int> consume)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                return text;
+            }
+            var sb = new StringBuilder(text.Length);
+            int i = 0;
+            while (i < text.Length)
+            {
+                int start = findStart(text, i);
+                if (start < 0)
+                {
+                    sb.Append(text, i, text.Length - i);
+                    break;
+                }
+                sb.Append(text, i, start - i);
+                int end = consume(text, start);
+                if (end <= start)
+                {
+                    sb.Append(text[start]);
+                    i = start + 1;
+                    continue;
+                }
+                sb.Append(RedactedPath);
+                i = end;
+            }
+            return sb.ToString();
+        }
+
+        private static int FindWindowsPathStart(string text, int from)
+        {
+            for (int i = from; i < text.Length; i++)
+            {
+                if (i + 2 < text.Length && char.IsLetter(text[i]) && text[i + 1] == ':' && (text[i + 2] == '\\' || text[i + 2] == '/'))
+                {
+                    return i;
+                }
+                if (i + 1 < text.Length && text[i] == '\\' && text[i + 1] == '\\' && (i == 0 || !char.IsLetterOrDigit(text[i - 1])))
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        private static int FindUnixPathStart(string text, int from)
+        {
+            for (int i = from; i < text.Length; i++)
+            {
+                if (text[i] != '/')
+                {
+                    continue;
+                }
+                if (i > 0 && (char.IsLetterOrDigit(text[i - 1]) || text[i - 1] == '_'))
+                {
+                    continue;
+                }
+                if (IsPluginRoute(text, i))
+                {
+                    continue;
+                }
+                int nextSlash = text.IndexOf('/', i + 1);
+                if (nextSlash > i + 1)
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        private static bool IsPluginRoute(string text, int slash)
+        {
+            return StartsWithAt(text, slash, "/RightBack")
+                || StartsWithAt(text, slash, "/Filler")
+                || StartsWithAt(text, slash, "/emby");
+        }
+
+        private static bool StartsWithAt(string text, int index, string prefix)
+        {
+            if (index + prefix.Length > text.Length)
+            {
+                return false;
+            }
+            if (string.Compare(text, index, prefix, 0, prefix.Length, StringComparison.OrdinalIgnoreCase) != 0)
+            {
+                return false;
+            }
+            int after = index + prefix.Length;
+            return after == text.Length || text[after] == '/' || char.IsWhiteSpace(text[after]) || text[after] == '?' || text[after] == '"' || text[after] == '\'';
+        }
+
+        private static int ConsumePath(string text, int start)
+        {
+            int i = start;
+            int lastNonSpace = start;
+            while (i < text.Length)
+            {
+                char c = text[i];
+                if (c == '\r' || c == '\n' || c == '"' || c == '\'' || c == '<' || c == '>' || c == '|' || c == '*' || c == '?')
+                {
+                    break;
+                }
+                if (c == ' ')
+                {
+                    if (EndsWithFileExtension(text, start, i) || NextWordIsPathStop(text, i + 1))
+                    {
+                        break;
+                    }
+                    i++;
+                    continue;
+                }
+                i++;
+                lastNonSpace = i;
+            }
+            int end = lastNonSpace;
+            while (end > start && (text[end - 1] == '.' || text[end - 1] == ',' || text[end - 1] == ';' || text[end - 1] == ':' || text[end - 1] == ')' || text[end - 1] == ']'))
+            {
+                if (text[end - 1] == '.' && EndsWithFileExtension(text, start, end))
+                {
+                    break;
+                }
+                end--;
+            }
+            return end;
+        }
+
+        private static bool EndsWithFileExtension(string text, int start, int end)
+        {
+            if (end - start < 3)
+            {
+                return false;
+            }
+            return FileExtensionRegex.IsMatch(text.Substring(start, end - start));
+        }
+
+        private static bool NextWordIsPathStop(string text, int from)
+        {
+            while (from < text.Length && text[from] == ' ')
+            {
+                from++;
+            }
+            if (from >= text.Length)
+            {
+                return true;
+            }
+            int end = from;
+            while (end < text.Length && char.IsLetter(text[end]))
+            {
+                end++;
+            }
+            if (end == from)
+            {
+                return false;
+            }
+            string word = text.Substring(from, end - from);
+            foreach (var stop in PathStopWords)
+            {
+                if (string.Equals(word, stop, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private static string ReplaceOrdinal(string text, string find, string replacement)

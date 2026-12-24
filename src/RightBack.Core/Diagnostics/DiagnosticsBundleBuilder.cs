@@ -16,7 +16,7 @@ namespace RightBack.Core.Diagnostics
         {
             input = input ?? new DiagnosticsBundleInput();
             bool includeZip = input.IncludeZipRegion;
-            string zip = includeZip ? (input.ZipRegion ?? string.Empty).Trim() : string.Empty;
+            string zip = (input.ZipRegion ?? string.Empty).Trim();
 
             var root = new Fs42Json.Obj();
             root.Add("schemaVersion", SchemaVersion);
@@ -50,8 +50,8 @@ namespace RightBack.Core.Diagnostics
                     o.Add("timestampUtc", FormatUtc(c.TimestampUtc));
                     o.Add("component", DiagnosticsRedactor.SanitizeToken(c.Component, 64));
                     o.Add("exceptionType", DiagnosticsRedactor.SanitizeToken(c.ExceptionType, 120));
-                    o.Add("message", DiagnosticsRedactor.RedactAndTrim(c.Message, 500, includeZip, zip));
-                    o.Add("stackTrace", DiagnosticsRedactor.RedactAndTrim(c.StackTrace, 4000, includeZip, zip));
+                    o.Add("message", DiagnosticsRedactor.RedactAndTrim(c.Message, 500, includeZip, includeZip ? null : zip));
+                    o.Add("stackTrace", DiagnosticsRedactor.RedactAndTrim(c.StackTrace, 4000, includeZip, includeZip ? null : zip));
                     if (!string.IsNullOrEmpty(c.RoutePattern))
                     {
                         o.Add("routePattern", DiagnosticsRedactor.SanitizeToken(c.RoutePattern, 120));

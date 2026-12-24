@@ -41,7 +41,7 @@ namespace RightBack.Core.Diagnostics
             body.Append("Captured crashes/errors: ").AppendLine(crashCount.ToString(CultureInfo.InvariantCulture));
             body.AppendLine();
             body.AppendLine("Recent errors (redacted):");
-            AppendCrashLines(body, input.Crashes);
+            AppendCrashLines(body, input.Crashes, input.IncludeZipRegion, input.ZipRegion);
             body.AppendLine();
             body.Append("Please attach the downloaded `").Append(file).AppendLine("` JSON bundle to this issue.");
             body.AppendLine("Nothing was sent automatically. Review the preview before submitting.");
@@ -50,7 +50,7 @@ namespace RightBack.Core.Diagnostics
             return FitUrl(title, redactedBody);
         }
 
-        private static void AppendCrashLines(StringBuilder body, IReadOnlyList<DiagnosticsCrashEntry> crashes)
+        private static void AppendCrashLines(StringBuilder body, IReadOnlyList<DiagnosticsCrashEntry> crashes, bool includeZipRegion, string zipRegion)
         {
             if (crashes == null || crashes.Count == 0)
             {
@@ -72,7 +72,7 @@ namespace RightBack.Core.Diagnostics
                 body.Append(' ');
                 body.Append(c.ExceptionType ?? "Exception");
                 body.Append(": ");
-                body.AppendLine(DiagnosticsRedactor.RedactAndTrim(c.Message, 120));
+                body.AppendLine(DiagnosticsRedactor.RedactAndTrim(c.Message, 120, includeZipRegion, includeZipRegion ? null : zipRegion));
             }
         }
 

@@ -97,6 +97,9 @@ public class DiagnosticsReportingTests
     [InlineData("pass=letmein", "letmein")]
     [InlineData("token=abcd", "abcd")]
     [InlineData("secret=s3cr3t", "s3cr3t")]
+    [InlineData("\"api_key\": \"json-secret-value\"", "json-secret-value")]
+    [InlineData("password: \"quoted-pass\"", "quoted-pass")]
+    [InlineData("api_key=\"quoted-key\"", "quoted-key")]
     public void Redactor_ScrubsCredentialAssignments(string input, string leaked)
     {
         var redacted = DiagnosticsRedactor.Redact(input);
@@ -120,7 +123,11 @@ public class DiagnosticsReportingTests
     [InlineData("/opt/emby-server/system")]
     [InlineData("/Users/jane/Movies/clip.mp4")]
     [InlineData(@"C:\Users\jane\Videos\show.mkv")]
+    [InlineData(@"C:\Users\Jane Doe\Videos\show.mkv")]
     [InlineData(@"\\nas\media\tv\episode.mkv")]
+    [InlineData("/config/emby/logs/embyserver.txt")]
+    [InlineData("/volume1/media/Movies/Film.mkv")]
+    [InlineData("/share/tv/episode.mkv")]
     public void Redactor_ScrubsLocalPaths(string path)
     {
         var redacted = DiagnosticsRedactor.Redact("failed to open " + path);
@@ -233,6 +240,26 @@ public class DiagnosticsReportingTests
     }
 
     [Fact]
+    public void Bundle_Rebuild_ScrubsConfiguredZip_AfterZipInclusionIsTurnedOff()
+    {
+        var input = SampleInput(includeZip: false);
+        input.Crashes = new[]
+        {
+            new DiagnosticsCrashEntry
+            {
+                TimestampUtc = DateTime.UtcNow,
+                Component = "weather",
+                ExceptionType = "Exception",
+                Message = "forecast failed for 10001",
+                StackTrace = "at Weather"
+            }
+        };
+        var json = DiagnosticsBundleBuilder.BuildJson(input);
+        Assert.DoesNotContain("10001", json);
+        Assert.Contains(DiagnosticsRedactor.RedactedZip, json);
+    }
+
+    [Fact]
     public void Bundle_DownloadFileName_UsesUtcStamp()
     {
         var name = DiagnosticsBundleBuilder.DownloadFileName(new DateTime(2026, 12, 24, 3, 31, 9, DateTimeKind.Utc));
@@ -259,6 +286,26 @@ public class DiagnosticsReportingTests
         Assert.Contains("Nothing was sent automatically", decoded);
         Assert.DoesNotContain("api_key=leaked", decoded);
         Assert.DoesNotContain("10001", decoded);
+    }
+
+    [Fact]
+    public void GitHubIssueUrl_KeepsLabeledZip_WhenRegionOptInIsOn()
+    {
+        var input = SampleInput(includeZip: true);
+        input.Crashes = new[]
+        {
+            new DiagnosticsCrashEntry
+            {
+                TimestampUtc = DateTime.UtcNow,
+                Component = "weather",
+                ExceptionType = "Exception",
+                Message = "forecast failed for zip=10001",
+                StackTrace = "at Weather"
+            }
+        };
+        var decoded = Uri.UnescapeDataString(DiagnosticsGitHubIssueUrlBuilder.Build(input));
+        Assert.Contains("10001", decoded);
+        Assert.DoesNotContain(DiagnosticsRedactor.RedactedZip, decoded);
     }
 
     [Fact]
@@ -323,7 +370,9 @@ public class DiagnosticsReportingTests
         var root = V160LiveStateTests.FindRepoRoot();
         string Read(params string[] parts) => File.ReadAllText(Path.Combine(new[] { root }.Concat(parts).ToArray()));
         Assert.Contains("DiagnosticsHost.Record(\"livetv\"", Read("src", "RightBack.Emby", "LiveTv", "EmbyLiveTvStreamer.cs"));
-        Assert.Contains("DiagnosticsHost.Record(\"livetv-hls\"", Read("src", "RightBack.Emby", "LiveTv", "LiveTvHlsSession.cs"));
+        var hls = Read("src", "RightBack.Emby", "LiveTv", "LiveTvHlsSession.cs");
+        Assert.Contains("DiagnosticsHost.Record(\"livetv-hls\"", hls);
+        Assert.Contains("if (!_disposed && !(ex is OperationCanceledException))", hls);
         Assert.Contains("DiagnosticsHost.Record(\"overnight-scan\"", Read("src", "RightBack.Emby", "Tasks", "OvernightBreakScanTask.cs"));
         Assert.Contains("DiagnosticsHost.Record(\"guide-m3u\"", Read("src", "RightBack.Emby", "Api", "LiveTvService.cs"));
         Assert.Contains("DiagnosticsCollector.TryRecord(\"weather\"", Read("src", "RightBack.Core", "Weather", "LocalWeatherService.cs"));
