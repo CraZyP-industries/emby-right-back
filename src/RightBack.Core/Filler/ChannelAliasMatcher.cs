@@ -93,6 +93,14 @@ namespace RightBack.Core.Filler
                     return true;
                 }
             }
+            foreach (var call in RightBack.Core.Lineup.StationHistoryCatalog.Default.AllCallSigns())
+            {
+                if (string.Equals(call, n, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(call, n.Replace("_", string.Empty), StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
             return false;
         }
 
@@ -173,18 +181,14 @@ namespace RightBack.Core.Filler
                 }
             }
 
-            // call-sign aliases, e.g. wwor <-> wor
-            string[] aliases;
-            if (CallSignAliases.TryGetValue(req, out aliases))
+            // call-sign aliases, e.g. wwor <-> wor, plus historical pairs from the station catalog
+            foreach (var a in AliasList(req))
             {
-                foreach (var a in aliases)
+                foreach (var c in indexed)
                 {
-                    foreach (var c in indexed)
+                    if ((c == a || TokenMatch(c, a)) && !direct.Contains(c))
                     {
-                        if ((c == a || TokenMatch(c, a)) && !direct.Contains(c))
-                        {
-                            direct.Add(c);
-                        }
+                        direct.Add(c);
                     }
                 }
             }
@@ -230,6 +234,32 @@ namespace RightBack.Core.Filler
             }
 
             return PreferMarket(direct, market);
+        }
+
+        private static List<string> AliasList(string req)
+        {
+            var list = new List<string>();
+            string[] aliases;
+            if (CallSignAliases.TryGetValue(req, out aliases))
+            {
+                foreach (var a in aliases)
+                {
+                    if (!list.Contains(a))
+                    {
+                        list.Add(a);
+                    }
+                }
+            }
+            var compact = req.Replace("_", string.Empty);
+            foreach (var a in RightBack.Core.Lineup.StationHistoryCatalog.Default.AliasesFor(compact))
+            {
+                var n = Normalize(a);
+                if (n != null && !list.Contains(n))
+                {
+                    list.Add(n);
+                }
+            }
+            return list;
         }
 
         private static bool TokenMatch(string channel, string token)

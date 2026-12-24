@@ -8,6 +8,7 @@ using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Chapters;
 using RightBack.Core.Bridge;
 using RightBack.Core.Lineup;
+using RightBack.Core.LiveTv;
 using RightBack.Core.Models;
 using RightBack.Core.Snapshots;
 
@@ -38,6 +39,23 @@ namespace RightBack.Jellyfin.Api
 
         [ApiMember(Name = "Channels", Description = "Comma-separated reserved channel numbers to avoid", DataType = "string", ParameterType = "query")]
         public string Channels { get; set; }
+
+        [ApiMember(Name = "Year", Description = "Optional calendar year for historical call signs and affiliations", DataType = "int", ParameterType = "query")]
+        public int? Year { get; set; }
+    }
+
+    [Route("/RightBack/Lineup/ApplyYear", "POST", Summary = "Rename decade or era local channels to the historical call sign for a lineup year (admin, dry run by default)")]
+    [Authenticated(Roles = "Admin")]
+    public class PostRightBackLineupApplyYear
+    {
+        public int? Year { get; set; }
+
+        public string Zip { get; set; }
+
+        public int? Dma { get; set; }
+
+        /// <summary>Default true. Send false to save the renamed channel names.</summary>
+        public bool? DryRun { get; set; }
     }
 
     public class ExportAndLineupService
@@ -193,9 +211,66 @@ namespace RightBack.Jellyfin.Api
                 }
             }
 
-            var lineup = new LineupResolver(table).Resolve(zip, dma, reserved);
-            plugin.DebugLog.Info("lineup", "Lineup zip=" + (zip ?? "-") + " dma=" + (lineup.DmaCode?.ToString(CultureInfo.InvariantCulture) ?? "-") + " stations=" + lineup.Stations.Count);
+            var lineup = new LineupResolver(table).Resolve(zip, dma, reserved, request.Year);
+            plugin.DebugLog.Info("lineup", "Lineup zip=" + (zip ?? "-") + " dma=" + (lineup.DmaCode?.ToString(CultureInfo.InvariantCulture) ?? "-") + " year=" + (request.Year?.ToString(CultureInfo.InvariantCulture) ?? "-") + " stations=" + lineup.Stations.Count);
             return lineup;
+        }
+
+        public object Post(PostRightBackLineupApplyYear request)
+        {
+            var plugin = Plugin.Instance ?? throw new InvalidOperationException("Plugin is not loaded.");
+            var config = plugin.Configuration;
+            if (!request.Year.HasValue)
+            {
+                return new LineupYearApplyResult
+                {
+                    DryRun = request.DryRun ?? true,
+                    Notes = { "Year is required." }
+                };
+            }
+
+            bool reloaded, fileMissing;
+            Exception loadError;
+            var table = ZipTableCache.Get(config.ZipDmaTablePath, out reloaded, out fileMissing, out loadError);
+            if (reloaded && loadError != null)
+            {
+                plugin.DebugLog.Error("lineup", loadError);
+            }
+
+            var zip = string.IsNullOrWhiteSpace(request.Zip) ? config.DefaultZipCode : request.Zip;
+            int? dma = request.Dma;
+            if (!dma.HasValue && string.IsNullOrWhiteSpace(request.Zip) && !string.IsNullOrWhiteSpace(config.DefaultDmaOverride))
+            {
+                int parsed;
+                if (int.TryParse(config.DefaultDmaOverride.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out parsed))
+                {
+                    dma = parsed;
+                }
+            }
+
+            var lineup = new LineupResolver(table).Resolve(zip, dma, null);
+            var dryRun = request.DryRun ?? true;
+            if (!lineup.DmaCode.HasValue)
+            {
+                return new LineupYearApplyResult
+                {
+                    Year = request.Year.Value,
+                    DryRun = dryRun,
+                    Notes = { "No market could be resolved. Pass Zip or Dma, or set DefaultZipCode." }
+                };
+            }
+
+            var channels = VirtualChannelStore.Parse(config.LiveTvChannelsJson);
+            var result = LineupYearApplier.Apply(channels, lineup.DmaCode.Value, request.Year.Value, dryRun);
+            if (!dryRun && result.Changes.Count > 0)
+            {
+                config.LiveTvChannelsJson = VirtualChannelStore.ToJson(channels);
+                plugin.SaveConfiguration();
+                CombinedLiveTvService.ClientCache.InvalidateAll();
+                RightBack.Jellyfin.LiveTv.JellyfinGuideSync.SettingsChanged();
+            }
+            plugin.DebugLog.Info("lineup", "ApplyYear year=" + request.Year.Value + " dma=" + lineup.DmaCode.Value + " dryRun=" + dryRun + " changes=" + result.Changes.Count);
+            return result;
         }
     }
 }

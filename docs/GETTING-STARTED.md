@@ -69,7 +69,7 @@ Useful defaults on a fresh install:
 | `LiveTvDefaultBreakSeconds` | `90` | Default virtual-channel break length, clamped 15–300 |
 | `EnableDebugEndpoints` | `false` | Admin `/RightBack/Debug/*` routes |
 
-Set `DefaultZipCode` (and `DefaultDmaOverride` for a border ZIP) if you want local stations. `ZipDmaTablePath` can point at a full `zip_code`, `dma_code`, `dma_description` TSV/CSV. `GET /RightBack/Lineup?Zip=...` (optional `Dma`, `Channels`) returns the local lineup.
+Set `DefaultZipCode` (and `DefaultDmaOverride` for a border ZIP) if you want local stations. The plugin already bundles a public-domain ZIP-to-market map for the 12 built-in markets. `ZipDmaTablePath` can still point at an override `zip_code`, `dma_code`, `dma_description` TSV/CSV. `GET /RightBack/Lineup?Zip=...` (optional `Dma`, `Channels`, `Year`) returns the local lineup. See [Station history](STATION-HISTORY.md).
 
 If the server runs in UTC (common in Docker), set `LiveTvTimeZoneId` (for example `America/New_York`). Blank uses the server's own zone.
 

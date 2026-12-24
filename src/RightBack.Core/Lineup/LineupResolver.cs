@@ -15,7 +15,7 @@ namespace RightBack.Core.Lineup
 
         public LineupResolver(ZipToDmaTable table = null)
         {
-            _table = table ?? ZipToDmaTable.CreateStarter();
+            _table = table ?? ZipToDmaTable.CreateDefault();
             _stations = BuiltInStations();
         }
 
@@ -51,7 +51,16 @@ namespace RightBack.Core.Lineup
 
         public ChannelLineup Resolve(string zip, int? dmaOverride = null, IEnumerable<string> reservedChannels = null)
         {
-            var lineup = new ChannelLineup { ZipCode = ZipToDmaTable.NormalizeZip(zip) };
+            return Resolve(zip, dmaOverride, reservedChannels, null);
+        }
+
+        /// <summary>
+        /// Resolves a lineup. When <paramref name="asOfYear"/> is null, call signs stay the current built-in values.
+        /// When a year is given, CallSign and Network switch to the historical identity for that year.
+        /// </summary>
+        public ChannelLineup Resolve(string zip, int? dmaOverride, IEnumerable<string> reservedChannels, int? asOfYear)
+        {
+            var lineup = new ChannelLineup { ZipCode = ZipToDmaTable.NormalizeZip(zip), AsOfYear = asOfYear };
             DmaMarket market = null;
 
             if (dmaOverride.HasValue)
@@ -81,12 +90,23 @@ namespace RightBack.Core.Lineup
             {
                 lineup.DmaCode = market.DmaCode;
                 lineup.MarketName = market.Name;
+                lineup.MarketSlug = market.Slug;
+                var historyMarket = StationHistoryCatalog.Default.FindMarket(market.DmaCode);
+                if (historyMarket != null && !string.IsNullOrEmpty(historyMarket.Slug))
+                {
+                    lineup.MarketSlug = historyMarket.Slug;
+                }
                 List<LocalStation> stations;
                 if (_stations.TryGetValue(market.DmaCode, out stations))
                 {
                     foreach (var s in stations)
                     {
-                        lineup.Stations.Add(new LocalStation(s.ChannelNumber, s.CallSign, s.Network) { FillerChannelKey = s.FillerChannelKey, Notes = s.Notes });
+                        var copy = new LocalStation(s.ChannelNumber, s.CallSign, s.Network) { FillerChannelKey = s.FillerChannelKey, Notes = s.Notes };
+                        if (asOfYear.HasValue)
+                        {
+                            ApplyHistory(copy, market.DmaCode, asOfYear.Value);
+                        }
+                        lineup.Stations.Add(copy);
                     }
                 }
                 else
@@ -97,6 +117,23 @@ namespace RightBack.Core.Lineup
 
             ResolveConflicts(lineup, reservedChannels);
             return lineup;
+        }
+
+        private static void ApplyHistory(LocalStation station, int marketCode, int year)
+        {
+            var identity = StationHistoryCatalog.Default.Resolve(marketCode, station.ChannelNumber, year);
+            station.AsOfYear = year;
+            if (identity == null)
+            {
+                station.HistoricalCallSign = station.CallSign;
+                station.HistoricalNetwork = station.Network;
+                return;
+            }
+            station.HistoricalCallSign = identity.CallSign;
+            station.HistoricalNetwork = identity.Network;
+            station.CallSign = identity.CallSign;
+            station.Network = identity.Network;
+            station.FillerChannelKey = string.IsNullOrEmpty(identity.Network) ? station.FillerChannelKey : identity.Network.ToLowerInvariant();
         }
 
         /// <summary>Moves stations whose channel number is reserved to the lowest open channel number.</summary>

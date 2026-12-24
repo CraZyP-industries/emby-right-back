@@ -17,6 +17,21 @@ namespace RightBack.Core.Lineup
 
         public int Count => _byZip.Count;
 
+        /// <summary>
+        /// Starter sample ZIPs plus the bundled public-domain ZIP-to-market map when it is embedded.
+        /// Starter rows win on duplicate ZIPs so existing sample lookups stay stable.
+        /// </summary>
+        public static ZipToDmaTable CreateDefault()
+        {
+            var t = CreateStarter();
+            var bundled = StationHistoryCatalog.ReadResource(StationHistoryCatalog.ZipMapResourceName);
+            if (!string.IsNullOrEmpty(bundled))
+            {
+                t.LoadText(bundled);
+            }
+            return t;
+        }
+
         public static ZipToDmaTable CreateStarter()
         {
             var t = new ZipToDmaTable();
@@ -126,6 +141,15 @@ namespace RightBack.Core.Lineup
         /// <summary>Loads TSV/CSV text. Returns the number of rows added. Bad rows are skipped.</summary>
         public int LoadText(string text)
         {
+            return LoadText(text, false);
+        }
+
+        /// <summary>
+        /// Loads TSV/CSV text. When <paramref name="replaceExisting"/> is true, a later row replaces
+        /// an existing ZIP so an admin <c>ZipDmaTablePath</c> file can override the bundled map.
+        /// </summary>
+        public int LoadText(string text, bool replaceExisting)
+        {
             if (string.IsNullOrEmpty(text))
             {
                 return 0;
@@ -156,7 +180,14 @@ namespace RightBack.Core.Lineup
                     {
                         continue;
                     }
-                    Add(zip, dma, name);
+                    if (replaceExisting)
+                    {
+                        Replace(zip, dma, name);
+                    }
+                    else
+                    {
+                        Add(zip, dma, name);
+                    }
                     added++;
                 }
             }
@@ -165,7 +196,28 @@ namespace RightBack.Core.Lineup
 
         public int LoadFile(string path)
         {
-            return LoadText(File.ReadAllText(path));
+            return LoadFile(path, false);
+        }
+
+        public int LoadFile(string path, bool replaceExisting)
+        {
+            return LoadText(File.ReadAllText(path), replaceExisting);
+        }
+
+        private void Replace(string zip, int dmaCode, string dmaName)
+        {
+            zip = NormalizeZip(zip);
+            if (zip == null)
+            {
+                return;
+            }
+            DmaMarket market;
+            if (!_byDma.TryGetValue(dmaCode, out market))
+            {
+                market = new DmaMarket(dmaCode, dmaName);
+                _byDma[dmaCode] = market;
+            }
+            _byZip[zip] = market;
         }
     }
 }
