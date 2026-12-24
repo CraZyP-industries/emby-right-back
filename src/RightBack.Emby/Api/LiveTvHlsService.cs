@@ -152,6 +152,10 @@ namespace RightBack.Emby.Api
             var source = new LiveTvScheduleSource(_libraryManager, _itemRepository);
             var ffmpeg = new EmbyFfmpegProber(_mediaEncoder, null, config.FfmpegPath, log).ResolveFfmpegPath();
             var hwAccel = HardwareAccelProbe.Shared.Resolve(ffmpeg, config.LiveTvHardwareAccelMode, config.LiveTvVaapiDevicePath).WithHardwareDecode(config.LiveTvEnableHardwareDecode);
+            LiveTvOverlaySettings overlaySettings;
+            GpuOverlayResolution overlayGpu;
+            RightBack.Core.Weather.LocalWeatherSnapshot weather;
+            EmbyLiveTvOverlays.Resolve(config, ffmpeg, hwAccel, out overlaySettings, out overlayGpu, out weather);
             LiveTvHlsSession session;
             HlsStartStatus status;
             var timer = Stopwatch.StartNew();
@@ -180,7 +184,10 @@ namespace RightBack.Emby.Api
                     config.GetHdCrtSettings(),
                     config.GetFillerLoudnessSettings(),
                     LiveTvTrackOptions.FromChannel(channel, config.EnableClosedCaptions608),
-                    mark);
+                    mark,
+                    overlaySettings,
+                    overlayGpu,
+                    weather);
             }
             catch (Exception ex)
             {

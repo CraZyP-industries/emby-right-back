@@ -171,7 +171,8 @@ namespace RightBack.Core.LiveTv
             FillerLoudnessSettings fillerLoudness = null,
             LiveTvTrackOptions trackOptions = null,
             FillerJoinFades fades = null,
-            FillerLevel fillerLevel = null)
+            FillerLevel fillerLevel = null,
+            LiveTvOverlayComposeRequest overlays = null)
         {
             var ci = CultureInfo.InvariantCulture;
             var sb = new StringBuilder();
@@ -196,6 +197,12 @@ namespace RightBack.Core.LiveTv
                 sb.Append(" -init_hw_device vaapi=va:").Append(FillerFormatAuditor.Quote(vaapiDevice));
                 sb.Append(" -init_hw_device qsv=hw@va -filter_hw_device hw");
             }
+            bool richOverlays = overlays != null && overlays.HasLayers;
+            var overlayBackend = richOverlays ? overlays.Backend : GpuOverlayBackend.Software;
+            if (richOverlays)
+            {
+                sb.Append(GpuOverlayPlanner.BuildDeviceArguments(overlayBackend, hwAccel));
+            }
             sb.Append(BuildHardwareDecodeArguments(hwAccel));
 
             if (seekSeconds > 0.05)
@@ -204,7 +211,24 @@ namespace RightBack.Core.LiveTv
             }
             sb.Append(" -i ").Append(FillerFormatAuditor.Quote(mediaPath));
             int nextInputIndex = 1;
-            if (applyBug)
+            if (richOverlays)
+            {
+                foreach (var layer in overlays.Layers)
+                {
+                    if (layer == null || string.IsNullOrWhiteSpace(layer.ImagePath))
+                    {
+                        continue;
+                    }
+                    sb.Append(" -loop 1");
+                    if (layer.HideAfterSeconds > 0)
+                    {
+                        sb.Append(" -t ").Append(layer.HideAfterSeconds.ToString("0.###", ci));
+                    }
+                    sb.Append(" -i ").Append(FillerFormatAuditor.Quote(layer.ImagePath));
+                    nextInputIndex++;
+                }
+            }
+            else if (applyBug)
             {
                 sb.Append(" -i ").Append(FillerFormatAuditor.Quote(bug.ImagePath));
                 nextInputIndex++;
@@ -224,7 +248,17 @@ namespace RightBack.Core.LiveTv
 
             var videoFade = segmentKind == SegmentKind.Filler && fades != null ? fades.BuildVideoFilter(durationSeconds) : string.Empty;
             var hwTail = ChannelBugFilterBuilder.GetHardwareUploadFilterTail(effectiveHw);
-            if (applyBug)
+            if (richOverlays)
+            {
+                var filterComplex = LiveTvOverlayFilterBuilder.BuildFilterComplex(overlays.Layers, profile, effectiveHw, overlayBackend, hdCrt);
+                if (!string.IsNullOrEmpty(videoFade))
+                {
+                    filterComplex = "[0:v]" + videoFade + "[faded];" + filterComplex.Replace("[0:v]", "[faded]");
+                }
+                sb.Append(" -filter_complex \"").Append(filterComplex).Append('"');
+                sb.Append(" -map \"[vout]\" ").Append(audioMap).Append(subMap).Append(" -threads 2");
+            }
+            else if (applyBug)
             {
                 var filterComplex = ChannelBugFilterBuilder.BuildFilterComplex(bug, profile, effectiveHw, hdCrt);
                 if (!string.IsNullOrEmpty(videoFade))

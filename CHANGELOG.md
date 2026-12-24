@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.13.0
+
+### Added
+- **Opt-in broadcast overlays.** `EnableLiveTvBroadcastOverlays` (default false) can burn a Now/Next lower-third and a weather / alert ticker into Live TV streams. Both overlays are off until you enable them. The existing per-channel corner bug is unchanged.
+- **GPU overlay compositing.** `EnableGpuOverlayCompositing` (default false) composites those overlays, and the corner bug when it is also on, with `overlay_vaapi`, `overlay_cuda`, `overlay_qsv` or `overlay_vulkan`. `LiveTvOverlayGpuBackend` defaults to `Auto`. A missing filter or device, an unread source size, or a GPU overlay that produces no output, falls back to the CPU `overlay` filter.
+- Emby 4.10 ffmpeg 5.1 cannot hide a timed VAAPI or Vulkan overlay, so those backends split the segment at the banner end. A transparent channel bug stays on the CPU overlay when the VAAPI backend is selected, because `overlay_vaapi` blends with global alpha only.
+- CRT scanlines and other display effects stay client-side in RightBack TV and are never baked into the stream.
+
 ## 1.12.0
 
 ### Added

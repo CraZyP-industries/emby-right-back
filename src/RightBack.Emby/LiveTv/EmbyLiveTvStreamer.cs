@@ -34,6 +34,9 @@ namespace RightBack.Emby.LiveTv
         private readonly HdCrtSettings _hdCrt;
         private readonly FillerLoudnessSettings _fillerLoudness;
         private readonly LiveTvTrackOptions _trackOptions;
+        private readonly LiveTvOverlaySettings _overlaySettings;
+        private readonly RightBack.Core.Weather.LocalWeatherSnapshot _weather;
+        private readonly string _overlayDirectory;
 
         private readonly MpegTsContinuity _continuity = new MpegTsContinuity();
         private readonly LoudnessProbe _loudnessProbe;
@@ -42,6 +45,8 @@ namespace RightBack.Emby.LiveTv
         private static readonly TimeSpan MaxLoudnessWait = TimeSpan.FromSeconds(1.5);
 
         private HardwareAccelResolution _hwAccel;
+        private GpuOverlayResolution _activeOverlayGpu;
+        private bool _gpuOverlayFailed;
         private int _leveledIndex = -1;
         private FillerLevel _level;
         private double? _previousLufs;
@@ -53,6 +58,13 @@ namespace RightBack.Emby.LiveTv
         private bool _closed;
         private int _failedInARow;
         private bool _segmentProducedOutput;
+        private readonly Dictionary<string, int[]> _frameSizeCache = new Dictionary<string, int[]>(StringComparer.Ordinal);
+        private List<LiveTvOverlayPhase> _overlayPhases;
+        private int _overlayPhaseIndex;
+        private BroadcastSegment _phaseSegment;
+        private double _phaseSeek;
+        private FillerJoinFades _phaseFades;
+        private GpuOverlayResolution _phaseOverlay;
 
         public LiveTvMpegTsStream(
             LivePlaybackPlan plan,
@@ -66,13 +78,21 @@ namespace RightBack.Emby.LiveTv
             HdCrtSettings hdCrt = null,
             FillerLoudnessSettings fillerLoudness = null,
             LiveTvTrackOptions trackOptions = null,
-            double burstSeconds = LiveTvFfmpegArgs.DefaultBurstSeconds)
+            double burstSeconds = LiveTvFfmpegArgs.DefaultBurstSeconds,
+            LiveTvOverlaySettings overlaySettings = null,
+            GpuOverlayResolution overlayGpu = null,
+            RightBack.Core.Weather.LocalWeatherSnapshot weather = null,
+            string overlayDirectory = null)
         {
             _profile = profile;
             _hdCrt = hdCrt ?? HdCrtSettings.Default;
             _fillerLoudness = fillerLoudness ?? FillerLoudnessSettings.Default;
             _trackOptions = trackOptions ?? LiveTvTrackOptions.Default;
+            _overlaySettings = overlaySettings ?? LiveTvOverlaySettings.Default;
+            _weather = weather;
+            _overlayDirectory = overlayDirectory;
             _hwAccel = hwAccel ?? HardwareAccelResolution.SoftwareDefault;
+            _activeOverlayGpu = overlayGpu ?? GpuOverlayResolution.SoftwareDefault;
             _bug = bug;
             _queue = plan.Queue ?? new List<BroadcastSegment>();
             _firstSeek = plan.SeekSeconds;
@@ -133,11 +153,23 @@ namespace RightBack.Emby.LiveTv
                     {
                         _log?.Warn("livetv", "Hardware decode with " + HardwareAccelPlanner.FormatMode(_hwAccel.EffectiveMode) + " produced no output; retrying with software decode.");
                         _hwAccel = _hwAccel.WithHardwareDecode(false);
-                        if (_index > 0)
+                        RewindCurrentPiece();
+                        continue;
+                    }
+                    if (!_gpuOverlayFailed && _phaseOverlay != null && _phaseOverlay.UsesGpu)
+                    {
+                        _log?.Warn("livetv", "GPU overlay " + LiveTvOverlaySettings.FormatBackend((_phaseOverlay ?? _activeOverlayGpu).EffectiveBackend) + " produced no output; retrying with the CPU overlay filter.");
+                        _gpuOverlayFailed = true;
+                        var failed = _phaseOverlay ?? _activeOverlayGpu;
+                        _activeOverlayGpu = new GpuOverlayResolution
                         {
-                            _index--;
-                            _timeline = Math.Max(0, _timeline - _lastSegmentDuration);
-                        }
+                            RequestedBackend = failed.RequestedBackend,
+                            EffectiveBackend = GpuOverlayBackend.Software,
+                            UsedSoftwareFallback = true,
+                            Reason = "GPU overlay produced no output; fell back to CPU overlay."
+                        };
+                        _phaseOverlay = _activeOverlayGpu;
+                        RewindCurrentPiece();
                         continue;
                     }
                     // Runtime safety net: if hardware encoding produced 0 bytes, fall back cleanly to Software and retry this segment once.
@@ -145,11 +177,7 @@ namespace RightBack.Emby.LiveTv
                     {
                         _log?.Warn("livetv", "Hardware encoder " + HardwareAccelPlanner.FormatMode(_hwAccel.EffectiveMode) + " produced no output; falling back to Software (libx264) for this stream.");
                         _hwAccel = HardwareAccelResolution.SoftwareDefault;
-                        if (_index > 0)
-                        {
-                            _index--;
-                            _timeline = Math.Max(0, _timeline - _lastSegmentDuration);
-                        }
+                        RewindCurrentPiece();
                         continue;
                     }
                     _failedInARow++;
@@ -181,8 +209,29 @@ namespace RightBack.Emby.LiveTv
 
         private bool StartNextSegment()
         {
-            while (_index < _queue.Count)
+            while (true)
             {
+                if (_overlayPhases != null && _overlayPhaseIndex < _overlayPhases.Count)
+                {
+                    if (StartOverlayPhase())
+                    {
+                        return true;
+                    }
+                    _overlayPhases = null;
+                    _failedInARow++;
+                    if (_failedInARow > 10)
+                    {
+                        return false;
+                    }
+                    continue;
+                }
+
+                _overlayPhases = null;
+                if (_index >= _queue.Count)
+                {
+                    return false;
+                }
+
                 int i = _index++;
                 var seg = _queue[i];
                 if (seg == null || (!seg.IsSynthetic && (string.IsNullOrEmpty(seg.MediaPath) || !File.Exists(seg.MediaPath))))
@@ -202,20 +251,117 @@ namespace RightBack.Emby.LiveTv
                     _leveledIndex = i;
                     _level = PlanLevel(seg, i);
                 }
-                if (StartProcess(seg, seek, duration, FillerJoinFades.For(_queue, i, _timeline > 0)))
+
+                LiveTvOverlayComposeRequest overlays = null;
+                if (!seg.IsSynthetic)
                 {
-                    _loudnessProbe?.Want(FillerLevelPlanner.Upcoming(_queue, i));
-                    _lastSegmentDuration = duration;
-                    _timeline += duration;
-                    return true;
+                    int frameW = 0, frameH = 0;
+                    if (_profile == LiveTvStreamProfile.Default && (_overlaySettings.Enabled || (_bug != null && _bug.Enabled && _activeOverlayGpu != null && _activeOverlayGpu.UsesGpu)))
+                    {
+                        TryFrameSize(seg.MediaPath, out frameW, out frameH);
+                    }
+                    overlays = LiveTvOverlayComposer.Compose(
+                        _overlaySettings,
+                        _activeOverlayGpu,
+                        _bug,
+                        seg,
+                        _queue,
+                        i,
+                        seek,
+                        duration,
+                        _profile,
+                        _hdCrt,
+                        _weather,
+                        _overlayDirectory,
+                        File.Exists,
+                        frameW,
+                        frameH);
                 }
-                _failedInARow++;
-                if (_failedInARow > 10)
+
+                var backend = overlays != null ? overlays.Backend : GpuOverlayBackend.Software;
+                _phaseOverlay = overlays != null ? overlays.Overlay : _activeOverlayGpu;
+                _overlayPhases = LiveTvOverlayTimeline.Build(duration, overlays != null ? overlays.Layers : null, backend);
+                if (_overlayPhases.Count == 0)
                 {
-                    return false;
+                    _overlayPhases.Add(new LiveTvOverlayPhase { StartSeconds = 0, DurationSeconds = duration });
                 }
+                _overlayPhaseIndex = 0;
+                _phaseSegment = seg;
+                _phaseSeek = seek;
+                _phaseFades = FillerJoinFades.For(_queue, i, _timeline > 0);
+                _loudnessProbe?.Want(FillerLevelPlanner.Upcoming(_queue, i));
             }
-            return false;
+        }
+
+        private bool StartOverlayPhase()
+        {
+            var phase = _overlayPhases[_overlayPhaseIndex];
+            LiveTvOverlayComposeRequest overlays = null;
+            if (phase.Layers != null && phase.Layers.Count > 0)
+            {
+                overlays = new LiveTvOverlayComposeRequest
+                {
+                    Overlay = _gpuOverlayFailed ? _activeOverlayGpu : (_phaseOverlay ?? _activeOverlayGpu),
+                    Layers = phase.Layers
+                };
+            }
+            var fades = PhaseFades(_phaseFades, _overlayPhaseIndex == 0, _overlayPhaseIndex == _overlayPhases.Count - 1);
+            if (!StartProcess(_phaseSegment, _phaseSeek + phase.StartSeconds, phase.DurationSeconds, fades, overlays))
+            {
+                return false;
+            }
+            _overlayPhaseIndex++;
+            _lastSegmentDuration = phase.DurationSeconds;
+            _timeline += phase.DurationSeconds;
+            return true;
+        }
+
+        private void RewindCurrentPiece()
+        {
+            if (_overlayPhases != null && _overlayPhaseIndex > 0)
+            {
+                _overlayPhaseIndex--;
+                _timeline = Math.Max(0, _timeline - _lastSegmentDuration);
+                return;
+            }
+            if (_index > 0)
+            {
+                _index--;
+                _timeline = Math.Max(0, _timeline - _lastSegmentDuration);
+            }
+        }
+
+        private static FillerJoinFades PhaseFades(FillerJoinFades fades, bool first, bool last)
+        {
+            if (fades == null || (first && last))
+            {
+                return fades;
+            }
+            return new FillerJoinFades
+            {
+                FadeIn = fades.FadeIn && first,
+                FadeOut = fades.FadeOut && last
+            };
+        }
+
+        private bool TryFrameSize(string mediaPath, out int width, out int height)
+        {
+            width = 0;
+            height = 0;
+            if (string.IsNullOrEmpty(mediaPath))
+            {
+                return false;
+            }
+            int[] cached;
+            if (_frameSizeCache.TryGetValue(mediaPath, out cached))
+            {
+                width = cached[0];
+                height = cached[1];
+                return width > 0 && height > 0;
+            }
+            bool ok = LiveTvOverlayFrameProbe.TryProbe(_ffmpeg, mediaPath, out width, out height);
+            _frameSizeCache[mediaPath] = new[] { ok ? width : 0, ok ? height : 0 };
+            return ok;
         }
 
         /// <summary>Level of a filler clip next to the show and the clip before it, or null for shows and when jumps are not capped.</summary>
@@ -235,7 +381,7 @@ namespace RightBack.Emby.LiveTv
             return level;
         }
 
-        private bool StartProcess(BroadcastSegment seg, double seek, double duration, FillerJoinFades fades)
+        private bool StartProcess(BroadcastSegment seg, double seek, double duration, FillerJoinFades fades, LiveTvOverlayComposeRequest overlays)
         {
             var args = seg.IsSynthetic
                 ? seg.SyntheticFfmpegArgs
@@ -253,7 +399,8 @@ namespace RightBack.Emby.LiveTv
                     _fillerLoudness,
                     _trackOptions,
                     fades,
-                    _level);
+                    _level,
+                    overlays);
 
             var psi = new ProcessStartInfo
             {
@@ -315,6 +462,16 @@ namespace RightBack.Emby.LiveTv
                 _closed = true;
                 StopProcess();
                 _loudnessProbe?.Dispose();
+                try
+                {
+                    if (!string.IsNullOrEmpty(_overlayDirectory) && Directory.Exists(_overlayDirectory))
+                    {
+                        Directory.Delete(_overlayDirectory, true);
+                    }
+                }
+                catch (Exception)
+                {
+                }
                 try { _onClose?.Invoke(); } catch (Exception) { }
             }
             base.Dispose(disposing);

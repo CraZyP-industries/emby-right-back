@@ -633,6 +633,62 @@ namespace RightBack.Emby
             set { _weatherThemeMode = RightBack.Core.Weather.WeatherChannelThemeResolver.NormalizeWeatherThemeMode(value); }
         }
 
+        // ---- v1.13.0: opt-in broadcast overlays and GPU overlay compositing ----
+
+        /// <summary>v1.13.0: master switch for Now/Next banners, the weather ticker, and GPU overlay compositing. Default false.</summary>
+        public bool EnableLiveTvBroadcastOverlays { get; set; } = false;
+
+        /// <summary>v1.13.0: Now/Next lower-third at show start and when returning from a break. Default false.</summary>
+        public bool EnableNowNextLowerThird { get; set; } = false;
+
+        private int _nowNextOverlaySeconds = RightBack.Core.LiveTv.LiveTvOverlaySettings.DefaultNowNextSeconds;
+
+        /// <summary>v1.13.0: Now/Next banner duration in seconds (3-20, default 8).</summary>
+        public int NowNextOverlaySeconds
+        {
+            get { return _nowNextOverlaySeconds; }
+            set { _nowNextOverlaySeconds = Math.Max(RightBack.Core.LiveTv.LiveTvOverlaySettings.MinNowNextSeconds, Math.Min(RightBack.Core.LiveTv.LiveTvOverlaySettings.MaxNowNextSeconds, value <= 0 ? RightBack.Core.LiveTv.LiveTvOverlaySettings.DefaultNowNextSeconds : value)); }
+        }
+
+        /// <summary>v1.13.0: weather / alert ticker. Needs EnableLocalWeather. Default false.</summary>
+        public bool EnableWeatherTickerOverlay { get; set; } = false;
+
+        private int _weatherTickerOverlaySeconds = RightBack.Core.LiveTv.LiveTvOverlaySettings.DefaultWeatherTickerSeconds;
+
+        /// <summary>v1.13.0: weather ticker duration in seconds (4-30, default 12).</summary>
+        public int WeatherTickerOverlaySeconds
+        {
+            get { return _weatherTickerOverlaySeconds; }
+            set { _weatherTickerOverlaySeconds = Math.Max(RightBack.Core.LiveTv.LiveTvOverlaySettings.MinWeatherTickerSeconds, Math.Min(RightBack.Core.LiveTv.LiveTvOverlaySettings.MaxWeatherTickerSeconds, value <= 0 ? RightBack.Core.LiveTv.LiveTvOverlaySettings.DefaultWeatherTickerSeconds : value)); }
+        }
+
+        /// <summary>v1.13.0: composite overlays with overlay_vaapi / overlay_cuda / overlay_qsv / overlay_vulkan when available. Default false. CPU overlay is used when this is off or a GPU filter fails.</summary>
+        public bool EnableGpuOverlayCompositing { get; set; } = false;
+
+        private string _liveTvOverlayGpuBackend = RightBack.Core.LiveTv.LiveTvOverlaySettings.BackendAuto;
+
+        /// <summary>v1.13.0: Auto, Software, Vaapi, Cuda, Qsv or Vulkan. Default Auto.</summary>
+        public string LiveTvOverlayGpuBackend
+        {
+            get { return _liveTvOverlayGpuBackend; }
+            set { _liveTvOverlayGpuBackend = RightBack.Core.LiveTv.LiveTvOverlaySettings.NormalizeBackend(value); }
+        }
+
+        /// <summary>The v1.13.0 overlay settings as the Core type. Weather ticker stays off unless local weather is enabled.</summary>
+        public RightBack.Core.LiveTv.LiveTvOverlaySettings GetLiveTvOverlaySettings()
+        {
+            return new RightBack.Core.LiveTv.LiveTvOverlaySettings
+            {
+                Enabled = EnableLiveTvBroadcastOverlays,
+                EnableNowNextLowerThird = EnableNowNextLowerThird,
+                NowNextSeconds = NowNextOverlaySeconds,
+                EnableWeatherTicker = EnableWeatherTickerOverlay && EnableLocalWeather,
+                WeatherTickerSeconds = WeatherTickerOverlaySeconds,
+                EnableGpuOverlayCompositing = EnableGpuOverlayCompositing,
+                GpuBackend = LiveTvOverlayGpuBackend
+            };
+        }
+
         /// <summary>v1.9.1: resolves the active Weather Channel era theme from WeatherThemeMode + OsdTheme (with optional request overrides).</summary>
         public RightBack.Core.Weather.WeatherChannelThemeDefinition GetResolvedWeatherTheme(string overrideMode = null, string overrideOsdTheme = null)
         {
