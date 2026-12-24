@@ -10,7 +10,7 @@ stream slot for a few seconds each.
 
 Usage:
   EMBY_API_KEY=... scripts/live-emby-smoke.py [--base-url URL] [--channel ID]
-                   [--expect-version 1.13.0.0] [--skip-crt] [--json] [--require-selftest]
+                   [--expect-version 1.13.1.0] [--skip-crt] [--json] [--require-selftest]
 
 Exit code: 0 when no check failed (warnings are fine), 1 when any check failed, 2 on bad setup.
 """

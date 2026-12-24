@@ -114,7 +114,7 @@ Both need a logged-in user or API key. Channel alias matching and the commercial
 
 Filler clips aimed at Nostalgex can be audited and converted on Emby with profiles `NostalgexHd720` (max 1280x720) and `NostalgexHd1080` (max 1920x1080). Output is never upscaled. `DirectEmby` never re-encodes. See [Getting started](GETTING-STARTED.md). The Jellyfin host cannot convert; Capabilities reports filler convert off.
 
-Nostalgex can also play the native HLS playlists at `/RightBack/LiveTv/hls/{channelId}/live.m3u8` when it can send a login or API key. Keep Commercial skip = **None**. Play through the 180 s Commercial span. Full client policy: [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md).
+Nostalgex can also play the native HLS playlists at `/RightBack/LiveTv/hls/{channelId}/live.m3u8` when it can send a login or API key. Keep Commercial skip = **None**. Play through the 1 ms Commercial marker. Full client policy: [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md).
 
 ## Argosy and AYN Thor Max
 

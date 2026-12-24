@@ -10,8 +10,8 @@ Related: [documentation hub](README.md), [Live TV and channels](LIVE-TV-AND-CHAN
 
 | Host | Version | Plugin |
 | --- | --- | --- |
-| Emby Server | 4.8, 4.9, or 4.10 (catalog minimum `4.8.0.0`) | Emby plugin 1.13.0, one file: `RightBack.Emby.dll` |
-| Jellyfin | 12.0 or later in the 12.x line (`targetAbi` `12.0.0.0`) | Jellyfin plugin 2.0.0: `RightBack.Jellyfin.dll` and `RightBack.Core.dll` |
+| Emby Server | 4.8, 4.9, or 4.10 (catalog minimum `4.8.0.0`) | Emby plugin 1.13.1, one file: `RightBack.Emby.dll` |
+| Jellyfin | 12.0 or later in the 12.x line (`targetAbi` `12.0.0.0`) | Jellyfin plugin 2.0.1: `RightBack.Jellyfin.dll` and `RightBack.Core.dll` |
 
 Both hosts need `ffmpeg` (and `ffprobe` for filler audit / convert on Emby). Blank `FfmpegPath` uses the server's configured ffmpeg. Blank `FfprobePath` looks next to ffmpeg, then `/bin/ffprobe`, then `ffprobe` on `PATH`.
 
@@ -31,15 +31,15 @@ Plugin id: `b7d484d4-4e2a-45b2-af81-be8376a07cee`. Catalog notes: [EMBY-CATALOG.
 
 Follow [JELLYFIN-V2.md](JELLYFIN-V2.md). Short path:
 
-1. Build or download `rightback-jellyfin_2.0.0.zip` (`RightBack.Jellyfin.dll` and `RightBack.Core.dll`).
-2. Host [`meta/jellyfin-manifest.json`](../meta/jellyfin-manifest.json) after you fill in the zip MD5 and download URL, or copy both DLLs into a plugin folder such as `plugins/We'll Be Right Back_2.0.0.0/`.
+1. Build or download `rightback-jellyfin_2.0.1.zip` (`RightBack.Jellyfin.dll` and `RightBack.Core.dll`).
+2. Host [`meta/jellyfin-manifest.json`](../meta/jellyfin-manifest.json) after you fill in the zip MD5 and download URL, or copy both DLLs into a plugin folder such as `plugins/We'll Be Right Back_2.0.1.0/`.
 3. Restart Jellyfin and open **Dashboard → Plugins → We'll Be Right Back**.
 
 Jellyfin 12 uses `?ApiKey=`, not `?api_key=`. Plugin routes are at the server root (`/RightBack/...`). There is no `/emby` prefix.
 
 The Jellyfin host publishes saved `WBRB Break` chapters as **Commercial** Media Segments. Enable the We'll Be Right Back segment provider on the libraries you scan if Jellyfin does not enable new providers automatically.
 
-Keep Jellyfin **Commercial skip = None** on those libraries. Each Commercial span still holds show footage for `DefaultBreakSeconds` (180). Live TV inserts filler at the matching `WBRB Break` marks. Library play treats the chapters as bookmarks. Handheld and Nostalgex notes: [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md).
+Keep Jellyfin **Commercial skip = None** on those libraries. Each Commercial Media Segment is a 1 ms marker at the `WBRB Break` point. The surrounding file still holds show footage. Live TV inserts filler at the matching marks. Library play treats the chapters as bookmarks. Handheld and Nostalgex notes: [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md).
 
 The filler converter, Library Optimizer, and baked-in bars jobs are not part of the Jellyfin host.
 

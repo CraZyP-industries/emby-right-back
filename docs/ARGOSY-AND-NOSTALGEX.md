@@ -8,13 +8,13 @@ Related: [Third-party clients](THIRD-PARTY-CLIENTS.md), [Jellyfin v2.0](JELLYFIN
 
 **No commercial skip.** Commercial breaks are never skippable.
 
-Jellyfin publishes each saved `WBRB Break` mark as a `Commercial` Media Segment. `BreakSegmentPlanner` turns that point into a span of `DefaultBreakSeconds` (180), clamped to the next break or the item runtime. The source file still holds **show footage** for those 180 seconds. Live TV inserts filler at the mark. Library play of the original file stays seekable and does **not** insert filler.
+Jellyfin publishes each saved `WBRB Break` mark as a `Commercial` Media Segment. `BreakSegmentPlanner` turns that point into a near-zero-length 1 ms marker (`EndTicks = StartTicks + 10,000`), clamped to the item runtime. The source file still holds **show footage** around that mark. Live TV inserts filler at the mark. Library play of the original file stays seekable and does **not** insert filler.
 
 On every library this plugin scans:
 
 1. Keep Jellyfin **Commercial skip = None**.
 2. Treat `WBRB Break` chapters as bookmarks only.
-3. Play through the 180 s Commercial span so clients never skip program content.
+3. Play through each Commercial marker. Commercial breaks are never skippable.
 
 Argosy, Nostalgex, Jellyfin Android TV, the stock Jellyfin app, and any helper stay on play-through for Commercial spans. Intro skip, when a client supports it, is a separate Intro segment. It does not apply to these Commercial spans.
 
@@ -31,7 +31,7 @@ Argosy on a Thor-class device is a **best-effort handheld path**. Prefer **Jelly
 | Surface | What Argosy gets today | Handheld note |
 | --- | --- | --- |
 | Library item + chapters | `WBRB Break` chapters on the item | Chapters show as markers. They do not insert filler. Playback stays seekable. |
-| Media Segments | `RightBackMediaSegmentProvider` emits `MediaSegmentType.Commercial` | Keep Commercial skip = **None**. The 180 s span is still the show. |
+| Media Segments | `RightBackMediaSegmentProvider` emits `MediaSegmentType.Commercial` | Keep Commercial skip = **None**. The 1 ms marker does not cover show footage. |
 | Live TV | M3U `/RightBack/LiveTv/channels.m3u`, HLS `/RightBack/LiveTv/hls/{channelId}/live.m3u8`, MPEG-TS `/RightBack/LiveTv/stream/{channelId}` | Closest existing "TV with breaks" path. Treat Live TV as unverified on Argosy until a channel has been played on a Thor. Prefer the stock Jellyfin Android app or Jellyfin Android TV for Live TV. |
 | Plugin JSON | `/RightBack/Client/Lineup`, `/Filler/Break`, `/RightBack/LiveTv/*` | Usable if Argosy or a thin helper calls them. Argosy does not call them today. |
 
@@ -55,7 +55,7 @@ Jellyfin 12 uses `?ApiKey=`. Emby uses `?api_key=`.
 
 ### Safe Argosy paths with skip remaining None
 
-1. Library play of a marked episode with Commercial skip = **None**. Confirm the 180 s span plays show footage. Confirm chapters appear as bookmarks.
+1. Library play of a marked episode with Commercial skip = **None**. Confirm playback continues through the 1 ms Commercial marker. Confirm chapters appear as bookmarks.
 2. Live TV on the handheld through Jellyfin Android TV or the stock Jellyfin app, using the plugin M3U / HLS URLs. Breaks and filler appear because `LiveTvMpegTsStream` inserts them. Seeking follows Live TV rules.
 3. After the on-demand broadcast route exists, that session URL is the later "watch this movie like TV" path. It is not shipped yet.
 
@@ -100,7 +100,7 @@ If Nostalgex later inserts breaks itself, keep the work on HTTP:
 1. Read `WBRB Break` chapters from the Emby / Jellyfin item.
 2. At each mark, `GET /Filler/Break` with the channel and decade, then play the returned clip URLs.
 3. Optionally play a We'll Be Right Back Live TV HLS URL instead of building a client-side break engine.
-4. Keep Commercial skip = **None**. Play through the 180 s Commercial span. Insert filler from `/Filler/Break` or Live TV.
+4. Keep Commercial skip = **None**. Play through the 1 ms Commercial marker. Insert filler from `/Filler/Break` or Live TV.
 
 This repository documents that contract. It does not add Nostalgex playback code.
 
@@ -109,7 +109,7 @@ Filler aimed at Nostalgex can already be converted on **Emby** with `NostalgexHd
 ## Manual checks
 
 - Jellyfin: Media Segment scan publishes Commercial spans. Client setup keeps Commercial skip at **None**.
-- Argosy on a Thor-class device: library play of a marked episode with Commercial skip set to None; the 180 s span plays show footage; chapters appear as bookmarks.
+- Argosy on a Thor-class device: library play of a marked episode with Commercial skip set to None; playback continues through the 1 ms Commercial marker; chapters appear as bookmarks.
 - Jellyfin Android TV or the stock Jellyfin app: play `/RightBack/LiveTv/hls/{channelId}/live.m3u8` with `ApiKey`. Retry with `?profile=low-power` if the handheld struggles.
 - `GET /Filler/Break?Seconds=90&Channel=nbc&Decade=1980` returns clips with durations and item ids a client can resolve.
 - Capabilities on Jellyfin still reports filler convert off.
