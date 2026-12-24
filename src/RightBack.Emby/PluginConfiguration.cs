@@ -198,6 +198,18 @@ namespace RightBack.Emby
         /// <summary>Enables the virtual Live TV endpoints (channels, M3U, XMLTV guide, streams). Default true.</summary>
         public bool EnableLiveTvChannels { get; set; } = true;
 
+        private string _liveTvM3uStreamFormat = RightBack.Core.LiveTv.M3uStreamFormats.DefaultConfigValue;
+
+        /// <summary>
+        /// Default stream format written into /RightBack/LiveTv/channels.m3u and Combined/channels.m3u:
+        /// "ts" (MPEG-TS, default, backward compatible) or "hls". A request ?format= value overrides this.
+        /// </summary>
+        public string LiveTvM3uStreamFormat
+        {
+            get { return _liveTvM3uStreamFormat; }
+            set { _liveTvM3uStreamFormat = RightBack.Core.LiveTv.M3uStreamFormats.ToConfigValue(value); }
+        }
+
         private int _liveTvMaxConcurrentStreams = 2;
 
         /// <summary>Maximum simultaneous Live TV streams. Clamped to 1-16.</summary>
