@@ -34,6 +34,7 @@ namespace RightBack.Emby.LiveTv
         private readonly object _disposeSync = new object();
         private readonly object _playlistSync = new object();
         private readonly Dictionary<int, HlsTimeshiftSegment> _segmentMeta = new Dictionary<int, HlsTimeshiftSegment>();
+        private int _highestPublished = -1;
 
         private Process _process;
         private LiveTvMpegTsStream _source;
@@ -187,11 +188,11 @@ namespace RightBack.Emby.LiveTv
             lock (_playlistSync)
             {
                 RememberPlaylistMetadata(ffmpegPlaylist);
-                var onDisk = LiveTvTimeshift.ListSegmentFiles(WorkDirectory);
+                var published = LiveTvTimeshift.PublishedOnDisk(LiveTvTimeshift.ListSegmentFiles(WorkDirectory), _highestPublished);
                 var known = new List<HlsTimeshiftSegment>(_segmentMeta.Values);
-                var merged = LiveTvTimeshift.MergePlaylistMetadata(onDisk, known);
+                var merged = LiveTvTimeshift.MergePlaylistMetadata(published, known);
                 var retained = LiveTvTimeshift.SelectRetained(merged, _timeshift);
-                var doomed = LiveTvTimeshift.FilesToDelete(merged, retained);
+                var doomed = LiveTvTimeshift.FilesToDelete(LiveTvTimeshift.ListSegmentFiles(WorkDirectory), retained, _highestPublished);
                 for (int i = 0; i < doomed.Count; i++)
                 {
                     try
@@ -211,7 +212,7 @@ namespace RightBack.Emby.LiveTv
                         _segmentMeta.Remove(number);
                     }
                 }
-                return LiveTvTimeshift.BuildPlaylist(retained, _discontinuityAtStart);
+                return LiveTvTimeshift.BuildPlaylist(retained, _discontinuityAtStart, _startNumber);
             }
         }
 
@@ -234,9 +235,24 @@ namespace RightBack.Emby.LiveTv
         private void RememberPlaylistMetadata(string playlist)
         {
             var parsed = LiveTvTimeshift.ParsePlaylistSegments(playlist);
+            int published = LiveTvTimeshift.HighestPublishedNumber(parsed);
+            if (published > _highestPublished)
+            {
+                _highestPublished = published;
+            }
             for (int i = 0; i < parsed.Count; i++)
             {
-                _segmentMeta[parsed[i].Number] = parsed[i];
+                var item = parsed[i];
+                HlsTimeshiftSegment previous;
+                if (_segmentMeta.TryGetValue(item.Number, out previous) && previous != null && previous.DiscontinuityBefore)
+                {
+                    item.DiscontinuityBefore = true;
+                }
+                if (_discontinuityAtStart && item.Number == _startNumber)
+                {
+                    item.DiscontinuityBefore = true;
+                }
+                _segmentMeta[item.Number] = item;
             }
         }
 

@@ -158,16 +158,23 @@ public class LiveTvTimeshiftTests
             Assert.Equal(20, Directory.GetFiles(dir, "seg_*.ts").Length);
 
             var enabled = LiveTvTimeshift.Resolve(true, 5, 32);
-            // Force a tiny window by rewriting settings through SelectRetained path: 5 minutes keeps 150, so write more files.
-            for (int i = 20; i < 160; i++)
+            // 5 minutes keeps 150 published segments. File 160 is still being written and is not in the playlist yet.
+            for (int i = 20; i < 161; i++)
             {
-                File.WriteAllBytes(Path.Combine(dir, LiveTvTimeshift.SegmentFileName(i)), new byte[256 * 1024]);
+                var name = LiveTvTimeshift.SegmentFileName(i);
+                File.WriteAllBytes(Path.Combine(dir, name), new byte[256 * 1024]);
+                if (i < 160)
+                {
+                    playlist.Append("#EXTINF:2.000,\n").Append(name).Append('\n');
+                }
             }
             var served = LiveTvTimeshift.ApplyAndBuildPlaylist(dir, playlist.ToString(), enabled);
             var left = Directory.GetFiles(dir, "seg_*.ts");
-            Assert.True(left.Length <= LiveTvTimeshift.WindowSegmentCount(5));
+            Assert.True(left.Length <= LiveTvTimeshift.WindowSegmentCount(5) + 1);
             Assert.True(left.Length >= LiveTvFfmpegArgs.DefaultHlsListSize);
             Assert.Contains("seg_00159.ts", served);
+            Assert.DoesNotContain("seg_00160.ts", served);
+            Assert.True(File.Exists(Path.Combine(dir, "seg_00160.ts")));
             Assert.DoesNotContain("#EXT-X-ENDLIST", served);
             Assert.DoesNotContain("seg_00000.ts", served);
 
@@ -179,6 +186,42 @@ public class LiveTvTimeshiftTests
         {
             LiveTvTimeshift.DeleteWorkDirectory(dir);
         }
+    }
+
+    [Fact]
+    public void PublishedOnDisk_OmitsTheSegmentFfmpegHasNotListedYet()
+    {
+        var onDisk = MakeSegments(4, 1000);
+        var published = LiveTvTimeshift.PublishedOnDisk(onDisk, 2);
+        Assert.Equal(new[] { 0, 1, 2 }, published.Select(s => s.Number).ToArray());
+        var retained = LiveTvTimeshift.SelectRetained(published, LiveTvTimeshift.Resolve(true, 5, 512));
+        var playlist = LiveTvTimeshift.BuildPlaylist(retained);
+        Assert.Equal(3, HlsPlaylistReadiness.CountSegments(playlist));
+        Assert.DoesNotContain("seg_00003.ts", playlist);
+        var delete = LiveTvTimeshift.FilesToDelete(onDisk, retained, 2);
+        Assert.DoesNotContain("seg_00003.ts", delete);
+    }
+
+    [Fact]
+    public void RestartDiscontinuity_StaysOnTheRestartSegmentAfterTheWindowSlides()
+    {
+        var segments = MakeSegments(12, 1000);
+        var first = LiveTvTimeshift.BuildPlaylist(segments.GetRange(2, 10), true, 2);
+        Assert.Contains("#EXT-X-MEDIA-SEQUENCE:2\n", first);
+        Assert.Contains("#EXT-X-DISCONTINUITY\n#EXTINF:2.000,\nseg_00002.ts\n", first);
+
+        var slid = LiveTvTimeshift.BuildPlaylist(segments.GetRange(4, 8), true, 2);
+        Assert.Contains("#EXT-X-MEDIA-SEQUENCE:4\n", slid);
+        Assert.DoesNotContain("#EXT-X-DISCONTINUITY\n#EXTINF:2.000,\nseg_00004.ts\n", slid);
+        Assert.DoesNotContain("#EXT-X-DISCONTINUITY", slid);
+
+        segments[2].DiscontinuityBefore = true;
+        var rewind = LiveTvTimeshift.BuildPlaylist(segments.GetRange(2, 10), true, 2);
+        var discontinuityAt = rewind.IndexOf("#EXT-X-DISCONTINUITY\n", StringComparison.Ordinal);
+        var restartAt = rewind.IndexOf("seg_00002.ts", StringComparison.Ordinal);
+        var laterAt = rewind.IndexOf("seg_00003.ts", StringComparison.Ordinal);
+        Assert.True(discontinuityAt >= 0 && discontinuityAt < restartAt && restartAt < laterAt);
+        Assert.Equal(discontinuityAt, rewind.LastIndexOf("#EXT-X-DISCONTINUITY\n", StringComparison.Ordinal));
     }
 
     [Fact]

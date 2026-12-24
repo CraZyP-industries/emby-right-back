@@ -241,7 +241,58 @@ namespace RightBack.Core.LiveTv
             return ordered;
         }
 
+        /// <summary>Highest segment number ffmpeg has already listed in the media playlist, or -1 when none.</summary>
+        public static int HighestPublishedNumber(IList<HlsTimeshiftSegment> published)
+        {
+            int best = -1;
+            if (published == null)
+            {
+                return best;
+            }
+            for (int i = 0; i < published.Count; i++)
+            {
+                if (published[i] != null && published[i].Number > best)
+                {
+                    best = published[i].Number;
+                }
+            }
+            return best;
+        }
+
+        /// <summary>
+        /// Disk segments ffmpeg has already published. A newer <c>seg_*.ts</c> file is still being written
+        /// and must not appear in the served playlist or count toward cold-start readiness.
+        /// Older files that have left ffmpeg's short list stay eligible for the timeshift window.
+        /// </summary>
+        public static List<HlsTimeshiftSegment> PublishedOnDisk(IList<HlsTimeshiftSegment> onDisk, int highestPublished)
+        {
+            var result = new List<HlsTimeshiftSegment>();
+            if (onDisk == null || highestPublished < 0)
+            {
+                return result;
+            }
+            for (int i = 0; i < onDisk.Count; i++)
+            {
+                var segment = onDisk[i];
+                if (segment != null && segment.Number <= highestPublished)
+                {
+                    result.Add(segment);
+                }
+            }
+            result.Sort(CompareByNumber);
+            return result;
+        }
+
         public static List<string> FilesToDelete(IList<HlsTimeshiftSegment> allOnDisk, IList<HlsTimeshiftSegment> retained)
+        {
+            return FilesToDelete(allOnDisk, retained, int.MaxValue);
+        }
+
+        /// <summary>
+        /// Segment files that fell out of the retained window. Files newer than
+        /// <paramref name="highestPublished"/> are still being written and are left alone.
+        /// </summary>
+        public static List<string> FilesToDelete(IList<HlsTimeshiftSegment> allOnDisk, IList<HlsTimeshiftSegment> retained, int highestPublished)
         {
             var keep = new HashSet<int>();
             if (retained != null)
@@ -266,6 +317,10 @@ namespace RightBack.Core.LiveTv
                 {
                     continue;
                 }
+                if (segment.Number > highestPublished)
+                {
+                    continue;
+                }
                 if (!keep.Contains(segment.Number))
                 {
                     delete.Add(segment.FileName);
@@ -279,6 +334,16 @@ namespace RightBack.Core.LiveTv
         /// EXT-X-START keeps a new viewer near the live edge even when the window is long.
         /// </summary>
         public static string BuildPlaylist(IList<HlsTimeshiftSegment> retained, bool discontinuityAtStart = false)
+        {
+            return BuildPlaylist(retained, discontinuityAtStart, -1);
+        }
+
+        /// <summary>
+        /// Sliding live playlist covering the retained window. No ENDLIST, so AVPlayer and Emby stay live.
+        /// EXT-X-START keeps a new viewer near the live edge even when the window is long.
+        /// A restart discontinuity stays on <paramref name="discontinuitySegmentNumber"/> after the window slides.
+        /// </summary>
+        public static string BuildPlaylist(IList<HlsTimeshiftSegment> retained, bool discontinuityAtStart, int discontinuitySegmentNumber)
         {
             var ordered = CopySorted(retained);
             var sb = new StringBuilder();
@@ -298,7 +363,10 @@ namespace RightBack.Core.LiveTv
             for (int i = 0; i < ordered.Count; i++)
             {
                 var segment = ordered[i];
-                if (segment.DiscontinuityBefore || (i == 0 && discontinuityAtStart && mediaSequence > 0))
+                bool restartHere = discontinuityAtStart
+                    && discontinuitySegmentNumber >= 0
+                    && segment.Number == discontinuitySegmentNumber;
+                if (segment.DiscontinuityBefore || restartHere)
                 {
                     sb.Append("#EXT-X-DISCONTINUITY\n");
                 }
@@ -425,11 +493,12 @@ namespace RightBack.Core.LiveTv
             {
                 return ffmpegPlaylist;
             }
-            var onDisk = ListSegmentFiles(workDirectory);
             var parsed = ParsePlaylistSegments(ffmpegPlaylist);
+            int highestPublished = HighestPublishedNumber(parsed);
+            var onDisk = PublishedOnDisk(ListSegmentFiles(workDirectory), highestPublished);
             var merged = MergePlaylistMetadata(onDisk, parsed);
             var retained = SelectRetained(merged, settings);
-            var doomed = FilesToDelete(merged, retained);
+            var doomed = FilesToDelete(ListSegmentFiles(workDirectory), retained, highestPublished);
             for (int i = 0; i < doomed.Count; i++)
             {
                 TryDeleteFile(Path.Combine(workDirectory, doomed[i]));
