@@ -367,7 +367,7 @@ namespace RightBack.Emby.Api
                 {
                     Number = c.Number,
                     Name = c.Name,
-                    Group = "We'll Be Right Back",
+                    Group = ChannelGroupResolver.Resolve(c),
                     SourceId = "wbrb",
                     SourceName = "We'll Be Right Back",
                     TvgId = tvgId,

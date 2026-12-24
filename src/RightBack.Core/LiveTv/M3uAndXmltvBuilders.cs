@@ -31,7 +31,7 @@ namespace RightBack.Core.LiveTv
                     {
                         sb.Append(" tvg-logo=\"").Append(Attr(logo)).Append("\"");
                     }
-                    sb.Append(" group-title=\"We'll Be Right Back\",").Append(Text(c.Name)).Append('\n');
+                    sb.Append(" group-title=\"").Append(Attr(ChannelGroupResolver.Resolve(c))).Append("\",").Append(Text(c.Name)).Append('\n');
                     sb.Append(root).Append("/RightBack/LiveTv/stream/").Append(Uri.EscapeDataString(c.Id ?? string.Empty));
                     if (includeToken && !string.IsNullOrEmpty(token))
                     {
@@ -212,10 +212,12 @@ namespace RightBack.Core.LiveTv
                     }
                     if (p.IsMarathon) categories.Add("Marathon");
                     if (p.IsMultiPart) categories.Add("Multi-Part Episode");
+                    if (p.Genres != null) categories.AddRange(p.Genres);
                     var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    foreach (var cat in categories)
+                    foreach (var raw in categories)
                     {
-                        if (seen.Add(cat))
+                        var cat = raw?.Trim();
+                        if (!string.IsNullOrEmpty(cat) && seen.Add(cat))
                         {
                             sb.Append("    <category lang=\"en\">").Append(Esc(cat)).Append("</category>\n");
                         }

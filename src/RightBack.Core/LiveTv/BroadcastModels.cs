@@ -44,6 +44,12 @@ namespace RightBack.Core.LiveTv
         /// <summary>For episodes: studios / networks of the series.</summary>
         public List<string> SeriesStudios { get; set; } = new List<string>();
 
+        /// <summary>
+        /// For episodes: genres of the series, for the guide only. Unlike <see cref="SeriesGenres"/> they are always filled and never
+        /// affect what gets scheduled.
+        /// </summary>
+        public List<string> GuideSeriesGenres { get; set; } = new List<string>();
+
         /// <summary>v1.3: true for a movie, false for an episode. Used by daypart content-type overrides.</summary>
         public bool IsMovie { get; set; }
 
@@ -132,6 +138,9 @@ namespace RightBack.Core.LiveTv
         public string EpisodeTitle { get; set; }
 
         public string Overview { get; set; }
+
+        /// <summary>Genres of the program and, for an episode, its series. Written as XMLTV categories.</summary>
+        public List<string> Genres { get; set; } = new List<string>();
 
         public DateTime StartUtc { get; set; }
 
