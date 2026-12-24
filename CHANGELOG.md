@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.12.0
 
 ### Added
 - **Optional custom logo folder.** `CustomLogoDirectory` (blank by default) lets you drop your own `.png` (or `.webp` / `.jpg`) station logos into a folder mounted in Emby. `GET /RightBack/Logos/{slug}` checks that folder first — by exact slug, lowercase callsign, then channel number — and falls back to the built-in generated badge. Path traversal, null bytes and symlink escapes are rejected. The repository still ships no copyrighted network logos.
