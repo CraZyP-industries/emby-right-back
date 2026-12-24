@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- CRT hardware setup guides: [docs/CRT-HARDWARE-GUIDES.md](docs/CRT-HARDWARE-GUIDES.md), [docs/SD-CRT-SETUP.md](docs/SD-CRT-SETUP.md), and [docs/HD-CRT-SETUP.md](docs/HD-CRT-SETUP.md), linked from the README.
+
 ## 1.12.0
 
 ### Added
