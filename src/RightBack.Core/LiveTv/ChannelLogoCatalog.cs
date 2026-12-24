@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using RightBack.Core.Lineup;
 using RightBack.Core.Weather;
@@ -40,6 +41,8 @@ namespace RightBack.Core.LiveTv
         private static readonly Dictionary<string, ChannelLogoStyle> Styles = Build();
         private static readonly Dictionary<string, string> Aliases = BuildAliases();
         private static readonly Dictionary<string, LocalStation> StationsByCallSign = BuildStations();
+        private static readonly ConcurrentDictionary<string, ChannelLogoStyle> RememberedLocalStyles =
+            new ConcurrentDictionary<string, ChannelLogoStyle>(StringComparer.OrdinalIgnoreCase);
 
         public static IEnumerable<string> AllKeys
         {
@@ -74,27 +77,60 @@ namespace RightBack.Core.LiveTv
                 string number;
                 if (TryParseLocalKey(key, out call, out number))
                 {
-                    clone.ChannelNumber = number.Replace('-', '.');
+                    clone.ChannelNumber = number;
                     clone.CallSign = call.ToUpperInvariant();
                     clone.Title = clone.CallSign;
                     clone.IsLocal = true;
                     clone.Key = LocalKey(call, clone.ChannelNumber);
+                    if (string.IsNullOrWhiteSpace(clone.Network))
+                    {
+                        LocalStation known;
+                        if (TryFindStation(call, out known))
+                        {
+                            return LocalStyle(known.CallSign, clone.ChannelNumber, known.Network);
+                        }
+                    }
                 }
                 return clone;
             }
+
             string parsedCall;
             string parsedNumber;
             if (TryParseLocalKey(key, out parsedCall, out parsedNumber))
             {
                 LocalStation station;
-                string network = null;
                 if (TryFindStation(parsedCall, out station))
                 {
-                    network = station.Network;
+                    var number = string.IsNullOrWhiteSpace(parsedNumber) ? station.ChannelNumber : parsedNumber;
+                    if (IsDuplicateChannelSlug(parsedNumber, station.ChannelNumber))
+                    {
+                        number = station.ChannelNumber;
+                    }
+                    return LocalStyle(station.CallSign, number, station.Network);
                 }
-                return LocalStyle(parsedCall, parsedNumber.Replace('-', '.'), network);
+
+                ChannelLogoStyle remembered;
+                var normalized = NormalizeKey(key);
+                if (normalized != null && RememberedLocalStyles.TryGetValue(normalized, out remembered))
+                {
+                    return Clone(remembered);
+                }
+                var canonical = LocalKey(parsedCall, parsedNumber);
+                if (RememberedLocalStyles.TryGetValue(canonical, out remembered))
+                {
+                    return Clone(remembered);
+                }
+
+                return LocalStyle(parsedCall, parsedNumber, InferNetworkFromCallSign(parsedCall));
             }
-            return GenericStyle(NormalizeKey(key) ?? "channel");
+
+            ChannelLogoStyle overlay;
+            var overlayKey = NormalizeKey(key);
+            if (overlayKey != null && RememberedLocalStyles.TryGetValue(overlayKey, out overlay))
+            {
+                return Clone(overlay);
+            }
+            return GenericStyle(overlayKey ?? "channel");
         }
 
         public static bool TryParseLocalKey(string key, out string callSign, out string channelNumber)
@@ -107,14 +143,142 @@ namespace RightBack.Core.LiveTv
                 return false;
             }
             var rest = normalized.Substring("local-".Length);
-            int dash = rest.LastIndexOf('-');
-            if (dash <= 0 || dash >= rest.Length - 1)
+            if (rest.Length == 0)
             {
                 return false;
             }
-            callSign = rest.Substring(0, dash);
-            channelNumber = rest.Substring(dash + 1);
-            return callSign.Length > 0 && channelNumber.Length > 0;
+
+            var parts = rest.Split(new[] { '-' }, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length < 2)
+            {
+                return false;
+            }
+
+            int numberStart = parts.Length;
+            while (numberStart > 1 && IsChannelNumberPart(parts[numberStart - 1]))
+            {
+                numberStart--;
+            }
+            if (numberStart <= 0 || numberStart >= parts.Length)
+            {
+                int dash = rest.LastIndexOf('-');
+                if (dash <= 0 || dash >= rest.Length - 1)
+                {
+                    return false;
+                }
+                callSign = CleanCallSign(rest.Substring(0, dash)) ?? rest.Substring(0, dash);
+                channelNumber = rest.Substring(dash + 1).Replace('-', '.');
+                return callSign.Length > 0 && channelNumber.Length > 0;
+            }
+
+            var callParts = new string[numberStart];
+            Array.Copy(parts, callParts, numberStart);
+            callSign = CleanCallSign(string.Join("-", callParts)) ?? string.Join("-", callParts);
+            channelNumber = FormatChannelNumberParts(parts, numberStart);
+
+            LocalStation station;
+            if (TryFindStation(callSign, out station) && IsDuplicateChannelSlug(channelNumber, station.ChannelNumber))
+            {
+                channelNumber = station.ChannelNumber;
+            }
+            return !string.IsNullOrEmpty(callSign) && !string.IsNullOrEmpty(channelNumber);
+        }
+
+        /// <summary>Stores a local badge style so later PNG requests for the same key keep the parsed network.</summary>
+        public static void RememberLocalStyle(ChannelLogoStyle style)
+        {
+            if (style == null || string.IsNullOrWhiteSpace(style.Key))
+            {
+                return;
+            }
+            var key = NormalizeKey(style.Key);
+            if (key == null)
+            {
+                return;
+            }
+            RememberedLocalStyles[key] = Clone(style);
+            ChannelLogoCache.Forget(key);
+        }
+
+        public static void ClearRememberedLocalStyles()
+        {
+            RememberedLocalStyles.Clear();
+        }
+
+        /// <summary>Strips a trailing channel number from labels such as "WNBC 4" or "WNBC-4".</summary>
+        public static string CleanCallSign(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return null;
+            }
+            var s = value.Trim();
+            int paren = s.IndexOf('(');
+            if (paren > 0)
+            {
+                s = s.Substring(0, paren).Trim();
+            }
+            s = StripTrailingChannelNumber(s);
+            return string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+        }
+
+        /// <summary>Canonical network token, e.g. NBC, CBS, MYNETWORKTV → MNT. Unknown values are uppercased.</summary>
+        public static string NormalizeNetwork(string network)
+        {
+            if (string.IsNullOrWhiteSpace(network))
+            {
+                return null;
+            }
+            var n = network.Trim().ToUpperInvariant();
+            n = n.Replace("_", " ").Replace("-", " ");
+            while (n.Contains("  "))
+            {
+                n = n.Replace("  ", " ");
+            }
+            if (n.EndsWith(" HD", StringComparison.Ordinal))
+            {
+                n = n.Substring(0, n.Length - 3).Trim();
+            }
+            if (n.EndsWith(" TV", StringComparison.Ordinal) && n != "ME TV")
+            {
+                n = n.Substring(0, n.Length - 3).Trim();
+            }
+            switch (n)
+            {
+                case "CBS":
+                case "NBC":
+                case "ABC":
+                case "FOX":
+                case "CW":
+                case "PBS":
+                case "ION":
+                    return n;
+                case "MNT":
+                case "MY":
+                case "MYNET":
+                case "MYNETWORK":
+                case "MYNETWORKTV":
+                case "MY NETWORK TV":
+                case "MY NET":
+                    return "MNT";
+                case "METV":
+                case "ME TV":
+                case "ME":
+                    return "METV";
+                case "IND":
+                case "INDEPENDENT":
+                case "INDIE":
+                    return "IND";
+                default:
+                    return n;
+            }
+        }
+
+        public static bool IsKnownNetwork(string network)
+        {
+            var n = NormalizeNetwork(network);
+            return n == "CBS" || n == "NBC" || n == "ABC" || n == "FOX" || n == "CW" || n == "PBS"
+                || n == "MNT" || n == "IND" || n == "ION" || n == "METV";
         }
 
         /// <summary>Relative plugin path for a logo key, e.g. /RightBack/Logos/mtv.png.</summary>
@@ -160,7 +324,8 @@ namespace RightBack.Core.LiveTv
 
         public static string LocalKey(string callSign, string channelNumber)
         {
-            var call = VirtualChannelStore.Slug(callSign) ?? "local";
+            var cleaned = CleanCallSign(callSign) ?? callSign;
+            var call = VirtualChannelStore.Slug(cleaned) ?? "local";
             var num = SanitizeNumber(channelNumber);
             return "local-" + call + "-" + num;
         }
@@ -281,7 +446,23 @@ namespace RightBack.Core.LiveTv
             {
                 return false;
             }
-            return StationsByCallSign.TryGetValue(callSign.Trim(), out station);
+            var raw = callSign.Trim();
+            if (StationsByCallSign.TryGetValue(raw, out station))
+            {
+                return true;
+            }
+            var cleaned = CleanCallSign(raw);
+            if (!string.IsNullOrEmpty(cleaned) && !string.Equals(cleaned, raw, StringComparison.OrdinalIgnoreCase)
+                && StationsByCallSign.TryGetValue(cleaned, out station))
+            {
+                return true;
+            }
+            var slug = VirtualChannelStore.Slug(cleaned ?? raw);
+            if (!string.IsNullOrEmpty(slug) && StationsByCallSign.TryGetValue(slug, out station))
+            {
+                return true;
+            }
+            return false;
         }
 
         private static void AddCable(Dictionary<string, ChannelLogoStyle> d, string key, string title, string subtitle, byte br, byte bg, byte bb, byte fr, byte fg, byte fb, byte ar, byte ag, byte ab)
@@ -316,28 +497,30 @@ namespace RightBack.Core.LiveTv
 
         public static ChannelLogoStyle LocalStyle(string callSign, string channelNumber, string network)
         {
+            var cleaned = CleanCallSign(callSign) ?? callSign;
+            var canonicalNetwork = NormalizeNetwork(network) ?? network;
             byte br, bg, bb, ar, ag, ab;
-            NetworkColors(network, out br, out bg, out bb, out ar, out ag, out ab);
-            var key = LocalKey(callSign, channelNumber);
+            NetworkColors(canonicalNetwork, out br, out bg, out bb, out ar, out ag, out ab);
+            var key = LocalKey(cleaned, channelNumber);
             return new ChannelLogoStyle
             {
                 Key = key,
-                Title = (callSign ?? "TV").ToUpperInvariant(),
-                Subtitle = NetworkLabel(network),
-                Mark = NetworkMark(network),
+                Title = (cleaned ?? "TV").ToUpperInvariant(),
+                Subtitle = NetworkLabel(canonicalNetwork),
+                Mark = NetworkMark(canonicalNetwork),
                 BgR = br, BgG = bg, BgB = bb,
                 FgR = 255, FgG = 255, FgB = 255,
                 AccentR = ar, AccentG = ag, AccentB = ab,
                 IsLocal = true,
-                CallSign = (callSign ?? string.Empty).ToUpperInvariant(),
+                CallSign = (cleaned ?? string.Empty).ToUpperInvariant(),
                 ChannelNumber = string.IsNullOrWhiteSpace(channelNumber) ? "" : channelNumber.Trim(),
-                Network = network
+                Network = canonicalNetwork
             };
         }
 
         public static void NetworkColors(string network, out byte br, out byte bg, out byte bb, out byte ar, out byte ag, out byte ab)
         {
-            var n = (network ?? string.Empty).Trim().ToUpperInvariant();
+            var n = NormalizeNetwork(network) ?? string.Empty;
             switch (n)
             {
                 case "CBS": br = 10; bg = 28; bb = 72; ar = 80; ag = 160; ab = 255; break;
@@ -358,7 +541,7 @@ namespace RightBack.Core.LiveTv
 
         public static string NetworkLabel(string network)
         {
-            var n = (network ?? string.Empty).Trim().ToUpperInvariant();
+            var n = NormalizeNetwork(network) ?? string.Empty;
             if (n == "MNT" || n == "MY") return "MYNETWORKTV";
             if (n == "IND" || n.Length == 0) return "INDEPENDENT";
             return n;
@@ -366,7 +549,7 @@ namespace RightBack.Core.LiveTv
 
         public static string NetworkMark(string network)
         {
-            var n = (network ?? string.Empty).Trim().ToUpperInvariant();
+            var n = NormalizeNetwork(network) ?? string.Empty;
             if (n == "MNT" || n == "MY" || n == "MYNETWORKTV") return "MY";
             if (n == "IND" || n.Length == 0) return "IND";
             if (n.Length <= 4) return n;
@@ -442,6 +625,99 @@ namespace RightBack.Core.LiveTv
         {
             if (string.IsNullOrEmpty(s)) return string.Empty;
             return s.Length <= n ? s : s.Substring(0, n);
+        }
+
+        private static bool IsChannelNumberPart(string part)
+        {
+            if (string.IsNullOrEmpty(part))
+            {
+                return false;
+            }
+            for (int i = 0; i < part.Length; i++)
+            {
+                if (part[i] < '0' || part[i] > '9')
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private static string FormatChannelNumberParts(string[] parts, int start)
+        {
+            if (start >= parts.Length)
+            {
+                return "0";
+            }
+            if (start == parts.Length - 1)
+            {
+                return parts[start];
+            }
+            var sb = new System.Text.StringBuilder();
+            for (int i = start; i < parts.Length; i++)
+            {
+                if (sb.Length > 0)
+                {
+                    sb.Append('.');
+                }
+                sb.Append(parts[i]);
+            }
+            return sb.ToString();
+        }
+
+        private static bool IsDuplicateChannelSlug(string parsedNumber, string stationNumber)
+        {
+            if (string.IsNullOrWhiteSpace(parsedNumber) || string.IsNullOrWhiteSpace(stationNumber))
+            {
+                return false;
+            }
+            var parsed = parsedNumber.Trim().Replace('-', '.');
+            var station = stationNumber.Trim();
+            if (string.Equals(parsed, station, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+            return parsed == station + "." + station.Replace('.', '-')
+                || parsed == station + "." + station
+                || parsed.Replace(".", "-") == station + "-" + station;
+        }
+
+        private static string StripTrailingChannelNumber(string s)
+        {
+            if (string.IsNullOrEmpty(s))
+            {
+                return s;
+            }
+            int i = s.Length - 1;
+            bool sawDigit = false;
+            while (i >= 0 && (char.IsDigit(s[i]) || s[i] == '.'))
+            {
+                if (char.IsDigit(s[i]))
+                {
+                    sawDigit = true;
+                }
+                i--;
+            }
+            if (!sawDigit || i < 0)
+            {
+                return s;
+            }
+            if (s[i] == ' ' || s[i] == '-' || s[i] == '_' || s[i] == '.')
+            {
+                var call = s.Substring(0, i).Trim();
+                return call.Length > 0 ? call : s;
+            }
+            return s;
+        }
+
+        private static string InferNetworkFromCallSign(string callSign)
+        {
+            LocalStation station;
+            if (TryFindStation(callSign, out station))
+            {
+                return station.Network;
+            }
+            return null;
         }
     }
 }

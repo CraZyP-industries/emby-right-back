@@ -27,7 +27,7 @@ namespace RightBack.Core.LiveTv
             string localNumber;
             if (ChannelLogoCatalog.TryParseLocalKey(normalized, out localCall, out localNumber))
             {
-                normalized = ChannelLogoCatalog.LocalKey(localCall, localNumber.Replace('-', '.'));
+                normalized = ChannelLogoCatalog.LocalKey(localCall, localNumber);
             }
             else if (ChannelLogoCatalog.TryGetStyle(normalized, out style) && !string.IsNullOrEmpty(style.Key) && !style.IsLocal)
             {
@@ -60,6 +60,17 @@ namespace RightBack.Core.LiveTv
         public static void Clear()
         {
             Memory.Clear();
+        }
+
+        public static void Forget(string key)
+        {
+            var normalized = ChannelLogoCatalog.NormalizeKey(key);
+            if (normalized == null)
+            {
+                return;
+            }
+            byte[] unused;
+            Memory.TryRemove(normalized, out unused);
         }
 
         private static string DiskPath(string key)

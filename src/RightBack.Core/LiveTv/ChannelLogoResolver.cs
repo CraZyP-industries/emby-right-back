@@ -62,13 +62,16 @@ namespace RightBack.Core.LiveTv
                 if (ChannelLogoCatalog.TryFindStation(callSign, out station))
                 {
                     var number = string.IsNullOrWhiteSpace(channel.Number) ? station.ChannelNumber : channel.Number;
-                    var net = string.IsNullOrWhiteSpace(network) ? station.Network : network;
-                    // Register-on-the-fly style is generated from the local key even if the number changed.
-                    return ChannelLogoCatalog.LocalKey(station.CallSign, number);
+                    var net = PreferNetwork(network, station.Network);
+                    var key = ChannelLogoCatalog.LocalKey(station.CallSign, number);
+                    ChannelLogoCatalog.RememberLocalStyle(ChannelLogoCatalog.LocalStyle(station.CallSign, number, net));
+                    return key;
                 }
                 if (channel.EffectiveTier == "local" || LooksLikeCallSign(callSign))
                 {
-                    return ChannelLogoCatalog.LocalKey(callSign, channel.Number);
+                    var key = ChannelLogoCatalog.LocalKey(callSign, channel.Number);
+                    ChannelLogoCatalog.RememberLocalStyle(ChannelLogoCatalog.LocalStyle(callSign, channel.Number, network));
+                    return key;
                 }
             }
 
@@ -97,30 +100,47 @@ namespace RightBack.Core.LiveTv
             if (ChannelLogoCatalog.TryGetStyle(key, out style))
             {
                 var clone = ChannelLogoCatalog.ResolveStyle(key);
+                string parsedCall;
+                string parsedNetwork;
+                ParseLocalIdentity(channel, out parsedCall, out parsedNetwork);
+                var network = PreferNetwork(parsedNetwork, clone.Network);
                 if (clone.IsLocal && channel != null && !string.IsNullOrWhiteSpace(channel.Number)
                     && !string.Equals(clone.ChannelNumber, channel.Number.Trim(), StringComparison.OrdinalIgnoreCase))
                 {
-                    return ChannelLogoCatalog.LocalStyle(clone.CallSign, channel.Number, clone.Network);
+                    var local = ChannelLogoCatalog.LocalStyle(clone.CallSign, channel.Number, network);
+                    ChannelLogoCatalog.RememberLocalStyle(local);
+                    return local;
+                }
+                if (clone.IsLocal && !string.IsNullOrWhiteSpace(network)
+                    && !string.Equals(ChannelLogoCatalog.NormalizeNetwork(clone.Network), ChannelLogoCatalog.NormalizeNetwork(network), StringComparison.OrdinalIgnoreCase)
+                    && string.IsNullOrWhiteSpace(clone.Network))
+                {
+                    var local = ChannelLogoCatalog.LocalStyle(clone.CallSign, clone.ChannelNumber, network);
+                    ChannelLogoCatalog.RememberLocalStyle(local);
+                    return local;
                 }
                 return clone;
             }
 
             string callSign;
-            string network;
-            ParseLocalIdentity(channel, out callSign, out network);
+            string networkFromChannel;
+            ParseLocalIdentity(channel, out callSign, out networkFromChannel);
             if (!string.IsNullOrEmpty(callSign) && (channel.EffectiveTier == "local" || LooksLikeCallSign(callSign)))
             {
                 LocalStation station;
-                if (string.IsNullOrEmpty(network) && ChannelLogoCatalog.TryFindStation(callSign, out station))
+                if (ChannelLogoCatalog.TryFindStation(callSign, out station))
                 {
-                    network = station.Network;
+                    callSign = station.CallSign;
+                    networkFromChannel = PreferNetwork(networkFromChannel, station.Network);
                 }
-                return ChannelLogoCatalog.LocalStyle(callSign, channel != null ? channel.Number : null, network);
+                var local = ChannelLogoCatalog.LocalStyle(callSign, channel != null ? channel.Number : null, networkFromChannel);
+                ChannelLogoCatalog.RememberLocalStyle(local);
+                return local;
             }
             return ChannelLogoCatalog.ResolveStyle(key);
         }
 
-        private static void ParseLocalIdentity(VirtualChannelDefinition channel, out string callSign, out string network)
+        internal static void ParseLocalIdentity(VirtualChannelDefinition channel, out string callSign, out string network)
         {
             callSign = null;
             network = null;
@@ -135,7 +155,11 @@ namespace RightBack.Core.LiveTv
             if (open > 0 && close > open)
             {
                 callSign = name.Substring(0, open).Trim();
-                network = name.Substring(open + 1, close - open - 1).Trim();
+                var token = name.Substring(open + 1, close - open - 1).Trim();
+                if (ChannelLogoCatalog.IsKnownNetwork(token) || LooksLikeNetworkMetadata(token))
+                {
+                    network = ChannelLogoCatalog.NormalizeNetwork(token);
+                }
             }
 
             if (string.IsNullOrEmpty(callSign) && !string.IsNullOrWhiteSpace(channel.Id))
@@ -143,23 +167,40 @@ namespace RightBack.Core.LiveTv
                 callSign = channel.Id.Trim();
             }
 
+            callSign = ChannelLogoCatalog.CleanCallSign(callSign) ?? callSign;
+
             if (string.IsNullOrEmpty(network) && !string.IsNullOrWhiteSpace(channel.StationAlias))
             {
                 var alias = channel.StationAlias.Trim();
                 if (IsNetworkToken(alias))
                 {
-                    network = alias;
+                    network = ChannelLogoCatalog.NormalizeNetwork(alias);
                 }
             }
+
+            if (string.IsNullOrEmpty(network) && !string.IsNullOrWhiteSpace(channel.Name))
+            {
+                network = NetworkFromFreeText(channel.Name);
+            }
+        }
+
+        private static string PreferNetwork(string parsed, string stationNetwork)
+        {
+            if (!string.IsNullOrWhiteSpace(stationNetwork))
+            {
+                return stationNetwork;
+            }
+            return parsed;
         }
 
         private static bool LooksLikeCallSign(string value)
         {
-            if (string.IsNullOrWhiteSpace(value))
+            var s = ChannelLogoCatalog.CleanCallSign(value) ?? value;
+            if (string.IsNullOrWhiteSpace(s))
             {
                 return false;
             }
-            var s = value.Trim();
+            s = s.Trim();
             if (s.Length < 3 || s.Length > 5)
             {
                 return false;
@@ -181,9 +222,73 @@ namespace RightBack.Core.LiveTv
 
         private static bool IsNetworkToken(string alias)
         {
-            var n = alias.Trim().ToUpperInvariant();
-            return n == "CBS" || n == "NBC" || n == "ABC" || n == "FOX" || n == "CW" || n == "PBS"
-                || n == "MNT" || n == "MY" || n == "IND" || n == "ION" || n == "METV";
+            return ChannelLogoCatalog.IsKnownNetwork(alias);
+        }
+
+        private static bool LooksLikeNetworkMetadata(string token)
+        {
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                return false;
+            }
+            var n = ChannelLogoCatalog.NormalizeNetwork(token);
+            if (ChannelLogoCatalog.IsKnownNetwork(n))
+            {
+                return true;
+            }
+            if (n == null || n.Length < 2 || n.Length > 16)
+            {
+                return false;
+            }
+            for (int i = 0; i < n.Length; i++)
+            {
+                char ch = n[i];
+                if (!char.IsLetter(ch) && ch != ' ' && ch != '&')
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private static string NetworkFromFreeText(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                return null;
+            }
+            var upper = name.ToUpperInvariant();
+            string[] tokens = { "NBC", "CBS", "ABC", "FOX", "PBS", "CW", "MYNETWORKTV", "MYNET", "ION", "METV" };
+            foreach (var token in tokens)
+            {
+                if (ContainsToken(upper, token))
+                {
+                    return ChannelLogoCatalog.NormalizeNetwork(token);
+                }
+            }
+            return null;
+        }
+
+        private static bool ContainsToken(string text, string token)
+        {
+            int idx = 0;
+            while (idx <= text.Length - token.Length)
+            {
+                int found = text.IndexOf(token, idx, StringComparison.Ordinal);
+                if (found < 0)
+                {
+                    return false;
+                }
+                bool startOk = found == 0 || !char.IsLetterOrDigit(text[found - 1]);
+                int end = found + token.Length;
+                bool endOk = end >= text.Length || !char.IsLetterOrDigit(text[end]);
+                if (startOk && endOk)
+                {
+                    return true;
+                }
+                idx = found + 1;
+            }
+            return false;
         }
     }
 }

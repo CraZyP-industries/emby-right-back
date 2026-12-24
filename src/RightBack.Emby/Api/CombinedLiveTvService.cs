@@ -322,11 +322,7 @@ namespace RightBack.Emby.Api
                 var url = Request?.AbsoluteUri;
                 if (!string.IsNullOrEmpty(url))
                 {
-                    var uri = new Uri(url);
-                    var path = uri.AbsolutePath ?? string.Empty;
-                    int idx = path.IndexOf("/RightBack/", StringComparison.OrdinalIgnoreCase);
-                    var prefix = idx >= 0 ? path.Substring(0, idx) : string.Empty;
-                    return uri.Scheme + "://" + uri.Authority + prefix;
+                    return PublicRequestUrl.FromAbsoluteUri(url, GetRequestHeader("X-Forwarded-Proto"), GetRequestHeader("X-Forwarded-Host"));
                 }
             }
             catch (Exception)

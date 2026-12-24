@@ -460,6 +460,11 @@
                 </div>
 
                 <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtCustomLogoDirectory" label="Custom channel logo folder (blank = built-in badges)" />
+                    <div class="fieldDescription">Optional. Drop your own station logos into a folder mounted in Emby. Name files by logo slug, callsign or channel number, for example <code>local-wnbc-4-4.png</code>, <code>wnbc.png</code> or <code>4.png</code>. PNG is preferred; <code>.webp</code> and <code>.jpg</code> also work. Leave blank to keep the built-in generated badges. The plugin does not ship network logos.</div>
+                </div>
+
+                <div class="inputContainer">
                     <input is="emby-input" type="text" id="txtLiveTvTimeZoneId" label="Schedule time zone (blank = Emby server time zone)" />
                     <div class="fieldDescription">Dayparts (Saturday Morning Cartoons, Prime Time, ...) and sign-off windows run on this clock, for example America/New_York. A server in a Docker container usually runs in UTC, so set your own zone here. An unknown name falls back to the server's zone.</div>
                 </div>

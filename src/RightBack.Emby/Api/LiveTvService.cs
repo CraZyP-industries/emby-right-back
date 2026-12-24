@@ -203,17 +203,27 @@ namespace RightBack.Emby.Api
                 var url = Request?.AbsoluteUri;
                 if (!string.IsNullOrEmpty(url))
                 {
-                    var uri = new Uri(url);
-                    var path = uri.AbsolutePath ?? string.Empty;
-                    int idx = path.IndexOf("/RightBack/", StringComparison.OrdinalIgnoreCase);
-                    var prefix = idx >= 0 ? path.Substring(0, idx) : string.Empty;
-                    return uri.Scheme + "://" + uri.Authority + prefix;
+                    return PublicRequestUrl.FromAbsoluteUri(url, RequestHeader("X-Forwarded-Proto"), RequestHeader("X-Forwarded-Host"));
                 }
             }
             catch (Exception)
             {
             }
             return string.Empty;
+        }
+
+        private string RequestHeader(string name)
+        {
+            try
+            {
+                var req = Request;
+                if (req == null || req.Headers == null) return null;
+                return req.Headers[name];
+            }
+            catch (Exception)
+            {
+                return null;
+            }
         }
 
         public object Get(GetRightBackLiveTvHardwareAccel request)
