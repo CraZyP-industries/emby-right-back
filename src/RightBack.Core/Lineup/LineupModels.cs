@@ -68,6 +68,15 @@ namespace RightBack.Core.Lineup
         public string FillerChannelKey { get; set; }
 
         public string Notes { get; set; }
+
+        /// <summary>Calendar year used for historical call signs. Null when the request asked for the current lineup.</summary>
+        public int? AsOfYear { get; set; }
+
+        /// <summary>Call sign in force in <see cref="AsOfYear"/>. Null when Year was omitted.</summary>
+        public string HistoricalCallSign { get; set; }
+
+        /// <summary>Network in force in <see cref="AsOfYear"/>. Null when Year was omitted.</summary>
+        public string HistoricalNetwork { get; set; }
     }
 
     public sealed class ChannelLineup
@@ -77,6 +86,12 @@ namespace RightBack.Core.Lineup
         public int? DmaCode { get; set; }
 
         public string MarketName { get; set; }
+
+        /// <summary>Optional project slug for the market, e.g. "new-york-ny". Additive; DMA integers stay the public market codes.</summary>
+        public string MarketSlug { get; set; }
+
+        /// <summary>Calendar year used for this lineup. Null when the caller omitted Year.</summary>
+        public int? AsOfYear { get; set; }
 
         public List<LocalStation> Stations { get; set; } = new List<LocalStation>();
 

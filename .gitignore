@@ -38,3 +38,4 @@ log-*.txt
 *.log
 *.bak
 __pycache__/
+.cache/

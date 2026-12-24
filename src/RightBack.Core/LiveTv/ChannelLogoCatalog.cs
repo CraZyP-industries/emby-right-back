@@ -377,6 +377,38 @@ namespace RightBack.Core.LiveTv
                 }
             }
 
+            foreach (var call in RightBack.Core.Lineup.StationHistoryCatalog.Default.AllCallSigns())
+            {
+                var station = RightBack.Core.Lineup.StationHistoryCatalog.Default.FindStationByCallSign(call);
+                if (station == null)
+                {
+                    continue;
+                }
+                var display = call.ToUpperInvariant();
+                var network = station.History != null && station.History.Count > 0
+                    ? station.History[station.History.Count - 1].Network
+                    : "IND";
+                foreach (var span in station.History)
+                {
+                    var spanKey = RightBack.Core.Lineup.StationHistoryCatalog.NormalizeCall(span.CallSign);
+                    if (spanKey == call || spanKey == call + "tv")
+                    {
+                        display = span.CallSign;
+                        network = span.Network;
+                    }
+                }
+                var histKey = LocalKey(display, station.VirtualChannel);
+                if (!d.ContainsKey(histKey))
+                {
+                    d[histKey] = LocalStyle(display, station.VirtualChannel, network);
+                }
+                var callKey = VirtualChannelStore.Slug(display);
+                if (!string.IsNullOrEmpty(callKey) && !d.ContainsKey(callKey))
+                {
+                    d[callKey] = LocalStyle(display, station.VirtualChannel, network);
+                }
+            }
+
             return d;
         }
 
@@ -434,6 +466,22 @@ namespace RightBack.Core.LiveTv
                     {
                         d[s.CallSign] = s;
                     }
+                }
+            }
+            foreach (var call in RightBack.Core.Lineup.StationHistoryCatalog.Default.AllCallSigns())
+            {
+                var hist = RightBack.Core.Lineup.StationHistoryCatalog.Default.FindStationByCallSign(call);
+                if (hist == null || hist.History == null)
+                {
+                    continue;
+                }
+                foreach (var span in hist.History)
+                {
+                    if (string.IsNullOrWhiteSpace(span.CallSign) || d.ContainsKey(span.CallSign))
+                    {
+                        continue;
+                    }
+                    d[span.CallSign] = new LocalStation(hist.VirtualChannel, span.CallSign, span.Network);
                 }
             }
             return d;

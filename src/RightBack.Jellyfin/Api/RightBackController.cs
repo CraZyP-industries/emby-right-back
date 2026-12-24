@@ -41,6 +41,15 @@ namespace RightBack.Jellyfin.Api
             return Write(svc.Get(await HostBinder.BindAsync<GetRightBackLineup>(HttpContext).ConfigureAwait(false)), call);
         }
 
+        [Authorize(Policy = Policies.RequiresElevation)]
+        [HttpPost("/RightBack/Lineup/ApplyYear")]
+        public async Task<IActionResult> LineupApplyYear()
+        {
+            var call = HostCall.From(HttpContext);
+            var svc = new ExportAndLineupService(_libraryManager, _chapters) { Call = call };
+            return Write(svc.Post(await HostBinder.BindAsync<PostRightBackLineupApplyYear>(HttpContext).ConfigureAwait(false)), call);
+        }
+
         [HttpGet("/Filler/Clips")]
         public async Task<IActionResult> FillerClips()
         {

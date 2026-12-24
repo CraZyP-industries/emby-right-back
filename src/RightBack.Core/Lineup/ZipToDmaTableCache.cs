@@ -62,13 +62,13 @@ namespace RightBack.Core.Lineup
                 {
                     return _table;
                 }
-                var table = ZipToDmaTable.CreateStarter();
+                var table = ZipToDmaTable.CreateDefault();
                 int rows = 0;
                 if (exists)
                 {
                     try
                     {
-                        rows = table.LoadFile(key);
+                        rows = table.LoadFile(key, true);
                     }
                     catch (Exception ex)
                     {

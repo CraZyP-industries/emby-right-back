@@ -68,9 +68,9 @@ Leave `logoUrl` empty to use the built-in 320x180 PNG from `GET /RightBack/Logos
 
 ## ZIP / market local TV lineups
 
-`GET /RightBack/Lineup?Zip=...` returns local stations for a US ZIP. Optional `Dma` overrides a border ZIP. `Channels` is a comma-separated list of reserved numbers to avoid; collisions move to open channels.
+`GET /RightBack/Lineup?Zip=...` returns local stations for a US ZIP. Optional `Dma` overrides a border ZIP. `Channels` is a comma-separated list of reserved numbers to avoid; collisions move to open channels. Optional `Year` returns historical call signs and affiliations for that calendar year. Omitting `Year` keeps the present-day lineup.
 
-A small built-in table covers major markets. Load a full ZIP-to-DMA file with `ZipDmaTablePath`. `DefaultZipCode` is used when `Zip` is omitted.
+The plugin bundles a public-domain ZIP-to-market map for the 12 built-in markets, generated from US Census ZCTA-to-county data and a project-authored county map. `ZipDmaTablePath` remains an admin override in the same `zip_code`, `dma_code`, `dma_description` TSV/CSV format. `DefaultZipCode` is used when `Zip` is omitted. Decade channels keep their saved names until an admin calls `POST /RightBack/Lineup/ApplyYear` (`DryRun` defaults to true). See [Station history](STATION-HISTORY.md) and [data license](DATA-LICENSE.md).
 
 Classic cable presets: `GET /RightBack/LiveTv/CablePresets?Zip=&Dma=&Mode=digital|classic-cable|crt-uhf&Provider=` (admin) and `POST /RightBack/LiveTv/CablePresets/Apply`. Numbering avoids home-market locals.
 
