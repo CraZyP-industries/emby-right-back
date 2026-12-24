@@ -187,8 +187,8 @@ namespace RightBack.Core.Filler
                 AllowCopyFromReadOnly = settings.AllowCopyFromReadOnly,
                 MaxClipSeconds = settings.ClampedMaxClipSeconds,
                 InboxPath = FillerStagingPaths.ResolveInboxPath(settings),
-                ReviewRoot = FillerStagingPaths.ResolveReviewRoot(settings),
-                AcceptedRoot = FillerStagingPaths.ResolveAcceptedRoot(settings)
+                ReviewRoot = FillerStagingPaths.ResolveReviewRoot(settings, allowWriteProbe: !dryRun),
+                AcceptedRoot = FillerStagingPaths.ResolveAcceptedRoot(settings, allowWriteProbe: !dryRun)
             };
 
             if (clips != null)
@@ -237,8 +237,8 @@ namespace RightBack.Core.Filler
                 AllowCopyFromReadOnly = settings.AllowCopyFromReadOnly,
                 MaxClipSeconds = settings.ClampedMaxClipSeconds,
                 InboxPath = inbox,
-                ReviewRoot = FillerStagingPaths.ResolveReviewRoot(settings),
-                AcceptedRoot = FillerStagingPaths.ResolveAcceptedRoot(settings)
+                ReviewRoot = FillerStagingPaths.ResolveReviewRoot(settings, allowWriteProbe: !dryRun),
+                AcceptedRoot = FillerStagingPaths.ResolveAcceptedRoot(settings, allowWriteProbe: !dryRun)
             };
 
             if (sourceFiles != null)
@@ -247,7 +247,7 @@ namespace RightBack.Core.Filler
                 {
                     report.Considered++;
                     var item = new FillerStagingItemReport { Path = source };
-                    if (!FillerStagingPaths.IsReadOnlyLocation(source, settings))
+                    if (!FillerStagingPaths.IsReadOnlyLocation(source, settings, allowWriteProbe: !dryRun))
                     {
                         item.Action = "skip";
                         item.Message = "Source is not on a read-only mount.";
@@ -263,7 +263,7 @@ namespace RightBack.Core.Filler
                         report.Items.Add(item);
                         continue;
                     }
-                    if (string.IsNullOrEmpty(inbox) || FillerStagingPaths.IsReadOnlyLocation(inbox, settings))
+                    if (string.IsNullOrEmpty(inbox) || FillerStagingPaths.IsReadOnlyLocation(inbox, settings, allowWriteProbe: !dryRun))
                     {
                         item.Action = "refused";
                         item.Refused = true;
@@ -274,10 +274,10 @@ namespace RightBack.Core.Filler
                     }
                     var dest = Path.Combine(inbox, Path.GetFileName(source) ?? "clip");
                     item.DestinationPath = dest;
-                    if (File.Exists(dest))
+                    if (FillerStagingImportLedger.AlreadyImported(source, settings))
                     {
                         item.Action = "skip";
-                        item.Message = "Sibling inbox already has this file. Source stays on the read-only mount.";
+                        item.Message = "Read-only source was already imported. Source stays on the mount.";
                         report.Items.Add(item);
                         continue;
                     }
@@ -292,6 +292,7 @@ namespace RightBack.Core.Filler
                         if (moved.Copied)
                         {
                             report.Copied++;
+                            FillerStagingImportLedger.Record(source, moved.DestinationPath ?? dest, settings);
                         }
                         if (moved.Refused)
                         {
@@ -348,7 +349,7 @@ namespace RightBack.Core.Filler
                 : FillerStagingPaths.ReviewDestination(destRoot ?? string.Empty, classified.Bucket, clip.Path);
             item.DestinationPath = dest;
 
-            bool sourceReadOnly = FillerStagingPaths.IsReadOnlyLocation(clip.Path, settings);
+            bool sourceReadOnly = FillerStagingPaths.IsReadOnlyLocation(clip.Path, settings, allowWriteProbe: !dryRun);
             if (sourceReadOnly && !settings.AllowCopyFromReadOnly)
             {
                 item.Action = "report-only";

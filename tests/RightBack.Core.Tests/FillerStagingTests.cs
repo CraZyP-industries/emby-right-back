@@ -104,6 +104,22 @@ public class FillerStagingTests : IDisposable
         Assert.True(FillerStagingPaths.ExceedsMaxClipSeconds(121, 120));
         Assert.False(FillerStagingPaths.ShouldIndexClip("/media/Filler/commercials/spot.mp4", 121, 120));
         Assert.True(FillerStagingPaths.ShouldIndexClip("/media/Filler/commercials/spot.mp4", 120, 120));
+        Assert.False(FillerStagingPaths.ShouldIndexClip("/media/Filler/commercials/spot.mp4", 0, 120));
+        Assert.False(FillerStagingPaths.ShouldIndexClip("/media/Filler/commercials/spot.mp4", -1, 120));
+    }
+
+    [Fact]
+    public void UnknownDuration_IsNotTreatedAsWithinMaxClipSeconds()
+    {
+        var settings = new FillerStagingSettings();
+        var unknown = Good("/unknown.mp4", 0);
+        var classified = FillerStagingClassifier.Classify("/unknown.mp4", unknown, -12, settings);
+        Assert.False(classified.Accepted);
+        Assert.Equal("noncompliant", classified.Bucket);
+        Assert.Contains(classified.Reasons, r => r.IndexOf("unknown", StringComparison.OrdinalIgnoreCase) >= 0
+            || r.IndexOf("not positive", StringComparison.OrdinalIgnoreCase) >= 0
+            || r.IndexOf("MaxClipSeconds", StringComparison.OrdinalIgnoreCase) >= 0);
+        Assert.False(FillerStagingPaths.ShouldIndexClip("/media/Filler/commercials/unknown.mp4", 0, 120));
     }
 
     [Fact]
@@ -241,6 +257,57 @@ public class FillerStagingTests : IDisposable
     }
 
     [Fact]
+    public void ReadOnly_OptInCopy_SecondApply_DoesNotDuplicate()
+    {
+        var settings = Settings(dryRun: false, allowCopy: true);
+        var mount = Path.Combine(_dir, "fieldstation42");
+        Directory.CreateDirectory(mount);
+        var source = Path.Combine(mount, "spot.mp4");
+        File.WriteAllText(source, "readonly-bytes");
+        settings.ReadOnlyRoots = mount;
+        settings.FillerLibraryRoot = mount;
+        settings.InboxPath = Path.Combine(_dir, "_inbox");
+        Directory.CreateDirectory(settings.InboxPath);
+
+        var firstImport = FillerStagingScanner.ImportFromReadOnly(new[] { source }, settings, apply: true);
+        Assert.True(firstImport.Copied >= 1);
+        var copied = Path.Combine(settings.InboxPath, "spot.mp4");
+        Assert.True(File.Exists(copied));
+        var firstScan = FillerStagingScanner.Run(new[]
+        {
+            new FillerStagingClipInput { Path = copied, Probe = Good(copied, 30), MeanVolumeDb = -12 }
+        }, settings, apply: true);
+        Assert.False(File.Exists(copied));
+        Assert.True(firstScan.Moved >= 1);
+
+        var secondImport = FillerStagingScanner.ImportFromReadOnly(new[] { source }, settings, apply: true);
+        Assert.Equal(0, secondImport.Copied);
+        Assert.Equal("skip", secondImport.Items[0].Action);
+        Assert.True(File.Exists(source));
+        Assert.Equal("readonly-bytes", File.ReadAllText(source));
+        Assert.False(File.Exists(Path.Combine(settings.InboxPath, "spot.mp4")));
+        Assert.False(File.Exists(Path.Combine(settings.InboxPath, "spot.1.mp4")));
+        var accepted = FillerStagingPaths.ResolveAcceptedRoot(settings);
+        var review = FillerStagingPaths.ResolveReviewRoot(settings);
+        var staged = new List<string>();
+        if (Directory.Exists(settings.InboxPath))
+        {
+            staged.AddRange(Directory.GetFiles(settings.InboxPath, "spot*.mp4"));
+        }
+        if (Directory.Exists(accepted))
+        {
+            staged.AddRange(Directory.GetFiles(accepted, "spot*.mp4", SearchOption.AllDirectories));
+        }
+        if (Directory.Exists(review))
+        {
+            staged.AddRange(Directory.GetFiles(review, "spot*.mp4", SearchOption.AllDirectories));
+        }
+        Assert.Single(staged);
+        Assert.Empty(Directory.GetFiles(mount, "*", SearchOption.AllDirectories).Where(f => !string.Equals(f, source, StringComparison.Ordinal)));
+        Assert.False(File.Exists(Path.Combine(mount, FillerStagingImportLedger.FileName)));
+    }
+
+    [Fact]
     public void ReadOnlyDropFiles_SkipCatalogSubfolders()
     {
         var mount = Path.Combine(_dir, "fieldstation42");
@@ -334,6 +401,58 @@ public class FillerStagingTests : IDisposable
     }
 
     [Fact]
+    public void SymlinkedParent_EscapingDropZone_IsRejected()
+    {
+        var inbox = Path.Combine(_dir, "_inbox");
+        var outside = Path.Combine(_dir, "outside");
+        Directory.CreateDirectory(inbox);
+        Directory.CreateDirectory(outside);
+        var escaped = Path.Combine(outside, "escape.mp4");
+        File.WriteAllText(escaped, "escape");
+        var link = Path.Combine(inbox, "linked");
+        try
+        {
+            Directory.CreateSymbolicLink(link, outside);
+        }
+        catch (Exception)
+        {
+            return;
+        }
+        string resolved;
+        Assert.False(FillerStagingPaths.TryResolveSafeFile(inbox, Path.Combine(link, "escape.mp4"), out resolved));
+        var listed = FillerStagingScanner.ListVideoFiles(inbox);
+        Assert.DoesNotContain(listed, f => (f ?? string.Empty).Replace('\\', '/').EndsWith("/escape.mp4", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(Path.GetFileName(f), "escape.mp4", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void DryRun_PerformsZeroProbeWrites()
+    {
+        var settings = Settings(dryRun: true);
+        var clip = Path.Combine(settings.InboxPath, "spot.mp4");
+        File.WriteAllText(clip, "clip-bytes");
+        var mount = Path.Combine(_dir, "fieldstation42");
+        Directory.CreateDirectory(mount);
+        var source = Path.Combine(mount, "drop.mp4");
+        File.WriteAllText(source, "readonly-bytes");
+        settings.ReadOnlyRoots = mount;
+
+        FillerStagingScanner.ImportFromReadOnly(new[] { source }, settings, apply: false);
+        FillerStagingScanner.Run(new[]
+        {
+            new FillerStagingClipInput { Path = clip, Probe = Good(clip, 30), MeanVolumeDb = -12 }
+        }, settings, apply: true);
+        FillerStagingPaths.IsReadOnlyLocation(settings.InboxPath, settings, allowWriteProbe: false);
+        FillerStagingPaths.ResolveReviewRoot(settings, allowWriteProbe: false);
+        FillerStagingPaths.ResolveAcceptedRoot(settings, allowWriteProbe: false);
+
+        var probes = Directory.GetFiles(_dir, ".wbrb-write-probe-*", SearchOption.AllDirectories);
+        Assert.Empty(probes);
+        Assert.True(File.Exists(clip));
+        Assert.True(File.Exists(source));
+    }
+
+    [Fact]
     public void BreakQuery_NeverSeesReviewPaths_WhenIndexSkipsThem()
     {
         var index = new InMemoryFillerIndex();
@@ -403,8 +522,19 @@ public class FillerStagingTests : IDisposable
         Assert.Contains("copy-only", doc);
         Assert.Contains("_inbox-accepted", doc);
         Assert.Contains("SilenceNoiseDb", doc);
+        Assert.Contains("Always preview-only", doc);
+        Assert.Contains("ScanLock", doc);
+        Assert.Contains("convert lock applies to Emby only", doc);
         var getting = File.ReadAllText(Path.Combine(root, "docs", "GETTING-STARTED.md"));
         Assert.Contains("FILLER-STAGING.md", getting);
+        var embyScan = File.ReadAllText(Path.Combine(root, "src", "RightBack.Emby", "Api", "FillerStagingService.cs"));
+        var jellyfinScan = File.ReadAllText(Path.Combine(root, "src", "RightBack.Jellyfin", "Api", "FillerStagingService.cs"));
+        Assert.Contains("Always preview-only", embyScan);
+        Assert.Contains("Always preview-only", jellyfinScan);
+        Assert.Contains("apply: false", embyScan);
+        Assert.Contains("apply: false", jellyfinScan);
+        Assert.DoesNotContain("ConvertLock", jellyfinScan);
+        Assert.Contains("ConvertLock", embyScan);
     }
 
     private static string FindRoot()

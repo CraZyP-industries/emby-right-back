@@ -13,17 +13,19 @@ namespace RightBack.Jellyfin.Api
     {
     }
 
-    [Route("/RightBack/Filler/Staging/Scan", "POST", Summary = "Scan the filler staging inbox (admin, dry run by default)")]
+    [Route("/RightBack/Filler/Staging/Scan", "POST", Summary = "Preview the filler staging inbox (admin). Always preview-only; never moves or copies.")]
     [Authenticated(Roles = "Admin")]
     public class PostRightBackFillerStagingScan
     {
+        /// <summary>Ignored for mutation. Scan is always preview-only.</summary>
         public bool? DryRun { get; set; }
     }
 
-    [Route("/RightBack/Filler/Staging/Apply", "POST", Summary = "Apply the last filler staging plan (admin, dry run by default)")]
+    [Route("/RightBack/Filler/Staging/Apply", "POST", Summary = "Apply filler staging moves and copies (admin, dry run by default)")]
     [Authenticated(Roles = "Admin")]
     public class PostRightBackFillerStagingApply
     {
+        /// <summary>Default true. Moves and copies run only when DryRun is false.</summary>
         public bool? DryRun { get; set; }
     }
 
@@ -45,7 +47,8 @@ namespace RightBack.Jellyfin.Api
 
         public object Post(PostRightBackFillerStagingScan request)
         {
-            return Run(request.DryRun ?? true, apply: false);
+            // Scan is always preview-only, even when the caller sends DryRun=false.
+            return Run(dryRun: true, apply: false);
         }
 
         public object Post(PostRightBackFillerStagingApply request)

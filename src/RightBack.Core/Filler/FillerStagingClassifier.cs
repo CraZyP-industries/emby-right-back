@@ -47,15 +47,21 @@ namespace RightBack.Core.Filler
 
             int maxClip = settings.ClampedMaxClipSeconds;
             int reelSplit = settings.ClampedReelSplitSeconds;
+            bool unknownDuration = probe.DurationSeconds <= 0;
             bool tooLong = probe.DurationSeconds > maxClip;
             bool reel = probe.DurationSeconds > reelSplit;
             bool silent = FillerStagingSilence.IsSilent(probe.HasAudio, meanVolumeDb, settings.SilenceNoiseDb);
-            bool noncompliant = audit.Status == FillerAuditStatus.NeedsReencode
+            bool noncompliant = unknownDuration
+                || audit.Status == FillerAuditStatus.NeedsReencode
                 || audit.Status == FillerAuditStatus.Corrupt
                 || audit.Status == FillerAuditStatus.Unprobed
                 || audit.Status == FillerAuditStatus.NeedsRemux;
 
-            if (reel)
+            if (unknownDuration)
+            {
+                result.Reasons.Add("Duration is unknown or not positive; the clip is not treated as within MaxClipSeconds (" + maxClip + ").");
+            }
+            else if (reel)
             {
                 result.Reasons.Add("Duration " + probe.DurationSeconds.ToString("0.###") + " s is longer than the " + reelSplit + " s reel split.");
             }

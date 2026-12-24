@@ -81,7 +81,8 @@ namespace RightBack.Core.Filler
             {
                 return false;
             }
-            if (durationSeconds > 0 && ExceedsMaxClipSeconds(durationSeconds, maxClipSeconds))
+            // Unknown or non-positive runtime is not treated as within MaxClipSeconds.
+            if (durationSeconds <= 0 || ExceedsMaxClipSeconds(durationSeconds, maxClipSeconds))
             {
                 return false;
             }
@@ -211,11 +212,16 @@ namespace RightBack.Core.Filler
 
         public static string ResolveReviewRoot(FillerStagingSettings settings)
         {
+            return ResolveReviewRoot(settings, allowWriteProbe: true);
+        }
+
+        public static string ResolveReviewRoot(FillerStagingSettings settings, bool allowWriteProbe)
+        {
             settings = settings ?? new FillerStagingSettings();
             string lib;
             if (!string.IsNullOrWhiteSpace(settings.FillerLibraryRoot)
                 && TryGetFullPath(settings.FillerLibraryRoot, out lib)
-                && !IsReadOnlyLocation(lib, settings))
+                && !IsReadOnlyLocation(lib, settings, allowWriteProbe))
             {
                 return Path.Combine(TrimDir(lib), ReviewFolderName);
             }
@@ -225,11 +231,16 @@ namespace RightBack.Core.Filler
 
         public static string ResolveAcceptedRoot(FillerStagingSettings settings)
         {
+            return ResolveAcceptedRoot(settings, allowWriteProbe: true);
+        }
+
+        public static string ResolveAcceptedRoot(FillerStagingSettings settings, bool allowWriteProbe)
+        {
             settings = settings ?? new FillerStagingSettings();
             string lib;
             if (!string.IsNullOrWhiteSpace(settings.FillerLibraryRoot)
                 && TryGetFullPath(settings.FillerLibraryRoot, out lib)
-                && !IsReadOnlyLocation(lib, settings))
+                && !IsReadOnlyLocation(lib, settings, allowWriteProbe))
             {
                 return Path.Combine(TrimDir(lib), AcceptedFolderName);
             }
@@ -239,19 +250,76 @@ namespace RightBack.Core.Filler
 
         public static bool IsReadOnlyLocation(string path, FillerStagingSettings settings)
         {
+            return IsReadOnlyLocation(path, settings, allowWriteProbe: true);
+        }
+
+        /// <summary>
+        /// Read-only when the path is under a configured root. Dry runs pass
+        /// <paramref name="allowWriteProbe"/> false and use only non-mutating OS checks.
+        /// </summary>
+        public static bool IsReadOnlyLocation(string path, FillerStagingSettings settings, bool allowWriteProbe)
+        {
             settings = settings ?? new FillerStagingSettings();
             if (IsUnderAnyRoot(path, settings.ParsedReadOnlyRoots()))
             {
                 return true;
+            }
+            if (!allowWriteProbe)
+            {
+                return !CanWriteDirectoryNonMutating(path);
             }
             return !CanWriteDirectory(path);
         }
 
         public static bool CanWriteDirectory(string path)
         {
+            string dir;
+            if (!TryGetExistingDirectory(path, out dir))
+            {
+                return false;
+            }
             try
             {
-                string dir = path;
+                var probe = Path.Combine(dir, ".wbrb-write-probe-" + Guid.NewGuid().ToString("N"));
+                File.WriteAllText(probe, "ok");
+                File.Delete(probe);
+                return true;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>Write check that never creates, writes, or deletes a probe file.</summary>
+        public static bool CanWriteDirectoryNonMutating(string path)
+        {
+            string dir;
+            if (!TryGetExistingDirectory(path, out dir))
+            {
+                return false;
+            }
+            try
+            {
+                if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux) || RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+                {
+                    return access(dir, UnixWriteOk) == 0;
+                }
+                var attrs = File.GetAttributes(dir);
+                return (attrs & FileAttributes.ReadOnly) == 0;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        private static bool TryGetExistingDirectory(string path, out string dir)
+        {
+            dir = null;
+            try
+            {
+                dir = path;
                 if (File.Exists(path) || (!Directory.Exists(path) && !string.IsNullOrEmpty(Path.GetExtension(path))))
                 {
                     dir = Path.GetDirectoryName(path);
@@ -264,17 +332,11 @@ namespace RightBack.Core.Filler
                 {
                     dir = Path.GetDirectoryName(dir);
                 }
-                if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir))
-                {
-                    return false;
-                }
-                var probe = Path.Combine(dir, ".wbrb-write-probe-" + Guid.NewGuid().ToString("N"));
-                File.WriteAllText(probe, "ok");
-                File.Delete(probe);
-                return true;
+                return !string.IsNullOrEmpty(dir) && Directory.Exists(dir);
             }
             catch (Exception)
             {
+                dir = null;
                 return false;
             }
         }
@@ -296,19 +358,33 @@ namespace RightBack.Core.Filler
             }
             try
             {
+                var canonicalRoot = CanonicalPath(fullRoot);
+                if (string.IsNullOrEmpty(canonicalRoot))
+                {
+                    return false;
+                }
+                canonicalRoot = TrimDir(canonicalRoot);
+                if (!ParentsStayInsideRoot(fullRoot, full, canonicalRoot))
+                {
+                    return false;
+                }
                 if (File.Exists(full) || Directory.Exists(full))
                 {
-                    var target = ResolveLink(full);
+                    var target = CanonicalPath(full);
                     if (string.IsNullOrEmpty(target))
                     {
                         return false;
                     }
-                    if (!IsUnderRoot(target, fullRoot) && !string.Equals(target, fullRoot, StringComparison.OrdinalIgnoreCase))
+                    if (!IsCanonicalUnderRoot(target, canonicalRoot))
                     {
                         return false;
                     }
-                    resolved = target;
+                    resolved = full;
                     return true;
+                }
+                if (!IsCanonicalUnderRoot(full, canonicalRoot))
+                {
+                    return false;
                 }
                 resolved = full;
                 return true;
@@ -316,6 +392,142 @@ namespace RightBack.Core.Filler
             catch (Exception)
             {
                 return false;
+            }
+        }
+
+        /// <summary>
+        /// Walks every parent between the configured root and the file. Any symlinked
+        /// parent inside the drop zone is rejected, and the canonical parent must stay
+        /// inside the canonical root.
+        /// </summary>
+        private static bool ParentsStayInsideRoot(string fullRoot, string full, string canonicalRoot)
+        {
+            var current = Path.GetDirectoryName(full);
+            int hops = 0;
+            while (!string.IsNullOrEmpty(current) && hops++ < 64)
+            {
+                var trimmed = TrimDir(current);
+                if (string.Equals(trimmed, fullRoot, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+                if (!IsUnderRoot(trimmed, fullRoot))
+                {
+                    return false;
+                }
+                if (Directory.Exists(trimmed) || File.Exists(trimmed))
+                {
+                    FileAttributes attrs;
+                    try
+                    {
+                        attrs = File.GetAttributes(trimmed);
+                    }
+                    catch (Exception)
+                    {
+                        return false;
+                    }
+                    if ((attrs & FileAttributes.ReparsePoint) != 0)
+                    {
+                        return false;
+                    }
+                    var canonical = CanonicalPath(trimmed);
+                    if (string.IsNullOrEmpty(canonical) || !IsCanonicalUnderRoot(canonical, canonicalRoot))
+                    {
+                        return false;
+                    }
+                }
+                var parent = Path.GetDirectoryName(trimmed);
+                if (string.IsNullOrEmpty(parent) || string.Equals(TrimDir(parent), trimmed, StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+                current = parent;
+            }
+            return false;
+        }
+
+        private static bool IsCanonicalUnderRoot(string path, string canonicalRoot)
+        {
+            if (string.IsNullOrEmpty(path) || string.IsNullOrEmpty(canonicalRoot))
+            {
+                return false;
+            }
+            string canonicalPath;
+            try
+            {
+                canonicalPath = CanonicalPath(path) ?? Path.GetFullPath(path);
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+            canonicalRoot = TrimDir(canonicalRoot);
+            var prefix = canonicalRoot + Path.DirectorySeparatorChar;
+            return canonicalPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(TrimDir(canonicalPath), canonicalRoot, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string CanonicalPath(string path)
+        {
+            string full;
+            try
+            {
+                full = Path.GetFullPath(path);
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+            var root = Path.GetPathRoot(full);
+            if (string.IsNullOrEmpty(root))
+            {
+                return ResolveLink(full);
+            }
+            var current = root;
+            var rest = full.Substring(root.Length).Split(new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries);
+            foreach (var part in rest)
+            {
+                current = Path.Combine(current, part);
+                if (!File.Exists(current) && !Directory.Exists(current))
+                {
+                    continue;
+                }
+                FileAttributes attrs;
+                try
+                {
+                    attrs = File.GetAttributes(current);
+                }
+                catch (Exception)
+                {
+                    return null;
+                }
+                if ((attrs & FileAttributes.ReparsePoint) == 0)
+                {
+                    continue;
+                }
+                var target = TryReadLinkTarget(current);
+                if (string.IsNullOrEmpty(target))
+                {
+                    return null;
+                }
+                if (!Path.IsPathRooted(target))
+                {
+                    var parent = Path.GetDirectoryName(current) ?? string.Empty;
+                    target = Path.Combine(parent, target);
+                }
+                current = CanonicalPath(target);
+                if (string.IsNullOrEmpty(current))
+                {
+                    return null;
+                }
+            }
+            try
+            {
+                return Path.GetFullPath(current);
+            }
+            catch (Exception)
+            {
+                return null;
             }
         }
 
@@ -442,7 +654,12 @@ namespace RightBack.Core.Filler
             return null;
         }
 
+        private const int UnixWriteOk = 2;
+
         [DllImport("libc", SetLastError = true, CharSet = CharSet.Ansi)]
         private static extern int readlink(string pathname, byte[] buf, int bufsiz);
+
+        [DllImport("libc", SetLastError = true, CharSet = CharSet.Ansi)]
+        private static extern int access(string pathname, int mode);
     }
 }

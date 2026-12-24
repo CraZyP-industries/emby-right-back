@@ -27,7 +27,7 @@ Accepted clips are **not** auto-filed into `commercials/nbc/1980s/`. They land i
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `MaxClipSeconds` | `120` | Clips longer than this stay out of rotation. A 120-second clip stays eligible. On a read-only mount the clip is excluded without being moved. |
+| `MaxClipSeconds` | `120` | Clips longer than this stay out of rotation. A 120-second clip stays eligible. Unknown or non-positive runtime is also excluded and, in staging, goes to `_review` with an unknown-duration reason. On a read-only mount the clip is excluded without being moved. |
 | Reel split | `300` | Clips longer than 300 seconds go to `_review/reels`. |
 | `SilenceNoiseDb` | `-50` | Same scanner silence threshold. No audio, or mean volume at or below this dB, goes to `_review/silent`. |
 | `EnableFillerStagingScan` | `false` | Overnight scan is opt-in. |
@@ -42,7 +42,7 @@ Accepted clips are **not** auto-filed into `commercials/nbc/1980s/`. They land i
 `FillerStagingAllowCopyFromReadOnly` defaults to **false**.
 
 - **`false` (default):** a read-only `/fieldstation42` mount is strictly report-only. The scan lists clips and writes a preview. Nothing is written, moved, or deleted on the mount. Oversized clips already on the mount stay in place and are left out of the filler index.
-- **`true` (opt-in):** copy-only staging. The scanner may copy drop-zone clips from the read-only mount into the writable sibling `_inbox` outside `/fieldstation42`. The source file stays on the mount. The plugin never writes, moves, or deletes any file on the read-only mount.
+- **`true` (opt-in):** copy-only staging. The scanner may copy drop-zone clips from the read-only mount into the writable sibling `_inbox` outside `/fieldstation42`. The source file stays on the mount. The plugin never writes, moves, or deletes any file on the read-only mount. A writable ledger beside the inbox records each imported source path and fingerprint, so a later Apply does not copy the same read-only clip again after it has moved to `_inbox-accepted` or `_review`.
 
 ## Detection
 
@@ -51,27 +51,27 @@ First match wins for the `_review` bucket. The report lists every reason.
 1. Duration `> 300` → `reels`
 2. Duration `> MaxClipSeconds` → `too-long`
 3. Silent (`SilenceNoiseDb`) or no audio → `silent`
-4. Auditor `NeedsReencode`, `NeedsRemux`, `Corrupt`, or `Unprobed` → `noncompliant`
+4. Unknown duration, or auditor `NeedsReencode`, `NeedsRemux`, `Corrupt`, or `Unprobed` → `noncompliant`
 
 Staging runs before convert. Convert and overnight filler checks skip `_review` and `_inbox`. `/Filler/Break` never returns a clip whose path contains `_review`.
 
 ## Admin HTTP
 
-All three routes are admin-only. Scan and apply default to `DryRun=true`.
+All three routes are admin-only.
 
-| Method | Path |
-| --- | --- |
-| GET | `/RightBack/Filler/Staging/Preview` |
-| POST | `/RightBack/Filler/Staging/Scan` |
-| POST | `/RightBack/Filler/Staging/Apply` |
+| Method | Path | Behavior |
+| --- | --- | --- |
+| GET | `/RightBack/Filler/Staging/Preview` | Last preview report |
+| POST | `/RightBack/Filler/Staging/Scan` | Always preview-only. Never moves or copies, even if `DryRun=false` is sent. |
+| POST | `/RightBack/Filler/Staging/Apply` | Performs moves and copies only when `DryRun=false`. Default is `DryRun=true`. |
 
-Preview reports are written under `<plugin data>/filler-staging/preview-*.json`.
+Preview reports are written under `<plugin data>/filler-staging/preview-*.json`. Dry runs never create, write, or delete `.wbrb-write-probe-*` files. Read-only status during a dry run comes from the configured read-only roots and non-mutating OS checks.
 
-Jellyfin can scan and stage. It still does not convert filler.
+Jellyfin can scan and stage. It still does not convert filler. Jellyfin staging takes `StagingLock` and `ScanLock` only. The convert lock applies to Emby only.
 
 ## Safety
 
-- Dry-run default. Apply is admin-only.
-- Path traversal, null bytes, and symlink escapes are rejected.
+- Dry-run default. Apply is admin-only. Scan is always preview-only.
+- Path traversal, null bytes, symlink leaves, and symlinked parent folders are rejected.
 - Destination collisions get a numeric suffix.
-- Staging shares a lock with convert on Emby so two movers never touch one file.
+- Staging shares a lock with convert on Emby so two movers never touch one file. Jellyfin staging takes `ScanLock` only.

@@ -52,15 +52,16 @@ namespace RightBack.Emby.Filler
             var ffprobe = new EmbyFfprobeRunner(_mediaEncoder, config, plugin.DebugLog);
             var ffmpeg = new EmbyFfmpegProber(_mediaEncoder, null, config.FfmpegPath, plugin.DebugLog).ResolveFfmpegPath();
 
+            bool dryRunNow = !apply || settings.DryRun;
             FillerStagingReport importReport = null;
-            if (!string.IsNullOrEmpty(libraryRoot) && FillerStagingPaths.IsReadOnlyLocation(libraryRoot, settings))
+            if (!string.IsNullOrEmpty(libraryRoot) && FillerStagingPaths.IsReadOnlyLocation(libraryRoot, settings, allowWriteProbe: !dryRunNow))
             {
                 var readOnlyFiles = FillerStagingScanner.ListReadOnlyDropFiles(libraryRoot, settings);
                 importReport = FillerStagingScanner.ImportFromReadOnly(readOnlyFiles, settings, apply && !settings.DryRun);
             }
 
             var inbox = FillerStagingPaths.ResolveInboxPath(settings);
-            if (!string.IsNullOrEmpty(inbox) && !FillerStagingPaths.IsReadOnlyLocation(inbox, settings) && apply && !settings.DryRun)
+            if (!string.IsNullOrEmpty(inbox) && !FillerStagingPaths.IsReadOnlyLocation(inbox, settings, allowWriteProbe: !dryRunNow) && apply && !settings.DryRun)
             {
                 try
                 {
