@@ -20,6 +20,12 @@ namespace RightBack.Core.Models
         public bool FillerFormatConvert { get; set; } = true;
 
         public bool DebugEndpointsEnabled { get; set; }
+
+        /// <summary>True when Live TV HLS timeshift / live rewind is enabled.</summary>
+        public bool LiveTvTimeshift { get; set; }
+
+        /// <summary>Configured rewind window in minutes. 0 when timeshift is off.</summary>
+        public int LiveTvTimeshiftWindowMinutes { get; set; }
     }
 
     /// <summary>Endpoint paths reported by GET /RightBack/Capabilities. Paths only, never server file paths.</summary>
@@ -77,11 +83,26 @@ namespace RightBack.Core.Models
 
         public static CapabilitiesInfo Build(string pluginVersion, bool debugEndpointsEnabled, int fillerClipCount, string chapterPrefix = null)
         {
+            return Build(pluginVersion, debugEndpointsEnabled, fillerClipCount, chapterPrefix, false, 0);
+        }
+
+        public static CapabilitiesInfo Build(string pluginVersion, bool debugEndpointsEnabled, int fillerClipCount, string chapterPrefix, bool liveTvTimeshift, int liveTvTimeshiftWindowMinutes)
+        {
+            int window = 0;
+            if (liveTvTimeshift)
+            {
+                window = RightBack.Core.LiveTv.LiveTvTimeshift.ClampWindowMinutes(liveTvTimeshiftWindowMinutes);
+            }
             return new CapabilitiesInfo
             {
                 PluginVersion = string.IsNullOrWhiteSpace(pluginVersion) ? "0.0.0.0" : pluginVersion.Trim(),
                 ChapterPrefix = string.IsNullOrWhiteSpace(chapterPrefix) ? DefaultChapterPrefix : chapterPrefix.Trim(),
-                Features = new CapabilitiesFeatures { DebugEndpointsEnabled = debugEndpointsEnabled },
+                Features = new CapabilitiesFeatures
+                {
+                    DebugEndpointsEnabled = debugEndpointsEnabled,
+                    LiveTvTimeshift = liveTvTimeshift,
+                    LiveTvTimeshiftWindowMinutes = window
+                },
                 Endpoints = new CapabilitiesEndpoints(),
                 FillerClipCount = Math.Max(0, fillerClipCount)
             };

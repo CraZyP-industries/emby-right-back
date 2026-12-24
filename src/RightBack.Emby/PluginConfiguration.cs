@@ -219,6 +219,39 @@ namespace RightBack.Emby
             set { _liveTvMaxConcurrentStreams = Math.Max(1, Math.Min(16, value)); }
         }
 
+        /// <summary>
+        /// Opt-in rolling timeshift / live rewind on native HLS channels. Off by default.
+        /// When on, older .ts segments are kept up to the window and disk cap so a viewer can pause and rewind.
+        /// </summary>
+        public bool EnableLiveTvTimeshift { get; set; } = false;
+
+        private int _liveTvTimeshiftWindowMinutes = RightBack.Core.LiveTv.LiveTvTimeshift.DefaultWindowMinutes;
+
+        /// <summary>How far back a timeshift HLS playlist can rewind, in minutes. Clamped to 5-120. Default 30.</summary>
+        public int LiveTvTimeshiftWindowMinutes
+        {
+            get { return _liveTvTimeshiftWindowMinutes; }
+            set { _liveTvTimeshiftWindowMinutes = RightBack.Core.LiveTv.LiveTvTimeshift.ClampWindowMinutes(value); }
+        }
+
+        private int _liveTvTimeshiftMaxDiskMb = RightBack.Core.LiveTv.LiveTvTimeshift.DefaultMaxDiskMb;
+
+        /// <summary>
+        /// Disk cap for retained timeshift segments on one HLS session, in megabytes. Clamped to 32-4096. Default 512.
+        /// Oldest segments are dropped first so a runaway channel cannot fill the disk.
+        /// </summary>
+        public int LiveTvTimeshiftMaxDiskMb
+        {
+            get { return _liveTvTimeshiftMaxDiskMb; }
+            set { _liveTvTimeshiftMaxDiskMb = RightBack.Core.LiveTv.LiveTvTimeshift.ClampMaxDiskMb(value); }
+        }
+
+        /// <summary>Timeshift settings with clamps applied. Disabled settings keep the short live playlist.</summary>
+        public RightBack.Core.LiveTv.LiveTvTimeshiftSettings GetLiveTvTimeshiftSettings()
+        {
+            return RightBack.Core.LiveTv.LiveTvTimeshift.Resolve(EnableLiveTvTimeshift, LiveTvTimeshiftWindowMinutes, LiveTvTimeshiftMaxDiskMb);
+        }
+
         private int _liveTvContentCacheSeconds = ChannelContentCacheDefault;
         private const int ChannelContentCacheDefault = 60;
 

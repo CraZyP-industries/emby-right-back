@@ -1200,6 +1200,9 @@ define(['loading'], function (loading) {
         page.querySelector('#selLiveTvM3uStreamFormat').value = (config.LiveTvM3uStreamFormat || 'ts').toLowerCase() === 'hls' ? 'hls' : 'ts';
         page.querySelector('#chkLiveTvGuideAutoRefresh').checked = config.LiveTvGuideAutoRefresh !== false;
         page.querySelector('#txtLiveTvMaxConcurrentStreams').value = config.LiveTvMaxConcurrentStreams;
+        page.querySelector('#chkEnableLiveTvTimeshift').checked = !!config.EnableLiveTvTimeshift;
+        page.querySelector('#txtLiveTvTimeshiftWindowMinutes').value = config.LiveTvTimeshiftWindowMinutes !== undefined ? config.LiveTvTimeshiftWindowMinutes : 30;
+        page.querySelector('#txtLiveTvTimeshiftMaxDiskMb').value = config.LiveTvTimeshiftMaxDiskMb !== undefined ? config.LiveTvTimeshiftMaxDiskMb : 512;
         page.querySelector('#txtLiveTvDefaultBreakSeconds').value = config.LiveTvDefaultBreakSeconds;
         savedChannelsJson = config.LiveTvChannelsJson || '';
         page.querySelector('#txtLiveTvChannelsJson').value = savedChannelsJson;
@@ -1454,6 +1457,9 @@ define(['loading'], function (loading) {
                 config.LiveTvM3uStreamFormat = page.querySelector('#selLiveTvM3uStreamFormat').value === 'hls' ? 'hls' : 'ts';
                 config.LiveTvGuideAutoRefresh = page.querySelector('#chkLiveTvGuideAutoRefresh').checked;
                 config.LiveTvMaxConcurrentStreams = Math.max(1, Math.min(16, Math.round(num(page, '#txtLiveTvMaxConcurrentStreams', config.LiveTvMaxConcurrentStreams))));
+                config.EnableLiveTvTimeshift = page.querySelector('#chkEnableLiveTvTimeshift').checked;
+                config.LiveTvTimeshiftWindowMinutes = Math.max(5, Math.min(120, Math.round(num(page, '#txtLiveTvTimeshiftWindowMinutes', config.LiveTvTimeshiftWindowMinutes || 30))));
+                config.LiveTvTimeshiftMaxDiskMb = Math.max(32, Math.min(4096, Math.round(num(page, '#txtLiveTvTimeshiftMaxDiskMb', config.LiveTvTimeshiftMaxDiskMb || 512))));
                 config.LiveTvDefaultBreakSeconds = Math.max(15, Math.min(300, Math.round(num(page, '#txtLiveTvDefaultBreakSeconds', config.LiveTvDefaultBreakSeconds))));
                 config.LiveTvChannelsJson = page.querySelector('#txtLiveTvChannelsJson').value;
                 channelsJsonToSave = config.LiveTvChannelsJson;
