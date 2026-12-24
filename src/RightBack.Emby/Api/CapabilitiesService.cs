@@ -40,7 +40,8 @@ namespace RightBack.Emby.Api
             var xtream = config.EnableXtreamApi && config.EnableLiveTvChannels
                 && XtreamCredentials.IsValidUsername(config.XtreamUsername)
                 && XtreamCredentials.IsStoredHash(config.XtreamPasswordHash);
-            return CapabilitiesBuilder.Build(version, config.EnableDebugEndpoints, count, prefix, xtream);
+            var timeshift = config.GetLiveTvTimeshiftSettings();
+            return CapabilitiesBuilder.Build(version, config.EnableDebugEndpoints, count, prefix, timeshift.Enabled, timeshift.WindowMinutes, xtream);
         }
     }
 }

@@ -156,7 +156,7 @@ namespace RightBack.Core.LiveTv
 
         /// <summary>
         /// v1.7.0: like the overload above, and also adds <c>profile=...</c> to every segment line when
-        /// <paramref name="profileQueryValue"/> is set (crt, hd-crt), so each segment request finds the right session.
+        /// <paramref name="profileQueryValue"/> is set (crt, hd-crt, low-power), so each segment request finds the right session.
         /// </summary>
         public static string PreparePlaylist(string playlist, string apiKey, string profileQueryValue)
         {

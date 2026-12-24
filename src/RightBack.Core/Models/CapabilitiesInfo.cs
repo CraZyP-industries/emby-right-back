@@ -23,6 +23,15 @@ namespace RightBack.Core.Models
 
         /// <summary>True when the optional Xtream Codes API is turned on and ready. The username and password are never reported.</summary>
         public bool XtreamApi { get; set; }
+
+        /// <summary>Live TV stream profiles are available via ?profile= (crt, hd-crt, low-power).</summary>
+        public bool LiveTvStreamProfiles { get; set; } = true;
+
+        /// <summary>True when Live TV HLS timeshift / live rewind is enabled.</summary>
+        public bool LiveTvTimeshift { get; set; }
+
+        /// <summary>Configured rewind window in minutes. 0 when timeshift is off.</summary>
+        public int LiveTvTimeshiftWindowMinutes { get; set; }
     }
 
     /// <summary>Endpoint paths reported by GET /RightBack/Capabilities. Paths only, never server file paths.</summary>
@@ -71,6 +80,11 @@ namespace RightBack.Core.Models
 
         /// <summary>Clips in the cached filler index, or 0 when the index has not been built yet.</summary>
         public int FillerClipCount { get; set; }
+
+        /// <summary>
+        /// Live TV ?profile= values. "default" is the normal stream. Others: crt, hd-crt, low-power.
+        /// </summary>
+        public string[] StreamProfiles { get; set; } = CapabilitiesBuilder.StreamProfiles;
     }
 
     /// <summary>Builds a <see cref="CapabilitiesInfo"/> from host-supplied values.</summary>
@@ -84,15 +98,35 @@ namespace RightBack.Core.Models
 
         public const string DefaultChapterPrefix = "WBRB Break";
 
+        /// <summary>Query values accepted as ?profile= on Live TV MPEG-TS, HLS and M3U endpoints.</summary>
+        public static readonly string[] StreamProfiles = { "default", "crt", "hd-crt", "low-power" };
+
         public static CapabilitiesInfo Build(string pluginVersion, bool debugEndpointsEnabled, int fillerClipCount, string chapterPrefix = null, bool xtreamApiEnabled = false)
         {
+            return Build(pluginVersion, debugEndpointsEnabled, fillerClipCount, chapterPrefix, false, 0, xtreamApiEnabled);
+        }
+
+        public static CapabilitiesInfo Build(string pluginVersion, bool debugEndpointsEnabled, int fillerClipCount, string chapterPrefix, bool liveTvTimeshift, int liveTvTimeshiftWindowMinutes, bool xtreamApiEnabled = false)
+        {
+            int window = 0;
+            if (liveTvTimeshift)
+            {
+                window = RightBack.Core.LiveTv.LiveTvTimeshift.ClampWindowMinutes(liveTvTimeshiftWindowMinutes);
+            }
             return new CapabilitiesInfo
             {
                 PluginVersion = string.IsNullOrWhiteSpace(pluginVersion) ? "0.0.0.0" : pluginVersion.Trim(),
                 ChapterPrefix = string.IsNullOrWhiteSpace(chapterPrefix) ? DefaultChapterPrefix : chapterPrefix.Trim(),
-                Features = new CapabilitiesFeatures { DebugEndpointsEnabled = debugEndpointsEnabled, XtreamApi = xtreamApiEnabled },
+                Features = new CapabilitiesFeatures
+                {
+                    DebugEndpointsEnabled = debugEndpointsEnabled,
+                    LiveTvTimeshift = liveTvTimeshift,
+                    LiveTvTimeshiftWindowMinutes = window,
+                    XtreamApi = xtreamApiEnabled
+                },
                 Endpoints = new CapabilitiesEndpoints(),
-                FillerClipCount = Math.Max(0, fillerClipCount)
+                FillerClipCount = Math.Max(0, fillerClipCount),
+                StreamProfiles = StreamProfiles
             };
         }
     }

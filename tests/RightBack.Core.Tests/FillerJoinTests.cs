@@ -332,11 +332,12 @@ public class FillerJoinTests
             plan.CurrentSegmentRemainingSeconds = 4.0;
 
             var ctor = EmbyType("RightBack.Emby.LiveTv.LiveTvMpegTsStream").GetConstructors().Single();
-            var values = ctor.GetParameters().Select(p => p.HasDefaultValue ? p.DefaultValue : null).ToArray();
+            var parms = ctor.GetParameters();
+            var values = parms.Select(p => p.HasDefaultValue ? p.DefaultValue : null).ToArray();
             values[0] = plan;
             values[1] = "ffmpeg";
             values[2] = CancellationToken.None;
-            values[^1] = 1000.0; // no real-time pacing
+            values[Array.FindIndex(parms, p => p.Name == "burstSeconds")] = 1000.0; // no real-time pacing
             var ts = Path.Combine(dir, "out.ts");
             using (var stream = (Stream)ctor.Invoke(values))
             using (var file = File.Create(ts))

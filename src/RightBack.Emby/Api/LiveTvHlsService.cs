@@ -26,7 +26,7 @@ namespace RightBack.Emby.Api
         public string ChannelId { get; set; }
         public string SegmentFile { get; set; }
 
-        [ApiMember(Name = "Profile", Description = "default, crt (720x480 NTSC 4:3) or hd-crt (1080i / 720p / 480p 16:9, alias crt-hd)", DataType = "string", ParameterType = "query")]
+        [ApiMember(Name = "Profile", Description = "default, crt (720x480 NTSC 4:3), hd-crt (1080i / 720p / 480p 16:9, alias crt-hd) or low-power (720x480 4:3 Constrained Baseline, never upscales)", DataType = "string", ParameterType = "query")]
         public string Profile { get; set; }
 
         [ApiMember(Name = "RbViewer", Description = "Optional opaque id of one player instance", DataType = "string", ParameterType = "query")]
@@ -156,6 +156,10 @@ namespace RightBack.Emby.Api
             var source = new LiveTvScheduleSource(_libraryManager, _itemRepository);
             var ffmpeg = new EmbyFfmpegProber(_mediaEncoder, null, config.FfmpegPath, log).ResolveFfmpegPath();
             var hwAccel = HardwareAccelProbe.Shared.Resolve(ffmpeg, config.LiveTvHardwareAccelMode, config.LiveTvVaapiDevicePath).WithHardwareDecode(config.LiveTvEnableHardwareDecode);
+            LiveTvOverlaySettings overlaySettings;
+            GpuOverlayResolution overlayGpu;
+            RightBack.Core.Weather.LocalWeatherSnapshot weather;
+            EmbyLiveTvOverlays.Resolve(config, ffmpeg, hwAccel, out overlaySettings, out overlayGpu, out weather);
             LiveTvHlsSession session;
             HlsStartStatus status;
             var timer = Stopwatch.StartNew();
@@ -184,7 +188,13 @@ namespace RightBack.Emby.Api
                     config.GetHdCrtSettings(),
                     config.GetFillerLoudnessSettings(),
                     LiveTvTrackOptions.FromChannel(channel, config.EnableClosedCaptions608),
-                    mark);
+                    mark,
+                    overlaySettings,
+                    overlayGpu,
+                    weather,
+                    config.DefaultZipCode,
+                    config.WeatherRefreshMinutes,
+                    config.GetLiveTvTimeshiftSettings());
             }
             catch (Exception ex)
             {
@@ -235,6 +245,7 @@ namespace RightBack.Emby.Api
                 var text = TryReadPlaylist(session.PlaylistPath);
                 if (text != null)
                 {
+                    text = session.ReadServedPlaylist(text);
                     last = text;
                 }
                 switch (HlsPlaylistReadiness.Decide(text, DateTime.UtcNow - started, session.IsAlive))

@@ -602,6 +602,7 @@ define(['loading'], function (loading) {
             addTextField(srcFields, 'input', 'wbrbChPlaylists', 'Emby Playlists (comma separated)', listToText(c.playlistNames));
             addTextField(srcFields, 'input', 'wbrbChSourceIds', 'Collection / Playlist ids (optional, comma separated)', listToText(c.sourceCollectionIds), '1 1 200px');
             addTextField(srcFields, 'input', 'wbrbChLogoUrl', 'Channel logo for the guide (http(s) URL or /path on this server)', c.logoUrl || '', '1 1 260px');
+            addTextField(srcFields, 'input', 'wbrbChGroupTitle', 'M3U group for IPTV apps (blank = automatic)', c.groupTitle || '', '1 1 200px');
             src.appendChild(srcFields);
             var soBox = document.createElement('div');
             soBox.style.marginTop = '4px';
@@ -740,7 +741,7 @@ define(['loading'], function (loading) {
             }
             var progAfter = JSON.stringify([c.marathonBlockSize, c.fillerCooldownCount, c.unscannedFallbackBreakIntervalMinutes, c.clockAlignMinutes, c.useHolidayOverrides]);
             // v1.6: sources, logo and sign-off sequence.
-            var srcBefore = JSON.stringify([c.collectionNames, c.playlistNames, c.sourceCollectionIds, c.signOffSequence, c.logoUrl]);
+            var srcBefore = JSON.stringify([c.collectionNames, c.playlistNames, c.sourceCollectionIds, c.signOffSequence, c.logoUrl, c.groupTitle]);
             [['.wbrbChCollections', 'collectionNames'], ['.wbrbChPlaylists', 'playlistNames'], ['.wbrbChSourceIds', 'sourceCollectionIds']].forEach(function (f) {
                 var el = wraps[i].querySelector(f[0]);
                 if (!el) return;
@@ -752,12 +753,17 @@ define(['loading'], function (loading) {
                 var logo = (logoEl.value || '').trim();
                 if (logo) c.logoUrl = logo; else delete c.logoUrl;
             }
+            var groupEl = wraps[i].querySelector('.wbrbChGroupTitle');
+            if (groupEl) {
+                var group = (groupEl.value || '').trim();
+                if (group) c.groupTitle = group; else delete c.groupTitle;
+            }
             var soEl = wraps[i].querySelector('.wbrbChSignOffSeq');
             if (soEl) {
                 var steps = textToList(soEl.value, /[\n;]+|->/);
                 if (steps.length) c.signOffSequence = steps; else delete c.signOffSequence;
             }
-            var srcAfter = JSON.stringify([c.collectionNames, c.playlistNames, c.sourceCollectionIds, c.signOffSequence, c.logoUrl]);
+            var srcAfter = JSON.stringify([c.collectionNames, c.playlistNames, c.sourceCollectionIds, c.signOffSequence, c.logoUrl, c.groupTitle]);
             var poolsBefore = JSON.stringify(c.fillerPools || null);
             var nextPools = readFillerPools(wraps[i]);
             if (nextPools) c.fillerPools = nextPools; else delete c.fillerPools;
@@ -1156,6 +1162,13 @@ define(['loading'], function (loading) {
         page.querySelector('#txtFillerVolumeDb').value = config.FillerVolumeDb !== undefined ? config.FillerVolumeDb : -2;
         page.querySelector('#chkFillerConvertNormalizeAudio').checked = config.FillerConvertNormalizeAudio !== false;
         page.querySelector('#chkLiveTvEnableHardwareDecode').checked = config.LiveTvEnableHardwareDecode !== false;
+        page.querySelector('#chkEnableLiveTvBroadcastOverlays').checked = !!config.EnableLiveTvBroadcastOverlays;
+        page.querySelector('#chkEnableNowNextLowerThird').checked = !!config.EnableNowNextLowerThird;
+        page.querySelector('#txtNowNextOverlaySeconds').value = config.NowNextOverlaySeconds !== undefined ? config.NowNextOverlaySeconds : 8;
+        page.querySelector('#chkEnableWeatherTickerOverlay').checked = !!config.EnableWeatherTickerOverlay;
+        page.querySelector('#txtWeatherTickerOverlaySeconds').value = config.WeatherTickerOverlaySeconds !== undefined ? config.WeatherTickerOverlaySeconds : 12;
+        page.querySelector('#chkEnableGpuOverlayCompositing').checked = !!config.EnableGpuOverlayCompositing;
+        page.querySelector('#selLiveTvOverlayGpuBackend').value = config.LiveTvOverlayGpuBackend || 'Auto';
         page.querySelector('#selHdCrtResolutionMode').value = config.HdCrtResolutionMode || '1080i';
         page.querySelector('#chkEnableLocalWeather').checked = !!config.EnableLocalWeather;
         page.querySelector('#txtWeatherRefreshMinutes').value = config.WeatherRefreshMinutes !== undefined ? config.WeatherRefreshMinutes : 30;
@@ -1191,8 +1204,13 @@ define(['loading'], function (loading) {
         page.querySelector('#txtFillerJobsStopHour').value = config.FillerJobsStopHour !== undefined ? config.FillerJobsStopHour : 7;
         page.querySelector('#txtFfprobePath').value = config.FfprobePath || '';
         page.querySelector('#chkEnableLiveTvChannels').checked = config.EnableLiveTvChannels !== false;
+        page.querySelector('#chkEnableHdHomeRunEmulation').checked = config.EnableHdHomeRunEmulation === true;
+        page.querySelector('#selLiveTvM3uStreamFormat').value = (config.LiveTvM3uStreamFormat || 'ts').toLowerCase() === 'hls' ? 'hls' : 'ts';
         page.querySelector('#chkLiveTvGuideAutoRefresh').checked = config.LiveTvGuideAutoRefresh !== false;
         page.querySelector('#txtLiveTvMaxConcurrentStreams').value = config.LiveTvMaxConcurrentStreams;
+        page.querySelector('#chkEnableLiveTvTimeshift').checked = !!config.EnableLiveTvTimeshift;
+        page.querySelector('#txtLiveTvTimeshiftWindowMinutes').value = config.LiveTvTimeshiftWindowMinutes !== undefined ? config.LiveTvTimeshiftWindowMinutes : 30;
+        page.querySelector('#txtLiveTvTimeshiftMaxDiskMb').value = config.LiveTvTimeshiftMaxDiskMb !== undefined ? config.LiveTvTimeshiftMaxDiskMb : 512;
         page.querySelector('#txtLiveTvDefaultBreakSeconds').value = config.LiveTvDefaultBreakSeconds;
         savedChannelsJson = config.LiveTvChannelsJson || '';
         page.querySelector('#txtLiveTvChannelsJson').value = savedChannelsJson;
@@ -1226,6 +1244,13 @@ define(['loading'], function (loading) {
         var base = embyBaseUrl();
         page.querySelector('#lblLiveTvM3u').textContent = base + '/RightBack/LiveTv/channels.m3u';
         page.querySelector('#lblLiveTvGuide').textContent = base + '/RightBack/LiveTv/guide.xmltv';
+        var tunerHost = window.location.host;
+        var tunerOrigin = window.location.protocol + '//' + tunerHost;
+        page.querySelector('#lblHdHomeRunHost').textContent = tunerHost;
+        page.querySelector('#lblHdHomeRunUrl').textContent = tunerOrigin;
+        page.querySelector('#lblHdHomeRunPath').textContent = tunerOrigin + '/RightBack/hdhr';
+        page.querySelector('#lblHdHomeRunGuide').textContent = tunerOrigin + '/RightBack/LiveTv/guide.xmltv?api_key=YOUR_KEY';
+        page.querySelector('#lblHdHomeRunHttps').hidden = window.location.protocol !== 'https:';
         page.querySelector('#lblCombinedM3u').textContent = base + '/RightBack/LiveTv/Combined/channels.m3u';
         page.querySelector('#lblCombinedGuide').textContent = base + '/RightBack/LiveTv/Combined/guide.xmltv';
         page.querySelector('#lblClientLineup').textContent = base + '/RightBack/Client/Lineup';
@@ -1298,9 +1323,9 @@ define(['loading'], function (loading) {
     /** Emby's getUrl throws when the name is empty, so the server address is taken from a real route. */
     function embyBaseUrl() {
         if (!ApiClient.getUrl) return '';
-        var marker = 'RightBack/Capabilities';
-        var url = ApiClient.getUrl(marker);
-        var at = url.toLowerCase().lastIndexOf('/rightback/capabilities');
+        var url = ApiClient.getUrl('RightBack');
+        // Any real plugin route works here (for example RightBack/Capabilities); only an empty name throws.
+        var at = url.toLowerCase().lastIndexOf('/rightback');
         return at >= 0 ? url.substring(0, at) : url;
     }
 
@@ -1483,6 +1508,13 @@ define(['loading'], function (loading) {
                 config.FillerVolumeDb = Math.max(-12, Math.min(6, num(page, '#txtFillerVolumeDb', -2)));
                 config.FillerConvertNormalizeAudio = page.querySelector('#chkFillerConvertNormalizeAudio').checked;
                 config.LiveTvEnableHardwareDecode = page.querySelector('#chkLiveTvEnableHardwareDecode').checked;
+                config.EnableLiveTvBroadcastOverlays = page.querySelector('#chkEnableLiveTvBroadcastOverlays').checked;
+                config.EnableNowNextLowerThird = page.querySelector('#chkEnableNowNextLowerThird').checked;
+                config.NowNextOverlaySeconds = Math.max(3, Math.min(20, Math.round(num(page, '#txtNowNextOverlaySeconds', 8))));
+                config.EnableWeatherTickerOverlay = page.querySelector('#chkEnableWeatherTickerOverlay').checked;
+                config.WeatherTickerOverlaySeconds = Math.max(4, Math.min(30, Math.round(num(page, '#txtWeatherTickerOverlaySeconds', 12))));
+                config.EnableGpuOverlayCompositing = page.querySelector('#chkEnableGpuOverlayCompositing').checked;
+                config.LiveTvOverlayGpuBackend = page.querySelector('#selLiveTvOverlayGpuBackend').value || 'Auto';
                 config.HdCrtResolutionMode = page.querySelector('#selHdCrtResolutionMode').value || '1080i';
                 config.EnableLocalWeather = page.querySelector('#chkEnableLocalWeather').checked;
                 config.WeatherRefreshMinutes = Math.max(5, Math.min(240, Math.round(num(page, '#txtWeatherRefreshMinutes', 30))));
@@ -1512,8 +1544,13 @@ define(['loading'], function (loading) {
                 config.EnableXtreamApi = page.querySelector('#chkEnableXtreamApi').checked;
                 config.XtreamUsername = page.querySelector('#txtXtreamUsername').value.trim();
                 config.XtreamNewPassword = page.querySelector('#txtXtreamPassword').value || null;
+                config.EnableHdHomeRunEmulation = page.querySelector('#chkEnableHdHomeRunEmulation').checked;
+                config.LiveTvM3uStreamFormat = page.querySelector('#selLiveTvM3uStreamFormat').value === 'hls' ? 'hls' : 'ts';
                 config.LiveTvGuideAutoRefresh = page.querySelector('#chkLiveTvGuideAutoRefresh').checked;
                 config.LiveTvMaxConcurrentStreams = Math.max(1, Math.min(16, Math.round(num(page, '#txtLiveTvMaxConcurrentStreams', config.LiveTvMaxConcurrentStreams))));
+                config.EnableLiveTvTimeshift = page.querySelector('#chkEnableLiveTvTimeshift').checked;
+                config.LiveTvTimeshiftWindowMinutes = Math.max(5, Math.min(120, Math.round(num(page, '#txtLiveTvTimeshiftWindowMinutes', config.LiveTvTimeshiftWindowMinutes || 30))));
+                config.LiveTvTimeshiftMaxDiskMb = Math.max(32, Math.min(4096, Math.round(num(page, '#txtLiveTvTimeshiftMaxDiskMb', config.LiveTvTimeshiftMaxDiskMb || 512))));
                 config.LiveTvDefaultBreakSeconds = Math.max(15, Math.min(300, Math.round(num(page, '#txtLiveTvDefaultBreakSeconds', config.LiveTvDefaultBreakSeconds))));
                 config.LiveTvChannelsJson = page.querySelector('#txtLiveTvChannelsJson').value;
                 channelsJsonToSave = config.LiveTvChannelsJson;

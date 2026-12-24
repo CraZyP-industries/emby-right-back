@@ -31,6 +31,9 @@ namespace RightBack.Core.LiveTv
         /// <summary>Relative path of the CRT / analog NTSC stream (?profile=crt). Set only for WBRB virtual channels.</summary>
         public string CrtStreamPath { get; set; }
 
+        /// <summary>Relative path of the low-power stream (?profile=low-power). Set only for WBRB virtual channels.</summary>
+        public string LowPowerStreamPath { get; set; }
+
         /// <summary>v1.3: true when the WBRB virtual channel has daypart time blocks.</summary>
         public bool HasDayparts { get; set; }
 
@@ -188,6 +191,14 @@ namespace RightBack.Core.LiveTv
                             copy.CrtStreamPath = LiveTvFfmpegArgs.BuildStreamPath(crtId, LiveTvStreamProfile.CrtNtsc);
                         }
                     }
+                    if (string.IsNullOrWhiteSpace(copy.LowPowerStreamPath))
+                    {
+                        var lpId = !string.IsNullOrWhiteSpace(copy.ChannelId) ? copy.ChannelId : ChannelIdFromTvgId(copy.TvgId);
+                        if (!string.IsNullOrWhiteSpace(lpId))
+                        {
+                            copy.LowPowerStreamPath = LiveTvFfmpegArgs.BuildStreamPath(lpId, LiveTvStreamProfile.LowPower);
+                        }
+                    }
                     result.Channels.Add(copy);
                     result.TotalVirtualChannels++;
                 }
@@ -341,6 +352,15 @@ namespace RightBack.Core.LiveTv
 
         public static string BuildM3u(IEnumerable<CombinedChannel> channels)
         {
+            return BuildM3u(channels, LiveTvStreamProfile.Default);
+        }
+
+        /// <summary>
+        /// Like <see cref="BuildM3u(IEnumerable{CombinedChannel})"/>, and also adds <c>profile=</c> to WBRB virtual
+        /// channel stream URLs when <paramref name="profile"/> is not the default. Proxy URLs are left unchanged.
+        /// </summary>
+        public static string BuildM3u(IEnumerable<CombinedChannel> channels, LiveTvStreamProfile profile)
+        {
             var sb = new StringBuilder();
             sb.Append("#EXTM3U\n");
             if (channels == null)
@@ -372,7 +392,12 @@ namespace RightBack.Core.LiveTv
                     sb.Append(" group-title=\"").Append(M3uEsc(c.Group)).Append('"');
                 }
                 sb.Append(',').Append((c.Name ?? string.Empty).Replace('\r', ' ').Replace('\n', ' ')).Append('\n');
-                sb.Append(c.StreamUrl.Trim()).Append('\n');
+                var streamUrl = c.StreamUrl.Trim();
+                if (c.IsWbrbVirtual)
+                {
+                    streamUrl = LiveTvFfmpegArgs.AppendProfileQuery(streamUrl, profile);
+                }
+                sb.Append(streamUrl).Append('\n');
             }
             return sb.ToString();
         }
@@ -437,6 +462,7 @@ namespace RightBack.Core.LiveTv
                 ChannelId = c.ChannelId,
                 HlsPath = c.HlsPath,
                 CrtStreamPath = c.CrtStreamPath,
+                LowPowerStreamPath = c.LowPowerStreamPath,
                 HasDayparts = c.HasDayparts,
                 ActiveDaypart = c.ActiveDaypart,
                 HasBug = c.HasBug,

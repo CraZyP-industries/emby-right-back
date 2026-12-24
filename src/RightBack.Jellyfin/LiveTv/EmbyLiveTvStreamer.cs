@@ -1,0 +1,323 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Threading;
+using RightBack.Core.Diagnostics;
+using RightBack.Core.Encoding;
+using RightBack.Core.LiveTv;
+
+namespace RightBack.Jellyfin.LiveTv
+{
+    /// <summary>
+    /// A read-only stream that plays a live playback plan as continuous MPEG-TS.
+    /// One ffmpeg process per segment, output timestamps offset so they keep increasing across segments.
+    /// Real-time pacing is done here, from the PCR clock in the stream (see MpegTsPacer), not with ffmpeg's
+    /// -re. That works on every ffmpeg version, lets the first few seconds go out at once so Emby's probe
+    /// finishes fast, and the OS pipe backpressure stops ffmpeg from encoding far ahead.
+    /// ffmpeg is killed as soon as the client disconnects (stream disposed) or the token is cancelled.
+    /// </summary>
+    public sealed class LiveTvMpegTsStream : Stream
+    {
+        private readonly List<BroadcastSegment> _queue;
+        private readonly double _firstSeek;
+        private readonly double _firstRemaining;
+        private readonly string _ffmpeg;
+        private readonly CancellationToken _token;
+        private readonly Action _onClose;
+        private readonly RollingDebugLog _log;
+        private readonly MpegTsPacer _pacer;
+        private readonly LiveTvStreamProfile _profile;
+        private readonly ChannelBugConfig _bug;
+        private readonly HdCrtSettings _hdCrt;
+        private readonly FillerLoudnessSettings _fillerLoudness;
+        private readonly LiveTvTrackOptions _trackOptions;
+
+        private readonly MpegTsContinuity _continuity = new MpegTsContinuity();
+        private readonly LoudnessProbe _loudnessProbe;
+
+        /// <summary>How long a join may wait for a loudness measurement. Well inside the seconds the viewer has buffered.</summary>
+        private static readonly TimeSpan MaxLoudnessWait = TimeSpan.FromSeconds(1.5);
+
+        private HardwareAccelResolution _hwAccel;
+        private int _leveledIndex = -1;
+        private FillerLevel _level;
+        private double? _previousLufs;
+        private int _index;
+        private Process _process;
+        private Stream _stdout;
+        private double _timeline;
+        private double _lastSegmentDuration;
+        private bool _closed;
+        private int _failedInARow;
+        private bool _segmentProducedOutput;
+
+        public LiveTvMpegTsStream(
+            LivePlaybackPlan plan,
+            string ffmpegPath,
+            CancellationToken token,
+            Action onClose,
+            RollingDebugLog log,
+            LiveTvStreamProfile profile = LiveTvStreamProfile.Default,
+            HardwareAccelResolution hwAccel = null,
+            ChannelBugConfig bug = null,
+            HdCrtSettings hdCrt = null,
+            FillerLoudnessSettings fillerLoudness = null,
+            LiveTvTrackOptions trackOptions = null,
+            double burstSeconds = LiveTvFfmpegArgs.DefaultBurstSeconds)
+        {
+            _profile = profile;
+            _hdCrt = hdCrt ?? HdCrtSettings.Default;
+            _fillerLoudness = fillerLoudness ?? FillerLoudnessSettings.Default;
+            _trackOptions = trackOptions ?? LiveTvTrackOptions.Default;
+            _hwAccel = hwAccel ?? HardwareAccelResolution.SoftwareDefault;
+            _bug = bug;
+            _queue = plan.Queue ?? new List<BroadcastSegment>();
+            _firstSeek = plan.SeekSeconds;
+            _firstRemaining = plan.CurrentSegmentRemainingSeconds;
+            _ffmpeg = ffmpegPath;
+            _token = token;
+            _onClose = onClose;
+            _log = log;
+            _pacer = new MpegTsPacer(burstSeconds);
+            if (_fillerLoudness.EnableFillerLoudnessNormalization && _fillerLoudness.LevelingMode == FillerLevelingMode.CapJumps)
+            {
+                _loudnessProbe = new LoudnessProbe(_ffmpeg, _trackOptions, TimeSpan.FromSeconds(_firstRemaining > 30 ? 5 : 0));
+            }
+        }
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            while (!_closed && !_token.IsCancellationRequested)
+            {
+                if (_stdout == null && !StartNextSegment())
+                {
+                    return 0; // queue finished
+                }
+                int n;
+                try
+                {
+                    n = _stdout.Read(buffer, offset, count);
+                }
+                catch (Exception)
+                {
+                    n = 0;
+                }
+                if (n > 0)
+                {
+                    _segmentProducedOutput = true;
+                    _continuity.Rewrite(buffer, offset, n);
+                    if (!WaitForPace(_pacer.Observe(buffer, offset, n)))
+                    {
+                        return 0;
+                    }
+                    return n;
+                }
+                StopProcess();
+                if (!_segmentProducedOutput)
+                {
+                    // v1.7.0: if GPU decode is on, first retry the segment with software decode and the same GPU encoder.
+                    if (_hwAccel != null && _hwAccel.EnableHardwareDecode)
+                    {
+                        _log?.Warn("livetv", "Hardware decode with " + HardwareAccelPlanner.FormatMode(_hwAccel.EffectiveMode) + " produced no output; retrying with software decode.");
+                        _hwAccel = _hwAccel.WithHardwareDecode(false);
+                        if (_index > 0)
+                        {
+                            _index--;
+                            _timeline = Math.Max(0, _timeline - _lastSegmentDuration);
+                        }
+                        continue;
+                    }
+                    // Runtime safety net: if hardware encoding produced 0 bytes, fall back cleanly to Software and retry this segment once.
+                    if (_hwAccel != null && _hwAccel.EffectiveMode != HardwareAccelMode.Software)
+                    {
+                        _log?.Warn("livetv", "Hardware encoder " + HardwareAccelPlanner.FormatMode(_hwAccel.EffectiveMode) + " produced no output; falling back to Software (libx264) for this stream.");
+                        _hwAccel = HardwareAccelResolution.SoftwareDefault;
+                        if (_index > 0)
+                        {
+                            _index--;
+                            _timeline = Math.Max(0, _timeline - _lastSegmentDuration);
+                        }
+                        continue;
+                    }
+                    _failedInARow++;
+                }
+                if (_failedInARow > 10)
+                {
+                    return 0;
+                }
+            }
+            return 0;
+        }
+
+        /// <summary>Sleeps until the chunk is due. Returns false when the stream was closed or cancelled meanwhile.</summary>
+        private bool WaitForPace(TimeSpan wait)
+        {
+            var until = DateTime.UtcNow + wait;
+            while (!_closed && !_token.IsCancellationRequested)
+            {
+                var left = until - DateTime.UtcNow;
+                if (left <= TimeSpan.Zero)
+                {
+                    return true;
+                }
+                var slice = left > TimeSpan.FromMilliseconds(250) ? TimeSpan.FromMilliseconds(250) : left;
+                _token.WaitHandle.WaitOne(slice);
+            }
+            return false;
+        }
+
+        private bool StartNextSegment()
+        {
+            while (_index < _queue.Count)
+            {
+                int i = _index++;
+                var seg = _queue[i];
+                if (seg == null || (!seg.IsSynthetic && (string.IsNullOrEmpty(seg.MediaPath) || !File.Exists(seg.MediaPath))))
+                {
+                    _failedInARow++;
+                    continue;
+                }
+                double seek = i == 0 ? _firstSeek : seg.StartOffsetSeconds;
+                double duration = i == 0 ? _firstRemaining : seg.DurationSeconds;
+                if (duration < 0.2)
+                {
+                    continue;
+                }
+                if (i != _leveledIndex)
+                {
+                    // Once per queue entry: a retry of the same clip keeps its level.
+                    _leveledIndex = i;
+                    _level = PlanLevel(seg, i);
+                }
+                if (StartProcess(seg, seek, duration, FillerJoinFades.For(_queue, i, _timeline > 0)))
+                {
+                    _loudnessProbe?.Want(FillerLevelPlanner.Upcoming(_queue, i));
+                    _lastSegmentDuration = duration;
+                    _timeline += duration;
+                    return true;
+                }
+                _failedInARow++;
+                if (_failedInARow > 10)
+                {
+                    return false;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>Level of a filler clip next to the show and the clip before it, or null for shows and when jumps are not capped.</summary>
+        private FillerLevel PlanLevel(BroadcastSegment seg, int index)
+        {
+            if (_loudnessProbe == null || seg.Kind != SegmentKind.Filler || seg.IsSynthetic)
+            {
+                _previousLufs = null;
+                return null;
+            }
+            // A cold start never waits; if the clip is new, loudnorm levels it instead.
+            var deadline = DateTime.UtcNow + (_timeline > 0 ? MaxLoudnessWait : TimeSpan.Zero);
+            var show = _loudnessProbe.Get(FillerLevelPlanner.ShowWindow(_queue, index), deadline);
+            var clip = _loudnessProbe.Get(FillerLevelPlanner.ClipWindow(seg), deadline);
+            var level = FillerLevelPlanner.Plan(_fillerLoudness, clip, show, _previousLufs);
+            _previousLufs = level.OutputLufs ?? _previousLufs;
+            return level;
+        }
+
+        private bool StartProcess(BroadcastSegment seg, double seek, double duration, FillerJoinFades fades)
+        {
+            var args = seg.IsSynthetic
+                ? seg.SyntheticFfmpegArgs
+                : LiveTvFfmpegArgs.BuildSegmentArguments(
+                    seg.MediaPath,
+                    seek,
+                    duration,
+                    _timeline,
+                    _profile,
+                    _hwAccel,
+                    _bug,
+                    seg.Kind,
+                    File.Exists,
+                    _hdCrt,
+                    _fillerLoudness,
+                    _trackOptions,
+                    fades,
+                    _level);
+
+            var psi = new ProcessStartInfo
+            {
+                FileName = _ffmpeg,
+                Arguments = args,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            try
+            {
+                var p = new Process { StartInfo = psi };
+                p.Start();
+                try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch (Exception) { }
+                _process = p;
+                _stdout = p.StandardOutput.BaseStream;
+                _segmentProducedOutput = false;
+                _continuity.StartSegment();
+                StderrDrain.Start(p.StandardError, "encoder");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _log?.Warn("livetv", "Could not start ffmpeg: " + ex.Message);
+                _process = null;
+                _stdout = null;
+                return false;
+            }
+        }
+
+        private void StopProcess()
+        {
+            var p = _process;
+            _process = null;
+            _stdout = null;
+            if (p == null)
+            {
+                return;
+            }
+            try
+            {
+                if (!p.HasExited)
+                {
+                    p.Kill();
+                }
+                p.WaitForExit(3000);
+            }
+            catch (Exception)
+            {
+            }
+            try { p.Dispose(); } catch (Exception) { }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (!_closed)
+            {
+                _closed = true;
+                StopProcess();
+                _loudnessProbe?.Dispose();
+                try { _onClose?.Invoke(); } catch (Exception) { }
+            }
+            base.Dispose(disposing);
+        }
+    }
+}
