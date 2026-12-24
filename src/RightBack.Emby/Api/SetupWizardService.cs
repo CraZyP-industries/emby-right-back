@@ -277,16 +277,16 @@ namespace RightBack.Emby.Api
         {
             try
             {
-                var starter = ZipToDmaTable.CreateStarter();
+                var starter = ZipToDmaTable.CreateDefault();
                 if (!string.IsNullOrWhiteSpace(config?.ZipDmaTablePath) && System.IO.File.Exists(config.ZipDmaTablePath))
                 {
-                    starter.LoadFile(config.ZipDmaTablePath);
+                    starter.LoadFile(config.ZipDmaTablePath, true);
                 }
                 return starter;
             }
             catch (Exception)
             {
-                return ZipToDmaTable.CreateStarter();
+                return ZipToDmaTable.CreateDefault();
             }
         }
     }

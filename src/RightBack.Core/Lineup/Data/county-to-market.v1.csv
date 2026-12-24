@@ -1,0 +1,93 @@
+county_fips,county_name,market_code,market_name,notes
+36005,Bronx County,501,"New York, NY",core county of the New York built-in lineup
+36047,Kings County,501,"New York, NY",core county of the New York built-in lineup
+36061,New York County,501,"New York, NY",core county of the New York built-in lineup
+36081,Queens County,501,"New York, NY",core county of the New York built-in lineup
+36085,Richmond County,501,"New York, NY",core county of the New York built-in lineup
+36119,Westchester County,501,"New York, NY",contiguous suburban county of New York city
+36059,Nassau County,501,"New York, NY",contiguous suburban county of New York city
+36103,Suffolk County,501,"New York, NY",contiguous suburban county of New York city
+36087,Rockland County,501,"New York, NY",contiguous suburban county of New York city
+36079,Putnam County,501,"New York, NY",contiguous suburban county of New York city
+36027,Dutchess County,501,"New York, NY",starter ZIP table already maps Poughkeepsie-area ZIPs to 501
+36071,Orange County,501,"New York, NY",Hudson Valley county covered by the New York built-in lineup
+36111,Ulster County,501,"New York, NY",Hudson Valley county covered by the New York built-in lineup
+36105,Sullivan County,501,"New York, NY",Hudson Valley county covered by the New York built-in lineup
+34003,Bergen County,501,"New York, NY",North Jersey county adjacent to New York city
+34013,Essex County,501,"New York, NY",North Jersey county adjacent to New York city
+34017,Hudson County,501,"New York, NY",North Jersey county adjacent to New York city
+34031,Passaic County,501,"New York, NY",North Jersey county adjacent to New York city
+34039,Union County,501,"New York, NY",North Jersey county adjacent to New York city
+34023,Middlesex County,501,"New York, NY",central Jersey county covered by the New York built-in lineup
+34035,Somerset County,501,"New York, NY",central Jersey county covered by the New York built-in lineup
+34027,Morris County,501,"New York, NY",North Jersey county covered by the New York built-in lineup
+34025,Monmouth County,501,"New York, NY",Jersey Shore county covered by the New York built-in lineup
+34029,Ocean County,501,"New York, NY",Jersey Shore county covered by the New York built-in lineup
+34037,Sussex County,501,"New York, NY",North Jersey county covered by the New York built-in lineup
+34019,Hunterdon County,501,"New York, NY",western Jersey county covered by the New York built-in lineup
+34041,Warren County,501,"New York, NY",western Jersey county covered by the New York built-in lineup
+09001,Fairfield County,501,"New York, NY",Connecticut county adjacent to New York city
+42103,Pike County,501,"New York, NY",Pennsylvania county adjacent to the New York market
+06037,Los Angeles County,803,"Los Angeles, CA",core county of the Los Angeles built-in lineup
+06059,Orange County,803,"Los Angeles, CA",contiguous county of Los Angeles
+06111,Ventura County,803,"Los Angeles, CA",contiguous county of Los Angeles
+17031,Cook County,602,"Chicago, IL",core county of the Chicago built-in lineup
+17043,DuPage County,602,"Chicago, IL",contiguous suburban county of Chicago
+17097,Lake County,602,"Chicago, IL",contiguous suburban county of Chicago
+17197,Will County,602,"Chicago, IL",contiguous suburban county of Chicago
+17089,Kane County,602,"Chicago, IL",contiguous suburban county of Chicago
+17111,McHenry County,602,"Chicago, IL",contiguous suburban county of Chicago
+18089,Lake County,602,"Chicago, IL",Indiana county adjacent to Chicago
+42101,Philadelphia County,504,"Philadelphia, PA",core county of the Philadelphia built-in lineup
+42045,Delaware County,504,"Philadelphia, PA",contiguous suburban county of Philadelphia
+42091,Montgomery County,504,"Philadelphia, PA",contiguous suburban county of Philadelphia
+42017,Bucks County,504,"Philadelphia, PA",contiguous suburban county of Philadelphia
+42029,Chester County,504,"Philadelphia, PA",contiguous suburban county of Philadelphia
+34007,Camden County,504,"Philadelphia, PA",New Jersey county adjacent to Philadelphia
+34005,Burlington County,504,"Philadelphia, PA",New Jersey county adjacent to Philadelphia
+34015,Gloucester County,504,"Philadelphia, PA",New Jersey county adjacent to Philadelphia
+48113,Dallas County,623,"Dallas-Ft. Worth, TX",core county of the Dallas built-in lineup
+48439,Tarrant County,623,"Dallas-Ft. Worth, TX",core county of the Fort Worth half of the market
+48085,Collin County,623,"Dallas-Ft. Worth, TX",contiguous suburban county of Dallas-Fort Worth
+48121,Denton County,623,"Dallas-Ft. Worth, TX",contiguous suburban county of Dallas-Fort Worth
+48397,Rockwall County,623,"Dallas-Ft. Worth, TX",contiguous suburban county of Dallas-Fort Worth
+48139,Ellis County,623,"Dallas-Ft. Worth, TX",contiguous suburban county of Dallas-Fort Worth
+48251,Johnson County,623,"Dallas-Ft. Worth, TX",contiguous suburban county of Dallas-Fort Worth
+48257,Kaufman County,623,"Dallas-Ft. Worth, TX",contiguous suburban county of Dallas-Fort Worth
+48367,Parker County,623,"Dallas-Ft. Worth, TX",contiguous suburban county of Dallas-Fort Worth
+06075,San Francisco County,807,"San Francisco-Oakland-San Jose, CA",core county of the San Francisco built-in lineup
+06001,Alameda County,807,"San Francisco-Oakland-San Jose, CA",Oakland county named in the market
+06013,Contra Costa County,807,"San Francisco-Oakland-San Jose, CA",contiguous county of Oakland
+06041,Marin County,807,"San Francisco-Oakland-San Jose, CA",contiguous county of San Francisco
+06081,San Mateo County,807,"San Francisco-Oakland-San Jose, CA",contiguous county of San Francisco
+06085,Santa Clara County,807,"San Francisco-Oakland-San Jose, CA",San Jose county named in the market
+11001,District of Columbia,511,"Washington, DC",core district of the Washington built-in lineup
+51013,Arlington County,511,"Washington, DC",Virginia county adjacent to Washington
+51510,Alexandria city,511,"Washington, DC",Virginia independent city adjacent to Washington
+51059,Fairfax County,511,"Washington, DC",Virginia county adjacent to Washington
+51600,Fairfax city,511,"Washington, DC",Virginia independent city inside Fairfax County
+51610,Falls Church city,511,"Washington, DC",Virginia independent city adjacent to Washington
+51107,Loudoun County,511,"Washington, DC",Virginia county adjacent to Washington
+51153,Prince William County,511,"Washington, DC",Virginia county adjacent to Washington
+24031,Montgomery County,511,"Washington, DC",Maryland county adjacent to Washington
+24033,Prince George's County,511,"Washington, DC",Maryland county adjacent to Washington
+48201,Harris County,618,"Houston, TX",core county of the Houston built-in lineup
+48157,Fort Bend County,618,"Houston, TX",contiguous suburban county of Houston
+48339,Montgomery County,618,"Houston, TX",contiguous suburban county of Houston
+48039,Brazoria County,618,"Houston, TX",contiguous suburban county of Houston
+48167,Galveston County,618,"Houston, TX",contiguous coastal county of Houston
+25025,Suffolk County,506,"Boston, MA",core county of the Boston built-in lineup
+25017,Middlesex County,506,"Boston, MA",contiguous county of Boston
+25021,Norfolk County,506,"Boston, MA",contiguous county of Boston
+25009,Essex County,506,"Boston, MA",contiguous county of Boston
+25023,Plymouth County,506,"Boston, MA",contiguous county of Boston
+13121,Fulton County,524,"Atlanta, GA",core county of the Atlanta built-in lineup
+13089,DeKalb County,524,"Atlanta, GA",contiguous county of Atlanta
+13067,Cobb County,524,"Atlanta, GA",contiguous county of Atlanta
+13135,Gwinnett County,524,"Atlanta, GA",contiguous county of Atlanta
+13063,Clayton County,524,"Atlanta, GA",contiguous county of Atlanta
+26163,Wayne County,505,"Detroit, MI",core county of the Detroit built-in lineup
+26125,Oakland County,505,"Detroit, MI",contiguous suburban county of Detroit
+26099,Macomb County,505,"Detroit, MI",contiguous suburban county of Detroit
+12086,Miami-Dade County,528,"Miami-Ft. Lauderdale, FL",core county of the Miami built-in lineup
+12011,Broward County,528,"Miami-Ft. Lauderdale, FL",Fort Lauderdale county named in the market
