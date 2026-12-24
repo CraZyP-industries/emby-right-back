@@ -14,6 +14,7 @@ Start with [Getting started](GETTING-STARTED.md). The top-level [README](../READ
 | [Station history](STATION-HISTORY.md) | Historical call signs, optional lineup `Year`, and admin `ApplyYear` |
 | [Station data license](DATA-LICENSE.md) | Census / FCC sources, generator script, and public-domain licensing |
 | [Third-party clients](THIRD-PARTY-CLIENTS.md) | HDHomeRun tuner emulation, Xtream Codes API, FieldStation42 export / sync, and Nostalgex filler endpoints |
+| [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md) | Best-effort Argosy / Thor Max handheld path, default HLS and `?profile=low-power`, API-based Nostalgex contract, and Commercial skip = None |
 | [Diagnostics and troubleshooting](DIAGNOSTICS-AND-TROUBLESHOOTING.md) | Opt-in redacted diagnostics, crash-report workflow, FFmpeg, GPU fallback, Emby 4.9 / 4.10 Linux HLS, and reverse proxies |
 | [Emby library jobs](EMBY-LIBRARY-JOBS.md) | Optional Library Optimizer and baked-in bars jobs (Emby only) |
 | [CRT hardware guides](CRT-HARDWARE-GUIDES.md) | Which stream profile to use on a real CRT, shared settings, and a troubleshooting checklist |
@@ -22,6 +23,8 @@ Start with [Getting started](GETTING-STARTED.md). The top-level [README](../READ
 | [Jellyfin v2.0](JELLYFIN-V2.md) | Jellyfin 12 host, Media Segments, repository install, and `ApiKey` authentication |
 | [Emby Plugin Catalog](EMBY-CATALOG.md) | Catalog submission data sheet and self-hosted Emby installs |
 | [Next roadmap](ROADMAP-NEXT.md) | Design specification for the remaining roadmap candidates |
+
+Keep Jellyfin **Commercial skip = None** on libraries this plugin scans. The 180 s Commercial spans still hold show footage. Client setup: [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md).
 
 ## Hosts and versions
 

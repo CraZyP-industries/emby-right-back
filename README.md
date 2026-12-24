@@ -1,6 +1,6 @@
 # We'll Be Right Back
 
-**We'll Be Right Back** is a pure managed C# plugin for Emby and Jellyfin (MIT license). It finds natural commercial-break points in classic TV episodes and movies and saves them as chapter marks in the server database. It never writes into media files during a break scan. It also serves channel- and decade-aware filler breaks, and connects the library with [FieldStation42](https://github.com/shane-mason/FieldStation42) (CRT / analog broadcast), Nostalgex (HDTV), and direct playback.
+**We'll Be Right Back** is a pure managed C# plugin for Emby and Jellyfin (MIT license). It finds natural commercial-break points in classic TV episodes and movies and saves them as chapter marks in the server database. It never writes into media files during a break scan. It also serves channel- and decade-aware filler breaks, and connects the library with [FieldStation42](https://github.com/shane-mason/FieldStation42) (CRT / analog broadcast), Nostalgex (HDTV), and direct playback. Jellyfin Commercial skip stays **None** on libraries this plugin scans, so 180 s Media Segment spans never skip show footage. Argosy on AYN Thor Max is a best-effort handheld path behind Jellyfin Android TV and the stock Jellyfin app. Details: [docs/ARGOSY-AND-NOSTALGEX.md](docs/ARGOSY-AND-NOSTALGEX.md).
 
 Emby plugin **1.13.0**. Jellyfin plugin **2.0.0**. Source: [CraZyP-industries/emby-right-back](https://github.com/CraZyP-industries/emby-right-back).
 
@@ -12,6 +12,7 @@ Emby plugin **1.13.0**. Jellyfin plugin **2.0.0**. Source: [CraZyP-industries/em
 | [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) | Install on Emby 4.8–4.10 and Jellyfin 12, first settings, Filler library, overnight scan, uniform 5-minute chapters, no-upscale encoding |
 | [docs/LIVE-TV-AND-CHANNELS.md](docs/LIVE-TV-AND-CHANNELS.md) | Virtual channels, ZIP / DMA lineups, decade and holiday channels, Local Weather, TV Guide, M3U groups, XMLTV genres, HLS vs MPEG-TS, `?profile=low-power` / `?profile=crt` / `?profile=hd-crt`, timeshift, GPU overlays |
 | [docs/THIRD-PARTY-CLIENTS.md](docs/THIRD-PARTY-CLIENTS.md) | HDHomeRun tuner emulation, Xtream Codes API, FieldStation42, Nostalgex |
+| [docs/ARGOSY-AND-NOSTALGEX.md](docs/ARGOSY-AND-NOSTALGEX.md) | Argosy / AYN Thor Max best-effort handheld path, Nostalgex API contract, Commercial skip = None |
 | [docs/DIAGNOSTICS-AND-TROUBLESHOOTING.md](docs/DIAGNOSTICS-AND-TROUBLESHOOTING.md) | Opt-in redacted diagnostics, FFmpeg, GPU fallback, Emby 4.9 / 4.10 Linux, reverse proxies |
 | [docs/EMBY-LIBRARY-JOBS.md](docs/EMBY-LIBRARY-JOBS.md) | Optional Emby Library Optimizer and baked-in bars jobs |
 | [docs/CRT-HARDWARE-GUIDES.md](docs/CRT-HARDWARE-GUIDES.md) | CRT profile choice, shared settings, troubleshooting checklist |

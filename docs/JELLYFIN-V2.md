@@ -1,6 +1,6 @@
 # Jellyfin v2.0 host
 
-Back to the [documentation hub](README.md).
+Back to the [documentation hub](README.md). Handheld and Nostalgex clients: [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md).
 
 We'll Be Right Back 2.0 is a Jellyfin plugin for **Jellyfin 12.x**. It runs on **.NET 10** and uses the shared `RightBack.Core` library for channel scheduling, break scanning, filler selection, local lineups, logo generation, and the M3U and XMLTV builders.
 
@@ -9,7 +9,7 @@ The Emby plugin is unchanged. Emby keeps plugin id `b7d484d4-4e2a-45b2-af81-be83
 ## What this host includes
 
 - Overnight break scanner and chapter marks stored in Jellyfin's database. Media files are not modified.
-- **Media Segments.** Saved `WBRB Break` chapters are published as `Commercial` segments. A break mark is a point in the file. The segment runs for the configured break length, and stops at the next break or the end of the item. The source file has no commercial footage; the segment marks where Live TV inserts filler. The provider reads chapters that are already saved. It does not run ffmpeg during a library scan.
+- **Media Segments.** Saved `WBRB Break` chapters are published as `Commercial` segments. A break mark is a point in the file. The segment runs for the configured break length, and stops at the next break or the end of the item. The source file still holds show footage for that span; the segment marks where Live TV inserts filler. The provider reads chapters that are already saved. It does not run ffmpeg during a library scan. Keep Jellyfin **Commercial skip = None** so a 180 s span never skips program content. Treat the chapters as bookmarks during library play. Client notes: [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md).
 - Virtual Live TV: M3U playlist, XMLTV guide, MPEG-TS stream, and HLS.
 - `GET /RightBack/Capabilities`, `GET /RightBack/Lineup` (optional `Year`), `POST /RightBack/Lineup/ApplyYear`, `GET /RightBack/Logos/{key}`, `GET /Filler/Break`, `GET /Filler/Clips`, `GET /RightBack/Client/Lineup`, and `GET /RightBack/Client/TopShelf`.
 - Settings page, overnight filler checks (Periscope card tags, show-promo tags, loudness measurement), and the stream health check.
@@ -55,6 +55,7 @@ Copy `RightBack.Jellyfin.dll` and `RightBack.Core.dll` into a folder under the J
 2. In **Dashboard → Live TV**, add an M3U tuner with the playlist URL `/RightBack/LiveTv/channels.m3u`. Add `?ApiKey=` plus an API key if the tuner cannot send an authorization header.
 3. Add an XMLTV guide provider with `/RightBack/LiveTv/guide.xmltv`.
 4. Enable the **We'll Be Right Back** Media Segment provider for the libraries you scan, under the library's segment provider settings, if Jellyfin does not enable new providers automatically.
+5. Keep Commercial skip = **None** for those libraries. The Commercial spans mark Live TV break points. They still contain the show.
 
 ## Building and testing
 
