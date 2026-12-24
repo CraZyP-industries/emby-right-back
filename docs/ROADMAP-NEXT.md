@@ -599,3 +599,4 @@ Each implementation PR stays host-safe: Core tests first, then Emby, then Jellyf
 - 2026-12-24: Paul locked **no commercial skip**. Clients keep Commercial skip set to None. Skip-commercial stays out of WBRB docs and integrations.
 - 2026-12-24: Status updated against `main` `245b3146faf823e3fe4a3df66915e794c4d0c83f` (`v1.13.0` / `jellyfin-v2.0.0`). Phases 1–4 are shipped (`PR #55`, `PR #54`, `PR #56`, `PR #57`).
 - 2026-12-24: Follow-ups shipped for `v1.13.1` / `jellyfin-v2.0.1`: Jellyfin HLS timeshift (`PR #59`), historical call signs for the other 11 built-in markets (`PR #60`), and near-zero-length 1 ms Media Segment markers. Commercial skip stays **None**.
+- 2026-12-24: Patch `v1.13.2` / `jellyfin-v2.0.2`: setup wizard holiday channel selection (`PR #63`), optional `minimumItemCount` / `minimumRuntimeMinutes` media-threshold auto-hide (`PR #63`), and wizard checkboxes that stay unchecked below threshold (`PR #64`). Commercial skip stays **None**.

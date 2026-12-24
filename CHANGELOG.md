@@ -3,13 +3,29 @@
 ## Unreleased
 
 ### Added
-- **Setup wizard holiday channel selection.** Christian and American holidays start checked; Jewish, cultural, and other groups start unchecked. The wizard shows matching item count and runtime against 8 items / 240 minutes and greys out thin holidays as `Needs more media`. Existing classic holiday override presets and names are unchanged.
-- **Optional per-channel media-threshold auto-hide.** `minimumItemCount` and `minimumRuntimeMinutes` default to null. When set, a channel below either threshold is hidden from the M3U, XMLTV, Client/Lineup, schedules, and streams until a later library/guide rebuild finds enough matching media. Manual `enabled: false` still wins.
 - **MIT-clean historical call-sign station DB.** `RightBack.Core` loads an embedded public-record catalog for the 12 built-in markets, including authored New York history (WABD → WNEW-TV → WNYW, WOR-TV → WWOR, WPIX affiliation spans). `GET /RightBack/Lineup` accepts optional `Year`. Omitting `Year` keeps present-day call signs. `POST /RightBack/Lineup/ApplyYear` (admin, dry run by default) renames decade or era local channels only when an admin applies a year.
 - **Bundled public-domain ZIP-to-market map.** Generated from the US Census 2020 ZCTA-to-county file and a project-authored county map. `ZipDmaTablePath` remains an admin override. Sources, the generator (`tools/generate-zip-market-map.py`), and licensing are in `docs/DATA-LICENSE.md`.
 - Client policy docs for Argosy / AYN Thor Max and Nostalgex: [docs/ARGOSY-AND-NOSTALGEX.md](docs/ARGOSY-AND-NOSTALGEX.md). Argosy on Thor Max is a best-effort handheld path behind Jellyfin Android TV and the stock Jellyfin app. Handheld Live TV starts with default HLS; `?profile=low-power` is documented when the default stream is too heavy. Nostalgex integration stays API-based in this repository, with stable JSON examples under `docs/examples/`.
 - Locked **no commercial skip** rule in the user-facing docs: keep Jellyfin **Commercial skip = None**. Commercial breaks are never skippable.
 - **Opt-in on-demand live-style broadcast playback.** `EnableOnDemandBroadcast` (default `false`) plays one movie or episode as a finite live stream with era-matched filler at `WBRB Break` marks. Unscanned episodes get mid-roll fallback. Closing bumper is off by default. MPEG-TS, native HLS, and a one-item M3U are available to any logged-in user or API key. Sessions count toward `LiveTvMaxConcurrentStreams`. Pause is allowed. Commercial skip stays None.
+
+## 1.13.2
+
+### Added
+- **Setup wizard holiday channel selection** ([PR #63](https://github.com/CraZyP-industries/emby-right-back/pull/63)). Christian and American holidays start checked; Jewish, cultural, and other groups start unchecked. The wizard shows matching item count and runtime against 8 items / 240 minutes and greys out thin holidays as `Needs more media`. Existing classic holiday override presets and names are unchanged.
+- **Optional per-channel media-threshold auto-hide** ([PR #63](https://github.com/CraZyP-industries/emby-right-back/pull/63)). `minimumItemCount` and `minimumRuntimeMinutes` default to null. When set, a channel below either threshold is hidden from the M3U, XMLTV, Client/Lineup, schedules, and streams until a later library/guide rebuild finds enough matching media. Manual `enabled: false` still wins.
+
+### Changed
+- **Wizard holiday checkboxes stay unchecked below the media threshold** ([PR #64](https://github.com/CraZyP-industries/emby-right-back/pull/64)). Below-threshold holidays stay `defaultSelected` in the catalog, but the wizard leaves those boxes unchecked (`cb.checked = selected && meets`) and `collectSelectedHolidayIds` skips disabled checkboxes. Step 4 of 5 copy is clearer on both hosts.
+
+## Jellyfin host 2.0.2
+
+### Added
+- **Setup wizard holiday channel selection** ([PR #63](https://github.com/CraZyP-industries/emby-right-back/pull/63)). Same Core catalog and wizard defaults as Emby 1.13.2. Christian and American holidays start checked; other groups start unchecked.
+- **Optional per-channel media-threshold auto-hide** ([PR #63](https://github.com/CraZyP-industries/emby-right-back/pull/63)). `minimumItemCount` and `minimumRuntimeMinutes` default to null. Manual `enabled: false` still wins.
+
+### Changed
+- **Wizard holiday checkboxes stay unchecked below the media threshold** ([PR #64](https://github.com/CraZyP-industries/emby-right-back/pull/64)). Apply skips disabled holiday checkboxes. Commercial skip stays **None**.
 
 ## 1.13.1
 
