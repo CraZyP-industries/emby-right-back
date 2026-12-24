@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
@@ -94,6 +95,28 @@ namespace RightBack.Emby.LiveTv
         public LineupSchedules NowSchedules(out ClientCacheStatus status)
         {
             return GuideCache.HasValue ? GuideCache.Get(BuildGuideWindow, out status) : NowCache.Get(() => BuildSchedules(NowHours + WindowMargin), out status);
+        }
+
+        /// <summary>
+        /// Like <see cref="NowSchedules"/>, but gives up after <paramref name="wait"/> and returns null. The build goes on in the background,
+        /// so a later call finds it done.
+        /// </summary>
+        public LineupSchedules TryNowSchedules(TimeSpan wait)
+        {
+            ClientCacheStatus status;
+            if (GuideCache.HasValue || NowCache.HasValue)
+            {
+                return NowSchedules(out status);
+            }
+            var build = Task.Run(() => NowSchedules(out _));
+            try
+            {
+                return build.Wait(wait) ? build.Result : null;
+            }
+            catch (AggregateException)
+            {
+                return null;
+            }
         }
 
         /// <summary>Builds the guide schedules again from the library as it is now, and keeps them for the next guide request.</summary>

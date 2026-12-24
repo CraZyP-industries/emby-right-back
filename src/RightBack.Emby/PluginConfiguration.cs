@@ -220,6 +220,12 @@ namespace RightBack.Emby
         }
 
         /// <summary>
+        /// Answers as an HDHomeRun network tuner, so Plex, Channels DVR and Jellyfin can add these channels. Those clients cannot log in, so
+        /// while this is on, anyone on the local network can list and watch the channels. Default false (opt-in).
+        /// </summary>
+        public bool EnableHdHomeRunEmulation { get; set; } = false;
+
+        /// <summary>
         /// Opt-in rolling timeshift / live rewind on native HLS channels. Off by default.
         /// When on, older .ts segments are kept up to the window and disk cap so a viewer can pause and rewind.
         /// </summary>

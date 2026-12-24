@@ -122,6 +122,22 @@ Three scheduled tasks for the Filler library. All are off by default. The settin
   3. Refresh the guide, then open Live TV in the Emby app. After that the plugin keeps the listings current (see below).
 - CLI: `livetv-channels`, `livetv-m3u`, `livetv-guide`.
 
+#### HDHomeRun tuner (optional)
+
+`EnableHdHomeRunEmulation` is off by default. Turn on **Share these channels as an HDHomeRun tuner** on the plugin settings page. Plex, Channels DVR and Jellyfin can then add this Emby server as a network tuner. They cannot send an Emby login, so while the setting is on, clients on the local network can list and watch the virtual channels without an API key. The existing Live TV addresses stay behind a login. Turning the setting off, or turning virtual Live TV off, makes every tuner address return 404.
+
+- Answers, with no API key: `GET /discover.json`, `GET /lineup_status.json`, `GET /lineup.json`, `GET /device.xml`, and `POST /lineup.post`. The same files are also served under `/RightBack/hdhr/` and under `/emby`. Emby removes a `.json` or `.xml` ending before it matches a route, so the plugin registers the names without that ending. `/discover.json` still works.
+- `lineup.json` stream addresses are `{base}/auto/v{channel}` and never include an API key. `{base}` is the folder the client asked for, including `/emby` or `/RightBack/hdhr`, and it follows `X-Forwarded-Proto` and `X-Forwarded-Host`.
+- Only the virtual channels are listed, including the TV Guide and Weather channels when those are on. FAST and IPTV proxy channels are left out, because they are not MPEG-TS from this server. A channel is marked HD when most of its next programs with a known picture size are at least 1280 wide or 720 high.
+- `TunerCount` is `LiveTvMaxConcurrentStreams`. The model is `HDHR5-4US`. A scan request is answered immediately; the lineup is already complete.
+- The tuner answers only the local network. A request is refused with 403 when the connection, or any address in `X-Forwarded-For` or `X-Real-IP`, is outside Emby's local networks. Emby trusts the first `X-Forwarded-For` address, so the plugin checks the real connection as well. Add another network, such as a Docker bridge or Tailscale `100.64.0.0/10`, under Emby Dashboard > Network > LAN Networks.
+- A reverse proxy must forward the client address in `X-Forwarded-For` or `X-Real-IP`. A proxy that connects from the local network and sends neither header hides the original client, and the tuner then treats that request as local. Do not publish the tuner through a proxy that does not forward the client address.
+- There is no SSDP or UDP discovery. Enter the address yourself. The settings page shows the exact values:
+  1. Plex and Channels DVR: `host:port`, for example `192.168.1.10:8096`. If that root address is already taken, use `http://host:port/RightBack/hdhr`.
+  2. Jellyfin: `http://host:port`, or `http://host:port/RightBack/hdhr`.
+  3. Plex also needs a guide. Add an XMLTV provider with `http://host:port/RightBack/LiveTv/guide.xmltv?api_key=<your Emby API key>`. The guide address still needs the key.
+- When every stream slot is busy, the channel request returns 503 and `X-HDHomeRun-Error: 805 All Tuners In Use`. An unknown channel returns 404 and `801 Unknown Channel`.
+
 #### Categories and genres in IPTV apps
 
 Apps such as TiviMate, UHF, Channels DVR, Jellyfin and Plex can sort channels by the playlist's `group-title` and programs by the guide's `<category>`.
