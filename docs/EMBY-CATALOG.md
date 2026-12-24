@@ -37,6 +37,7 @@ Based on Emby's developer guide (<https://dev.emby.media/doc/plugins/dev/Getting
 ### Before you submit
 
 - **Development policy.** Emby's policy forbids scraping sites that have not agreed to it and breaking a data source's terms (<https://dev.emby.media/doc/plugins/dev/Development-Policy.html>). We'll Be Right Back does not scrape. Review the optional FAST / IPTV source list and any logos you bundle against the policy first.
+- **Optional FAST / IPTV catalog.** The 12 built-in FAST/IPTV catalog entries are optional and off by default (`EnabledCatalogSourceIds` is empty). They point to third-party community playlists. You can ignore them, or supply your own URLs with `M3uProxySourcesJson`.
 - **Safe defaults.** `DryRunPreviewOnly` is on by default, so a fresh install never writes chapter marks until the user turns it off. Consider turning `EnableDebugEndpoints` off by default for the public build.
 - **Keep the id.** Never change the plugin GUID or the `RightBack.Emby.dll` file name.
 

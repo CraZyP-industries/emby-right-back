@@ -171,7 +171,7 @@ Standby players should send `rbviewer` (1–128 characters, no spaces) and `rbro
 
 ## FAST / IPTV catalog and stream health
 
-A curated catalog of free legal US FAST / IPTV sources (`pluto`, `plex`, `xumo`, `tubi`, `tcl`, `localnow`, `pbs`, `lg`, `vizio`, `stirr`, `firetv`, `airy`) is disabled on a fresh install. Enable sources with `EnabledCatalogSourceIds`. Custom `M3uProxySourcesJson` entries win for the same id.
+The 12 built-in FAST/IPTV catalog entries (`pluto`, `plex`, `xumo`, `tubi`, `tcl`, `localnow`, `pbs`, `lg`, `vizio`, `stirr`, `firetv`, `airy`) are optional and off by default (`EnabledCatalogSourceIds` is empty on a fresh install). They point to third-party community playlists. You can ignore them, or supply your own URLs with `M3uProxySourcesJson`. Enable catalog sources with `EnabledCatalogSourceIds`. Custom `M3uProxySourcesJson` entries win for the same id.
 
 - `GET /RightBack/LiveTv/Proxy/Catalog` — catalog with enabled / override status
 - `GET /RightBack/LiveTv/Proxy/Sources` — effective proxy sources
