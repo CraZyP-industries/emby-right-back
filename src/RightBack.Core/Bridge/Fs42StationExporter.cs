@@ -800,6 +800,11 @@ namespace RightBack.Core.Bridge
                 sb.Append(((int)value).ToString(CultureInfo.InvariantCulture));
                 return;
             }
+            if (value is long)
+            {
+                sb.Append(((long)value).ToString(CultureInfo.InvariantCulture));
+                return;
+            }
             if (value is double)
             {
                 var d = (double)value;

@@ -20,6 +20,9 @@ namespace RightBack.Core.Models
         public bool FillerFormatConvert { get; set; } = true;
 
         public bool DebugEndpointsEnabled { get; set; }
+
+        /// <summary>True when the optional Xtream Codes API is turned on and ready. The username and password are never reported.</summary>
+        public bool XtreamApi { get; set; }
     }
 
     /// <summary>Endpoint paths reported by GET /RightBack/Capabilities. Paths only, never server file paths.</summary>
@@ -38,6 +41,12 @@ namespace RightBack.Core.Models
         public string FillerAudit { get; set; } = "/RightBack/Filler/Audit";
 
         public string FillerConvert { get; set; } = "/RightBack/Filler/Convert";
+
+        public string XtreamPlayerApi { get; set; } = "/RightBack/xtream/player_api.php";
+
+        public string XtreamPlaylist { get; set; } = "/RightBack/xtream/get.php";
+
+        public string XtreamGuide { get; set; } = "/RightBack/xtream/xmltv.php";
     }
 
     /// <summary>
@@ -75,13 +84,13 @@ namespace RightBack.Core.Models
 
         public const string DefaultChapterPrefix = "WBRB Break";
 
-        public static CapabilitiesInfo Build(string pluginVersion, bool debugEndpointsEnabled, int fillerClipCount, string chapterPrefix = null)
+        public static CapabilitiesInfo Build(string pluginVersion, bool debugEndpointsEnabled, int fillerClipCount, string chapterPrefix = null, bool xtreamApiEnabled = false)
         {
             return new CapabilitiesInfo
             {
                 PluginVersion = string.IsNullOrWhiteSpace(pluginVersion) ? "0.0.0.0" : pluginVersion.Trim(),
                 ChapterPrefix = string.IsNullOrWhiteSpace(chapterPrefix) ? DefaultChapterPrefix : chapterPrefix.Trim(),
-                Features = new CapabilitiesFeatures { DebugEndpointsEnabled = debugEndpointsEnabled },
+                Features = new CapabilitiesFeatures { DebugEndpointsEnabled = debugEndpointsEnabled, XtreamApi = xtreamApiEnabled },
                 Endpoints = new CapabilitiesEndpoints(),
                 FillerClipCount = Math.Max(0, fillerClipCount)
             };

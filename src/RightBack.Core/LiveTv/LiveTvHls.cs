@@ -156,6 +156,25 @@ namespace RightBack.Core.LiveTv
             return string.Join("\n", lines);
         }
 
+        /// <summary>Puts a relative folder ("123/") in front of every segment line, for a playlist that is served from another address than its segments.</summary>
+        public static string PrefixSegmentLines(string playlist, string folder)
+        {
+            if (string.IsNullOrEmpty(playlist) || string.IsNullOrEmpty(folder))
+            {
+                return playlist;
+            }
+            var lines = playlist.Replace("\r\n", "\n").Split('\n');
+            for (int i = 0; i < lines.Length; i++)
+            {
+                var trimmed = lines[i].Trim();
+                if (trimmed.Length > 0 && trimmed[0] != '#')
+                {
+                    lines[i] = folder + trimmed;
+                }
+            }
+            return string.Join("\n", lines);
+        }
+
         /// <summary>
         /// Adds ?api_key=... to every segment line of a media playlist so players that cannot send headers
         /// (tvOS AVPlayer) can still fetch the segments. Returns the playlist unchanged when apiKey is blank.
