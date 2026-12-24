@@ -502,21 +502,29 @@ namespace RightBack.Emby.Api
 
         public object Get(GetRightBackCombinedM3u request)
         {
-            var config = Config;
-            Dictionary<string, XmltvChannelNowNext> virtualNowNext;
-            List<M3uProxySource> includedSources;
-            var lineup = BuildCombinedLineup(
-                config,
-                request.Sources,
-                request.Dedupe,
-                request.HideOffline,
-                request.MaxChannels,
-                out virtualNowNext,
-                out includedSources);
+            try
+            {
+                var config = Config;
+                Dictionary<string, XmltvChannelNowNext> virtualNowNext;
+                List<M3uProxySource> includedSources;
+                var lineup = BuildCombinedLineup(
+                    config,
+                    request.Sources,
+                    request.Dedupe,
+                    request.HideOffline,
+                    request.MaxChannels,
+                    out virtualNowNext,
+                    out includedSources);
 
-            string m3u = CombinedLineupBuilder.BuildM3u(lineup.Channels);
-            m3u = ChannelLogoUrlAuth.AppendApiKeyToPluginLogoUrls(m3u, IncomingApiKey(), BaseUrl());
-            return new StreamingHttpResult(m3u, "audio/x-mpegurl; charset=utf-8");
+                string m3u = CombinedLineupBuilder.BuildM3u(lineup.Channels);
+                m3u = ChannelLogoUrlAuth.AppendApiKeyToPluginLogoUrls(m3u, IncomingApiKey(), BaseUrl());
+                return new StreamingHttpResult(m3u, "audio/x-mpegurl; charset=utf-8");
+            }
+            catch (Exception ex)
+            {
+                DiagnosticsHost.Record("guide-m3u", ex, "/RightBack/LiveTv/Combined/channels.m3u");
+                throw;
+            }
         }
 
         public object Get(GetRightBackCombinedGuide request)
@@ -552,6 +560,7 @@ namespace RightBack.Emby.Api
                 }
                 catch (Exception ex)
                 {
+                    DiagnosticsHost.Record("guide-m3u", ex, "/RightBack/LiveTv/Combined/guide.xmltv");
                     Plugin.Instance?.DebugLog.Warn("combined-xmltv", "WBRB guide build failed: " + ex.Message);
                 }
             }

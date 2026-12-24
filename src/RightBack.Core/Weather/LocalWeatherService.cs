@@ -443,6 +443,7 @@ namespace RightBack.Core.Weather
             }
             catch (Exception ex)
             {
+                RightBack.Core.Diagnostics.DiagnosticsCollector.TryRecord("weather", ex, "/RightBack/Weather/Current");
                 return FallbackOrOffline(normZip, loc, "NOAA/NWS weather unavailable (" + ex.Message + ").", now, ttlMinutes);
             }
         }

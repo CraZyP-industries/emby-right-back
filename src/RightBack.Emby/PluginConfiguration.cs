@@ -76,6 +76,24 @@ namespace RightBack.Emby
         /// <summary>Enables the admin-only /RightBack/Debug/* endpoints. Default false (opt-in for remote troubleshooting).</summary>
         public bool EnableDebugEndpoints { get; set; } = false;
 
+        /// <summary>
+        /// Opt-in local debug diagnostics and crash reports. Default false. When false, crash capture is off
+        /// and /RightBack/Diagnostics/Preview, Download and Clear return HTTP 403. Nothing is ever sent automatically.
+        /// </summary>
+        public bool EnableDiagnosticsReporting { get; set; } = false;
+
+        private int _diagnosticsMaxCrashEntries = RightBack.Core.Diagnostics.DiagnosticsGate.DefaultMaxCrashEntries;
+
+        /// <summary>How many recent plugin exceptions to keep in the in-memory ring buffer. Default 25, clamped to 5–100.</summary>
+        public int DiagnosticsMaxCrashEntries
+        {
+            get { return _diagnosticsMaxCrashEntries; }
+            set { _diagnosticsMaxCrashEntries = RightBack.Core.Diagnostics.DiagnosticsGate.ClampMaxCrashEntries(value); }
+        }
+
+        /// <summary>When true, the diagnostics bundle may include the configured ZIP / region. Default false.</summary>
+        public bool DiagnosticsIncludeZipRegion { get; set; } = false;
+
         // ---- Filler ----
 
         /// <summary>Name of the Emby library that holds filler clips.</summary>

@@ -383,6 +383,17 @@ EMBY_API_KEY=... scripts/live-emby-smoke.py --base-url http://192.168.1.244:9096
 
   Options: `--base-url`, `--channel`, `--expect-version`, `--skip-crt`, `--json`, `--require-selftest`. It checks the plugin, HardwareAccel, Channels, Holidays, Client Lineup and TopShelf, the FieldStation42 export, the M3U and XMLTV feeds, a live HLS tune (segments, UTC timestamps, MPEG-TS sync bytes) and the CRT stream, then runs the server self test. It prints a pass / warn / fail table and exits 1 if any check failed. The two stream checks each take one stream slot for a few seconds. The key is only sent in the `X-Emby-Token` header and is never printed.
 
+### Debug diagnostics and crash reports (opt-in)
+
+- Off by default (`EnableDiagnosticsReporting = false`). The plugin never phones home and never sends a diagnostics report on its own.
+- When an administrator turns reporting on, recent plugin exceptions are kept in a bounded in-memory ring (`DiagnosticsMaxCrashEntries`, default 25, clamped 5–100). Turning the setting off clears the buffer.
+- Administrators can preview or download a redacted JSON bundle and open a pre-filled GitHub issue. Sharing is always a manual step after preview:
+  - `GET /RightBack/Diagnostics/Preview`
+  - `GET /RightBack/Diagnostics/Download` (`wbrb-diagnostics-YYYYMMDD-HHMMSS.json`)
+  - `POST /RightBack/Diagnostics/Clear`
+- Those endpoints are admin-only and return HTTP 403 while reporting is off.
+- Redaction scrubs API keys, tokens, passwords, hashes, local file paths, IP addresses, emails, media titles, and external IPTV/M3U URLs. The ZIP / region is omitted unless `DiagnosticsIncludeZipRegion` is on. The bundle includes plugin/host versions, a settings summary of booleans/enums/counts, health counters, and the redacted crash list. FFmpeg is reported as available plus a version string, never a local path.
+
 ## Hardware & GPU Baseline
 
 We'll Be Right Back encodes every live channel stream itself, so the hardware you pick mainly affects how many channels can play at the same time.
@@ -418,7 +429,7 @@ dotnet build -c Release
 dotnet test
 ```
 
-The test suite has 1385 xUnit tests in `tests/RightBack.Core.Tests`.
+The test suite has 1624 xUnit tests in `tests/RightBack.Core.Tests`.
 
 ## Roadmap
 

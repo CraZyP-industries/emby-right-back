@@ -278,6 +278,7 @@ namespace RightBack.Emby.LiveTv
             }
             catch (Exception ex)
             {
+                DiagnosticsHost.Record("livetv", ex, "/RightBack/LiveTv/stream/{channelId}");
                 _log?.Warn("livetv", "Could not start ffmpeg: " + ex.Message);
                 _process = null;
                 _stdout = null;

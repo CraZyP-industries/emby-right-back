@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Opt-in debug diagnostics and crash reports.** `EnableDiagnosticsReporting` (default `false`) keeps a local, bounded ring of recent plugin exceptions. Administrators can preview or download a redacted JSON bundle (`GET /RightBack/Diagnostics/Preview`, `GET /RightBack/Diagnostics/Download`) and open a pre-filled GitHub issue. `POST /RightBack/Diagnostics/Clear` empties the buffer. The endpoints return HTTP 403 while reporting is off. Nothing is sent automatically. Redaction scrubs secrets, local paths, IPs, emails, titles and IPTV/M3U URLs; ZIP / region is included only when `DiagnosticsIncludeZipRegion` is on.
+
 ## 1.12.0
 
 ### Added

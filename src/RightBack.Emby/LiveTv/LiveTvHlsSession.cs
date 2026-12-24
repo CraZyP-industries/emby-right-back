@@ -145,6 +145,7 @@ namespace RightBack.Emby.LiveTv
             }
             catch (Exception ex)
             {
+                DiagnosticsHost.Record("livetv-hls", ex, "/RightBack/LiveTv/hls/{channelId}/live.m3u8");
                 if (!_disposed)
                 {
                     _log?.Warn("livetv-hls", "HLS feed for " + ChannelId + " stopped: " + ex.Message);

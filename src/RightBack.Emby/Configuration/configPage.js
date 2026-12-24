@@ -1041,6 +1041,97 @@ define(['loading'], function (loading) {
         });
     }
 
+    function diagnosticsDisabledMessage() {
+        return 'Turn on Enable debug diagnostics and crash reports, then Save, before previewing or downloading.';
+    }
+
+    function previewDiagnostics(page) {
+        var status = page.querySelector('#diagnosticsStatus');
+        var box = page.querySelector('#txtDiagnosticsPreview');
+        if (!ApiClient.getJSON || !ApiClient.getUrl) {
+            status.textContent = 'Emby API client is not available.';
+            return;
+        }
+        loading.show();
+        ApiClient.getJSON(ApiClient.getUrl('RightBack/Diagnostics/Preview')).then(function (resp) {
+            loading.hide();
+            box.value = JSON.stringify(resp, null, 2);
+            page.rightBackDiagnosticsIssueUrl = (resp && (resp.githubIssueUrl || resp.GithubIssueUrl)) || '';
+            status.textContent = 'Preview ready. Review the redacted JSON before downloading or opening a GitHub issue. Nothing was sent.';
+        }).catch(function () {
+            loading.hide();
+            status.textContent = diagnosticsDisabledMessage();
+        });
+    }
+
+    function downloadDiagnostics(page) {
+        var status = page.querySelector('#diagnosticsStatus');
+        if (!ApiClient.getUrl) {
+            status.textContent = 'Emby API client is not available.';
+            return;
+        }
+        var url = ApiClient.getUrl('RightBack/Diagnostics/Download');
+        var link = document.createElement('a');
+        link.href = url;
+        link.download = 'wbrb-diagnostics.json';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        status.textContent = 'Download started. The file is the same redacted JSON as Preview. Nothing was sent to GitHub.';
+    }
+
+    function openDiagnosticsGitHub(page) {
+        var status = page.querySelector('#diagnosticsStatus');
+        var box = page.querySelector('#txtDiagnosticsPreview');
+        function openUrl(url) {
+            if (!url) {
+                status.textContent = 'Preview the redacted report first, then open the GitHub bug report.';
+                return;
+            }
+            window.open(url, '_blank', 'noopener');
+            status.textContent = 'Opened a pre-filled GitHub issue. Attach the downloaded JSON bundle. Nothing was submitted automatically.';
+        }
+        if (page.rightBackDiagnosticsIssueUrl) {
+            openUrl(page.rightBackDiagnosticsIssueUrl);
+            return;
+        }
+        if (!ApiClient.getJSON || !ApiClient.getUrl) {
+            status.textContent = 'Emby API client is not available.';
+            return;
+        }
+        loading.show();
+        ApiClient.getJSON(ApiClient.getUrl('RightBack/Diagnostics/Preview')).then(function (resp) {
+            loading.hide();
+            box.value = JSON.stringify(resp, null, 2);
+            page.rightBackDiagnosticsIssueUrl = (resp && (resp.githubIssueUrl || resp.GithubIssueUrl)) || '';
+            openUrl(page.rightBackDiagnosticsIssueUrl);
+        }).catch(function () {
+            loading.hide();
+            status.textContent = diagnosticsDisabledMessage();
+        });
+    }
+
+    function clearDiagnostics(page) {
+        var status = page.querySelector('#diagnosticsStatus');
+        if (!ApiClient.ajax || !ApiClient.getUrl) {
+            status.textContent = 'Emby API client is not available.';
+            return;
+        }
+        loading.show();
+        ApiClient.ajax({
+            type: 'POST',
+            url: ApiClient.getUrl('RightBack/Diagnostics/Clear')
+        }).then(function () {
+            loading.hide();
+            page.querySelector('#txtDiagnosticsPreview').value = '';
+            page.rightBackDiagnosticsIssueUrl = '';
+            status.textContent = 'Captured crashes cleared.';
+        }).catch(function () {
+            loading.hide();
+            status.textContent = diagnosticsDisabledMessage();
+        });
+    }
+
     function runBreakAudit(page) {
         var status = page.querySelector('#breakAuditStatus');
         var box = page.querySelector('#txtBreakAuditResult');
@@ -1112,6 +1203,9 @@ define(['loading'], function (loading) {
         page.querySelector('#txtFs42ApiKey').value = config.Fs42ApiKey || '';
         page.querySelector('#chkDryRunPreviewOnly').checked = !!config.DryRunPreviewOnly;
         page.querySelector('#chkEnableDebugEndpoints').checked = !!config.EnableDebugEndpoints;
+        page.querySelector('#chkEnableDiagnosticsReporting').checked = !!config.EnableDiagnosticsReporting;
+        page.querySelector('#chkDiagnosticsIncludeZipRegion').checked = !!config.DiagnosticsIncludeZipRegion;
+        page.querySelector('#txtDiagnosticsMaxCrashEntries').value = config.DiagnosticsMaxCrashEntries !== undefined ? config.DiagnosticsMaxCrashEntries : 25;
         page.querySelector('#txtFillerLibraryName').value = config.FillerLibraryName || '';
         page.querySelector('#txtSnapshotDirectory').value = config.SnapshotDirectory || '';
         page.querySelector('#txtCommercialCooldownMinutes').value = config.CommercialCooldownMinutes;
@@ -1335,6 +1429,18 @@ define(['loading'], function (loading) {
         view.querySelector('#btnBreakAuditRun').addEventListener('click', function () {
             runBreakAudit(view);
         });
+        view.querySelector('#btnDiagnosticsPreview').addEventListener('click', function () {
+            previewDiagnostics(view);
+        });
+        view.querySelector('#btnDiagnosticsDownload').addEventListener('click', function () {
+            downloadDiagnostics(view);
+        });
+        view.querySelector('#btnDiagnosticsGitHub').addEventListener('click', function () {
+            openDiagnosticsGitHub(view);
+        });
+        view.querySelector('#btnDiagnosticsClear').addEventListener('click', function () {
+            clearDiagnostics(view);
+        });
 
         view.querySelector('#btnDaypartApply').addEventListener('click', function () {
             syncDaypartEditor(view, false);
@@ -1369,6 +1475,9 @@ define(['loading'], function (loading) {
             ApiClient.getPluginConfiguration(pluginId).then(function (config) {
                 config.DryRunPreviewOnly = page.querySelector('#chkDryRunPreviewOnly').checked;
                 config.EnableDebugEndpoints = page.querySelector('#chkEnableDebugEndpoints').checked;
+                config.EnableDiagnosticsReporting = page.querySelector('#chkEnableDiagnosticsReporting').checked;
+                config.DiagnosticsIncludeZipRegion = page.querySelector('#chkDiagnosticsIncludeZipRegion').checked;
+                config.DiagnosticsMaxCrashEntries = Math.max(5, Math.min(100, Math.round(num(page, '#txtDiagnosticsMaxCrashEntries', 25))));
                 config.FillerLibraryName = page.querySelector('#txtFillerLibraryName').value;
                 config.SnapshotDirectory = page.querySelector('#txtSnapshotDirectory').value;
                 config.CommercialCooldownMinutes = Math.round(num(page, '#txtCommercialCooldownMinutes', config.CommercialCooldownMinutes));

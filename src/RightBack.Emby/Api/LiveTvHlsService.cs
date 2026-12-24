@@ -184,6 +184,7 @@ namespace RightBack.Emby.Api
             }
             catch (Exception ex)
             {
+                DiagnosticsHost.Record("livetv-hls", ex, "/RightBack/LiveTv/hls/{channelId}/live.m3u8");
                 log?.Error("livetv-hls", ex);
                 return Error("Could not start the HLS stream.", 500);
             }

@@ -128,6 +128,7 @@ namespace RightBack.Emby.LiveTv
                 }
                 catch (Exception ex)
                 {
+                    DiagnosticsHost.Record("guide-m3u", ex, "/RightBack/LiveTv/guide.xmltv");
                     Plugin.Instance?.DebugLog.Warn("livetv", "Schedule failed for " + c.Id + ": " + ex.Message);
                     schedules.Set(c.Id, new List<BroadcastProgram>(), 0);
                 }
