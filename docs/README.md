@@ -18,6 +18,7 @@ Start with [Getting started](GETTING-STARTED.md). The top-level [README](../READ
 | [HD CRT setup](HD-CRT-SETUP.md) | HD CRT over analog component with `?profile=hd-crt` |
 | [Jellyfin v2.0](JELLYFIN-V2.md) | Jellyfin 12 host, Media Segments, repository install, and `ApiKey` authentication |
 | [Emby Plugin Catalog](EMBY-CATALOG.md) | Catalog submission data sheet and self-hosted Emby installs |
+| [Next roadmap](ROADMAP-NEXT.md) | Design specification for the remaining roadmap candidates |
 
 ## Hosts and versions
 
