@@ -1191,6 +1191,7 @@ define(['loading'], function (loading) {
         page.querySelector('#txtFillerJobsStopHour').value = config.FillerJobsStopHour !== undefined ? config.FillerJobsStopHour : 7;
         page.querySelector('#txtFfprobePath').value = config.FfprobePath || '';
         page.querySelector('#chkEnableLiveTvChannels').checked = config.EnableLiveTvChannels !== false;
+        page.querySelector('#selLiveTvM3uStreamFormat').value = (config.LiveTvM3uStreamFormat || 'ts').toLowerCase() === 'hls' ? 'hls' : 'ts';
         page.querySelector('#chkLiveTvGuideAutoRefresh').checked = config.LiveTvGuideAutoRefresh !== false;
         page.querySelector('#txtLiveTvMaxConcurrentStreams').value = config.LiveTvMaxConcurrentStreams;
         page.querySelector('#txtLiveTvDefaultBreakSeconds').value = config.LiveTvDefaultBreakSeconds;
@@ -1444,6 +1445,7 @@ define(['loading'], function (loading) {
                 config.FillerJobsStopHour = Math.max(0, Math.min(23, Math.round(num(page, '#txtFillerJobsStopHour', 7))));
                 config.FfprobePath = page.querySelector('#txtFfprobePath').value;
                 config.EnableLiveTvChannels = page.querySelector('#chkEnableLiveTvChannels').checked;
+                config.LiveTvM3uStreamFormat = page.querySelector('#selLiveTvM3uStreamFormat').value === 'hls' ? 'hls' : 'ts';
                 config.LiveTvGuideAutoRefresh = page.querySelector('#chkLiveTvGuideAutoRefresh').checked;
                 config.LiveTvMaxConcurrentStreams = Math.max(1, Math.min(16, Math.round(num(page, '#txtLiveTvMaxConcurrentStreams', config.LiveTvMaxConcurrentStreams))));
                 config.LiveTvDefaultBreakSeconds = Math.max(15, Math.min(300, Math.round(num(page, '#txtLiveTvDefaultBreakSeconds', config.LiveTvDefaultBreakSeconds))));

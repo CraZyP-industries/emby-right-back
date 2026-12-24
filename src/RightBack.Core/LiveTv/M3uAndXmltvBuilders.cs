@@ -9,9 +9,18 @@ namespace RightBack.Core.LiveTv
     {
         /// <summary>
         /// Builds an #EXTM3U playlist. The token is added to stream URLs only when includeToken is true
-        /// and a token was supplied.
+        /// and a token was supplied. Stream URLs stay MPEG-TS unless <paramref name="format"/> is HLS.
         /// </summary>
         public static string Build(IEnumerable<VirtualChannelDefinition> channels, string baseUrl, string token = null, bool includeToken = false)
+        {
+            return Build(channels, baseUrl, token, includeToken, M3uStreamFormat.MpegTs, null);
+        }
+
+        /// <summary>
+        /// Builds an #EXTM3U playlist whose WBRB stream URLs use <paramref name="format"/>. Optional
+        /// <paramref name="profile"/> (crt, hd-crt) is copied onto every stream URL.
+        /// </summary>
+        public static string Build(IEnumerable<VirtualChannelDefinition> channels, string baseUrl, string token, bool includeToken, M3uStreamFormat format, string profile = null)
         {
             var sb = new StringBuilder();
             sb.Append("#EXTM3U\n");
@@ -32,11 +41,7 @@ namespace RightBack.Core.LiveTv
                         sb.Append(" tvg-logo=\"").Append(Attr(logo)).Append("\"");
                     }
                     sb.Append(" group-title=\"We'll Be Right Back\",").Append(Text(c.Name)).Append('\n');
-                    sb.Append(root).Append("/RightBack/LiveTv/stream/").Append(Uri.EscapeDataString(c.Id ?? string.Empty));
-                    if (includeToken && !string.IsNullOrEmpty(token))
-                    {
-                        sb.Append("?api_key=").Append(Uri.EscapeDataString(token));
-                    }
+                    sb.Append(M3uStreamFormats.BuildStreamUrl(root, c.Id, format, profile, token, includeToken));
                     sb.Append('\n');
                 }
             }
