@@ -41,9 +41,12 @@ jobs:
           # Jellyfin host and RightBack.Jellyfin.Tests target net10.0.
           # RightBack.Core.Tests targets net8.0 and needs the .NET 8 runtime.
           # Core and the Emby plugin target netstandard2.0 and build with the .NET 10 SDK.
+          # .NET 11 is installed so macOS tests can roll forward past a Process wait
+          # bug that treats a SIGSTOP'd child as a reason to stall the reaper.
           dotnet-version: |
             8.0.x
             10.0.x
+            11.0.x
 
       - name: Show SDK info
         run: |
@@ -95,7 +98,16 @@ jobs:
           fi
 
       - name: Test Release
-        run: dotnet test RightBack.sln -c Release --no-build --logger "console;verbosity=minimal"
+        run: |
+          set -euo pipefail
+          # On macOS, .NET 8 and .NET 10 can stall Process waits after SIGSTOP when
+          # another child exits. .NET 11 includes the waitid fix, so roll the test
+          # hosts forward there. The pause test still runs for real.
+          if [ "${RUNNER_OS}" = "macOS" ]; then
+            export DOTNET_ROLL_FORWARD=LatestMajor
+            dotnet --list-runtimes
+          fi
+          dotnet test RightBack.sln -c Release --no-build --logger "console;verbosity=minimal"
 
       - name: Verify RightBack.Core is host-free
         run: |
