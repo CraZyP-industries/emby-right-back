@@ -1,0 +1,484 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Threading;
+using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.MediaEncoding;
+using MediaBrowser.Controller.Chapters;
+using RightBack.Core.LiveTv;
+using RightBack.Jellyfin.Detection;
+using RightBack.Jellyfin.LiveTv;
+
+namespace RightBack.Jellyfin.Api
+{
+    [Route("/RightBack/LiveTv/Channels", "GET", Summary = "List virtual Live TV channels and what is on now")]
+    [Authenticated]
+    public class GetRightBackLiveTvChannels
+    {
+    }
+
+    [Route("/RightBack/LiveTv/HardwareAccel", "GET", Summary = "Hardware transcoding probe and active mode diagnostics")]
+    [Authenticated]
+    public class GetRightBackLiveTvHardwareAccel
+    {
+        /// <summary>Set true to bypass the 5-minute probe cache and re-check ffmpeg encoders and GPU devices.</summary>
+        public bool? Refresh { get; set; }
+    }
+
+    public sealed class HardwareAccelStatusDto
+    {
+        public string ConfiguredMode { get; set; }
+        public string EffectiveMode { get; set; }
+        public bool FellBackToSoftware { get; set; }
+        public string Reason { get; set; }
+        public string VaapiDevicePath { get; set; }
+        public bool HasVaapiDevice { get; set; }
+        public bool HasNvidiaDevice { get; set; }
+        public List<string> DetectedEncoders { get; set; } = new List<string>();
+        public string FfmpegPath { get; set; }
+        public DateTime ProbedAtUtc { get; set; }
+    }
+
+    [Route("/RightBack/LiveTv/channels.m3u", "GET", Summary = "M3U playlist of virtual Live TV channels")]
+    [Authenticated]
+    public class GetRightBackLiveTvM3u
+    {
+        /// <summary>Set true to add the caller's api_key to stream URLs (only when the tuner cannot send headers).</summary>
+        public bool? IncludeToken { get; set; }
+    }
+
+    [Route("/RightBack/LiveTv/guide.xml", "GET", Summary = "XMLTV guide for the next 48 hours")]
+    [Route("/RightBack/LiveTv/guide", "GET", Summary = "XMLTV guide for the next 48 hours")]
+    [Route("/RightBack/LiveTv/guide.xmltv", "GET", Summary = "XMLTV guide for the next 48 hours")]
+    [Authenticated]
+    public class GetRightBackLiveTvGuide
+    {
+    }
+
+    [Route("/RightBack/LiveTv/stream/{ChannelId}", "GET", Summary = "Live MPEG-TS stream of a virtual channel")]
+    [Authenticated]
+    public class GetRightBackLiveTvStream
+    {
+        public string ChannelId { get; set; }
+
+        /// <summary>Optional output profile. Blank or "default": normal stream. "crt": 720x480 NTSC 4:3 29.97 fps feed for a CRT / analog RF board (Raspberry Pi Zero 2 W). "hd-crt" (alias "crt-hd"): 16:9 HD CRT feed, size set by HdCrtResolutionMode (1080i, 720p or 480p).</summary>
+        [ApiMember(Name = "Profile", Description = "default, crt (720x480 NTSC 4:3, 29.97 fps, H.264 Main L3.1, AAC 48 kHz) or hd-crt (1080i / 720p / 480p 16:9, AAC 48 kHz 192 kbps)", DataType = "string", ParameterType = "query")]
+        public string Profile { get; set; }
+    }
+
+    public sealed class LiveTvNowPlaying
+    {
+        public string Title { get; set; }
+        public string SeriesName { get; set; }
+        public DateTime StartUtc { get; set; }
+        public DateTime EndUtc { get; set; }
+        public string CurrentSegmentKind { get; set; }
+
+        /// <summary>v1.5: "Marathon 2 of 3" while a marathon block is on, otherwise null.</summary>
+        public string MarathonLabel { get; set; }
+
+        /// <summary>v1.5: "Part 1 of 2" for linked multi-part episodes, otherwise null.</summary>
+        public string MultiPartLabel { get; set; }
+
+        /// <summary>v1.5: holiday / seasonal override that was on when this program was scheduled, or null.</summary>
+        public string ActiveHoliday { get; set; }
+
+        /// <summary>v1.5: seconds of filler added after the program to land the next one on the clock grid.</summary>
+        public double PadSeconds { get; set; }
+    }
+
+    public sealed class LiveTvChannelDto
+    {
+        public string Id { get; set; }
+        public string Number { get; set; }
+        public string Name { get; set; }
+        public string ContentType { get; set; }
+        public string StationAlias { get; set; }
+        public string Decade { get; set; }
+        public int BreakTargetSeconds { get; set; }
+        public string StreamPath { get; set; }
+        /// <summary>"local", "cable" or "custom".</summary>
+        public string Tier { get; set; }
+        /// <summary>Relative path of the CRT / analog NTSC stream (720x480, 4:3, 29.97 fps): the stream path plus ?profile=crt.</summary>
+        public string CrtStreamPath { get; set; }
+        /// <summary>Absolute URL of the CRT stream, without any api_key.</summary>
+        public string CrtStreamUrl { get; set; }
+        /// <summary>v1.7.0: relative path of the HD CRT stream (16:9, size from HdCrtResolutionMode): the stream path plus ?profile=hd-crt.</summary>
+        public string HdCrtStreamPath { get; set; }
+        /// <summary>v1.7.0: absolute URL of the HD CRT stream, without any api_key.</summary>
+        public string HdCrtStreamUrl { get; set; }
+        /// <summary>Native HLS playlist path (H.264/AAC, 2-second segments) for players such as tvOS AVPlayer.</summary>
+        public string HlsPath { get; set; }
+        public int ProgramCount { get; set; }
+        /// <summary>v1.3: true when the channel has at least one valid daypart (time block).</summary>
+        public bool HasDayparts { get; set; }
+        /// <summary>v1.3: name of the daypart on the air right now (for example "Prime Time"), or null.</summary>
+        public string ActiveDaypart { get; set; }
+        /// <summary>v1.3: guide label of the active daypart, or null.</summary>
+        public string ActiveDaypartLabel { get; set; }
+        /// <summary>v1.3: one line per daypart, e.g. "Prime Time: Every day 20:00-23:00". Empty when the channel has none.</summary>
+        public List<string> Dayparts { get; set; } = new List<string>();
+        /// <summary>v1.3: "We'll be right back" / "Now back to our show" bumpers on (when the Filler library has them).</summary>
+        public bool EnableBumpers { get; set; }
+        /// <summary>v1.3: station idents between programs on (when the Filler library has them).</summary>
+        public bool EnableIdents { get; set; }
+        /// <summary>v1.4: true when the channel has an active on-screen channel bug / watermark.</summary>
+        public bool HasBug { get; set; }
+
+        /// <summary>v1.5: true when the channel has holiday / seasonal rules (its own or the global ones).</summary>
+        public bool HasHolidayOverrides { get; set; }
+
+        /// <summary>v1.5: name of the holiday / seasonal override on right now (for example "Christmas"), or null.</summary>
+        public string ActiveHoliday { get; set; }
+
+        /// <summary>v1.5: episodes per marathon block on this channel (1 = normal single episodes).</summary>
+        public int MarathonBlockSize { get; set; } = 1;
+
+        /// <summary>v1.5: clock-aligned break pacing grid in minutes (0 = off, 15, 30 or 60).</summary>
+        public int ClockAlignMinutes { get; set; }
+
+        /// <summary>v1.5: commercials are not repeated until this many other clips have played (0 = off).</summary>
+        public int FillerCooldownCount { get; set; }
+
+        /// <summary>v1.5: fixed mid-roll break interval for unscanned episodes in minutes (0 = off).</summary>
+        public int UnscannedFallbackBreakIntervalMinutes { get; set; }
+        public string PreferredAudioLanguage { get; set; }
+        public string PreferredSubtitleLanguage { get; set; }
+        public bool BurnInSubtitles { get; set; }
+        public int? MinYear { get; set; }
+        public int? MaxYear { get; set; }
+        public bool IsSynthetic { get; set; }
+
+        /// <summary>Absolute channel logo URL (custom logoUrl, or the plugin's built-in PNG).</summary>
+        public string LogoUrl { get; set; }
+
+        /// <summary>True when <see cref="LogoUrl"/> is set, matching Jellyfin Live TV channel image flags.</summary>
+        public bool HasImage { get; set; }
+
+        /// <summary>Alias of <see cref="LogoUrl"/> for clients that look for ImageUrl.</summary>
+        public string ImageUrl { get; set; }
+
+        public LiveTvNowPlaying NowPlaying { get; set; }
+        public LiveTvNowPlaying Next { get; set; }
+    }
+
+    public sealed class LiveTvChannelsResponse
+    {
+        public bool Enabled { get; set; }
+        public List<LiveTvChannelDto> Channels { get; set; } = new List<LiveTvChannelDto>();
+        public string M3uPath { get; set; } = "/RightBack/LiveTv/channels.m3u";
+        public string GuidePath { get; set; } = "/RightBack/LiveTv/guide.xml";
+    }
+
+    public class LiveTvService
+    {
+        private readonly ILibraryManager _libraryManager;
+        private readonly IChapterManager _itemRepository;
+        private readonly IMediaEncoder _mediaEncoder;
+
+        public HostCall Call { get; set; }
+
+        public LiveTvService(ILibraryManager libraryManager, IChapterManager itemRepository, IMediaEncoder mediaEncoder)
+        {
+            _libraryManager = libraryManager;
+            _itemRepository = itemRepository;
+            _mediaEncoder = mediaEncoder;
+        }
+
+        private static PluginConfiguration Config => Plugin.Instance?.Configuration ?? new PluginConfiguration();
+
+        private object Disabled()
+        {
+            return new StreamingHttpResult("{\"error\":\"Live TV channels are disabled.\"}", "application/json", 404);
+        }
+
+        private string BaseUrl()
+        {
+            try
+            {
+                var url = Call?.AbsoluteUri;
+                if (!string.IsNullOrEmpty(url))
+                {
+                    return PublicRequestUrl.FromAbsoluteUri(url, RequestHeader("X-Forwarded-Proto"), RequestHeader("X-Forwarded-Host"));
+                }
+            }
+            catch (Exception)
+            {
+            }
+            return string.Empty;
+        }
+
+        private string RequestHeader(string name)
+        {
+            try
+            {
+                var req = Call;
+                if (req == null || req.Headers == null) return null;
+                return req.Headers[name];
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        public object Get(GetRightBackLiveTvHardwareAccel request)
+        {
+            var config = Config;
+            var ffmpeg = new JellyfinFfmpegProber(_mediaEncoder, null, config.FfmpegPath, Plugin.Instance?.DebugLog).ResolveFfmpegPath();
+            var caps = HardwareAccelProbe.Shared.Probe(ffmpeg, config.LiveTvVaapiDevicePath, request.Refresh == true);
+            var mode = HardwareAccelPlanner.ParseMode(config.LiveTvHardwareAccelMode);
+            var resolved = HardwareAccelPlanner.Resolve(mode, caps);
+            return new HardwareAccelStatusDto
+            {
+                ConfiguredMode = HardwareAccelPlanner.FormatMode(resolved.ConfiguredMode),
+                EffectiveMode = HardwareAccelPlanner.FormatMode(resolved.EffectiveMode),
+                FellBackToSoftware = resolved.FellBackToSoftware,
+                Reason = resolved.Reason,
+                VaapiDevicePath = resolved.VaapiDevicePath,
+                HasVaapiDevice = caps.HasVaapiDevice,
+                HasNvidiaDevice = caps.HasNvidiaDevice,
+                DetectedEncoders = new List<string>(caps.DetectedEncoders),
+                FfmpegPath = ffmpeg,
+                ProbedAtUtc = caps.ProbedAtUtc
+            };
+        }
+
+        public object Get(GetRightBackLiveTvChannels request)
+        {
+            var config = Config;
+            var response = new LiveTvChannelsResponse { Enabled = config.EnableLiveTvChannels };
+            if (!config.EnableLiveTvChannels)
+            {
+                return response;
+            }
+            var source = new LiveTvScheduleSource(_libraryManager, _itemRepository);
+            var scheduler = source.CreateScheduler();
+            ClientCacheStatus cacheStatus;
+            var schedules = source.NowSchedules(out cacheStatus);
+            AddCacheHeader(cacheStatus);
+            // Read the clock after a possible build. "Now" is worked out for every request, so it is right even when the schedules are cached.
+            var now = DateTime.UtcNow;
+            var baseUrl = BaseUrl();
+            var guideOptions = new XmltvGuideOptions { BaseUrl = baseUrl };
+            foreach (var c in LiveTvScheduleSource.ChannelsWithSynthetic(config))
+            {
+                if (!c.Enabled) continue;
+                var logoUrl = guideOptions.ResolveUrl(ChannelLogoResolver.EffectiveLogoUrl(c));
+                var dto = new LiveTvChannelDto
+                {
+                    Id = c.Id,
+                    Number = c.Number,
+                    Name = c.Name,
+                    ContentType = c.ContentType,
+                    StationAlias = c.StationAlias,
+                    Decade = c.Decade,
+                    BreakTargetSeconds = c.BreakTargetSeconds,
+                    StreamPath = "/RightBack/LiveTv/stream/" + c.Id,
+                    Tier = c.EffectiveTier,
+                    CrtStreamPath = LiveTvFfmpegArgs.BuildStreamPath(c.Id, LiveTvStreamProfile.CrtNtsc),
+                    CrtStreamUrl = baseUrl + LiveTvFfmpegArgs.BuildStreamPath(c.Id, LiveTvStreamProfile.CrtNtsc),
+                    HdCrtStreamPath = LiveTvFfmpegArgs.BuildStreamPath(c.Id, LiveTvStreamProfile.HdCrt),
+                    HdCrtStreamUrl = baseUrl + LiveTvFfmpegArgs.BuildStreamPath(c.Id, LiveTvStreamProfile.HdCrt),
+                    HlsPath = LiveTvHls.BuildPlaylistPath(c.Id),
+                    HasDayparts = c.HasDayparts,
+                    Dayparts = DaypartPresets.Summarize(c.Dayparts),
+                    EnableBumpers = c.EnableBumpers,
+                    EnableIdents = c.EnableIdents,
+                    HasBug = c.HasBug,
+                    HasHolidayOverrides = scheduler.HasHolidayOverrides(c),
+                    MarathonBlockSize = scheduler.Options.ResolveMarathonBlockSize(c, null),
+                    ClockAlignMinutes = scheduler.Options.ResolveClockAlignMinutes(c),
+                    FillerCooldownCount = scheduler.Options.ResolveCooldownCount(c),
+                    UnscannedFallbackBreakIntervalMinutes = scheduler.Options.ResolveFallbackIntervalMinutes(c),
+                    PreferredAudioLanguage = c.PreferredAudioLanguage,
+                    PreferredSubtitleLanguage = c.PreferredSubtitleLanguage,
+                    BurnInSubtitles = c.BurnInSubtitles,
+                    MinYear = c.MinYear,
+                    MaxYear = c.MaxYear,
+                    IsSynthetic = LiveTvScheduleSource.IsSyntheticChannel(c.Id),
+                    LogoUrl = logoUrl,
+                    ImageUrl = logoUrl,
+                    HasImage = !string.IsNullOrWhiteSpace(logoUrl)
+                };
+                try
+                {
+                    dto.ActiveHoliday = scheduler.ResolveHoliday(c, now)?.Name;
+                    var active = scheduler.ResolveDaypart(c, now);
+                    dto.ActiveDaypart = active?.Name;
+                    dto.ActiveDaypartLabel = active?.EffectiveLabel;
+                    dto.ProgramCount = schedules.ContentCount(c.Id);
+                    BroadcastProgram current;
+                    BroadcastProgram next;
+                    schedules.NowAndNext(c.Id, now, out current, out next);
+                    if (current != null)
+                    {
+                        dto.NowPlaying = ToNow(current);
+                        dto.NowPlaying.CurrentSegmentKind = current.SegmentAt(now)?.Kind.ToString();
+                    }
+                    if (next != null)
+                    {
+                        dto.Next = ToNow(next);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Instance?.DebugLog.Warn("livetv", "Channel listing failed for " + c.Id + ": " + ex.Message);
+                }
+                response.Channels.Add(dto);
+            }
+            return response;
+        }
+
+        private static LiveTvNowPlaying ToNow(BroadcastProgram p)
+        {
+            return new LiveTvNowPlaying
+            {
+                Title = string.IsNullOrEmpty(p.SeriesName) ? p.Title : p.SeriesName + " - " + (p.EpisodeTitle ?? p.Title),
+                SeriesName = p.SeriesName,
+                StartUtc = p.StartUtc,
+                EndUtc = p.EndUtc,
+                MarathonLabel = p.MarathonLabel,
+                MultiPartLabel = p.MultiPartLabel,
+                ActiveHoliday = p.ActiveHoliday,
+                PadSeconds = p.PadSeconds
+            };
+        }
+
+        /// <summary>HIT, STALE (answered from the cache while it is rebuilt) or MISS, as on /RightBack/Client/*.</summary>
+        private void AddCacheHeader(ClientCacheStatus status)
+        {
+            try
+            {
+                Call?.Response?.AddHeader(ClientCacheResult.HeaderName, ClientCacheResult.HeaderValueOf(status));
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        public object Get(GetRightBackLiveTvM3u request)
+        {
+            var config = Config;
+            if (!config.EnableLiveTvChannels)
+            {
+                return Disabled();
+            }
+            string token = null;
+            if (request.IncludeToken == true)
+            {
+                token = Call?.QueryString?["api_key"];
+            }
+            var m3u = M3uPlaylistBuilder.Build(LiveTvScheduleSource.ChannelsWithSynthetic(config), BaseUrl(), token, request.IncludeToken == true);
+            m3u = ChannelLogoUrlAuth.AppendApiKeyToPluginLogoUrls(m3u, IncomingApiKey(), BaseUrl());
+            return new StreamingHttpResult(m3u, "audio/x-mpegurl");
+        }
+
+        public object Get(GetRightBackLiveTvGuide request)
+        {
+            var config = Config;
+            if (!config.EnableLiveTvChannels)
+            {
+                return Disabled();
+            }
+            ClientCacheStatus cacheStatus;
+            var schedules = new LiveTvScheduleSource(_libraryManager, _itemRepository).GuideSchedules(out cacheStatus);
+            JellyfinGuideSync.NoteGuideServed(schedules.Channels, schedules.Programs, schedules.FromUtc, schedules.UntilUtc);
+            var xmlBytes = GuideXmlForCaller(schedules.GuideXml(BaseUrl()));
+            var result = new StreamingHttpResult(new MemoryStream(xmlBytes, writable: false), "application/xml; charset=utf-8");
+            result.Headers[ClientCacheResult.HeaderName] = ClientCacheResult.HeaderValueOf(cacheStatus);
+            return result;
+        }
+
+        /// <summary>
+        /// Cached XMLTV never stores an api_key. When this caller fetched the guide with ?api_key=,
+        /// plugin-hosted logo URLs on the response get that same key so Emby's image downloader can load them.
+        /// </summary>
+        private byte[] GuideXmlForCaller(byte[] cachedXml)
+        {
+            var apiKey = IncomingApiKey();
+            if (cachedXml == null || cachedXml.Length == 0 || string.IsNullOrWhiteSpace(apiKey))
+            {
+                return cachedXml;
+            }
+            var xml = System.Text.Encoding.UTF8.GetString(cachedXml);
+            var rewritten = ChannelLogoUrlAuth.AppendApiKeyToPluginLogoUrls(xml, apiKey, BaseUrl());
+            if (string.Equals(xml, rewritten, StringComparison.Ordinal))
+            {
+                return cachedXml;
+            }
+            return System.Text.Encoding.UTF8.GetBytes(rewritten);
+        }
+
+        private string IncomingApiKey()
+        {
+            try
+            {
+                return Call?.QueryString?["api_key"];
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        public object Get(GetRightBackLiveTvStream request)
+        {
+            var config = Config;
+            if (!config.EnableLiveTvChannels)
+            {
+                return Disabled();
+            }
+            VirtualChannelDefinition channel = null;
+            foreach (var c in LiveTvScheduleSource.ChannelsWithSynthetic(config))
+            {
+                if (c.Enabled && string.Equals(c.Id, request.ChannelId?.Trim(), StringComparison.OrdinalIgnoreCase))
+                {
+                    channel = c;
+                    break;
+                }
+            }
+            if (channel == null)
+            {
+                return new StreamingHttpResult("{\"error\":\"Unknown channel.\"}", "application/json", 404);
+            }
+
+            int max = Math.Max(1, config.LiveTvMaxConcurrentStreams);
+            Action release;
+            if (!LiveTvStreamLimiter.TryAcquire(max, out release, () => LiveTvHlsSessionManager.Instance.TryEvict(true, Plugin.Instance?.DebugLog)))
+            {
+                Plugin.Instance?.DebugLog.Warn("livetv", "Live stream refused: " + LiveTvStreamLimiter.Active + " of " + max + " streams active");
+                return new StreamingHttpResult("{\"error\":\"Too many live streams.\"}", "application/json", 503);
+            }
+
+            try
+            {
+                var source = new LiveTvScheduleSource(_libraryManager, _itemRepository);
+                var profile = LiveTvFfmpegArgs.ParseProfile(request.Profile);
+                var plan = LiveTvScheduleSource.IsSyntheticChannel(channel.Id)
+                    ? source.BuildSyntheticPlaybackPlan(channel, config, profile, DateTime.UtcNow)
+                    : source.CreateScheduler().GetCurrentPlaybackPlan(channel, source.LoadContent(channel, config), DateTime.UtcNow, 6 * 3600);
+                if (plan.CurrentSegment == null || plan.Queue.Count == 0)
+                {
+                    release();
+                    return new StreamingHttpResult("{\"error\":\"Nothing scheduled on this channel.\"}", "application/json", 404);
+                }
+                var ffmpeg = new JellyfinFfmpegProber(_mediaEncoder, null, config.FfmpegPath, Plugin.Instance?.DebugLog).ResolveFfmpegPath();
+                var hwAccel = HardwareAccelProbe.Shared.Resolve(ffmpeg, config.LiveTvHardwareAccelMode, config.LiveTvVaapiDevicePath).WithHardwareDecode(config.LiveTvEnableHardwareDecode);
+                var token = Call?.CancellationToken ?? CancellationToken.None;
+                var trackOptions = LiveTvTrackOptions.FromChannel(channel, config.EnableClosedCaptions608);
+                Plugin.Instance?.DebugLog.Info("livetv", "Live stream started on " + channel.Id + (profile == LiveTvStreamProfile.CrtNtsc ? " [crt]" : profile == LiveTvStreamProfile.HdCrt ? " [hd-crt " + HdCrtProfile.FormatMode(config.GetHdCrtSettings().Mode) + "]" : "") + " [" + HardwareAccelPlanner.FormatMode(hwAccel.EffectiveMode) + (hwAccel.EnableHardwareDecode ? "+hwdec" : "") + (channel.HasBug ? "+bug" : "") + (config.EnableClosedCaptions608 ? "+cc608" : "") + "] at " + plan.SeekSeconds.ToString("0.###", CultureInfo.InvariantCulture) + "s into " + plan.CurrentSegment.Kind);
+                var stream = new LiveTvMpegTsStream(plan, ffmpeg, token, release, Plugin.Instance?.DebugLog, profile, hwAccel, channel.Bug, config.GetHdCrtSettings(), config.GetFillerLoudnessSettings(), trackOptions);
+                return new StreamingHttpResult(stream, "video/mp2t", 200, flushEachChunk: true);
+            }
+            catch (Exception ex)
+            {
+                release();
+                Plugin.Instance?.DebugLog.Error("livetv", ex);
+                throw;
+            }
+        }
+    }
+}

@@ -4,6 +4,24 @@
 
 ### Added
 - **HLS or MPEG-TS in M3U playlists.** `/RightBack/LiveTv/channels.m3u` and `/RightBack/LiveTv/Combined/channels.m3u` accept `?format=hls` or `?format=ts` / `mpegts` (case-insensitive). The plugin setting `LiveTvM3uStreamFormat` is the default and stays `ts` so existing tuners keep MPEG-TS URLs. HLS points each WBRB channel at `/RightBack/LiveTv/hls/{channelId}/live.m3u8`. `profile` and, when `IncludeToken=true`, `api_key` are copied onto those URLs. Combined playlists leave upstream FAST/IPTV channels unchanged. The setting is on the Live TV section of the plugin page.
+- CRT hardware setup guides: [docs/CRT-HARDWARE-GUIDES.md](docs/CRT-HARDWARE-GUIDES.md), [docs/SD-CRT-SETUP.md](docs/SD-CRT-SETUP.md), and [docs/HD-CRT-SETUP.md](docs/HD-CRT-SETUP.md), linked from the README.
+
+## Jellyfin host 2.0.0
+
+### Added
+- **Jellyfin 12 host.** `RightBack.Jellyfin` targets Jellyfin 12.x on .NET 10 and references `RightBack.Core` directly. The plugin id is `7c2e9b14-6a58-4d3f-9e71-2b8c0f4a6d15`. The Emby plugin id is unchanged.
+- **Media Segments.** Saved break chapters are published as Jellyfin `Commercial` segments. The provider reads chapters already stored by the break scanner.
+- **Jellyfin HTTP endpoints** for M3U, XMLTV, MPEG-TS, HLS, capabilities, lineup, logos, filler breaks, and the Apple TV client lineup and Top Shelf payloads. Logos are anonymous. Other routes use Jellyfin authentication. Admin routes require elevation.
+- **Settings page and scheduled tasks** for the overnight break scan, the overnight filler checks, and stream health.
+- **Packaging.** `build.yaml` and `meta/jellyfin-manifest.json` (`targetAbi` `12.0.0.0`). Install notes are in `docs/JELLYFIN-V2.md`.
+
+### Notes
+- Jellyfin 12 accepts `?ApiKey=` and rejects legacy `?api_key=` once legacy authorization is off. The Jellyfin host rewrites playlist and guide URLs to `ApiKey`.
+- The filler converter, Library Optimizer, and baked-in bars jobs are not included in the Jellyfin host.
+
+## 1.12.0
+
+### Added
 - **Optional custom logo folder.** `CustomLogoDirectory` (blank by default) lets you drop your own `.png` (or `.webp` / `.jpg`) station logos into a folder mounted in Emby. `GET /RightBack/Logos/{slug}` checks that folder first — by exact slug, lowercase callsign, then channel number — and falls back to the built-in generated badge. Path traversal, null bytes and symlink escapes are rejected. The repository still ships no copyrighted network logos.
 - **Automatic channel logos.** When a channel has no custom `logoUrl`, the plugin serves a built-in 320x180 PNG from `GET /RightBack/Logos/{key}` (`Content-Type: image/png`, cached in memory and on disk). Every built-in market affiliate gets a local badge with callsign, channel number and network colors; every cable preset, default virtual channel, TV Guide and Local Weather channel gets a distinct badge. Custom `logoUrl` values still win. Logos appear on `/RightBack/Client/Lineup`, `/RightBack/Client/TopShelf` (`ArtworkUrl` fallback), XMLTV `<icon>`, M3U `tvg-logo`, and `/RightBack/LiveTv/Channels` (`LogoUrl` / `ImageUrl` / `HasImage`). The logo GET is marked `[Unauthenticated]` so Apple TV and Emby image loaders can fetch it on the LAN. When Emby fetches `guide.xmltv` or `channels.m3u` with `?api_key=`, plugin-hosted logo URLs on that response keep the same key. Cached guides and Client JSON stay token-free.
 - **Baked-in bars (optional scheduled task).** Finds videos with letterbox or pillarbox bars in the file, tags confirmed ones `BakedBars`, and can crop the tagged ones overnight at low priority. Tagging and cropping have separate switches, both off by default, and cropping starts in dry run. After a verified crop the original is removed, including when the container changes. A failed crop leaves the original untouched. Dry run never changes a file. See "Baked-in bars" in the README.
