@@ -198,6 +198,7 @@ Finds videos whose file has letterbox or pillarbox bars in the picture itself, t
 
 - **CRT stream profile.** `GET /RightBack/LiveTv/stream/{channelId}?profile=crt` gives a 720x480 NTSC feed for a CRT / analog RF board such as a Raspberry Pi Zero 2 W with a PCM5102A DAC: 29.97 fps (`30000/1001`), SAR 8:9 so the display aspect ratio is 4:3, H.264 Main (level 3.1, 2.5 Mbps, max 3 Mbps) and AAC stereo 48 kHz 128 kbps, in the same paced MPEG-TS (4-second start burst, PCR real-time pacing). Pictures are never cropped: 16:9 is letterboxed, narrower pictures are pillarboxed. The filter first fits the picture inside a 640x480 square-pixel 4:3 box and then stretches it 9/8 to NTSC's 720 wide pixels, so 16:9 stays 16:9 on screen. (A plain `scale=720:480` would squeeze it 11% too narrow.) x264 with `ultrafast` and `zerolatency` uses no B-frames or CABAC, so ffprobe may label the stream "Constrained Baseline", which fits inside Main. Blank or `default` gives the normal stream.
 - **Where the CRT path shows up.** `CrtStreamPath` and `CrtStreamUrl` are in `GET /RightBack/LiveTv/Channels` (path and URL) and in the WBRB virtual channels of `GET /RightBack/Client/Lineup`. Both also carry `Tier` (`local`, `cable` or `custom`). A cable channel on dial slot 33 is not a local, even though 33 is below 100.
+- **Hardware setup.** Composite, RF coax, FieldStation42, and CEA-608 notes for a real SD CRT are in [docs/SD-CRT-SETUP.md](docs/SD-CRT-SETUP.md). Overview: [docs/CRT-HARDWARE-GUIDES.md](docs/CRT-HARDWARE-GUIDES.md).
 - **Classic cable presets (`tier: "cable"`).** 14 selectable channels: MTV, VH1, Nickelodeon, Cartoon Network, Disney Channel, Comedy Central, USA Network, TNT, TBS, Sci-Fi (Syfy), Discovery, Classic Movies, Classic Sports, TV Land / Nick at Nite. Each has a content type, station alias for era-style filler, default decade, break length and genre filter.
 - **Market-aware numbering.** Pick a mode: `digital` (201-214, clear of all locals, the default), `classic-cable` (iconic slots such as 25 Nick, 33 MTV, 50 VH1) or `crt-uhf` (non-adjacent UHF 14, 16, 18, ... for an RF modulator). Numbers avoid your home market's locals from the ZIP/DMA lineup (`DefaultZipCode` / `DefaultDmaOverride`) and every other configured channel. A collision moves the preset to the next free number, in catalog order, so results are the same every time. In `crt-uhf` mode UHF locals and their neighbours (+/-1) are skipped, because adjacent channels interfere on RF. Every number can be typed over by the user.
 - **Genre / tag / studio filters.** Channels have optional `includeGenres`, `includeTags` and `includeStudios` lists (case-insensitive; episodes also match their series). An item must match any value in each list that is set. If nothing in the library matches: by default the channel is empty (strict). Set `fallbackToAllWhenEmpty` to play all library content instead. The cable presets set it to true, so a small library still gets playable channels (the trade-off is that MTV may then show non-music shows). Old channel JSON loads unchanged.
@@ -318,6 +319,14 @@ Install from **Dashboard → Plugins → Repositories**, or copy `RightBack.Jell
 
 See `release-pkg/INSTALL.txt` for details. `release-pkg/` is a local build folder and is not stored in git.
 
+## CRT hardware setup
+
+Hardware guides for feeding We'll Be Right Back Live TV to real CRTs. The plugin encodes the digital stream; the playback hardware makes the analog picture.
+
+- [docs/CRT-HARDWARE-GUIDES.md](docs/CRT-HARDWARE-GUIDES.md) — which profile to use, shared settings, and a troubleshooting checklist (overscan, aspect ratio, audio, captions).
+- [docs/SD-CRT-SETUP.md](docs/SD-CRT-SETUP.md) — SD CRT over composite or RF coax with `?profile=crt` (720x480 NTSC 4:3), Raspberry Pi Zero 2 W composite, FieldStation42, and CEA-608 line-21.
+- [docs/HD-CRT-SETUP.md](docs/HD-CRT-SETUP.md) — HD CRT over analog component (YPbPr) with `?profile=hd-crt` (480p / 720p / 1080i).
+
 ### HD CRT profile, GPU decode and GPU Filler converter (v1.7.0)
 
 - **HD CRT stream profile.** `?profile=hd-crt` (alias `crt-hd`) works on both the MPEG-TS stream (`/RightBack/LiveTv/stream/{channelId}`) and the native HLS playlist (`/RightBack/LiveTv/hls/{channelId}/live.m3u8`). Pick the size with `HdCrtResolutionMode`:
@@ -329,6 +338,7 @@ See `release-pkg/INSTALL.txt` for details. `release-pkg/` is a local build folde
   | `480p` | 720x480 progressive, 16:9 anamorphic (SAR 32:27) | 29.97 fps | Main L3.1 | about 3.5 Mbps |
 
   Audio is AAC stereo 48 kHz at 192 kbps. 4:3 pictures are pillarboxed and never stretched. With `HdCrtAvoidUpscalingSd = false` (default since v1.7.1), 4:3 SD sources are scaled cleanly to full height with pillarbox bars on 1080i and 720p HD CRTs. Set it to `true` to keep SD sources (576 lines or fewer) at their own size, centered with black borders. If you want the HD CRT itself to do the upscaling, use the `480p` mode, which outputs true 480p. Only the software encoder writes true interlaced 1080i; GPU encoders send 1080 at 29.97 fps progressive. `GET /RightBack/LiveTv/Channels` shows `HdCrtStreamPath` / `HdCrtStreamUrl`. The SD `?profile=crt` is unchanged.
+- **Hardware setup.** Analog component (YPbPr) wiring, CEA-770.2 / CEA-770.3 mode choice, and scanline-effect notes are in [docs/HD-CRT-SETUP.md](docs/HD-CRT-SETUP.md). Overview: [docs/CRT-HARDWARE-GUIDES.md](docs/CRT-HARDWARE-GUIDES.md).
 
 ### Hardware-accelerated transcoding and on-screen channel bugs (v1.4.0)
 
@@ -365,7 +375,7 @@ See `release-pkg/INSTALL.txt` for details. `release-pkg/` is a local build folde
 - **Free Local Weather & "Local on the 8s" Channel:** Uses free NOAA/NWS (`api.weather.gov`, zero API key) for US ZIP codes with a 30-minute cache and graceful offline fallback. Exposes `GET /RightBack/Weather/Current` and an optional retro weather channel (`weather-local`, default channel `36`) + weather bumper renderer.
 - **Rolling TV Guide / Prevue Channel:** Optional synthetic `tv-guide` channel (default slot `99`, auto-shifted on conflict) rendering live "Now & Next" listings across all enabled WBRB channels as a playable MPEG-TS and HLS stream (Default, `?profile=crt`, and `?profile=hd-crt`).
 - **Multi-Audio, Subtitles & Date-Range Filtering:** Per-channel `preferredAudioLanguage` (e.g. `eng`, `spa`, `jpn` mapped safely with fallback to `0:a:0?`), `preferredSubtitleLanguage`, `burnInSubtitles`, and `minYear` / `maxYear` content date-range filtering (e.g. `1985`–`1999` for a 90s channel), preserved in Channel Pack export/import.
-- **CEA-608 Closed Captions (opt-in):** `EnableClosedCaptions608` enables ATSC A/53 closed-caption SEI pass-through (`-a53cc 1` on `libx264` and NVENC) and copies caption/subtitle tracks on MPEG-TS streams. Note: digital ATSC/HD-CRT/MPEG-TS closed captions work directly in `ffmpeg`; analog composite Line 21 VBI output on SD CRTs still requires an external hardware VBI inserter or composite VBI driver.
+- **CEA-608 Closed Captions (opt-in):** `EnableClosedCaptions608` enables ATSC A/53 closed-caption SEI pass-through (`-a53cc 1` on `libx264` and NVENC) and copies caption/subtitle tracks on MPEG-TS streams. Note: digital ATSC/HD-CRT/MPEG-TS closed captions work directly in `ffmpeg`; analog composite Line 21 VBI output on SD CRTs still requires an external hardware VBI inserter or composite VBI driver. See [docs/SD-CRT-SETUP.md](docs/SD-CRT-SETUP.md).
 
 ### Interop, filler loudness, Channel Packs, and break audit (v1.8.0)
 
