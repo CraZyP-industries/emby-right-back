@@ -3,6 +3,7 @@
 ## 1.13.0
 
 ### Added
+- **Optional Xtream Codes API.** Off by default. IPTV apps such as TiviMate, UHF and Televizo can connect with a server URL, a dedicated username and a password. Settings store only a salted hash of that password. Endpoints: `player_api.php`, `get.php`, `xmltv.php`, and `/live/{username}/{password}/{stream_id}.ts` / `.m3u8`, at the server root and under `/RightBack/xtream`. While the API is off the calls return HTTP 403; a wrong login returns HTTP 401. See "IPTV apps: Xtream Codes API" in the README.
 - **Opt-in broadcast overlays.** `EnableLiveTvBroadcastOverlays` (default false) can burn a Now/Next lower-third and a weather / alert ticker into Live TV streams. Both overlays are off until you enable them. The existing per-channel corner bug is unchanged.
 - **GPU overlay compositing.** `EnableGpuOverlayCompositing` (default false) composites those overlays, and the corner bug when it is also on, with `overlay_vaapi`, `overlay_cuda`, `overlay_qsv` or `overlay_vulkan`. `LiveTvOverlayGpuBackend` defaults to `Auto`. A missing filter or device, an unread source size, or a GPU overlay that produces no output, falls back to the CPU `overlay` filter.
 - Emby 4.10 ffmpeg 5.1 cannot hide a timed VAAPI or Vulkan overlay, so those backends split the segment at the banner end. A transparent channel bug stays on the CPU overlay when the VAAPI backend is selected, because `overlay_vaapi` blends with global alpha only.
@@ -21,6 +22,11 @@
 - **HLS or MPEG-TS in M3U playlists.** `/RightBack/LiveTv/channels.m3u` and `/RightBack/LiveTv/Combined/channels.m3u` accept `?format=hls` or `?format=ts` / `mpegts` (case-insensitive). The plugin setting `LiveTvM3uStreamFormat` is the default and stays `ts` so existing tuners keep MPEG-TS URLs. HLS points each WBRB channel at `/RightBack/LiveTv/hls/{channelId}/live.m3u8`. `profile` and, when `IncludeToken=true`, `api_key` are copied onto those URLs. Combined playlists leave upstream FAST/IPTV channels unchanged. The setting is on the Live TV section of the plugin page.
 - CRT hardware setup guides: [docs/CRT-HARDWARE-GUIDES.md](docs/CRT-HARDWARE-GUIDES.md), [docs/SD-CRT-SETUP.md](docs/SD-CRT-SETUP.md), and [docs/HD-CRT-SETUP.md](docs/HD-CRT-SETUP.md), linked from the README.
 - **Optional Live TV timeshift / live rewind.** `EnableLiveTvTimeshift` (default `false`) keeps a rolling window of native HLS `.ts` segments so a viewer can pause and rewind a virtual channel. `LiveTvTimeshiftWindowMinutes` defaults to 30 and is clamped to 5–120. `LiveTvTimeshiftMaxDiskMb` defaults to 512 and is clamped to 32–4096 per HLS session, dropping the oldest segments first so a runaway channel cannot fill the disk. The served playlist stays a live sliding window with no `#EXT-X-ENDLIST`; `#EXT-X-START` keeps new viewers near the live edge. Idle timeout, eviction and session teardown delete every retained segment. `/RightBack/Capabilities` reports `LiveTvTimeshift` and `LiveTvTimeshiftWindowMinutes`.
+
+### Fixed
+- **Plugin settings page stopped loading.** The page asked Emby for a URL with an empty name, and Emby 4.8, 4.9 and 4.10 throw "Url name cannot be empty". The page now builds the server address from a real plugin route, so the saved settings and the Live TV and Xtream addresses fill in.
+- **Xtream login cache and HLS channel ids.** Changing the Xtream username now drops the previous login immediately. A correct login that arrives while another password check is running waits and is accepted. HLS accepts the same channel ids as the MPEG-TS streams, including Unicode letters and long ids. A long id is shortened only in the temporary HLS folder name.
+- **Native HLS on Emby 4.9 and 4.10 Linux packages.** The HLS packager no longer starts ffmpeg with a working directory outside Emby's install folder. Those packages ship an ffmpeg whose loader path is relative to that folder, so the process failed with "No such file or directory".
 
 ## Jellyfin host 2.0.0
 

@@ -58,9 +58,9 @@ namespace RightBack.Core.LiveTv
             return Build(channels, baseUrl, token, includeToken, M3uStreamFormat.MpegTs, LiveTvFfmpegArgs.ProfileQueryValue(profile));
         }
 
-        private static string Attr(string s) => Text(s).Replace("\"", "'");
+        internal static string Attr(string s) => Text(s).Replace("\"", "'");
 
-        private static string Text(string s) => (s ?? string.Empty).Replace('\r', ' ').Replace('\n', ' ');
+        internal static string Text(string s) => (s ?? string.Empty).Replace('\r', ' ').Replace('\n', ' ');
     }
 
     /// <summary>v1.6: settings for the XMLTV guide. BaseUrl turns Emby-relative image paths (starting with /) into absolute icon URLs.</summary>

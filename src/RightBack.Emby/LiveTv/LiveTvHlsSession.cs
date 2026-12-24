@@ -131,6 +131,7 @@ namespace RightBack.Emby.LiveTv
                 _startNumber,
                 _discontinuityAtStart,
                 TimeshiftEnabled);
+            // No WorkingDirectory: the ffmpeg in Emby's 4.9 and 4.10 .deb names its loader by a path relative to Emby's own folder, and does not start from another one.
             var psi = new ProcessStartInfo
             {
                 FileName = _ffmpeg,
@@ -138,8 +139,7 @@ namespace RightBack.Emby.LiveTv
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 RedirectStandardInput = true,
-                RedirectStandardError = true,
-                WorkingDirectory = WorkDirectory
+                RedirectStandardError = true
             };
             var p = new Process { StartInfo = psi };
             p.Start();

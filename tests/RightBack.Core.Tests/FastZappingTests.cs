@@ -353,11 +353,22 @@ public class LiveTvHlsHelperTests
     {
         Assert.True(LiveTvHls.IsValidChannelId("wcbs-2"));
         Assert.True(LiveTvHls.IsValidChannelId("101"));
+        Assert.True(LiveTvHls.IsValidChannelId("café-tv"));
+        Assert.True(LiveTvHls.IsValidChannelId(new string('a', 80)));
+        Assert.True(LiveTvHls.IsValidChannelId(new string('a', 300)));
         Assert.False(LiveTvHls.IsValidChannelId(".."));
         Assert.False(LiveTvHls.IsValidChannelId("a/b"));
         Assert.False(LiveTvHls.IsValidChannelId("a\\b"));
         Assert.False(LiveTvHls.IsValidChannelId(""));
         Assert.False(LiveTvHls.IsValidChannelId(null!));
+
+        var shortFolder = LiveTvHls.WorkFolderName("wcbs-2", "abc");
+        Assert.Equal("wcbs-2-abc", shortFolder);
+        var longFolder = LiveTvHls.WorkFolderName(new string('a', 300), "abc");
+        Assert.True(longFolder.Length < 80);
+        Assert.DoesNotContain("/", longFolder);
+        Assert.DoesNotContain("\\", longFolder);
+        Assert.EndsWith("-abc", longFolder);
     }
 
     [Fact]

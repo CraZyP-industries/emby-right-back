@@ -130,7 +130,7 @@ namespace RightBack.Emby.LiveTv
                     }
                     int start;
                     _nextStartNumber.TryGetValue(key, out start);
-                    var dir = Path.Combine(_baseDirectory, channelId + "-" + Guid.NewGuid().ToString("N"));
+                    var dir = Path.Combine(_baseDirectory, LiveTvHls.WorkFolderName(channelId, Guid.NewGuid().ToString("N")));
                     created = new LiveTvHlsSession(channelId, dir, ffmpegPath, plan, start, restart || start > 0, release, log, hwAccel, bug, profile, hdCrt, fillerLoudness, trackOptions, overlaySettings, overlayGpu, weather, weatherZip, weatherRefreshMinutes, timeshift);
                     created.Start();
                     _sessions[key] = created;

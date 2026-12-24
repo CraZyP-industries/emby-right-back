@@ -191,12 +191,14 @@ public class M3uStreamFormatTests
     }
 
     [Fact]
-    public void M3u_Hls_FallsBackToMpegTs_WhenChannelIdIsRejectedByHlsRoute()
+    public void M3u_Hls_AcceptsUnicodeAndLongChannelIds_LikeTheHlsRoute()
     {
+        // Xtream Codes fix: HLS accepts the same channel ids as the MPEG-TS streams, including Unicode letters and long ids.
         Assert.Equal("café", VirtualChannelStore.Slug("Café"));
-        Assert.False(LiveTvHls.IsValidChannelId("café"));
+        Assert.True(LiveTvHls.IsValidChannelId("café"));
         var longId = new string('a', 65);
-        Assert.False(LiveTvHls.IsValidChannelId(longId));
+        Assert.True(LiveTvHls.IsValidChannelId(longId));
+        Assert.False(LiveTvHls.IsValidChannelId("../etc"));
 
         var channels = new[]
         {
@@ -207,17 +209,16 @@ public class M3uStreamFormatTests
 
         var m3u = M3uPlaylistBuilder.Build(channels, "http://emby.local:8096", null, false, M3uStreamFormat.Hls);
         Assert.Contains("http://emby.local:8096/RightBack/LiveTv/hls/classic-tv/live.m3u8\n", m3u);
-        Assert.Contains("http://emby.local:8096/RightBack/LiveTv/stream/" + Uri.EscapeDataString("café") + "\n", m3u);
-        Assert.Contains("http://emby.local:8096/RightBack/LiveTv/stream/" + longId + "\n", m3u);
-        Assert.DoesNotContain("/hls/caf", m3u);
-        Assert.DoesNotContain("/hls/" + longId, m3u);
+        Assert.Contains("http://emby.local:8096/RightBack/LiveTv/hls/" + Uri.EscapeDataString("café") + "/live.m3u8\n", m3u);
+        Assert.Contains("http://emby.local:8096/RightBack/LiveTv/hls/" + longId + "/live.m3u8\n", m3u);
+        Assert.DoesNotContain("/RightBack/LiveTv/stream/", m3u);
 
         var combined = new List<CombinedChannel>
         {
             new CombinedChannel { Name = "Cafe", ChannelId = "café", IsWbrbVirtual = true, StreamUrl = "http://emby/RightBack/LiveTv/stream/café" }
         };
         M3uStreamFormats.ApplyToCombinedChannels(combined, "http://emby", M3uStreamFormat.Hls);
-        Assert.Equal("http://emby/RightBack/LiveTv/stream/" + Uri.EscapeDataString("café"), combined[0].StreamUrl);
+        Assert.Equal("http://emby/RightBack/LiveTv/hls/" + Uri.EscapeDataString("café") + "/live.m3u8", combined[0].StreamUrl);
     }
 
     [Fact]

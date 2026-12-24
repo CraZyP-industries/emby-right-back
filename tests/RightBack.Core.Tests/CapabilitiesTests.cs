@@ -34,6 +34,10 @@ public class CapabilitiesTests
         Assert.Equal("/RightBack/Export/FieldStation42", c.Endpoints.FieldStation42Export);
         Assert.Equal("/RightBack/Filler/Audit", c.Endpoints.FillerAudit);
         Assert.Equal("/RightBack/Filler/Convert", c.Endpoints.FillerConvert);
+        Assert.False(c.Features.XtreamApi);
+        Assert.Equal("/RightBack/xtream/player_api.php", c.Endpoints.XtreamPlayerApi);
+        Assert.Equal("/RightBack/xtream/get.php", c.Endpoints.XtreamPlaylist);
+        Assert.Equal("/RightBack/xtream/xmltv.php", c.Endpoints.XtreamGuide);
     }
 
     [Theory]
@@ -42,6 +46,7 @@ public class CapabilitiesTests
     public void Build_PropagatesDebugEndpointsFlag(bool enabled)
     {
         Assert.Equal(enabled, CapabilitiesBuilder.Build("1.0.0.0", enabled, 0).Features.DebugEndpointsEnabled);
+        Assert.Equal(enabled, CapabilitiesBuilder.Build("1.0.0.0", false, 0, null, enabled).Features.XtreamApi);
     }
 
     [Fact]

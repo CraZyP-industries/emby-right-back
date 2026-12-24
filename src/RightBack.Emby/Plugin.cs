@@ -9,6 +9,7 @@ using MediaBrowser.Model.Plugins;
 using MediaBrowser.Model.Serialization;
 using RightBack.Core.Diagnostics;
 using RightBack.Core.Filler;
+using RightBack.Core.Xtream;
 
 namespace RightBack.Emby
 {
@@ -25,6 +26,25 @@ namespace RightBack.Emby
         /// <summary>v1.9.1: invalidate cached /RightBack/Client/* responses whenever plugin configuration is updated.</summary>
         public override void UpdateConfiguration(BasePluginConfiguration configuration)
         {
+            var config = configuration as PluginConfiguration;
+            if (config != null)
+            {
+                config.XtreamUsername = (config.XtreamUsername ?? string.Empty).Trim();
+                if (config.XtreamUsername.Length > 0 && !XtreamCredentials.IsValidUsername(config.XtreamUsername))
+                {
+                    throw new ArgumentException("The Xtream username must be " + XtreamCredentials.MinUsernameLength + " to " + XtreamCredentials.MaxLength + " characters: letters, digits and . _ ~ - only, starting with a letter or digit.");
+                }
+                if (!string.IsNullOrEmpty(config.XtreamNewPassword))
+                {
+                    var password = config.XtreamNewPassword;
+                    config.XtreamNewPassword = null;
+                    config.XtreamPasswordHash = XtreamCredentials.Hash(password);
+                }
+                else
+                {
+                    config.XtreamNewPassword = null;
+                }
+            }
             base.UpdateConfiguration(configuration);
             Api.CombinedLiveTvService.ClientCache.InvalidateAll();
             LiveTv.EmbyGuideSync.SettingsChanged();

@@ -1,6 +1,7 @@
 using MediaBrowser.Controller.Net;
 using MediaBrowser.Model.Services;
 using RightBack.Core.Models;
+using RightBack.Core.Xtream;
 using RightBack.Emby.Filler;
 
 namespace RightBack.Emby.Api
@@ -36,8 +37,11 @@ namespace RightBack.Emby.Api
                 count = 0;
             }
             var prefix = string.IsNullOrWhiteSpace(config.BreakChapterLabel) ? null : config.BreakChapterLabel;
+            var xtream = config.EnableXtreamApi && config.EnableLiveTvChannels
+                && XtreamCredentials.IsValidUsername(config.XtreamUsername)
+                && XtreamCredentials.IsStoredHash(config.XtreamPasswordHash);
             var timeshift = config.GetLiveTvTimeshiftSettings();
-            return CapabilitiesBuilder.Build(version, config.EnableDebugEndpoints, count, prefix, timeshift.Enabled, timeshift.WindowMinutes);
+            return CapabilitiesBuilder.Build(version, config.EnableDebugEndpoints, count, prefix, timeshift.Enabled, timeshift.WindowMinutes, xtream);
         }
     }
 }

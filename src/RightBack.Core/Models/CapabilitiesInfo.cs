@@ -21,6 +21,9 @@ namespace RightBack.Core.Models
 
         public bool DebugEndpointsEnabled { get; set; }
 
+        /// <summary>True when the optional Xtream Codes API is turned on and ready. The username and password are never reported.</summary>
+        public bool XtreamApi { get; set; }
+
         /// <summary>Live TV stream profiles are available via ?profile= (crt, hd-crt, low-power).</summary>
         public bool LiveTvStreamProfiles { get; set; } = true;
 
@@ -47,6 +50,12 @@ namespace RightBack.Core.Models
         public string FillerAudit { get; set; } = "/RightBack/Filler/Audit";
 
         public string FillerConvert { get; set; } = "/RightBack/Filler/Convert";
+
+        public string XtreamPlayerApi { get; set; } = "/RightBack/xtream/player_api.php";
+
+        public string XtreamPlaylist { get; set; } = "/RightBack/xtream/get.php";
+
+        public string XtreamGuide { get; set; } = "/RightBack/xtream/xmltv.php";
     }
 
     /// <summary>
@@ -92,12 +101,12 @@ namespace RightBack.Core.Models
         /// <summary>Query values accepted as ?profile= on Live TV MPEG-TS, HLS and M3U endpoints.</summary>
         public static readonly string[] StreamProfiles = { "default", "crt", "hd-crt", "low-power" };
 
-        public static CapabilitiesInfo Build(string pluginVersion, bool debugEndpointsEnabled, int fillerClipCount, string chapterPrefix = null)
+        public static CapabilitiesInfo Build(string pluginVersion, bool debugEndpointsEnabled, int fillerClipCount, string chapterPrefix = null, bool xtreamApiEnabled = false)
         {
-            return Build(pluginVersion, debugEndpointsEnabled, fillerClipCount, chapterPrefix, false, 0);
+            return Build(pluginVersion, debugEndpointsEnabled, fillerClipCount, chapterPrefix, false, 0, xtreamApiEnabled);
         }
 
-        public static CapabilitiesInfo Build(string pluginVersion, bool debugEndpointsEnabled, int fillerClipCount, string chapterPrefix, bool liveTvTimeshift, int liveTvTimeshiftWindowMinutes)
+        public static CapabilitiesInfo Build(string pluginVersion, bool debugEndpointsEnabled, int fillerClipCount, string chapterPrefix, bool liveTvTimeshift, int liveTvTimeshiftWindowMinutes, bool xtreamApiEnabled = false)
         {
             int window = 0;
             if (liveTvTimeshift)
@@ -112,7 +121,8 @@ namespace RightBack.Core.Models
                 {
                     DebugEndpointsEnabled = debugEndpointsEnabled,
                     LiveTvTimeshift = liveTvTimeshift,
-                    LiveTvTimeshiftWindowMinutes = window
+                    LiveTvTimeshiftWindowMinutes = window,
+                    XtreamApi = xtreamApiEnabled
                 },
                 Endpoints = new CapabilitiesEndpoints(),
                 FillerClipCount = Math.Max(0, fillerClipCount),

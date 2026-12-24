@@ -16,9 +16,6 @@ namespace RightBack.Core.LiveTv
             "^[a-zA-Z0-9._-]+\\.ts$",
             RegexOptions.CultureInvariant);
 
-        private static readonly Regex ChannelIdPattern = new Regex(
-            "^[a-zA-Z0-9._-]{1,64}$",
-            RegexOptions.CultureInvariant);
 
         /// <summary>Relative path of a channel's HLS playlist, for example /RightBack/LiveTv/hls/wcbs/live.m3u8.</summary>
         public static string BuildPlaylistPath(string channelId)
@@ -45,10 +42,52 @@ namespace RightBack.Core.LiveTv
             return string.Equals(name, PlaylistFileName, StringComparison.OrdinalIgnoreCase);
         }
 
-        /// <summary>True for channel ids that are safe to use in a folder name.</summary>
+        /// <summary>
+        /// True for channel ids that are safe to look up. Virtual channel ids are slugs, which may contain Unicode letters
+        /// and may be longer than 64 characters, so those ids are accepted. Path separators are not.
+        /// </summary>
         public static bool IsValidChannelId(string channelId)
         {
-            return !string.IsNullOrEmpty(channelId) && !channelId.Contains("..") && ChannelIdPattern.IsMatch(channelId);
+            if (string.IsNullOrEmpty(channelId) || channelId.Contains(".."))
+            {
+                return false;
+            }
+            foreach (var ch in channelId)
+            {
+                if (!(char.IsLetterOrDigit(ch) || ch == '.' || ch == '_' || ch == '-'))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Folder name for one HLS session. A long channel id is shortened so the name stays within a filesystem limit.
+        /// </summary>
+        public static string WorkFolderName(string channelId, string uniqueSuffix)
+        {
+            var id = channelId ?? string.Empty;
+            var prefix = id;
+            if (prefix.Length > 40)
+            {
+                prefix = prefix.Substring(0, 24) + "-" + ShortHash(id);
+            }
+            return prefix + "-" + (uniqueSuffix ?? string.Empty);
+        }
+
+        private static string ShortHash(string value)
+        {
+            unchecked
+            {
+                uint hash = 2166136261;
+                foreach (var ch in value)
+                {
+                    hash ^= ch;
+                    hash *= 16777619;
+                }
+                return hash.ToString("x8");
+            }
         }
 
         private static readonly Regex ProgramDateTimeLine = new Regex(
@@ -151,6 +190,25 @@ namespace RightBack.Core.LiveTv
                 if (trimmed.Length > 0 && trimmed[0] != '#' && trimmed.IndexOf(name + "=", StringComparison.OrdinalIgnoreCase) < 0)
                 {
                     lines[i] = trimmed + (trimmed.IndexOf('?') >= 0 ? "&" : "?") + pair;
+                }
+            }
+            return string.Join("\n", lines);
+        }
+
+        /// <summary>Puts a relative folder ("123/") in front of every segment line, for a playlist that is served from another address than its segments.</summary>
+        public static string PrefixSegmentLines(string playlist, string folder)
+        {
+            if (string.IsNullOrEmpty(playlist) || string.IsNullOrEmpty(folder))
+            {
+                return playlist;
+            }
+            var lines = playlist.Replace("\r\n", "\n").Split('\n');
+            for (int i = 0; i < lines.Length; i++)
+            {
+                var trimmed = lines[i].Trim();
+                if (trimmed.Length > 0 && trimmed[0] != '#')
+                {
+                    lines[i] = folder + trimmed;
                 }
             }
             return string.Join("\n", lines);

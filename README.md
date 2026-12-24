@@ -122,6 +122,19 @@ Three scheduled tasks for the Filler library. All are off by default. The settin
   3. Refresh the guide, then open Live TV in the Emby app. After that the plugin keeps the listings current (see below).
 - CLI: `livetv-channels`, `livetv-m3u`, `livetv-guide`.
 
+#### IPTV apps: Xtream Codes API (optional)
+
+Off by default. Turn it on in plugin settings, set a dedicated Xtream username and password, and paste the server URL and username into TiviMate, UHF, Televizo or another Xtream app. The password is never an Emby password or API key. Only a salted PBKDF2-SHA256 hash is stored, and the settings page never shows the password again. Leave the password box blank to keep the current one.
+
+- **Login:** `username` and `password` as query, form or path values. No `X-Emby-Token`. While the API is off, or no username and password are saved, every Xtream call returns **HTTP 403**. A wrong username or password returns **HTTP 401**. `player_api.php` also sends `user_info.auth = 0`. Username and password may use letters, digits and `. _ ~ -` only, because those values sit in stream URLs.
+- **Addresses on Emby 4.8, 4.9 and 4.10:** the same routes work at the server root and under `/RightBack/xtream`. Both also work under `/emby`. Use the plain server address (`http://host:8096`) in the app. If a reverse proxy only forwards Emby's usual paths, use `http://host:8096/RightBack/xtream` or `http://host:8096/emby`. Root aliases such as `/player_api.php` keep `/emby` or a proxy sub-path when the app called that form. There is no `/{user}/{pass}/{id}` route: a three-part catch-all could hide Emby's own routes.
+- **`player_api.php`:** no `action` returns `user_info` and `server_info`. `get_live_categories` returns Local, Cable and We'll Be Right Back groups that have channels. `get_live_streams` returns `stream_id`, `num`, `name`, `stream_icon`, `epg_channel_id` and `category_id`. `get_short_epg` (default 4 programs) and `get_simple_data_table` read the cached schedules. Titles and descriptions are Base64. Movie, series and unknown actions return `[]`.
+- **`get.php`:** M3U playlist. `type=m3u_plus` (the default) adds guide and logo attributes. `output=ts` or `output=m3u8`.
+- **`xmltv.php`:** the same cached XMLTV guide as `/RightBack/LiveTv/guide.xmltv`. Fetching it does not count as an Emby guide import.
+- **Streams:** `/live/{username}/{password}/{stream_id}.ts` and `.m3u8`. HLS playlists list segments as `{stream_id}/seg_NNNNN.ts`, and each segment request checks the login again. `HEAD` checks the login and does not start ffmpeg.
+- **Channels:** enabled virtual channels, including TV Guide and Local Weather. FAST/IPTV proxy channels are not listed. `stream_id` stays the same when a channel is renamed or renumbered. Xtream numbers are whole: `4.1`, or a second channel with the same number, gets the next free number after the highest one in use.
+- Emby's own request log records the full URL, including the password in query strings and stream paths. Use a password that is only for these apps.
+
 #### HDHomeRun tuner (optional)
 
 `EnableHdHomeRunEmulation` is off by default. Turn on **Share these channels as an HDHomeRun tuner** on the plugin settings page. Plex, Channels DVR and Jellyfin can then add this Emby server as a network tuner. They cannot send an Emby login, so while the setting is on, clients on the local network can list and watch the virtual channels without an API key. The existing Live TV addresses stay behind a login. Turning the setting off, or turning virtual Live TV off, makes every tuner address return 404.
@@ -357,7 +370,7 @@ Finds videos whose file has letterbox or pillarbox bars in the picture itself, t
 
 ### Capabilities
 - `GET /RightBack/Capabilities` is available to any logged-in Emby user (not admin-only).
-- It returns the plugin name, ID, version, API version, chapter prefix, feature flags (including whether debug endpoints are enabled, whether Live TV timeshift is on, and the timeshift window in minutes), endpoint paths, the cached filler clip count (0 if the index has not been built yet), and `StreamProfiles` (`default`, `crt`, `hd-crt`, `low-power`).
+- It returns the plugin name, ID, version, API version, chapter prefix, feature flags (including whether debug endpoints are enabled, whether the Xtream Codes API is ready, whether Live TV timeshift is on, and the timeshift window in minutes), endpoint paths, the cached filler clip count (0 if the index has not been built yet), and `StreamProfiles` (`default`, `crt`, `hd-crt`, `low-power`).
 - It contains no server file paths, private addresses, or secrets, and never starts a filler index scan.
 - CLI: `rightback-remote.py capabilities`.
 
