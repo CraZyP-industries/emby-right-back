@@ -147,24 +147,35 @@ namespace RightBack.Core.Lineup
             {
                 return null;
             }
+            StationHistoryStation historical = null;
             foreach (var kv in _byMarket)
             {
                 foreach (var station in kv.Value)
                 {
-                    if (station.History == null)
+                    if (station.History == null || station.History.Count == 0)
+                    {
+                        continue;
+                    }
+                    var current = station.History[station.History.Count - 1];
+                    if (current != null && NormalizeCall(current.CallSign) == key)
+                    {
+                        return station;
+                    }
+                    if (historical != null)
                     {
                         continue;
                     }
                     foreach (var span in station.History)
                     {
-                        if (NormalizeCall(span.CallSign) == key)
+                        if (span != null && NormalizeCall(span.CallSign) == key)
                         {
-                            return station;
+                            historical = station;
+                            break;
                         }
                     }
                 }
             }
-            return null;
+            return historical;
         }
 
         /// <summary>Other call signs that belonged to the same station, lower case, no punctuation.</summary>
