@@ -76,5 +76,8 @@ Work through this list before changing hardware.
 
 ## Related plugin docs
 
-- README: [We'll Be Right Back](../README.md), including the CRT / analog profile, HD CRT profile, CEA-608 captions, and FieldStation42 sections
+- [Documentation hub](README.md)
+- [Live TV and channels](LIVE-TV-AND-CHANNELS.md) — stream profiles, CEA-608, and FieldStation42 streaming export
+- [Third-party clients](THIRD-PARTY-CLIENTS.md) — FieldStation42 break export, station configs, and Nostalgex
+- [We'll Be Right Back](../README.md)
 - [FieldStation42](https://github.com/shane-mason/FieldStation42) and its [station config reference](https://fieldstation42.com/docs/reference/station-config/)

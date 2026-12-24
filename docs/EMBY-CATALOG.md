@@ -1,5 +1,7 @@
 # Emby Plugin Catalog and self-hosted installs
 
+Back to the [documentation hub](README.md).
+
 This guide covers how to get **We'll Be Right Back** into the Emby Plugin Catalog, and how to share it yourself in the meantime.
 
 - Plugin name: We'll Be Right Back

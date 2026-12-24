@@ -4,7 +4,7 @@ This guide connects We'll Be Right Back Live TV to a standard-definition NTSC CR
 
 The plugin's job stops at a digital stream. Composite or RF comes from the playback hardware after that stream is decoded.
 
-See also: [CRT hardware guides](CRT-HARDWARE-GUIDES.md), [HD CRT setup](HD-CRT-SETUP.md).
+See also: [documentation hub](README.md), [CRT hardware guides](CRT-HARDWARE-GUIDES.md), [HD CRT setup](HD-CRT-SETUP.md).
 
 ## 1. Use `?profile=crt`
 

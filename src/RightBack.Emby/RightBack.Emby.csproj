@@ -14,8 +14,8 @@
     <Copyright>Copyright (c) CraZyP Productions. MIT License.</Copyright>
     <Description>TV-style live channels for Emby: commercial break marks, era-matched bumpers and idents, dayparts, marathons, holiday schedules, multi-clip sign-offs, and feeds for FieldStation42, Nostalgex and RightBack TV.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <RepositoryUrl>https://github.com/crazyp83/emby-right-back</RepositoryUrl>
-    <PackageProjectUrl>https://github.com/crazyp83/emby-right-back</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/CraZyP-industries/emby-right-back</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/CraZyP-industries/emby-right-back</PackageProjectUrl>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- Don't copy Emby SDK DLLs into the output; the server provides them. -->
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>

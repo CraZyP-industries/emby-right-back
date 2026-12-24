@@ -1,0 +1,197 @@
+# Live TV and channels
+
+Virtual channels play library episodes and movies. Saved `WBRB Break` marks become commercial breaks filled from the Filler library. Default channels are `101 WBRB Classic TV` (episodes) and `102 WBRB Movie Night` (movies) when `LiveTvChannelsJson` is blank.
+
+The schedule is deterministic: each UTC day has its own program order, seeded by channel and date, so the M3U, guide, and stream agree.
+
+Related: [Getting started](GETTING-STARTED.md), [Third-party clients](THIRD-PARTY-CLIENTS.md), [CRT hardware guides](CRT-HARDWARE-GUIDES.md).
+
+## Turn channels on
+
+| Setting | Default | Notes |
+| --- | --- | --- |
+| `EnableLiveTvChannels` | `true` | Master switch for virtual Live TV |
+| `LiveTvChannelsJson` | blank | JSON array of channels; blank uses 101 / 102 |
+| `LiveTvMaxConcurrentStreams` | `2` | Clamped 1–16. `LiveTvMaxConcurrentStreams` (1-16) |
+| `LiveTvDefaultBreakSeconds` | `90` | Clamped 15–300 |
+| `LiveTvContentCacheSeconds` | `60` | Clamped 0–600; `0` turns the cache off |
+| `LiveTvGuideAutoRefresh` | `true` | Keep the host guide in step with the live schedule |
+| `LiveTvTimeZoneId` | blank | Dayparts and sign-off windows; blank = server zone |
+| `LiveTvHardwareAccelMode` | `Auto` | `Auto`, `Software`, `Vaapi`, `Nvenc`, `Qsv` |
+| `LiveTvVaapiDevicePath` | `/dev/dri/renderD128` | VAAPI / QSV render node |
+| `LiveTvEnableHardwareDecode` | `true` | GPU decode when the encoder is NVENC, QSV, or VAAPI |
+| `LiveTvM3uStreamFormat` | `ts` | Emby default for M3U stream URLs: `ts` or `hls` |
+
+Emby Live TV setup:
+
+1. **Dashboard → Live TV → Tuner → M3U:** `http://<emby-host>:8096/RightBack/LiveTv/channels.m3u?api_key=<key>`
+2. **TV Guide → XMLTV:** `http://<emby-host>:8096/RightBack/LiveTv/guide.xmltv?api_key=<key>`
+3. Refresh the guide, then open Live TV.
+
+Jellyfin 12: same paths at the server root, with `?ApiKey=` when the tuner cannot send a header. See [JELLYFIN-V2.md](JELLYFIN-V2.md).
+
+## Endpoints
+
+Any logged-in user, or the host API key, unless noted.
+
+| Method | Path | Query |
+| --- | --- | --- |
+| GET | `/RightBack/LiveTv/Channels` | — |
+| GET | `/RightBack/LiveTv/channels.m3u` | Emby: `IncludeToken`, `Format` (`hls`, `ts`, `mpegts`), `Profile`. Jellyfin: `IncludeToken` |
+| GET | `/RightBack/LiveTv/guide.xmltv` or `/RightBack/LiveTv/guide` | — |
+| GET | `/RightBack/LiveTv/stream/{channelId}` | `Profile` |
+| GET | `/RightBack/LiveTv/hls/{channelId}/live.m3u8` | `Profile`, `RbViewer`, `RbRole` |
+| GET | `/RightBack/LiveTv/hls/{channelId}/seg_NNNNN.ts` | same as the playlist |
+| POST | `/RightBack/LiveTv/hls/{channelId}/role` | `RbViewer`, `RbRole`, `Profile` |
+| GET | `/RightBack/LiveTv/HardwareAccel` | `Refresh` |
+| GET | `/RightBack/LiveTv/Combined/channels.m3u` | `Sources`, `Dedupe`, `HideOffline`, `MaxChannels`; Emby also `IncludeToken`, `Format`, `Profile` |
+| GET | `/RightBack/LiveTv/Combined/guide.xmltv` | `Sources`, `Hours` (1–72, default 48) |
+| GET | `/RightBack/Client/Lineup` | `Sources`, `Dedupe`, `HideOffline`, `MaxChannels` |
+| GET | `/RightBack/Client/TopShelf` | `Limit` |
+| GET | `/RightBack/Client/Health` | `Source`, `OnlyOffline` |
+| GET | `/RightBack/Capabilities` | — |
+| GET | `/RightBack/Logos/{key}` | unauthenticated |
+
+Emby strips a `.xml` ending before matching routes. Use `/RightBack/LiveTv/guide.xmltv` or `/RightBack/LiveTv/guide`.
+
+`GET /RightBack/LiveTv/Channels` includes `CrtStreamPath` / `CrtStreamUrl`, `HdCrtStreamPath` / `HdCrtStreamUrl`, and on Emby `LowPowerStreamPath` / `LowPowerStreamUrl` / `LowPowerHlsPath` / `HlsPath`. Stream URLs in that JSON do not include an API key.
+
+`GET /RightBack/Capabilities` lists `StreamProfiles`: `default`, `crt`, `hd-crt`, `low-power`. On Emby it also reports `Features.LiveTvTimeshift` and `Features.LiveTvTimeshiftWindowMinutes` (0 when timeshift is off).
+
+### Client lineup picture fields
+
+`GET /RightBack/Client/Lineup` can include `AspectRatio`, `AspectRatioValue`, `IsInterlaced`, and `Decade`. `null` means unknown. Proxy channels leave the picture fields `null`.
+
+## ZIP / market local TV lineups
+
+`GET /RightBack/Lineup?Zip=...` returns local stations for a US ZIP. Optional `Dma` overrides a border ZIP. `Channels` is a comma-separated list of reserved numbers to avoid; collisions move to open channels.
+
+A small built-in table covers major markets. Load a full ZIP-to-DMA file with `ZipDmaTablePath`. `DefaultZipCode` is used when `Zip` is omitted.
+
+Classic cable presets: `GET /RightBack/LiveTv/CablePresets?Zip=&Dma=&Mode=digital|classic-cable|crt-uhf&Provider=` (admin) and `POST /RightBack/LiveTv/CablePresets/Apply`. Numbering avoids home-market locals.
+
+## Decade and holiday channels
+
+A channel can set `decade` (for example `1980s`) and `minYear` / `maxYear` (for example 1985–1999). Decade also steers filler: clips from the break's decade are weighted by `FillerEraWeight` (1–10, default 2).
+
+Holiday rules live in `HolidayOverridesJson` or per channel (`holidayOverrides`, `useHolidayOverrides`). `EnableHolidayOverrides` defaults to true; nothing changes until rules exist. `GET /RightBack/LiveTv/Holidays` lists rules, presets, and the active holiday. `POST /RightBack/LiveTv/Holidays/ApplyDefaults` (admin, optional `Overwrite`) adds Halloween, Thanksgiving, Christmas, New Year's, and Fourth of July. Year-wrapping ranges such as Dec 24 to Jan 2 work. If nothing matches, the normal library plays.
+
+Dayparts use `LiveTvTimeZoneId`. `POST /RightBack/LiveTv/Dayparts/ApplyDefaults` (admin, optional `Overwrite`) adds classic blocks.
+
+## Local Weather Channel and weather bumpers
+
+Weather uses NOAA/NWS (`api.weather.gov`), no API key, US ZIP codes only.
+
+| Setting | Default |
+| --- | --- |
+| `EnableLocalWeather` | `false` |
+| `WeatherRefreshMinutes` | `30` (clamped 5–240) |
+| `EnableWeatherChannel` | `false` |
+| `WeatherChannelNumber` | `36` (shifted if taken) |
+| `EnableWeatherBumpers` | `false` |
+| `OsdTheme` | `90s-cable` (`80s-crt`, `90s-cable`, `2000s-digital`, `modern-hd`, `monochrome`) |
+| `WeatherThemeMode` | `auto` (follows `OsdTheme`, or `weatherstar-3000`, `weatherstar-4000`, `intellistar`, `modern-hd`) |
+
+`GET /RightBack/Weather/Current` accepts `Zip`, `Refresh`, `OsdTheme`, and `Theme`. The synthetic channel id is `weather-local`, display name `Local Weather`. Bumpers play only when both `EnableLocalWeather` and `EnableWeatherBumpers` are on.
+
+## TV Guide channel
+
+| Setting | Default |
+| --- | --- |
+| `EnableTvGuideChannel` | `false` |
+| `TvGuideChannelNumber` | `99` (shifted if taken) |
+| `TvGuideChannelName` | `TV Guide` |
+
+Channel id `tv-guide`. It renders live Now & Next listings across enabled WBRB channels as MPEG-TS and HLS, including `?profile=crt`, `?profile=hd-crt`, and on Emby `?profile=low-power`.
+
+## M3U channel groups and XMLTV genres
+
+Both M3U playlists write a `group-title` for each virtual channel. `GET /RightBack/Client/Lineup` repeats the same value in `Group`. First match wins:
+
+1. Channel `groupTitle` (settings page: **M3U group for IPTV apps**)
+2. `tier` `local` → `Locals`
+3. Built-in ids: TV Guide → `Guide`, Local Weather → `Weather`, 101 / TV Land → `Classic TV`, 102 / Classic Movies → `Movies`, MTV / VH1 → `Music`, Nickelodeon / Cartoon Network / Disney Channel → `Kids`, Comedy Central / TBS → `Comedy`, USA / TNT → `Drama`, Syfy → `Sci-Fi`, Discovery → `Documentary`, Classic Sports → `Sports`
+4. `contentType` movies only → `Movies`
+5. First known `includeGenres` value (for example `Animation` → `Kids`, `Sitcom` → `Comedy`)
+6. No tier and number below 100 → `Locals`
+7. `decade` or `maxYear` before 2000 → `Classic TV`
+8. Otherwise `We'll Be Right Back`
+
+Override with `"groupTitle": "Favorites"` in `LiveTvChannelsJson`. Proxy channels keep the group from their source playlist.
+
+XMLTV writes each program's library genres as `<category>` tags, after daypart, holiday, and marathon categories, with no duplicates. Episodes also get series genres.
+
+## HLS vs MPEG-TS toggle
+
+On Emby, `LiveTvM3uStreamFormat` defaults to `ts` so existing tuners keep MPEG-TS URLs (`/RightBack/LiveTv/stream/{channelId}`). Set it to `hls`, or pass `?format=hls` on `/RightBack/LiveTv/channels.m3u` or `/RightBack/LiveTv/Combined/channels.m3u`, to point WBRB channels at `/RightBack/LiveTv/hls/{channelId}/live.m3u8`. `?format=ts` or `?format=mpegts` forces MPEG-TS. Combined playlists leave upstream FAST / IPTV URLs unchanged. `profile` and, when `IncludeToken=true`, the API key are copied onto those URLs.
+
+The Jellyfin 2.0 M3U endpoints currently take `IncludeToken` only. Native HLS playlists are still at `/RightBack/LiveTv/hls/{channelId}/live.m3u8`.
+
+HLS sessions use 2-second segments. A cold playlist waits until it has at least 3 segments (12-second safety timeout). Sessions count toward `LiveTvMaxConcurrentStreams`. Standby players can send `rbviewer` and `rbrole=standby`.
+
+## Stream profiles
+
+Pass `?profile=` on the MPEG-TS stream, the HLS playlist, and on Emby the M3U playlists. Blank or `default` is the normal stream. Unknown values fall back to default.
+
+| Query | Aliases | Picture | Typical use |
+| --- | --- | --- | --- |
+| `crt` | `crt-ntsc`, `ntsc` | 720x480, SAR 8:9, 29.97 fps, H.264 Main L3.1, AAC 48 kHz 128 kbps | SD CRT / analog RF |
+| `hd-crt` | `crt-hd`, `hdcrt`, `hd_crt`, `crt_hd` | 16:9; size from `HdCrtResolutionMode` (`1080i` default, `720p`, `480p`); AAC 48 kHz 192 kbps | HD CRT component |
+| `low-power` | `lowpower`, `low_power`, `lp` | 720x480 4:3, Constrained Baseline L3.1, about 1.5 Mbps, AAC 48 kHz 128 kbps; never upscales | Raspberry Pi Zero 2 W, older sticks |
+
+`HdCrtAvoidUpscalingSd` defaults to `false` (4:3 SD is scaled to full height with pillarbox bars). Each profile has its own HLS session. Hardware setup for real CRTs: [CRT hardware guides](CRT-HARDWARE-GUIDES.md).
+
+The Jellyfin host accepts `Profile` on the MPEG-TS and HLS routes and parses it with the same Core helper. The Jellyfin M3U DTO does not currently copy `profile` onto playlist URLs.
+
+## Opt-in Live TV HLS timeshift rewind
+
+Emby only. Off by default.
+
+| Setting | Default | Clamp |
+| --- | --- | --- |
+| `EnableLiveTvTimeshift` | `false` | — |
+| `LiveTvTimeshiftWindowMinutes` | `30` | 5–120 |
+| `LiveTvTimeshiftMaxDiskMb` | `512` | 32–4096 per HLS session |
+
+When on, native HLS keeps older 2-second `.ts` segments so a viewer can pause and rewind. The playlist stays live: no `#EXT-X-ENDLIST`, rising `#EXT-X-MEDIA-SEQUENCE`, and `#EXT-X-START:TIME-OFFSET=-6.000` once the window is longer than the normal live list. Oldest segments drop first. Idle timeout is 90 seconds with timeshift on (otherwise 30). Session teardown deletes retained segments.
+
+## Opt-in GPU-accelerated Live TV overlays
+
+Emby only. Off by default. These overlays are burned into the Live TV picture. RightBack TV scanlines stay in the client.
+
+| Setting | Default | Notes |
+| --- | --- | --- |
+| `EnableLiveTvBroadcastOverlays` | `false` | Master switch |
+| `EnableNowNextLowerThird` | `false` | Now/Next banner at show start and when returning from a break |
+| `NowNextOverlaySeconds` | `8` | Clamped 3–20 |
+| `EnableWeatherTickerOverlay` | `false` | Needs `EnableLocalWeather` |
+| `WeatherTickerOverlaySeconds` | `12` | Clamped 4–30 |
+| `EnableGpuOverlayCompositing` | `false` | Use a GPU overlay filter when available |
+| `LiveTvOverlayGpuBackend` | `Auto` | `Auto`, `Software`, `Vaapi`, `Cuda`, `Qsv`, `Vulkan` |
+
+`Auto` matches the encoder, else Vulkan, else CPU. GPU compositing can use `overlay_vaapi`, `overlay_cuda`, `overlay_qsv`, or `overlay_vulkan`. A missing filter or device, an unread source size, or a GPU overlay that produces no output falls back to the CPU `overlay` filter. Encoder fallback to `libx264` still happens after that if needed.
+
+Emby 4.10 ships ffmpeg 5.1. `overlay_vaapi` and `overlay_vulkan` cannot hide a timed overlay, so those backends split the segment at the banner end. A transparent channel bug stays on the CPU overlay when VAAPI is selected, because `overlay_vaapi` blends with global alpha only. CUDA and QSV hide a timed overlay with `eof_action=pass`.
+
+The existing per-channel corner `bug` (`enabled`, `imagePath`, `corner`, `opacity`, `widthPercent`, `marginPx`, `hideAfterSeconds`, `hideDuringBreaks`) is unchanged.
+
+## Other programming defaults
+
+| Setting | Default |
+| --- | --- |
+| `KeepMultiPartEpisodesTogether` | `true` |
+| `MarathonBlockSize` | `1` (1–6) |
+| `ClockAlignMinutes` | `0` (off; also 15, 30, or 60) |
+| `ClockAlignMaxPadMinutes` | `15` (1–60) |
+| `FillerCooldownCount` | `5` (0–50) |
+| `FillerCooldownMinutes` | `0` (0–720) |
+| `UnscannedFallbackBreakIntervalMinutes` | `0` (off; otherwise 5–30) |
+| `UnscannedFallbackMinDurationMinutes` | `12` (5–120) |
+| `EnableFillerLoudnessNormalization` | `true` |
+| `FillerLevelingMode` | `cap` |
+| `FillerMaxJumpDb` | `6` (0–20) |
+| `FillerTargetLufs` | `-16.0` (-30.0 to -10.0) |
+| `FillerVolumeDb` | `-2.0` (-12.0 to +6.0) |
+| `EnableClosedCaptions608` | `false` |
+
+Channel Packs: `GET /RightBack/ChannelPack/Export`, `POST /RightBack/ChannelPack/Import` (`Mode` `merge` default or `replace`, `DryRun` default true).

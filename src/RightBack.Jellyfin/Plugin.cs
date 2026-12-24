@@ -44,7 +44,7 @@ namespace RightBack.Jellyfin
 
         public const string License = "MIT";
 
-        public const string ProjectUrl = "https://github.com/crazyp83/emby-right-back";
+        public const string ProjectUrl = "https://github.com/CraZyP-industries/emby-right-back";
 
         public override string Description => CatalogDescription;
 

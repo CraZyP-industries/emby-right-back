@@ -1223,7 +1223,7 @@ define(['loading'], function (loading) {
         page.querySelector('#txtStreamHealthMaxConcurrency').value = config.StreamHealthMaxConcurrency || 4;
         page.querySelector('#chkEnableCombinedChannelDeduplication').checked = !!config.EnableCombinedChannelDeduplication;
 
-        var base = ApiClient.getUrl ? ApiClient.getUrl('') : '';
+        var base = jellyfinBaseUrl();
         page.querySelector('#lblLiveTvM3u').textContent = base + '/RightBack/LiveTv/channels.m3u';
         page.querySelector('#lblLiveTvGuide').textContent = base + '/RightBack/LiveTv/guide.xmltv';
         page.querySelector('#lblCombinedM3u').textContent = base + '/RightBack/LiveTv/Combined/channels.m3u';
@@ -1612,4 +1612,13 @@ define(['loading'], function (loading) {
             });
         });
     };
+
+    /** Jellyfin's getUrl can reject an empty name, so the server address is taken from a real route. */
+    function jellyfinBaseUrl() {
+        if (!ApiClient.getUrl) return '';
+        var url = ApiClient.getUrl('RightBack');
+        // Any real plugin route works here (for example RightBack/Capabilities); only an empty name is unsafe.
+        var at = url.toLowerCase().lastIndexOf('/rightback');
+        return at >= 0 ? url.substring(0, at) : url;
+    }
 });
