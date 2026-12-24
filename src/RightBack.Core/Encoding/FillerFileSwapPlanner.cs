@@ -57,17 +57,82 @@ namespace RightBack.Core.Encoding
             {
                 throw new ArgumentException("Original path is required.", nameof(originalPath));
             }
-            var dir = Path.GetDirectoryName(originalPath) ?? string.Empty;
-            var stem = Path.GetFileNameWithoutExtension(originalPath);
-            var ext = Path.GetExtension(originalPath) ?? string.Empty;
+            // Path.GetDirectoryName/Combine rewrite '/' to '\' on Windows. Keep the
+            // separator style already present in the input so POSIX paths stay POSIX.
+            var sep = PreferredSeparator(originalPath);
+            var dir = DirectoryNamePreserve(originalPath);
+            var fileName = FileNamePreserve(originalPath);
+            var stem = FileNameWithoutExtensionPreserve(fileName);
+            var ext = ExtensionPreserve(fileName);
             return new FillerSwapPaths
             {
                 OriginalPath = originalPath,
-                TempPath = Path.Combine(dir, stem + TempSuffix),
-                FinalPath = Path.Combine(dir, stem + ".mp4"),
-                BackupPath = Path.Combine(dir, stem + BackupSuffix),
+                TempPath = CombinePreserve(dir, stem + TempSuffix, sep),
+                FinalPath = CombinePreserve(dir, stem + ".mp4", sep),
+                BackupPath = CombinePreserve(dir, stem + BackupSuffix, sep),
                 OriginalIsMp4 = string.Equals(ext, ".mp4", StringComparison.OrdinalIgnoreCase)
             };
+        }
+
+        private static char PreferredSeparator(string path)
+        {
+            var slash = path.LastIndexOf('/');
+            var backslash = path.LastIndexOf('\\');
+            if (slash < 0 && backslash < 0)
+            {
+                return Path.DirectorySeparatorChar;
+            }
+            return backslash > slash ? '\\' : '/';
+        }
+
+        private static string DirectoryNamePreserve(string path)
+        {
+            var i = Math.Max(path.LastIndexOf('/'), path.LastIndexOf('\\'));
+            if (i < 0)
+            {
+                return string.Empty;
+            }
+            if (i == 0)
+            {
+                return path.Substring(0, 1);
+            }
+            return path.Substring(0, i);
+        }
+
+        private static string FileNamePreserve(string path)
+        {
+            var i = Math.Max(path.LastIndexOf('/'), path.LastIndexOf('\\'));
+            return i < 0 ? path : path.Substring(i + 1);
+        }
+
+        private static string FileNameWithoutExtensionPreserve(string fileName)
+        {
+            var dot = fileName.LastIndexOf('.');
+            return dot <= 0 ? fileName : fileName.Substring(0, dot);
+        }
+
+        private static string ExtensionPreserve(string fileName)
+        {
+            var dot = fileName.LastIndexOf('.');
+            if (dot <= 0 || dot == fileName.Length - 1)
+            {
+                return string.Empty;
+            }
+            return fileName.Substring(dot);
+        }
+
+        private static string CombinePreserve(string dir, string fileName, char sep)
+        {
+            if (string.IsNullOrEmpty(dir))
+            {
+                return fileName;
+            }
+            var last = dir[dir.Length - 1];
+            if (last == '/' || last == '\\')
+            {
+                return dir + fileName;
+            }
+            return dir + sep + fileName;
         }
 
         /// <summary>True for plugin temp/backup files that must not be treated as filler clips.</summary>

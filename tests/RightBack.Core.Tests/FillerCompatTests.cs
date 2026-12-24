@@ -292,14 +292,19 @@ public class FillerCompatTests : IDisposable
     public void SwapPaths_KeepFolderAndStem()
     {
         var p = FillerFileSwapPlanner.Plan("/media/Filler/1980s/nbc/commercial/cola ad.ogg");
-        // Path.GetDirectoryName/Combine use the OS separator, so Windows yields '\'.
-        Assert.Equal("/media/Filler/1980s/nbc/commercial/cola ad.wbrb-tmp.mp4", p.TempPath.Replace('\\', '/'));
-        Assert.Equal("/media/Filler/1980s/nbc/commercial/cola ad.mp4", p.FinalPath.Replace('\\', '/'));
-        Assert.Equal("/media/Filler/1980s/nbc/commercial/cola ad.wbrb-old.mp4", p.BackupPath.Replace('\\', '/'));
+        Assert.Equal("/media/Filler/1980s/nbc/commercial/cola ad.wbrb-tmp.mp4", p.TempPath);
+        Assert.Equal("/media/Filler/1980s/nbc/commercial/cola ad.mp4", p.FinalPath);
+        Assert.Equal("/media/Filler/1980s/nbc/commercial/cola ad.wbrb-old.mp4", p.BackupPath);
         Assert.False(p.OriginalIsMp4);
         Assert.True(FillerFileSwapPlanner.Plan("/x/a.MP4").OriginalIsMp4);
         Assert.True(FillerFileSwapPlanner.IsWorkingFile(p.TempPath));
         Assert.False(FillerFileSwapPlanner.IsWorkingFile(p.FinalPath));
+
+        var win = FillerFileSwapPlanner.Plan(@"C:\media\Filler\1980s\nbc\commercial\cola ad.ogg");
+        Assert.Equal(@"C:\media\Filler\1980s\nbc\commercial\cola ad.wbrb-tmp.mp4", win.TempPath);
+        Assert.Equal(@"C:\media\Filler\1980s\nbc\commercial\cola ad.mp4", win.FinalPath);
+        Assert.Equal(@"C:\media\Filler\1980s\nbc\commercial\cola ad.wbrb-old.mp4", win.BackupPath);
+        Assert.False(win.OriginalIsMp4);
     }
 
     [Fact]
