@@ -89,7 +89,10 @@ namespace RightBack.Core.LiveTv
         {
             var root = (baseUrl ?? string.Empty).TrimEnd('/');
             var id = channelId ?? string.Empty;
-            var path = format == M3uStreamFormat.Hls
+            // HLS folders only accept [A-Za-z0-9._-]{1,64}. Slugs can keep other letters or run longer,
+            // and those channels still play over MPEG-TS, so fall back instead of emitting a 404 URL.
+            bool useHls = format == M3uStreamFormat.Hls && LiveTvHls.IsValidChannelId(id.Trim());
+            var path = useHls
                 ? LiveTvHls.BuildPlaylistPath(id)
                 : "/RightBack/LiveTv/stream/" + Uri.EscapeDataString(id);
             var sb = new StringBuilder(root.Length + path.Length + 48);

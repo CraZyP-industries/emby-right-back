@@ -191,6 +191,36 @@ public class M3uStreamFormatTests
     }
 
     [Fact]
+    public void M3u_Hls_FallsBackToMpegTs_WhenChannelIdIsRejectedByHlsRoute()
+    {
+        Assert.Equal("café", VirtualChannelStore.Slug("Café"));
+        Assert.False(LiveTvHls.IsValidChannelId("café"));
+        var longId = new string('a', 65);
+        Assert.False(LiveTvHls.IsValidChannelId(longId));
+
+        var channels = new[]
+        {
+            new VirtualChannelDefinition { Id = "classic-tv", Number = "101", Name = "WBRB Classic TV", Enabled = true },
+            new VirtualChannelDefinition { Id = "café", Number = "103", Name = "Cafe", Enabled = true },
+            new VirtualChannelDefinition { Id = longId, Number = "104", Name = "Long Id", Enabled = true }
+        };
+
+        var m3u = M3uPlaylistBuilder.Build(channels, "http://emby.local:8096", null, false, M3uStreamFormat.Hls);
+        Assert.Contains("http://emby.local:8096/RightBack/LiveTv/hls/classic-tv/live.m3u8\n", m3u);
+        Assert.Contains("http://emby.local:8096/RightBack/LiveTv/stream/" + Uri.EscapeDataString("café") + "\n", m3u);
+        Assert.Contains("http://emby.local:8096/RightBack/LiveTv/stream/" + longId + "\n", m3u);
+        Assert.DoesNotContain("/hls/caf", m3u);
+        Assert.DoesNotContain("/hls/" + longId, m3u);
+
+        var combined = new List<CombinedChannel>
+        {
+            new CombinedChannel { Name = "Cafe", ChannelId = "café", IsWbrbVirtual = true, StreamUrl = "http://emby/RightBack/LiveTv/stream/café" }
+        };
+        M3uStreamFormats.ApplyToCombinedChannels(combined, "http://emby", M3uStreamFormat.Hls);
+        Assert.Equal("http://emby/RightBack/LiveTv/stream/" + Uri.EscapeDataString("café"), combined[0].StreamUrl);
+    }
+
+    [Fact]
     public void PluginConfigUi_AndRoutes_ExposeM3uStreamFormat()
     {
         var root = FindRoot();
