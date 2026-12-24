@@ -121,6 +121,36 @@ Three scheduled tasks for the Filler library. All are off by default. The settin
   3. Refresh the guide, then open Live TV in the Emby app. After that the plugin keeps the listings current (see below).
 - CLI: `livetv-channels`, `livetv-m3u`, `livetv-guide`.
 
+#### Categories and genres in IPTV apps
+
+Apps such as TiviMate, UHF, Channels DVR, Jellyfin and Plex can sort channels by the playlist's `group-title` and programs by the guide's `<category>`.
+
+**Channel groups.** Both `channels.m3u` and `Combined/channels.m3u` give each virtual channel a `group-title`. The first rule that applies wins:
+
+| Channel | Group |
+| --- | --- |
+| Has `groupTitle` set | that text |
+| `tier` is `local` | `Locals` |
+| Built-in: TV Guide, Local Weather | `Guide`, `Weather` |
+| Built-in: 101 Classic TV, TV Land | `Classic TV` |
+| Built-in: 102 Movie Night, Classic Movies | `Movies` |
+| Built-in: MTV, VH1 | `Music` |
+| Built-in: Nickelodeon, Cartoon Network, Disney Channel | `Kids` |
+| Built-in: Comedy Central, TBS | `Comedy` |
+| Built-in: USA, TNT | `Drama` |
+| Built-in: Syfy, Discovery, Classic Sports | `Sci-Fi`, `Documentary`, `Sports` |
+| `contentType` is `Movie` | `Movies` |
+| Has `includeGenres` | from the first genre the plugin knows, for example `Animation` = `Kids`, `Sitcom` = `Comedy`, `Crime` = `Drama` |
+| No `tier`, number below 100 | `Locals` |
+| `decade` or `maxYear` before 2000 | `Classic TV` |
+| Anything else | `We'll Be Right Back` |
+
+"Built-in" means the channel has that default or preset id. To choose your own group, fill in **M3U group for IPTV apps** on the settings page, or add `"groupTitle": "Favorites"` to the channel in `LiveTvChannelsJson`. Set it to `We'll Be Right Back` on every channel to keep them in one group. Proxy channels keep the group from their source playlist. The `Group` field of `GET /RightBack/Client/Lineup` shows the same value.
+
+**Program genres.** The XMLTV guides write the Emby genres of each program as `<category>` tags, after any daypart, holiday and marathon categories, with no duplicates. An episode also gets the genres of its series.
+
+Apps keep what they imported until they reload the playlist and guide.
+
 #### Schedule cache
 
 `Channels` and the guide addresses (also `Combined/guide.xmltv`, up to 48 hours) share finished schedules kept in memory, so a repeated request does not read the library or build schedules again.

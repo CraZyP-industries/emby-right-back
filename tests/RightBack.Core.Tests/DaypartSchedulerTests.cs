@@ -179,7 +179,10 @@ public class DaypartSchedulerTests
             }
             else
             {
-                Assert.DoesNotContain("<category", block);
+                Assert.DoesNotContain("Prime Time", block);
+                Assert.DoesNotContain("Saturday Morning Cartoons", block);
+                Assert.DoesNotContain("Late Night Comedy", block);
+                Assert.DoesNotContain("Weekend Movie Matinee", block);
                 Assert.DoesNotContain("[", block);
             }
         }
@@ -205,7 +208,8 @@ public class DaypartSchedulerTests
         var channel = new VirtualChannelDefinition { Id = "plain", Name = "Plain", Number = "101" };
         var schedule = Scheduler().BuildSchedule(channel, Library(), DayStartUtc, DayStartUtc.AddHours(6));
         var xml = XmltvGuideBuilder.Build(new[] { channel }, new Dictionary<string, List<BroadcastProgram>> { { "plain", schedule } });
-        Assert.DoesNotContain("<category", xml);
+        var categories = System.Xml.Linq.XDocument.Parse(xml).Descendants("category").Select(c => c.Value).Distinct().OrderBy(c => c);
+        Assert.Equal(new[] { "Action", "Animation", "Comedy", "Drama" }.Intersect(categories), categories);
         Assert.DoesNotContain("[", xml);
         Assert.All(schedule, p => { Assert.Null(p.DaypartName); Assert.Null(p.BlockLabel); });
     }

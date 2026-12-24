@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- **Channel groups and program genres for IPTV apps.** The XMLTV guides now write each program's Emby genres (and, for episodes, the series genres) as `<category>` tags next to the daypart, holiday and marathon ones. Virtual channels get a `group-title` such as `Locals`, `Kids`, `Comedy`, `Movies`, `Drama`, `Sci-Fi`, `Classic TV`, `Weather` or `Guide` in both M3U playlists, and the same value in `Client/Lineup` `Group`. Before, every channel was in `We'll Be Right Back`, which stays the fallback. A new optional `groupTitle` channel setting (also on the settings page and in Channel Packs) overrides the choice. See "Categories and genres in IPTV apps" in the README.
 - **HLS or MPEG-TS in M3U playlists.** `/RightBack/LiveTv/channels.m3u` and `/RightBack/LiveTv/Combined/channels.m3u` accept `?format=hls` or `?format=ts` / `mpegts` (case-insensitive). The plugin setting `LiveTvM3uStreamFormat` is the default and stays `ts` so existing tuners keep MPEG-TS URLs. HLS points each WBRB channel at `/RightBack/LiveTv/hls/{channelId}/live.m3u8`. `profile` and, when `IncludeToken=true`, `api_key` are copied onto those URLs. Combined playlists leave upstream FAST/IPTV channels unchanged. The setting is on the Live TV section of the plugin page.
 - CRT hardware setup guides: [docs/CRT-HARDWARE-GUIDES.md](docs/CRT-HARDWARE-GUIDES.md), [docs/SD-CRT-SETUP.md](docs/SD-CRT-SETUP.md), and [docs/HD-CRT-SETUP.md](docs/HD-CRT-SETUP.md), linked from the README.
 

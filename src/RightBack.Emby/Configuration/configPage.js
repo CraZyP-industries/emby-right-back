@@ -602,6 +602,7 @@ define(['loading'], function (loading) {
             addTextField(srcFields, 'input', 'wbrbChPlaylists', 'Emby Playlists (comma separated)', listToText(c.playlistNames));
             addTextField(srcFields, 'input', 'wbrbChSourceIds', 'Collection / Playlist ids (optional, comma separated)', listToText(c.sourceCollectionIds), '1 1 200px');
             addTextField(srcFields, 'input', 'wbrbChLogoUrl', 'Channel logo for the guide (http(s) URL or /path on this server)', c.logoUrl || '', '1 1 260px');
+            addTextField(srcFields, 'input', 'wbrbChGroupTitle', 'M3U group for IPTV apps (blank = automatic)', c.groupTitle || '', '1 1 200px');
             src.appendChild(srcFields);
             var soBox = document.createElement('div');
             soBox.style.marginTop = '4px';
@@ -740,7 +741,7 @@ define(['loading'], function (loading) {
             }
             var progAfter = JSON.stringify([c.marathonBlockSize, c.fillerCooldownCount, c.unscannedFallbackBreakIntervalMinutes, c.clockAlignMinutes, c.useHolidayOverrides]);
             // v1.6: sources, logo and sign-off sequence.
-            var srcBefore = JSON.stringify([c.collectionNames, c.playlistNames, c.sourceCollectionIds, c.signOffSequence, c.logoUrl]);
+            var srcBefore = JSON.stringify([c.collectionNames, c.playlistNames, c.sourceCollectionIds, c.signOffSequence, c.logoUrl, c.groupTitle]);
             [['.wbrbChCollections', 'collectionNames'], ['.wbrbChPlaylists', 'playlistNames'], ['.wbrbChSourceIds', 'sourceCollectionIds']].forEach(function (f) {
                 var el = wraps[i].querySelector(f[0]);
                 if (!el) return;
@@ -752,12 +753,17 @@ define(['loading'], function (loading) {
                 var logo = (logoEl.value || '').trim();
                 if (logo) c.logoUrl = logo; else delete c.logoUrl;
             }
+            var groupEl = wraps[i].querySelector('.wbrbChGroupTitle');
+            if (groupEl) {
+                var group = (groupEl.value || '').trim();
+                if (group) c.groupTitle = group; else delete c.groupTitle;
+            }
             var soEl = wraps[i].querySelector('.wbrbChSignOffSeq');
             if (soEl) {
                 var steps = textToList(soEl.value, /[\n;]+|->/);
                 if (steps.length) c.signOffSequence = steps; else delete c.signOffSequence;
             }
-            var srcAfter = JSON.stringify([c.collectionNames, c.playlistNames, c.sourceCollectionIds, c.signOffSequence, c.logoUrl]);
+            var srcAfter = JSON.stringify([c.collectionNames, c.playlistNames, c.sourceCollectionIds, c.signOffSequence, c.logoUrl, c.groupTitle]);
             var poolsBefore = JSON.stringify(c.fillerPools || null);
             var nextPools = readFillerPools(wraps[i]);
             if (nextPools) c.fillerPools = nextPools; else delete c.fillerPools;

@@ -217,6 +217,10 @@ namespace RightBack.Core.LiveTv
         [DataMember(Name = "fillerPools", Order = 36, EmitDefaultValue = false)]
         public ChannelFillerPoolSettings FillerPools { get; set; }
 
+        /// <summary>Optional M3U <c>group-title</c> for this channel. Blank = chosen by <see cref="ChannelGroupResolver"/>.</summary>
+        [DataMember(Name = "groupTitle", Order = 37, EmitDefaultValue = false)]
+        public string GroupTitle { get; set; }
+
         /// <summary>v1.9.0: true when MinYear or MaxYear is configured.</summary>
         public bool HasDateRangeFilter => MinYear.HasValue || MaxYear.HasValue;
 
