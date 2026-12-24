@@ -86,10 +86,10 @@ namespace RightBack.Jellyfin.Api
         }
 
         [HttpGet("/RightBack/LiveTv/HardwareAccel")]
-        public IActionResult HardwareAccel()
+        public async Task<IActionResult> HardwareAccel()
         {
             var call = HostCall.From(HttpContext);
-            return Write(LiveTv(call).Get(new GetRightBackLiveTvHardwareAccel()), call);
+            return Write(LiveTv(call).Get(await HostBinder.BindAsync<GetRightBackLiveTvHardwareAccel>(HttpContext).ConfigureAwait(false)), call);
         }
 
         [HttpGet("/RightBack/LiveTv/channels.m3u")]
@@ -344,6 +344,15 @@ namespace RightBack.Jellyfin.Api
             if (result is IActionResult action)
             {
                 return action;
+            }
+            // JSON results do not go through StreamingHttpResult, so copy service headers here.
+            // /RightBack/LiveTv/Channels sets X-Wbrb-Cache on Call.Response.
+            if (call?.Response?.Headers != null)
+            {
+                foreach (var header in call.Response.Headers)
+                {
+                    Response.Headers[header.Key] = header.Value;
+                }
             }
             var status = call?.Response?.StatusCode ?? 200;
             if (status != 200)

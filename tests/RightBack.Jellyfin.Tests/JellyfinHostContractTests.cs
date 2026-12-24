@@ -71,6 +71,8 @@ public class JellyfinHostContractTests
         Assert.Contains("[AllowAnonymous]", src);
         Assert.Contains("Policies.RequiresElevation", src);
         Assert.DoesNotContain("/emby/", src);
+        Assert.Contains("BindAsync<GetRightBackLiveTvHardwareAccel>", src);
+        Assert.Contains("Response.Headers[header.Key]", src);
     }
 
     [Fact]
