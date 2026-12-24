@@ -447,6 +447,23 @@
                     <div class="fieldDescription">On by default. Runs Emby's Refresh Guide task when its listings no longer match these channels. Needs this plugin's XMLTV address as a TV guide provider in Emby Live TV.</div>
                 </div>
 
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableHdHomeRunEmulation" />
+                        <span>Share these channels as an HDHomeRun tuner</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Lets Plex, Channels DVR and Jellyfin add this server as a network tuner. Those apps cannot sign in to Emby, so while this is on, anyone on your local network can list and watch the virtual channels without an API key. The normal Live TV addresses still need a login. Requests from outside the local network are refused. To include another network, add it under Emby Dashboard &gt; Network &gt; LAN Networks. A Docker bridge such as 172.17.0.0/16 is not treated as local unless it is listed there.</div>
+                </div>
+                <div class="fieldDescription" id="lblHdHomeRunHttps" hidden>This page is open over HTTPS. HDHomeRun clients usually need a plain HTTP address on the local network. A reverse proxy in front of Emby must pass the tuner paths through without requiring a login.</div>
+                <div class="fieldDescription">
+                    Tuner clients do not find this server by themselves. Enter one of these addresses:
+                    <div>Plex and Channels DVR: <code id="lblHdHomeRunHost"></code></div>
+                    <div>Jellyfin: <code id="lblHdHomeRunUrl"></code></div>
+                    <div>If the root address is already used by something else: <code id="lblHdHomeRunPath"></code></div>
+                    <div>Plex also needs a guide. Use this XMLTV address, including your Emby API key: <code id="lblHdHomeRunGuide"></code></div>
+                    <div>Only the virtual channels are listed. FAST and IPTV proxy channels are left out, because they are not MPEG-TS from this server. The number of tuners is the maximum simultaneous Live TV streams above.</div>
+                </div>
+
                 <div class="inputContainer">
                     <input is="emby-input" type="number" id="txtLiveTvMaxConcurrentStreams" label="Maximum simultaneous Live TV streams (1-16)" min="1" max="16" />
                 </div>

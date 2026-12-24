@@ -1191,6 +1191,7 @@ define(['loading'], function (loading) {
         page.querySelector('#txtFillerJobsStopHour').value = config.FillerJobsStopHour !== undefined ? config.FillerJobsStopHour : 7;
         page.querySelector('#txtFfprobePath').value = config.FfprobePath || '';
         page.querySelector('#chkEnableLiveTvChannels').checked = config.EnableLiveTvChannels !== false;
+        page.querySelector('#chkEnableHdHomeRunEmulation').checked = config.EnableHdHomeRunEmulation === true;
         page.querySelector('#chkLiveTvGuideAutoRefresh').checked = config.LiveTvGuideAutoRefresh !== false;
         page.querySelector('#txtLiveTvMaxConcurrentStreams').value = config.LiveTvMaxConcurrentStreams;
         page.querySelector('#txtLiveTvDefaultBreakSeconds').value = config.LiveTvDefaultBreakSeconds;
@@ -1223,9 +1224,26 @@ define(['loading'], function (loading) {
         page.querySelector('#txtStreamHealthMaxConcurrency').value = config.StreamHealthMaxConcurrency || 4;
         page.querySelector('#chkEnableCombinedChannelDeduplication').checked = !!config.EnableCombinedChannelDeduplication;
 
-        var base = ApiClient.getUrl ? ApiClient.getUrl('') : '';
+        // An empty getUrl name throws on Emby 4.8 through 4.10, which stopped the rest of this page from loading.
+        var base = '';
+        try {
+            if (ApiClient.getUrl) {
+                var sample = ApiClient.getUrl('RightBack');
+                var cut = sample.toLowerCase().lastIndexOf('/rightback');
+                base = cut >= 0 ? sample.substring(0, cut) : sample;
+            }
+        } catch (e) {
+            base = window.location.origin;
+        }
         page.querySelector('#lblLiveTvM3u').textContent = base + '/RightBack/LiveTv/channels.m3u';
         page.querySelector('#lblLiveTvGuide').textContent = base + '/RightBack/LiveTv/guide.xmltv';
+        var tunerHost = window.location.host;
+        var tunerOrigin = window.location.protocol + '//' + tunerHost;
+        page.querySelector('#lblHdHomeRunHost').textContent = tunerHost;
+        page.querySelector('#lblHdHomeRunUrl').textContent = tunerOrigin;
+        page.querySelector('#lblHdHomeRunPath').textContent = tunerOrigin + '/RightBack/hdhr';
+        page.querySelector('#lblHdHomeRunGuide').textContent = tunerOrigin + '/RightBack/LiveTv/guide.xmltv?api_key=YOUR_KEY';
+        page.querySelector('#lblHdHomeRunHttps').hidden = window.location.protocol !== 'https:';
         page.querySelector('#lblCombinedM3u').textContent = base + '/RightBack/LiveTv/Combined/channels.m3u';
         page.querySelector('#lblCombinedGuide').textContent = base + '/RightBack/LiveTv/Combined/guide.xmltv';
         page.querySelector('#lblClientLineup').textContent = base + '/RightBack/Client/Lineup';
@@ -1444,6 +1462,7 @@ define(['loading'], function (loading) {
                 config.FillerJobsStopHour = Math.max(0, Math.min(23, Math.round(num(page, '#txtFillerJobsStopHour', 7))));
                 config.FfprobePath = page.querySelector('#txtFfprobePath').value;
                 config.EnableLiveTvChannels = page.querySelector('#chkEnableLiveTvChannels').checked;
+                config.EnableHdHomeRunEmulation = page.querySelector('#chkEnableHdHomeRunEmulation').checked;
                 config.LiveTvGuideAutoRefresh = page.querySelector('#chkLiveTvGuideAutoRefresh').checked;
                 config.LiveTvMaxConcurrentStreams = Math.max(1, Math.min(16, Math.round(num(page, '#txtLiveTvMaxConcurrentStreams', config.LiveTvMaxConcurrentStreams))));
                 config.LiveTvDefaultBreakSeconds = Math.max(15, Math.min(300, Math.round(num(page, '#txtLiveTvDefaultBreakSeconds', config.LiveTvDefaultBreakSeconds))));
