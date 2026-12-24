@@ -1,8 +1,18 @@
 # Changelog
 
-## Unreleased
+## 1.13.0
 
 ### Added
+- **Low-power Live TV stream profile.** `?profile=low-power` (aliases `lowpower`, `low_power`, `lp`) on the MPEG-TS stream (`/RightBack/LiveTv/stream/{channelId}`), the native HLS playlist (`/RightBack/LiveTv/hls/{channelId}/live.m3u8`), and the M3U tuner playlists (`/RightBack/LiveTv/channels.m3u?profile=low-power` and `/RightBack/LiveTv/Combined/channels.m3u?profile=low-power`). Aimed at Raspberry Pi Zero 2 W, older sticks, and lightweight analog broadcast players.
+  - 720x480 4:3 canvas, 29.97 fps, SAR 8:9. 16:9 is letterboxed and narrower pictures are pillarboxed. Nothing is cropped.
+  - Sources smaller than the 640x480 square-pixel box are never upscaled; they sit centered with black borders.
+  - H.264 Constrained Baseline Level 3.1, no B-frames, one reference frame, CAVLC, `ultrafast` + `fastdecode`, about 1.5 Mbps (max 1.5 Mbps).
+  - AAC stereo 48 kHz 128 kbps.
+  - Each profile keeps its own HLS session. Playlist segment lines carry `profile=low-power`.
+  - `GET /RightBack/LiveTv/Channels` adds `LowPowerStreamPath`, `LowPowerStreamUrl` and `LowPowerHlsPath`. `GET /RightBack/Client/Lineup` adds `LowPowerStreamPath` / `LowPowerStreamUrl` on WBRB virtual channels.
+  - `GET /RightBack/Capabilities` lists `StreamProfiles`: `default`, `crt`, `hd-crt`, `low-power`.
+  - The settings page documents the profile. FieldStation42 streaming export accepts `Profile=low-power`. TV Guide and Local Weather synthetic channels honour it too.
+  - `?profile=crt`, `?profile=hd-crt` and the default stream are unchanged.
 - **Channel groups and program genres for IPTV apps.** The XMLTV guides now write each program's Emby genres (and, for episodes, the series genres) as `<category>` tags next to the daypart, holiday and marathon ones. Virtual channels get a `group-title` such as `Locals`, `Kids`, `Comedy`, `Movies`, `Drama`, `Sci-Fi`, `Classic TV`, `Weather` or `Guide` in both M3U playlists, and the same value in `Client/Lineup` `Group`. Before, every channel was in `We'll Be Right Back`, which stays the fallback. A new optional `groupTitle` channel setting (also on the settings page and in Channel Packs) overrides the choice. See "Categories and genres in IPTV apps" in the README.
 - **HLS or MPEG-TS in M3U playlists.** `/RightBack/LiveTv/channels.m3u` and `/RightBack/LiveTv/Combined/channels.m3u` accept `?format=hls` or `?format=ts` / `mpegts` (case-insensitive). The plugin setting `LiveTvM3uStreamFormat` is the default and stays `ts` so existing tuners keep MPEG-TS URLs. HLS points each WBRB channel at `/RightBack/LiveTv/hls/{channelId}/live.m3u8`. `profile` and, when `IncludeToken=true`, `api_key` are copied onto those URLs. Combined playlists leave upstream FAST/IPTV channels unchanged. The setting is on the Live TV section of the plugin page.
 - CRT hardware setup guides: [docs/CRT-HARDWARE-GUIDES.md](docs/CRT-HARDWARE-GUIDES.md), [docs/SD-CRT-SETUP.md](docs/SD-CRT-SETUP.md), and [docs/HD-CRT-SETUP.md](docs/HD-CRT-SETUP.md), linked from the README.

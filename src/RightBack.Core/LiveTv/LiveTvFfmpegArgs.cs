@@ -21,7 +21,14 @@ namespace RightBack.Core.LiveTv
         /// v1.7.0: HD CRT feed (16:9 1080i, 720p or 480p, see <see cref="HdCrtProfile"/>) for HD CRTs on HDMI, component or an ATSC / QAM board.
         /// Selected with ?profile=hd-crt (alias crt-hd). The size comes from the HdCrtResolutionMode setting.
         /// </summary>
-        HdCrt = 2
+        HdCrt = 2,
+
+        /// <summary>
+        /// Low-power feed for Raspberry Pi Zero 2 W, older sticks, and lightweight analog players:
+        /// 720x480 4:3, 29.97 fps, H.264 Constrained Baseline L3.1 at about 1.5 Mbps, AAC 48 kHz 128 kbps.
+        /// Smaller sources are never upscaled. Selected with ?profile=low-power.
+        /// </summary>
+        LowPower = 3
     }
 
     /// <summary>
@@ -89,6 +96,10 @@ namespace RightBack.Core.LiveTv
             {
                 return LiveTvStreamProfile.HdCrt;
             }
+            if (LowPowerProfile.IsLowPowerQueryValue(v))
+            {
+                return LiveTvStreamProfile.LowPower;
+            }
             if (v == CrtProfileQueryValue || v == "crt-ntsc" || v == "ntsc")
             {
                 return LiveTvStreamProfile.CrtNtsc;
@@ -96,15 +107,28 @@ namespace RightBack.Core.LiveTv
             return LiveTvStreamProfile.Default;
         }
 
-        /// <summary>Relative stream path of a channel, with ?profile=crt for the CRT profile.</summary>
+        /// <summary>Relative stream path of a channel, with ?profile= when the profile is not the default.</summary>
         public static string BuildStreamPath(string channelId, LiveTvStreamProfile profile = LiveTvStreamProfile.Default)
         {
             var path = "/RightBack/LiveTv/stream/" + (channelId ?? string.Empty);
-            if (profile == LiveTvStreamProfile.HdCrt)
+            return AppendProfileQuery(path, profile);
+        }
+
+        /// <summary>Relative HLS playlist path of a channel, with ?profile= when the profile is not the default.</summary>
+        public static string BuildHlsPlaylistPath(string channelId, LiveTvStreamProfile profile = LiveTvStreamProfile.Default)
+        {
+            return AppendProfileQuery(LiveTvHls.BuildPlaylistPath(channelId), profile);
+        }
+
+        /// <summary>Adds ?profile= (or &amp;profile=) when <paramref name="profile"/> is not the default.</summary>
+        public static string AppendProfileQuery(string url, LiveTvStreamProfile profile)
+        {
+            var q = ProfileQueryValue(profile);
+            if (string.IsNullOrEmpty(url) || string.IsNullOrEmpty(q))
             {
-                return path + "?profile=" + HdCrtProfile.QueryValue;
+                return url ?? string.Empty;
             }
-            return profile == LiveTvStreamProfile.CrtNtsc ? path + "?profile=" + CrtProfileQueryValue : path;
+            return url + (url.IndexOf('?') >= 0 ? "&" : "?") + "profile=" + q;
         }
 
         /// <summary>The ?profile= query value for a profile, or null for the default profile.</summary>
@@ -113,8 +137,26 @@ namespace RightBack.Core.LiveTv
             switch (profile)
             {
                 case LiveTvStreamProfile.HdCrt: return HdCrtProfile.QueryValue;
+                case LiveTvStreamProfile.LowPower: return LowPowerProfile.QueryValue;
                 case LiveTvStreamProfile.CrtNtsc: return CrtProfileQueryValue;
                 default: return null;
+            }
+        }
+
+        /// <summary>Short log tag for a profile, for example " [low-power]". Empty for the default profile.</summary>
+        public static string ProfileLogTag(LiveTvStreamProfile profile, HdCrtSettings hdCrt = null)
+        {
+            switch (profile)
+            {
+                case LiveTvStreamProfile.CrtNtsc:
+                    return " [crt]";
+                case LiveTvStreamProfile.HdCrt:
+                    hdCrt = hdCrt ?? HdCrtSettings.Default;
+                    return " [hd-crt " + HdCrtProfile.FormatMode(hdCrt.Mode) + "]";
+                case LiveTvStreamProfile.LowPower:
+                    return " [low-power]";
+                default:
+                    return string.Empty;
             }
         }
 
@@ -184,6 +226,7 @@ namespace RightBack.Core.LiveTv
             bool applyBug = ChannelBugFilterBuilder.ShouldApply(bug, segmentKind, fileExists);
             bool crt = profile == LiveTvStreamProfile.CrtNtsc;
             bool hdProfile = profile == LiveTvStreamProfile.HdCrt;
+            bool lowPower = profile == LiveTvStreamProfile.LowPower;
             hdCrt = hdCrt ?? HdCrtSettings.Default;
 
             sb.Append("-hide_banner -nostdin -nostats -loglevel error");
@@ -250,6 +293,10 @@ namespace RightBack.Core.LiveTv
                 {
                     vfParts.Add(CrtVideoFilter);
                 }
+                else if (lowPower)
+                {
+                    vfParts.Add(LowPowerProfile.VideoFilter);
+                }
                 if (!string.IsNullOrEmpty(burnSubFilter))
                 {
                     vfParts.Add(burnSubFilter);
@@ -270,23 +317,24 @@ namespace RightBack.Core.LiveTv
                 ClosedCaptionArgs.AppendVideoCaptionFlags(sb, effectiveHw, trackOptions != null && trackOptions.EnableClosedCaptions608);
                 sb.Append(HdCrtProfile.AudioArguments);
             }
+            else if (lowPower)
+            {
+                LowPowerProfile.AppendEncoderArguments(sb, effectiveHw);
+                ClosedCaptionArgs.AppendVideoCaptionFlags(sb, effectiveHw, trackOptions != null && trackOptions.EnableClosedCaptions608);
+                sb.Append(LowPowerProfile.AudioArguments);
+            }
             else
             {
                 AppendVideoEncoderArgs(sb, effectiveHw, crt, ci);
                 ClosedCaptionArgs.AppendVideoCaptionFlags(sb, effectiveHw, trackOptions != null && trackOptions.EnableClosedCaptions608);
-            }
-
-            if (hdProfile)
-            {
-                // The HD CRT audio arguments were added with its video arguments.
-            }
-            else if (crt)
-            {
-                sb.Append(" -c:a aac -b:a 128k -ac 2 -ar 48000");
-            }
-            else
-            {
-                sb.Append(" -c:a aac -b:a 160k -ac 2 -ar 48000");
+                if (crt)
+                {
+                    sb.Append(" -c:a aac -b:a 128k -ac 2 -ar 48000");
+                }
+                else
+                {
+                    sb.Append(" -c:a aac -b:a 160k -ac 2 -ar 48000");
+                }
             }
 
             var fillerAudioFilter = FillerLoudnessFilter.BuildLiveTvAudioFilter(fillerLoudness, segmentKind, fillerLevel);

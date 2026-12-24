@@ -33,6 +33,7 @@ namespace RightBack.Core.LiveTv
                     {
                         continue;
                     }
+
                     sb.Append("#EXTINF:-1 tvg-id=\"").Append(Attr(c.TvgId)).Append("\" tvg-name=\"").Append(Attr(c.Name))
                       .Append("\" tvg-chno=\"").Append(Attr(c.Number)).Append("\"");
                     var logo = new XmltvGuideOptions { BaseUrl = root }.ResolveUrl(ChannelLogoResolver.EffectiveLogoUrl(c));
@@ -46,6 +47,15 @@ namespace RightBack.Core.LiveTv
                 }
             }
             return sb.ToString();
+        }
+
+        /// <summary>
+        /// Like <see cref="Build(IEnumerable{VirtualChannelDefinition}, string, string, bool)"/>, and also adds
+        /// <c>?profile=</c> to every stream URL when <paramref name="profile"/> is not the default.
+        /// </summary>
+        public static string Build(IEnumerable<VirtualChannelDefinition> channels, string baseUrl, string token, bool includeToken, LiveTvStreamProfile profile)
+        {
+            return Build(channels, baseUrl, token, includeToken, M3uStreamFormat.MpegTs, LiveTvFfmpegArgs.ProfileQueryValue(profile));
         }
 
         private static string Attr(string s) => Text(s).Replace("\"", "'");

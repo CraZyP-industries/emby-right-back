@@ -29,8 +29,8 @@ namespace RightBack.Emby.Api
         [ApiMember(Name = "Format", Description = "hls, ts or mpegts. Blank uses the plugin default (MPEG-TS). Upstream channels are unchanged.", DataType = "string", ParameterType = "query")]
         public string Format { get; set; }
 
-        /// <summary>Optional output profile copied onto every WBRB stream URL: crt or hd-crt (alias crt-hd).</summary>
-        [ApiMember(Name = "Profile", Description = "default, crt or hd-crt. Copied onto each WBRB stream URL. Upstream channels are unchanged.", DataType = "string", ParameterType = "query")]
+        /// <summary>Optional output profile copied onto every WBRB stream URL: crt, hd-crt (alias crt-hd) or low-power.</summary>
+        [ApiMember(Name = "Profile", Description = "default, crt, hd-crt or low-power. Copied onto each WBRB stream URL. Upstream channels are unchanged.", DataType = "string", ParameterType = "query")]
         public string Profile { get; set; }
     }
 
@@ -139,6 +139,10 @@ namespace RightBack.Emby.Api
         public string CrtStreamPath { get; set; }
         /// <summary>Absolute URL of the same CRT stream, without any api_key.</summary>
         public string CrtStreamUrl { get; set; }
+        /// <summary>Relative path of the low-power stream (720x480 4:3, ?profile=low-power) of a WBRB virtual channel. Null for other channels.</summary>
+        public string LowPowerStreamPath { get; set; }
+        /// <summary>Absolute URL of the same low-power stream, without any api_key.</summary>
+        public string LowPowerStreamUrl { get; set; }
         /// <summary>v1.3: true when this WBRB channel has daypart time blocks (Saturday Morning Cartoons, Prime Time, ...).</summary>
         public bool HasDayparts { get; set; }
         /// <summary>v1.3: the daypart on the air right now, or null.</summary>
@@ -392,6 +396,7 @@ namespace RightBack.Emby.Api
                     IsLocal = c.EffectiveTier == "local",
                     HlsPath = LiveTvHls.BuildPlaylistPath(c.Id),
                     CrtStreamPath = LiveTvFfmpegArgs.BuildStreamPath(c.Id, LiveTvStreamProfile.CrtNtsc),
+                    LowPowerStreamPath = LiveTvFfmpegArgs.BuildStreamPath(c.Id, LiveTvStreamProfile.LowPower),
                     HasDayparts = c.HasDayparts,
                     ActiveDaypart = scheduler.ResolveDaypart(c, now)?.Name,
                     HasBug = c.HasBug,
@@ -721,6 +726,8 @@ namespace RightBack.Emby.Api
                     HlsUrl = string.IsNullOrEmpty(ch.HlsPath) ? null : lineupBaseUrl + ch.HlsPath,
                     CrtStreamPath = ch.CrtStreamPath,
                     CrtStreamUrl = string.IsNullOrEmpty(ch.CrtStreamPath) ? null : lineupBaseUrl + ch.CrtStreamPath,
+                    LowPowerStreamPath = ch.LowPowerStreamPath,
+                    LowPowerStreamUrl = string.IsNullOrEmpty(ch.LowPowerStreamPath) ? null : lineupBaseUrl + ch.LowPowerStreamPath,
                     HasDayparts = ch.HasDayparts,
                     ActiveDaypart = ch.ActiveDaypart,
                     HasBug = ch.HasBug,
