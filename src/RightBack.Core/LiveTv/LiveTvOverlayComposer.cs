@@ -61,9 +61,16 @@ namespace RightBack.Core.LiveTv
             var layers = new List<LiveTvOverlayLayer>();
             var dir = string.IsNullOrWhiteSpace(workDirectory) ? Path.Combine(Path.GetTempPath(), "wbrb-overlays") : workDirectory;
 
+            int drawW = frameW;
+            if (profile == LiveTvStreamProfile.HdCrt && (hdCrt ?? HdCrtSettings.Default).Mode == HdCrtResolutionMode.P480p)
+            {
+                // Draw banners in square pixels, then squeeze them into the 720-wide anamorphic frame.
+                drawW = HdCrtProfile.SquarePixelCanvasWidth(HdCrtResolutionMode.P480p);
+            }
+
             if (plan.ApplyWeatherTicker)
             {
-                var png = LiveTvOverlayRenderer.RenderWeatherTickerPng(plan.WeatherText, plan.WeatherIsAlert, frameW, frameH);
+                var png = LiveTvOverlayRenderer.RenderWeatherTickerPng(plan.WeatherText, plan.WeatherIsAlert, drawW, frameH);
                 var path = LiveTvOverlayRenderer.WritePng(dir, "ticker-" + queueIndex.ToString() + ".png", png);
                 layers.Add(new LiveTvOverlayLayer
                 {
@@ -83,7 +90,7 @@ namespace RightBack.Core.LiveTv
             if (plan.ApplyNowNext)
             {
                 int h = LiveTvOverlayLayout.LowerThirdHeight(frameH);
-                var png = LiveTvOverlayRenderer.RenderNowNextPng(plan.NowTitle, plan.NextTitle, frameW, frameH);
+                var png = LiveTvOverlayRenderer.RenderNowNextPng(plan.NowTitle, plan.NextTitle, drawW, frameH);
                 var path = LiveTvOverlayRenderer.WritePng(dir, "l3-" + queueIndex.ToString() + ".png", png);
                 int margin = profile == LiveTvStreamProfile.CrtNtsc ? 16 : 24;
                 layers.Add(new LiveTvOverlayLayer
@@ -107,6 +114,10 @@ namespace RightBack.Core.LiveTv
                     ? HdCrtProfile.BugWidthPx((hdCrt ?? HdCrtSettings.Default).Mode, bug.WidthPercent)
                     : Math.Max(16, ((frameW * bug.WidthPercent / 100) / 2) * 2);
                 int bugH = EstimateBugHeight(bug.ImagePath, bugW);
+                if (profile == LiveTvStreamProfile.HdCrt && (hdCrt ?? HdCrtSettings.Default).Mode == HdCrtResolutionMode.P480p)
+                {
+                    bugH = Math.Max(2, ((bugH * 32 / 27) / 2) * 2);
+                }
                 int margin = bug.MarginPx;
                 int x = margin;
                 int y = margin;
@@ -131,7 +142,7 @@ namespace RightBack.Core.LiveTv
                     X = x,
                     Y = y,
                     Width = bugW,
-                    Height = 0,
+                    Height = profile == LiveTvStreamProfile.HdCrt && (hdCrt ?? HdCrtSettings.Default).Mode == HdCrtResolutionMode.P480p ? bugH : 0,
                     Opacity = bug.Opacity,
                     HideAfterSeconds = bug.HideAfterSeconds,
                     Role = "bug",
@@ -185,7 +196,8 @@ namespace RightBack.Core.LiveTv
                 if (!string.IsNullOrWhiteSpace(imagePath) && File.Exists(imagePath))
                 {
                     int w, h;
-                    if (PngCodec.TryReadIhdr(File.ReadAllBytes(imagePath), out w, out h) && w > 0 && h > 0)
+                    var bytes = File.ReadAllBytes(imagePath);
+                    if ((PngCodec.TryReadIhdr(bytes, out w, out h) || TryReadWebpSize(bytes, out w, out h)) && w > 0 && h > 0)
                     {
                         return Math.Max(2, ((bugW * h / w) / 2) * 2);
                     }
@@ -195,6 +207,43 @@ namespace RightBack.Core.LiveTv
             {
             }
             return Math.Max(2, bugW);
+        }
+
+        /// <summary>Reads width and height from a WebP VP8, VP8L or VP8X header.</summary>
+        public static bool TryReadWebpSize(byte[] data, out int width, out int height)
+        {
+            width = 0;
+            height = 0;
+            if (data == null || data.Length < 30)
+            {
+                return false;
+            }
+            if (data[0] != (byte)'R' || data[1] != (byte)'I' || data[2] != (byte)'F' || data[3] != (byte)'F'
+                || data[8] != (byte)'W' || data[9] != (byte)'E' || data[10] != (byte)'B' || data[11] != (byte)'P')
+            {
+                return false;
+            }
+            string chunk = System.Text.Encoding.ASCII.GetString(data, 12, 4);
+            if (chunk == "VP8X" && data.Length >= 30)
+            {
+                width = 1 + (data[24] | (data[25] << 8) | (data[26] << 16));
+                height = 1 + (data[27] | (data[28] << 8) | (data[29] << 16));
+                return width > 0 && height > 0;
+            }
+            if (chunk == "VP8L" && data.Length >= 25 && data[20] == 0x2f)
+            {
+                int bits = data[21] | (data[22] << 8) | (data[23] << 16) | (data[24] << 24);
+                width = (bits & 0x3FFF) + 1;
+                height = ((bits >> 14) & 0x3FFF) + 1;
+                return width > 0 && height > 0;
+            }
+            if (chunk == "VP8 " && data.Length >= 30 && data[23] == 0x9d && data[24] == 0x01 && data[25] == 0x2a)
+            {
+                width = (data[26] | (data[27] << 8)) & 0x3FFF;
+                height = (data[28] | (data[29] << 8)) & 0x3FFF;
+                return width > 0 && height > 0;
+            }
+            return false;
         }
     }
 }

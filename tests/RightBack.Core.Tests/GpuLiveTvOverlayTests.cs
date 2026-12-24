@@ -160,6 +160,7 @@ Filters:
         Assert.Contains("overlay=x=0:y=0", graph);
         Assert.DoesNotContain("overlay_vaapi", graph);
         Assert.DoesNotContain("overlay_cuda", graph);
+        Assert.DoesNotContain("setsar=1", graph);
         Assert.DoesNotContain("scanline", graph, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("[mixed]null[vout]", graph);
         Assert.EndsWith("[vout]", graph);
@@ -402,6 +403,76 @@ Filters:
             var sized = LiveTvOverlayComposer.Compose(settings, gpu, null, show, new[] { show }, 0, 0, 60, LiveTvStreamProfile.Default, null, null, dir, null, 1920, 1080);
             Assert.Equal(GpuOverlayBackend.Vulkan, sized.Backend);
             Assert.Equal(1920, sized.Layers[0].Width);
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, true);
+            }
+        }
+    }
+
+    [Fact]
+    public void FilterGraph_HdCrt480p_StretchesBugHeight()
+    {
+        var bug = Layer("bug", 24, 400, 0);
+        bug.Width = 72;
+        bug.Height = 0;
+        var graph = LiveTvOverlayFilterBuilder.BuildFilterComplex(
+            new[] { bug },
+            LiveTvStreamProfile.HdCrt,
+            HardwareAccelMode.Software,
+            GpuOverlayBackend.Software,
+            new HdCrtSettings { Mode = HdCrtResolutionMode.P480p });
+        Assert.Contains("scale=w=72:h=trunc(72*32/27*ih/iw/2)*2", graph);
+    }
+
+    [Fact]
+    public void BuildSegmentArguments_RichOverlays_KeepsBurnedInSubtitles()
+    {
+        var req = new LiveTvOverlayComposeRequest
+        {
+            Overlay = new GpuOverlayResolution { EffectiveBackend = GpuOverlayBackend.Software },
+            Layers = { Layer("l3", 0, 600, 0) }
+        };
+        var tracks = new LiveTvTrackOptions { BurnInSubtitles = true, SidecarSubtitlePath = "/media/show.srt" };
+        var args = LiveTvFfmpegArgs.BuildSegmentArguments("/media/show.mkv", 0, 60, 0, LiveTvStreamProfile.Default, null, null, SegmentKind.Content, _ => true, null, null, tracks, null, null, req);
+        Assert.Contains("subtitles=", args);
+        Assert.Contains("overlay=", args);
+    }
+
+    [Fact]
+    public void Composer_ReadsWebpBugSize()
+    {
+        var webp = new byte[30];
+        webp[0] = (byte)'R'; webp[1] = (byte)'I'; webp[2] = (byte)'F'; webp[3] = (byte)'F';
+        webp[8] = (byte)'W'; webp[9] = (byte)'E'; webp[10] = (byte)'B'; webp[11] = (byte)'P';
+        webp[12] = (byte)'V'; webp[13] = (byte)'P'; webp[14] = (byte)'8'; webp[15] = (byte)'X';
+        // 200x100 stored as width-1 / height-1
+        webp[24] = 199; webp[27] = 99;
+        int w, h;
+        Assert.True(LiveTvOverlayComposer.TryReadWebpSize(webp, out w, out h));
+        Assert.Equal(200, w);
+        Assert.Equal(100, h);
+    }
+
+    [Fact]
+    public void Composer_HdCrt480p_DrawsBannersOnSquarePixelCanvas()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "wbrb-ovl-480-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var settings = On();
+            settings.EnableWeatherTicker = false;
+            settings.EnableGpuOverlayCompositing = false;
+            var show = new BroadcastSegment { Kind = SegmentKind.Content, Title = "Night Court", ItemId = "a", DurationSeconds = 60 };
+            var req = LiveTvOverlayComposer.Compose(settings, GpuOverlayResolution.SoftwareDefault, null, show, new[] { show }, 0, 0, 60, LiveTvStreamProfile.HdCrt, new HdCrtSettings { Mode = HdCrtResolutionMode.P480p }, null, dir);
+            Assert.NotNull(req);
+            Assert.Equal(720, req.Layers[0].Width);
+            int w, h;
+            Assert.True(PngCodec.TryReadIhdr(File.ReadAllBytes(req.Layers[0].ImagePath), out w, out h));
+            Assert.Equal(854, w);
         }
         finally
         {

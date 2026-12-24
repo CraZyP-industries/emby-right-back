@@ -17,7 +17,8 @@ namespace RightBack.Core.LiveTv
             LiveTvStreamProfile profile,
             HardwareAccelMode encoderMode,
             GpuOverlayBackend overlayBackend,
-            HdCrtSettings hdCrt = null)
+            HdCrtSettings hdCrt = null,
+            string burnInFilter = null)
         {
             if (layers == null || layers.Count == 0)
             {
@@ -27,6 +28,10 @@ namespace RightBack.Core.LiveTv
             var ci = CultureInfo.InvariantCulture;
             var sb = new StringBuilder();
             string baseFilter = BuildBaseFilter(profile, encoderMode, hdCrt);
+            if (!string.IsNullOrEmpty(burnInFilter))
+            {
+                baseFilter += "," + burnInFilter;
+            }
             bool gpu = overlayBackend != GpuOverlayBackend.Software;
 
             if (gpu)
@@ -46,7 +51,7 @@ namespace RightBack.Core.LiveTv
                 string src = "base" + i.ToString(ci);
                 string dst = i == layers.Count - 1 ? "mixed" : "base" + (i + 1).ToString(ci);
                 sb.Append('[').Append(input.ToString(ci)).Append(":v]");
-                sb.Append(PrepareOverlay(layer, overlayBackend, relativeSoftware));
+                sb.Append(PrepareOverlay(layer, overlayBackend, relativeSoftware, profile, hdCrt));
                 if (relativeSoftware)
                 {
                     sb.Append("[ovp").Append(i.ToString(ci)).Append("];");
@@ -83,10 +88,11 @@ namespace RightBack.Core.LiveTv
             {
                 return LiveTvFfmpegArgs.CrtVideoFilter;
             }
-            return "scale=trunc(iw/2)*2:trunc(ih/2)*2,setsar=1";
+            // Keep the source sample aspect ratio. The plain Live TV path and the channel-bug graph do the same.
+            return "scale=trunc(iw/2)*2:trunc(ih/2)*2";
         }
 
-        private static string PrepareOverlay(LiveTvOverlayLayer layer, GpuOverlayBackend backend, bool relativeSoftware)
+        private static string PrepareOverlay(LiveTvOverlayLayer layer, GpuOverlayBackend backend, bool relativeSoftware, LiveTvStreamProfile profile, HdCrtSettings hdCrt)
         {
             var ci = CultureInfo.InvariantCulture;
             var opacity = Math.Max(0.1, Math.Min(1.0, layer.Opacity <= 0 ? 1.0 : layer.Opacity)).ToString("0.##", ci);
@@ -94,7 +100,20 @@ namespace RightBack.Core.LiveTv
             if (!relativeSoftware)
             {
                 int w = Math.Max(2, (layer.Width / 2) * 2);
-                string h = layer.Height <= 0 ? "-2" : Math.Max(2, (layer.Height / 2) * 2).ToString(ci);
+                string h;
+                bool hd480Bug = profile == LiveTvStreamProfile.HdCrt
+                    && (hdCrt ?? HdCrtSettings.Default).Mode == HdCrtResolutionMode.P480p
+                    && layer != null
+                    && string.Equals(layer.Role, "bug", StringComparison.OrdinalIgnoreCase);
+                if (hd480Bug)
+                {
+                    // 480p pixels are 32:27. Stretch the bug height so it keeps its shape on a 16:9 screen.
+                    h = "trunc(" + w.ToString(ci) + "*32/27*ih/iw/2)*2";
+                }
+                else
+                {
+                    h = layer.Height <= 0 ? "-2" : Math.Max(2, (layer.Height / 2) * 2).ToString(ci);
+                }
                 prep += ",scale=w=" + w.ToString(ci) + ":h=" + h;
             }
             switch (backend)

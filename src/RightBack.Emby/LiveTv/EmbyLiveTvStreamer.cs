@@ -35,8 +35,10 @@ namespace RightBack.Emby.LiveTv
         private readonly FillerLoudnessSettings _fillerLoudness;
         private readonly LiveTvTrackOptions _trackOptions;
         private readonly LiveTvOverlaySettings _overlaySettings;
-        private readonly RightBack.Core.Weather.LocalWeatherSnapshot _weather;
+        private RightBack.Core.Weather.LocalWeatherSnapshot _weather;
         private readonly string _overlayDirectory;
+        private readonly string _weatherZip;
+        private readonly int _weatherRefreshMinutes;
 
         private readonly MpegTsContinuity _continuity = new MpegTsContinuity();
         private readonly LoudnessProbe _loudnessProbe;
@@ -58,6 +60,7 @@ namespace RightBack.Emby.LiveTv
         private bool _closed;
         private int _failedInARow;
         private bool _segmentProducedOutput;
+        private bool _phaseUsedGpuOverlay;
         private readonly Dictionary<string, int[]> _frameSizeCache = new Dictionary<string, int[]>(StringComparer.Ordinal);
         private List<LiveTvOverlayPhase> _overlayPhases;
         private int _overlayPhaseIndex;
@@ -82,7 +85,9 @@ namespace RightBack.Emby.LiveTv
             LiveTvOverlaySettings overlaySettings = null,
             GpuOverlayResolution overlayGpu = null,
             RightBack.Core.Weather.LocalWeatherSnapshot weather = null,
-            string overlayDirectory = null)
+            string overlayDirectory = null,
+            string weatherZip = null,
+            int weatherRefreshMinutes = 30)
         {
             _profile = profile;
             _hdCrt = hdCrt ?? HdCrtSettings.Default;
@@ -91,6 +96,8 @@ namespace RightBack.Emby.LiveTv
             _overlaySettings = overlaySettings ?? LiveTvOverlaySettings.Default;
             _weather = weather;
             _overlayDirectory = overlayDirectory;
+            _weatherZip = weatherZip;
+            _weatherRefreshMinutes = weatherRefreshMinutes;
             _hwAccel = hwAccel ?? HardwareAccelResolution.SoftwareDefault;
             _activeOverlayGpu = overlayGpu ?? GpuOverlayResolution.SoftwareDefault;
             _bug = bug;
@@ -156,7 +163,7 @@ namespace RightBack.Emby.LiveTv
                         RewindCurrentPiece();
                         continue;
                     }
-                    if (!_gpuOverlayFailed && _phaseOverlay != null && _phaseOverlay.UsesGpu)
+                    if (!_gpuOverlayFailed && _phaseUsedGpuOverlay)
                     {
                         _log?.Warn("livetv", "GPU overlay " + LiveTvOverlaySettings.FormatBackend((_phaseOverlay ?? _activeOverlayGpu).EffectiveBackend) + " produced no output; retrying with the CPU overlay filter.");
                         _gpuOverlayFailed = true;
@@ -252,6 +259,7 @@ namespace RightBack.Emby.LiveTv
                     _level = PlanLevel(seg, i);
                 }
 
+                RefreshWeather();
                 LiveTvOverlayComposeRequest overlays = null;
                 if (!seg.IsSynthetic)
                 {
@@ -305,6 +313,7 @@ namespace RightBack.Emby.LiveTv
                     Layers = phase.Layers
                 };
             }
+            _phaseUsedGpuOverlay = overlays != null && overlays.Overlay != null && overlays.Overlay.UsesGpu;
             var fades = PhaseFades(_phaseFades, _overlayPhaseIndex == 0, _overlayPhaseIndex == _overlayPhases.Count - 1);
             if (!StartProcess(_phaseSegment, _phaseSeek + phase.StartSeconds, phase.DurationSeconds, fades, overlays))
             {
@@ -342,6 +351,24 @@ namespace RightBack.Emby.LiveTv
                 FadeIn = fades.FadeIn && first,
                 FadeOut = fades.FadeOut && last
             };
+        }
+
+        private void RefreshWeather()
+        {
+            if (_overlaySettings == null || !_overlaySettings.EnableWeatherTicker || string.IsNullOrWhiteSpace(_weatherZip))
+            {
+                return;
+            }
+            try
+            {
+                _weather = RightBack.Core.Weather.LocalWeatherService.Shared.GetForecastAsync(
+                    _weatherZip,
+                    RightBack.Core.Weather.LocalWeatherService.ClampRefreshMinutes(_weatherRefreshMinutes))
+                    .GetAwaiter().GetResult();
+            }
+            catch (Exception)
+            {
+            }
         }
 
         private bool TryFrameSize(string mediaPath, out int width, out int height)

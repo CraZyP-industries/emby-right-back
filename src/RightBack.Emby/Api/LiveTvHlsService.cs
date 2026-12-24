@@ -187,7 +187,9 @@ namespace RightBack.Emby.Api
                     mark,
                     overlaySettings,
                     overlayGpu,
-                    weather);
+                    weather,
+                    config.DefaultZipCode,
+                    config.WeatherRefreshMinutes);
             }
             catch (Exception ex)
             {

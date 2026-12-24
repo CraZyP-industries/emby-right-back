@@ -250,7 +250,7 @@ namespace RightBack.Core.LiveTv
             var hwTail = ChannelBugFilterBuilder.GetHardwareUploadFilterTail(effectiveHw);
             if (richOverlays)
             {
-                var filterComplex = LiveTvOverlayFilterBuilder.BuildFilterComplex(overlays.Layers, profile, effectiveHw, overlayBackend, hdCrt);
+                var filterComplex = LiveTvOverlayFilterBuilder.BuildFilterComplex(overlays.Layers, profile, effectiveHw, overlayBackend, hdCrt, burnSubFilter);
                 if (!string.IsNullOrEmpty(videoFade))
                 {
                     filterComplex = "[0:v]" + videoFade + "[faded];" + filterComplex.Replace("[0:v]", "[faded]");
