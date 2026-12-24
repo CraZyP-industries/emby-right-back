@@ -164,7 +164,7 @@ Three Emby scheduled tasks for the Filler library. All are off by default. None 
 
 | Task | Switch | What it does |
 | --- | --- | --- |
-| Periscope Film card check | `EnableFillerCardCheck` | Tags clips that begin or end with a still Periscope Film card `PeriscopeFilmCard`. The clip stays in rotation |
+| Periscope Film card check | `EnableFillerCardCheck` | Tags clips that begin or end with a still Periscope Film card `PeriscopeFilmCard`. Matching uses 256-bit dHash/aHash fingerprints; no title-card image is bundled. The clip stays in rotation |
 | Show promo tagging | `EnableFillerPromoTagging` | Adds `promo-for:<title>` so a promo plays only before that program |
 | Filler loudness measurement | `EnableFillerLoudnessScan` | Stores loudness and peak in `filler-loudness.json` for `FillerLevelingMode = cap` |
 

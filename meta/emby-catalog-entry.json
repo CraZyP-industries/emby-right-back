@@ -20,7 +20,7 @@
   "testedServerVersions": [
     "4.10.3.0"
   ],
-  "changelog": "v1.13.2: Setup wizard holiday channel selection (Christian and American checked by default) and optional minimumItemCount / minimumRuntimeMinutes media-threshold auto-hide. Below-threshold holiday checkboxes stay unchecked. See CHANGELOG.md.",
+  "changelog": "v1.13.2: Setup wizard holiday channel selection (Christian and American checked by default) and optional minimumItemCount / minimumRuntimeMinutes media-threshold auto-hide. Below-threshold holiday checkboxes stay unchecked. Periscope Film title-card PGM images replaced with 256-bit dHash/aHash fingerprints. The 12 built-in FAST/IPTV catalog sources stay off by default and are optional third-party playlists. See CHANGELOG.md.",
   "assets": {
     "thumbnail16x9": "https://raw.githubusercontent.com/CraZyP-industries/emby-right-back/main/meta/assets/thumbnail-16x9.png",
     "previewImages": [

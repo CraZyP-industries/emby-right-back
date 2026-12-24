@@ -18,4 +18,4 @@ dotnet:
   configuration: "Release"
   project: "src/RightBack.Jellyfin/RightBack.Jellyfin.csproj"
 changelog: |
-  Jellyfin host 2.0.2: setup wizard holiday channel selection, optional media-threshold auto-hide, and wizard checkboxes that stay unchecked below threshold. Commercial skip stays None.
+  Jellyfin host 2.0.2: setup wizard holiday channel selection, optional media-threshold auto-hide, wizard checkboxes that stay unchecked below threshold, Periscope title-card hashes, and optional FAST/IPTV catalog sources that stay off by default. Commercial skip stays None.

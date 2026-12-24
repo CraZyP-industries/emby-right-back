@@ -17,6 +17,8 @@
 
 ### Changed
 - **Wizard holiday checkboxes stay unchecked below the media threshold** ([PR #64](https://github.com/CraZyP-industries/emby-right-back/pull/64)). Below-threshold holidays stay `defaultSelected` in the catalog, but the wizard leaves those boxes unchecked (`cb.checked = selected && meets`) and `collectSelectedHolidayIds` skips disabled checkboxes. Step 4 of 5 copy is clearer on both hosts.
+- **Periscope Film title-card images replaced with hashes** ([PR #66](https://github.com/CraZyP-industries/emby-right-back/pull/66)). `periscope-open.pgm` and `periscope-end.pgm` are removed from the plugin. Detection uses 256-bit dHash/aHash fingerprints, so no third-party title-card image is bundled in the DLL. `EnableFillerCardCheck` stays off by default.
+- **FAST / IPTV catalog sources clarified** ([PR #66](https://github.com/CraZyP-industries/emby-right-back/pull/66)). The 12 built-in catalog entries stay off by default (`EnabledCatalogSourceIds` is empty). They are optional third-party community playlists and can be ignored or replaced with custom `M3uProxySourcesJson` URLs.
 
 ## Jellyfin host 2.0.2
 
@@ -26,6 +28,8 @@
 
 ### Changed
 - **Wizard holiday checkboxes stay unchecked below the media threshold** ([PR #64](https://github.com/CraZyP-industries/emby-right-back/pull/64)). Apply skips disabled holiday checkboxes. Commercial skip stays **None**.
+- **Periscope Film title-card images replaced with hashes** ([PR #66](https://github.com/CraZyP-industries/emby-right-back/pull/66)). Same Core detector as Emby 1.13.2: 256-bit dHash/aHash fingerprints, with no third-party title-card image bundled.
+- **FAST / IPTV catalog sources clarified** ([PR #66](https://github.com/CraZyP-industries/emby-right-back/pull/66)). The 12 built-in catalog entries stay off by default and are optional third-party community playlists.
 
 ## 1.13.1
 
