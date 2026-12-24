@@ -292,9 +292,10 @@ public class FillerCompatTests : IDisposable
     public void SwapPaths_KeepFolderAndStem()
     {
         var p = FillerFileSwapPlanner.Plan("/media/Filler/1980s/nbc/commercial/cola ad.ogg");
-        Assert.Equal("/media/Filler/1980s/nbc/commercial/cola ad.wbrb-tmp.mp4", p.TempPath);
-        Assert.Equal("/media/Filler/1980s/nbc/commercial/cola ad.mp4", p.FinalPath);
-        Assert.Equal("/media/Filler/1980s/nbc/commercial/cola ad.wbrb-old.mp4", p.BackupPath);
+        // Path.GetDirectoryName/Combine use the OS separator, so Windows yields '\'.
+        Assert.Equal("/media/Filler/1980s/nbc/commercial/cola ad.wbrb-tmp.mp4", p.TempPath.Replace('\\', '/'));
+        Assert.Equal("/media/Filler/1980s/nbc/commercial/cola ad.mp4", p.FinalPath.Replace('\\', '/'));
+        Assert.Equal("/media/Filler/1980s/nbc/commercial/cola ad.wbrb-old.mp4", p.BackupPath.Replace('\\', '/'));
         Assert.False(p.OriginalIsMp4);
         Assert.True(FillerFileSwapPlanner.Plan("/x/a.MP4").OriginalIsMp4);
         Assert.True(FillerFileSwapPlanner.IsWorkingFile(p.TempPath));

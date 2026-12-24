@@ -51,6 +51,30 @@ jobs:
           dotnet --list-sdks
           dotnet --list-runtimes
 
+      - name: Install ffmpeg
+        run: |
+          set -euo pipefail
+          case "${RUNNER_OS}" in
+            Linux)
+              sudo apt-get update
+              sudo apt-get install -y ffmpeg
+              ;;
+            macOS)
+              brew install ffmpeg
+              ;;
+            Windows)
+              choco install ffmpeg -y --no-progress
+              echo "/c/ProgramData/chocolatey/bin" >> "${GITHUB_PATH}"
+              export PATH="/c/ProgramData/chocolatey/bin:${PATH}"
+              ;;
+            *)
+              echo "Unsupported runner OS: ${RUNNER_OS}"
+              exit 1
+              ;;
+          esac
+          command -v ffmpeg
+          ffmpeg -version | head -n 1
+
       - name: Restore
         run: dotnet restore RightBack.sln
 
