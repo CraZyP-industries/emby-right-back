@@ -1,0 +1,328 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1"
+
+jobs:
+  build:
+    name: Build and test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install .NET SDKs
+        uses: actions/setup-dotnet@v6
+        with:
+          # Jellyfin host and RightBack.Jellyfin.Tests target net10.0.
+          # RightBack.Core.Tests targets net8.0 and needs the .NET 8 runtime.
+          # Core and the Emby plugin target netstandard2.0 and build with the .NET 10 SDK.
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      - name: Show SDK info
+        run: |
+          dotnet --info
+          dotnet --list-sdks
+          dotnet --list-runtimes
+
+      - name: Restore
+        run: dotnet restore RightBack.sln
+
+      - name: Build Release
+        run: |
+          set -euo pipefail
+          log="${RUNNER_TEMP}/build-${{ matrix.os }}.log"
+          dotnet build RightBack.sln -c Release --no-restore | tee "$log"
+          if grep -E -q '[[:space:]]warning[[:space:]][A-Z]+[0-9]+' "$log"; then
+            echo "Release build emitted compiler or NuGet warnings:"
+            grep -E '[[:space:]]warning[[:space:]][A-Z]+[0-9]+' "$log" || true
+            exit 1
+          fi
+          if ! grep -E -q '0 Warning\(s\)' "$log"; then
+            echo "Expected the Release build summary to report 0 Warning(s)."
+            cat "$log"
+            exit 1
+          fi
+
+      - name: Test Release
+        run: dotnet test RightBack.sln -c Release --no-build --logger "console;verbosity=minimal"
+
+      - name: Verify RightBack.Core is host-free
+        run: |
+          set -euo pipefail
+          csproj="src/RightBack.Core/RightBack.Core.csproj"
+          dll="src/RightBack.Core/bin/Release/netstandard2.0/RightBack.Core.dll"
+          test -f "$csproj"
+          test -f "$dll"
+
+          if grep -E -n 'Include="(MediaBrowser\.|Emby\.|Jellyfin\.)' "$csproj"; then
+            echo "RightBack.Core.csproj must not reference MediaBrowser.*, Emby.*, or Jellyfin.* packages or assemblies."
+            exit 1
+          fi
+          if grep -E -n '<(PackageReference|ProjectReference|Reference|FrameworkReference)\b' "$csproj"; then
+            echo "RightBack.Core.csproj should stay free of package, project, framework, and assembly references."
+            exit 1
+          fi
+
+          cat > "${RUNNER_TEMP}/check-core-refs.cs" <<'EOF'
+          using System.Reflection;
+          using System.Text.RegularExpressions;
+
+          if (args.Length < 1)
+          {
+              Console.Error.WriteLine("Usage: check-core-refs <RightBack.Core.dll>");
+              return 1;
+          }
+
+          var path = Path.GetFullPath(args[0]);
+          var asm = Assembly.LoadFile(path);
+          var forbidden = new Regex(@"^(MediaBrowser\.|Emby\.|Jellyfin\.)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+          var refs = asm.GetReferencedAssemblies()
+              .Select(a => a.Name ?? string.Empty)
+              .Where(n => n.Length > 0)
+              .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+              .ToArray();
+
+          Console.WriteLine("Assembly: " + asm.GetName().Name);
+          foreach (var name in refs)
+          {
+              Console.WriteLine("  ref " + name);
+          }
+
+          var hits = refs.Where(name => forbidden.IsMatch(name)).ToArray();
+          if (hits.Length > 0)
+          {
+              Console.Error.WriteLine("RightBack.Core has forbidden host references: " + string.Join(", ", hits));
+              return 2;
+          }
+
+          Console.WriteLine("RightBack.Core has zero MediaBrowser.*, Emby.*, or Jellyfin.* assembly references.");
+          return 0;
+          EOF
+          dotnet run "${RUNNER_TEMP}/check-core-refs.cs" -- "$dll"
+
+  checks:
+    name: Repo checks and packaging
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install .NET SDKs
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          package-manager-cache: false
+
+      - name: Check configuration JavaScript
+        run: |
+          set -euo pipefail
+          node --version
+          node --check src/RightBack.Emby/Configuration/configPage.js
+          node --check src/RightBack.Jellyfin/Configuration/configPage.js
+
+      - name: Validate meta JSON
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import pathlib
+          import sys
+
+          root = pathlib.Path("meta")
+          files = sorted(p for p in root.rglob("*.json") if p.is_file())
+          expected = {
+              pathlib.Path("meta/emby-catalog-entry.json"),
+              pathlib.Path("meta/jellyfin-manifest.json"),
+          }
+          missing = sorted(str(p) for p in expected if not p.is_file())
+          if missing:
+              print("Missing expected JSON files:", ", ".join(missing))
+              sys.exit(1)
+          if not files:
+              print("No JSON files found under meta/")
+              sys.exit(1)
+          for path in files:
+              with path.open(encoding="utf-8") as handle:
+                  json.load(handle)
+              print(f"valid JSON: {path.as_posix()}")
+          PY
+
+      - name: Reject secrets and accidental binary commits
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          import re
+          import subprocess
+          import sys
+
+          tracked = subprocess.check_output(["git", "ls-files", "-z"]).decode("utf-8").split("\0")
+          tracked = [p for p in tracked if p]
+
+          binary_exts = {
+              ".dll", ".exe", ".pdb", ".zip", ".nupkg", ".so", ".dylib",
+              ".bin", ".pfx", ".p12", ".snk", ".msi",
+          }
+          secret_name = re.compile(
+              r"(^|/)\.env($|\.)|(^|/)id_rsa$|\.pem$|\.key$|credentials\.json$",
+              re.IGNORECASE,
+          )
+          secret_patterns = [
+              re.compile(r"BEGIN (?:RSA |OPENSSH |EC |DSA )?PRIVATE KEY"),
+              re.compile(r"ghp_[A-Za-z0-9]{20,}"),
+              re.compile(r"github_pat_[A-Za-z0-9_]{20,}"),
+              re.compile(r"AKIA[0-9A-Z]{16}"),
+              re.compile(r"sk_live_[A-Za-z0-9]{16,}"),
+              re.compile(r"xox[baprs]-[A-Za-z0-9-]{10,}"),
+              re.compile(r"AIza[0-9A-Za-z\-_]{20,}"),
+          ]
+
+          problems = []
+          for path in tracked:
+              lower = path.lower()
+              ext = os.path.splitext(lower)[1]
+              if ext in binary_exts:
+                  problems.append(f"tracked build artifact or secret file: {path}")
+              if secret_name.search(path):
+                  problems.append(f"tracked secret-like filename: {path}")
+              if ext in {".png", ".pgm", ".jpg", ".jpeg", ".gif", ".webp", ".ico"}:
+                  continue
+              try:
+                  text = open(path, "r", encoding="utf-8", errors="ignore").read()
+              except OSError as exc:
+                  problems.append(f"unable to read {path}: {exc}")
+                  continue
+              for pattern in secret_patterns:
+                  if pattern.search(text):
+                      problems.append(f"possible secret material in {path}: {pattern.pattern}")
+
+          if problems:
+              print("Repository hygiene check failed:")
+              for item in problems:
+                  print(" -", item)
+              sys.exit(1)
+
+          print(f"Checked {len(tracked)} tracked files: no committed plugin binaries, archives, or high-confidence secrets.")
+          PY
+
+      - name: Build Release packages
+        run: |
+          set -euo pipefail
+          dotnet restore RightBack.sln
+          dotnet build RightBack.sln -c Release --no-restore
+
+      - name: Package Emby DLL and Jellyfin zip
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib
+          import pathlib
+          import re
+          import sys
+          import zipfile
+
+          emby_dll = pathlib.Path("src/RightBack.Emby/bin/Release/netstandard2.0/RightBack.Emby.dll")
+          jellyfin_dll = pathlib.Path("src/RightBack.Jellyfin/bin/Release/net10.0/RightBack.Jellyfin.dll")
+          core_dll = pathlib.Path("src/RightBack.Core/bin/Release/netstandard2.0/RightBack.Core.dll")
+          jellyfin_csproj = pathlib.Path("src/RightBack.Jellyfin/RightBack.Jellyfin.csproj").read_text(encoding="utf-8")
+          match = re.search(r"<Version>([^<]+)</Version>", jellyfin_csproj)
+          if not match:
+              print("Could not read Jellyfin plugin version from RightBack.Jellyfin.csproj")
+              sys.exit(1)
+          version = match.group(1).strip()
+
+          for path in (emby_dll, jellyfin_dll, core_dll):
+              if not path.is_file() or path.stat().st_size <= 0:
+                  print(f"Missing or empty build output: {path}")
+                  sys.exit(1)
+
+          out = pathlib.Path("artifacts")
+          out.mkdir(exist_ok=True)
+          emby_out = out / "RightBack.Emby.dll"
+          emby_out.write_bytes(emby_dll.read_bytes())
+
+          zip_name = f"rightback-jellyfin_{version}.zip"
+          zip_path = out / zip_name
+          with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+              archive.write(jellyfin_dll, arcname="RightBack.Jellyfin.dll")
+              archive.write(core_dll, arcname="RightBack.Core.dll")
+
+          with zipfile.ZipFile(zip_path, "r") as archive:
+              names = archive.namelist()
+              expected = ["RightBack.Jellyfin.dll", "RightBack.Core.dll"]
+              if names != expected:
+                  print(f"Unexpected zip contents: {names}")
+                  sys.exit(1)
+              bad = archive.testzip()
+              if bad is not None:
+                  print(f"Corrupt zip member: {bad}")
+                  sys.exit(1)
+
+          def digest(path: pathlib.Path, algo: str) -> str:
+              hasher = hashlib.new(algo)
+              with path.open("rb") as handle:
+                  for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                      hasher.update(chunk)
+              return hasher.hexdigest()
+
+          packaged = [emby_out, zip_path]
+          sha_lines = []
+          md5_lines = []
+          for path in packaged:
+              sha = digest(path, "sha256")
+              md5 = digest(path, "md5")
+              sha_lines.append(f"{sha}  {path.name}")
+              md5_lines.append(f"{md5}  {path.name}")
+              print(f"{path.name}: size={path.stat().st_size} sha256={sha} md5={md5}")
+
+          (out / "SHA256SUMS").write_text("\n".join(sha_lines) + "\n", encoding="utf-8")
+          (out / "MD5SUMS").write_text("\n".join(md5_lines) + "\n", encoding="utf-8")
+          print(f"Packaged {emby_out.name} and {zip_path.name}")
+          PY
+
+      - name: Upload package artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: rightback-packages
+          path: |
+            artifacts/RightBack.Emby.dll
+            artifacts/rightback-jellyfin_*.zip
+            artifacts/SHA256SUMS
+            artifacts/MD5SUMS
+          if-no-files-found: error
+          retention-days: 14
