@@ -56,7 +56,11 @@ Emby strips a `.xml` ending before matching routes. Use `/RightBack/LiveTv/guide
 
 `GET /RightBack/LiveTv/Channels` includes `CrtStreamPath` / `CrtStreamUrl`, `HdCrtStreamPath` / `HdCrtStreamUrl`, and on Emby `LowPowerStreamPath` / `LowPowerStreamUrl` / `LowPowerHlsPath` / `HlsPath`. Stream URLs in that JSON do not include an API key.
 
-`GET /RightBack/Capabilities` lists `StreamProfiles`: `default`, `crt`, `hd-crt`, `low-power`. On Emby it also reports `Features.LiveTvTimeshift` and `Features.LiveTvTimeshiftWindowMinutes` (0 when timeshift is off).
+`GET /RightBack/Capabilities` lists `StreamProfiles`: `default`, `crt`, `hd-crt`, `low-power`. On Emby it also reports `Features.LiveTvTimeshift` and `Features.LiveTvTimeshiftWindowMinutes` (0 when timeshift is off). It is available to any logged-in user and contains no server paths or secrets.
+
+### Channel logos
+
+Leave `logoUrl` empty to use the built-in 320x180 PNG from `GET /RightBack/Logos/{key}`. A custom `logoUrl` always wins. Optional `CustomLogoDirectory` (blank by default) serves your own `.png` / `.webp` / `.jpg` files named by slug, lowercase callsign, or channel number before the generated badge. Path traversal, null bytes, and symlink escapes are rejected. The repository ships no copyrighted network logos. Logo GET is unauthenticated. Behind a reverse proxy, logo links honor `X-Forwarded-Proto` and `X-Forwarded-Host`.
 
 ### Client lineup picture fields
 
@@ -127,7 +131,24 @@ On Emby, `LiveTvM3uStreamFormat` defaults to `ts` so existing tuners keep MPEG-T
 
 The Jellyfin 2.0 M3U endpoints currently take `IncludeToken` only. Native HLS playlists are still at `/RightBack/LiveTv/hls/{channelId}/live.m3u8`.
 
-HLS sessions use 2-second segments. A cold playlist waits until it has at least 3 segments (12-second safety timeout). Sessions count toward `LiveTvMaxConcurrentStreams`. Standby players can send `rbviewer` and `rbrole=standby`.
+HLS sessions use 2-second segments. A cold playlist waits until it has at least 3 segments (12-second safety timeout). Sessions count toward `LiveTvMaxConcurrentStreams`. Live playlists carry `#EXT-X-PROGRAM-DATE-TIME` in UTC.
+
+Standby players should send `rbviewer` (1–128 characters, no spaces) and `rbrole=standby` or `active` on `live.m3u8`. Both values are copied onto segment URLs. `POST /RightBack/LiveTv/hls/{channelId}/role` promotes or demotes a running player. When the stream cap is full, ended sessions go first, then idle sessions (no request for 8 seconds), then a standby-only session. A session with a foreground viewer is never evicted. A request with no role is treated as foreground.
+
+## Schedule cache and Emby guide refresh
+
+`LiveTv/Channels`, `LiveTv/guide.xmltv` (also `guide.xml` and `guide`), and the combined guide reuse finished schedules for 5 minutes, then for up to 10 more minutes while one background build replaces them. Saving settings drops the cache. Library and break-mark changes replace it. Cached data holds no API key. `Channels` and the guide addresses, except the combined guide, send `X-Wbrb-Cache: HIT`, `STALE`, or `MISS`.
+
+`LiveTvGuideAutoRefresh` (default true) compares the listings Emby imported with the live schedule and runs Emby's Refresh Guide task when they differ. Emby must use one of this plugin's XMLTV addresses as a TV guide provider, and Emby Live TV needs Premiere. Combined guide ids are `rightback.<id>`, with the older `wbrb.<id>` kept so existing mappings still work.
+
+## FAST / IPTV catalog and stream health
+
+A curated catalog of free legal US FAST / IPTV sources (`pluto`, `plex`, `xumo`, `tubi`, `tcl`, `localnow`, `pbs`, `lg`, `vizio`, `stirr`, `firetv`, `airy`) is disabled on a fresh install. Enable sources with `EnabledCatalogSourceIds`. Custom `M3uProxySourcesJson` entries win for the same id.
+
+- `GET /RightBack/LiveTv/Proxy/Catalog` — catalog with enabled / override status
+- `GET /RightBack/LiveTv/Proxy/Sources` — effective proxy sources
+
+The stream health check (default every 6 hours) probes enabled proxy streams, tracks consecutive failures (`StreamHealthFailureThreshold`, default 2), and can hide offline streams when `AutoHideOfflineStreams` is on. Combined playlists leave upstream FAST / IPTV URLs unchanged.
 
 ## Stream profiles
 

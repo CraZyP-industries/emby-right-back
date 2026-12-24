@@ -12,6 +12,7 @@ Start with [Getting started](GETTING-STARTED.md). The top-level [README](../READ
 | [Live TV and channels](LIVE-TV-AND-CHANNELS.md) | Virtual channels, ZIP / DMA lineups, decade and holiday channels, Local Weather, TV Guide, M3U groups, XMLTV genres, HLS vs MPEG-TS, stream profiles, timeshift, and GPU overlays |
 | [Third-party clients](THIRD-PARTY-CLIENTS.md) | HDHomeRun tuner emulation, Xtream Codes API, FieldStation42 export / sync, and Nostalgex filler endpoints |
 | [Diagnostics and troubleshooting](DIAGNOSTICS-AND-TROUBLESHOOTING.md) | Opt-in redacted diagnostics, crash-report workflow, FFmpeg, GPU fallback, Emby 4.9 / 4.10 Linux HLS, and reverse proxies |
+| [Emby library jobs](EMBY-LIBRARY-JOBS.md) | Optional Library Optimizer and baked-in bars jobs (Emby only) |
 | [CRT hardware guides](CRT-HARDWARE-GUIDES.md) | Which stream profile to use on a real CRT, shared settings, and a troubleshooting checklist |
 | [SD CRT setup](SD-CRT-SETUP.md) | SD CRT over composite or RF with `?profile=crt` |
 | [HD CRT setup](HD-CRT-SETUP.md) | HD CRT over analog component with `?profile=hd-crt` |

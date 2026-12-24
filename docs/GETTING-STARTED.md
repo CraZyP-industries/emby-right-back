@@ -146,9 +146,23 @@ Filler converter profiles (`FillerConvertProfile`, default `UniversalMp4`):
 | `NostalgexHd1080` | 1920x1080 | Never upscales a smaller clip |
 | `DirectEmby` | none | Never re-encodes |
 
-On Emby, `GET /RightBack/Filler/Audit` (admin) reports `UniversalOk`, `NeedsRemux`, `NeedsReencode`, `Unprobed`, or `Corrupt`. Query: `Profile`, `ProbeUnprobed` (default false), `MaxProbe` (default 50), `Limit`, `CheckFastStart` (default true). `POST /RightBack/Filler/Convert` is a dry run unless `DryRun=false`. Overnight convert is off by default (`EnableOvernightFillerConvert = false`, `FillerConvertDryRun = true`, `FillerConvertHour` default 4, `FillerConvertMaxItemsPerRun` default 15, clamped 0–500). `FillerConvertUseHardwareAccel` defaults to true and falls back to `libx264`. Output is never larger than the original; a converted file that fails verification is discarded and the original stays.
+On Emby, `GET /RightBack/Filler/Audit` (admin) reports `UniversalOk`, `NeedsRemux`, `NeedsReencode`, `Unprobed`, or `Corrupt`. Query: `Profile`, `ProbeUnprobed` (default false), `MaxProbe` (default 50), `Limit`, `CheckFastStart` (default true). An MP4 that is otherwise fine but has `moov` after `mdat` is marked `NeedsRemux` with reason `missing_faststart`; the converter stream-copies it with `-movflags +faststart`. `POST /RightBack/Filler/Convert` is a dry run unless `DryRun=false`. Overnight convert is off by default (`EnableOvernightFillerConvert = false`, `FillerConvertDryRun = true`, `FillerConvertHour` default 4, `FillerConvertMaxItemsPerRun` default 15, clamped 0–500). `FillerConvertUseHardwareAccel` defaults to true and falls back to `libx264`. Output is never larger than the original; a converted file that fails verification is discarded and the original stays.
+
+Corrupt clips move to the quarantine folder only when `FillerQuarantineCorruptFiles` (or `quarantine=true`) is on and the run is not a dry run. They are never deleted. The default folder is `<plugin data>/quarantine`. The converter shares the break-scan lock, so it never runs while a scan is running.
 
 `?profile=low-power` on Emby Live TV also never upscales: sources smaller than the 640x480 box sit centered with black borders. See [Live TV and channels](LIVE-TV-AND-CHANNELS.md).
+
+## Overnight filler checks (optional)
+
+Three Emby scheduled tasks for the Filler library. All are off by default. None of them changes, moves, or deletes a media file.
+
+| Task | Switch | What it does |
+| --- | --- | --- |
+| Periscope Film card check | `EnableFillerCardCheck` | Tags clips that begin or end with a still Periscope Film card `PeriscopeFilmCard`. The clip stays in rotation |
+| Show promo tagging | `EnableFillerPromoTagging` | Adds `promo-for:<title>` so a promo plays only before that program |
+| Filler loudness measurement | `EnableFillerLoudnessScan` | Stores loudness and peak in `filler-loudness.json` for `FillerLevelingMode = cap` |
+
+The checks start at `FillerJobsHour` (1:00 AM), run one clip at a time at below-normal priority, pause while anyone is watching, and stop starting new clips after `FillerJobsStopHour` (7). Shared limits: `FillerJobsMaxClipsPerNight` (300), `FillerJobsPauseSeconds` (2). A clip is read again only when its size or date changes. Library Optimizer, baked-in bars, and other Emby file jobs: [Emby library jobs](EMBY-LIBRARY-JOBS.md).
 
 ## After the first scan
 
@@ -157,3 +171,4 @@ On Emby, `GET /RightBack/Filler/Audit` (admin) reports `UniversalOk`, `NeedsRemu
 3. Add Live TV: [Live TV and channels](LIVE-TV-AND-CHANNELS.md).
 4. CRT playback: [CRT hardware guides](CRT-HARDWARE-GUIDES.md).
 5. Third-party apps: [Third-party clients](THIRD-PARTY-CLIENTS.md).
+6. Optional Emby file jobs: [Emby library jobs](EMBY-LIBRARY-JOBS.md).

@@ -67,7 +67,9 @@ Self test checks: `HardwareAccelProbe`, `FfmpegFiltergraphDryRun`, `CollectionsA
 
 Break audit flags empty program pools, thin filler pools, empty filler pools (`empty-filler-pool`), long unbroken runs, and schedule gaps.
 
-Remote smoke test: `scripts/live-emby-smoke.py` with `EMBY_API_KEY`. CLI: `tools/rightback-remote.py`.
+Remote smoke test: `scripts/live-emby-smoke.py` with `EMBY_API_KEY`. Options include `--base-url`, `--channel`, `--expect-version`, `--skip-crt`, `--json`, and `--require-selftest`.
+
+CLI: `tools/rightback-remote.py` (Python 3). It reads `EMBY_URL` and `EMBY_API_KEY`, or takes `--url` and `--api-key`. Subcommands: `status`, `logs`, `chapters`, `scan`, `undo`, `repair`, `config`, `filler`, `break`, `search`, `lineup`, `export-fs42`, `filler-audit`, `filler-convert`, `livetv-channels`, `livetv-m3u`, `livetv-guide`, `capabilities`. Debug endpoints need an Emby admin user and `EnableDebugEndpoints = true`.
 
 The rolling debug log is `<plugin data>/logs/rightback-debug.log`.
 

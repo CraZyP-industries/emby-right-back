@@ -91,6 +91,9 @@ public class JellyfinHostContractTests
         Assert.DoesNotContain("DirectJellyfin", html);
         Assert.Contains("Jellyfin Collections", js);
         Assert.DoesNotContain("Emby Collections", js);
+        Assert.DoesNotContain("getUrl('')", js);
+        Assert.Contains("function jellyfinBaseUrl()", js);
+        Assert.Contains("ApiClient.getUrl('RightBack')", js);
     }
 
     [Fact]

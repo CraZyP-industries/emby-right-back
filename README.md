@@ -13,6 +13,7 @@ Emby plugin **1.13.0**. Jellyfin plugin **2.0.0**. Source: [CraZyP-industries/em
 | [docs/LIVE-TV-AND-CHANNELS.md](docs/LIVE-TV-AND-CHANNELS.md) | Virtual channels, ZIP / DMA lineups, decade and holiday channels, Local Weather, TV Guide, M3U groups, XMLTV genres, HLS vs MPEG-TS, `?profile=low-power` / `?profile=crt` / `?profile=hd-crt`, timeshift, GPU overlays |
 | [docs/THIRD-PARTY-CLIENTS.md](docs/THIRD-PARTY-CLIENTS.md) | HDHomeRun tuner emulation, Xtream Codes API, FieldStation42, Nostalgex |
 | [docs/DIAGNOSTICS-AND-TROUBLESHOOTING.md](docs/DIAGNOSTICS-AND-TROUBLESHOOTING.md) | Opt-in redacted diagnostics, FFmpeg, GPU fallback, Emby 4.9 / 4.10 Linux, reverse proxies |
+| [docs/EMBY-LIBRARY-JOBS.md](docs/EMBY-LIBRARY-JOBS.md) | Optional Emby Library Optimizer and baked-in bars jobs |
 | [docs/CRT-HARDWARE-GUIDES.md](docs/CRT-HARDWARE-GUIDES.md) | CRT profile choice, shared settings, troubleshooting checklist |
 | [docs/SD-CRT-SETUP.md](docs/SD-CRT-SETUP.md) | SD CRT composite or RF with `?profile=crt` |
 | [docs/HD-CRT-SETUP.md](docs/HD-CRT-SETUP.md) | HD CRT component with `?profile=hd-crt` |
@@ -76,6 +77,8 @@ We'll Be Right Back encodes every live channel stream itself.
 | Multi-room | 12–16 | Intel Arc or NVIDIA `RTX A2000`. Raise `LiveTvMaxConcurrentStreams` up to 16. |
 
 VAAPI / QSV device: `LiveTvVaapiDevicePath`, default `/dev/dri/renderD128`.
+
+NVIDIA encode session limits: 12 on Turing and newer GeForce cards, 8 on `T400/T600/T1000/RTX A400/A1000`, and unlimited on `RTX A2000`. TrueNAS SCALE 25.10+ needs Turing or newer NVIDIA cards. AMD GPUs work through VAAPI.
 
 ## Building and testing
 
