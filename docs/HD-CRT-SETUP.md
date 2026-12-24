@@ -2,7 +2,7 @@
 
 This guide connects We'll Be Right Back Live TV to an HD CRT over analog component video (YPbPr). The plugin encodes a 16:9 digital stream. A player or scaler with component outputs turns that stream into the analog format the set accepts.
 
-See also: [CRT hardware guides](CRT-HARDWARE-GUIDES.md), [SD CRT setup](SD-CRT-SETUP.md).
+See also: [documentation hub](README.md), [CRT hardware guides](CRT-HARDWARE-GUIDES.md), [SD CRT setup](SD-CRT-SETUP.md).
 
 ## 1. Use `?profile=hd-crt`
 

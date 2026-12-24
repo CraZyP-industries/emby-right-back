@@ -1,5 +1,7 @@
 # Jellyfin v2.0 host
 
+Back to the [documentation hub](README.md).
+
 We'll Be Right Back 2.0 is a Jellyfin plugin for **Jellyfin 12.x**. It runs on **.NET 10** and uses the shared `RightBack.Core` library for channel scheduling, break scanning, filler selection, local lineups, logo generation, and the M3U and XMLTV builders.
 
 The Emby plugin is unchanged. Emby keeps plugin id `b7d484d4-4e2a-45b2-af81-be8376a07cee`. The Jellyfin plugin id is `7c2e9b14-6a58-4d3f-9e71-2b8c0f4a6d15`.

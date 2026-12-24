@@ -16,8 +16,8 @@
     <Copyright>Copyright (c) CraZyP Productions. MIT License.</Copyright>
     <Description>TV-style live channels for Jellyfin 12: commercial break marks, Media Segments, era-matched bumpers and idents, dayparts, marathons, holiday schedules, and feeds for FieldStation42, Nostalgex and RightBack TV.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <RepositoryUrl>https://github.com/crazyp83/emby-right-back</RepositoryUrl>
-    <PackageProjectUrl>https://github.com/crazyp83/emby-right-back</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/CraZyP-industries/emby-right-back</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/CraZyP-industries/emby-right-back</PackageProjectUrl>
     <!-- Jellyfin 12 plugins compile against the 12.0 ABI. The server supplies those assemblies at runtime. -->
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
