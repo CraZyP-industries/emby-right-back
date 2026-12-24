@@ -1,0 +1,709 @@
+using System;
+using System.Collections.Generic;
+using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Entities.Movies;
+using MediaBrowser.Controller.Entities.TV;
+using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.Chapters;
+using MediaBrowser.Model.Entities;
+using global::Jellyfin.Data.Enums;
+using RightBack.Core.Chapters;
+using RightBack.Core.LiveTv;
+using RightBack.Core.Models;
+using RightBack.Core.Weather;
+using RightBack.Jellyfin.Filler;
+
+namespace RightBack.Jellyfin.LiveTv
+{
+    /// <summary>Loads virtual channels, candidate programs and saved WBRB break marks from Jellyfin's library.</summary>
+    public sealed class LiveTvScheduleSource
+    {
+        private readonly ILibraryManager _libraryManager;
+        private readonly IChapterManager _itemRepository;
+
+        public LiveTvScheduleSource(ILibraryManager libraryManager, IChapterManager itemRepository)
+        {
+            _libraryManager = libraryManager;
+            _itemRepository = itemRepository;
+        }
+
+        public static List<VirtualChannelDefinition> Channels(PluginConfiguration config)
+        {
+            return VirtualChannelStore.Parse(config?.LiveTvChannelsJson);
+        }
+
+        /// <summary>v1.9.0: returns configured virtual channels plus any enabled synthetic channels (TV Guide, Local Weather).</summary>
+        public static List<VirtualChannelDefinition> ChannelsWithSynthetic(PluginConfiguration config)
+        {
+            var list = Channels(config);
+            if (config == null) return list;
+
+            if (config.EnableTvGuideChannel && !ContainsChannelId(list, TvGuideChannelBuilder.ChannelId))
+            {
+                list.Add(TvGuideChannelBuilder.CreateChannelDefinition(config.TvGuideChannelNumber, config.TvGuideChannelName, list));
+            }
+            if (config.EnableLocalWeather && config.EnableWeatherChannel && !ContainsChannelId(list, WeatherSlideRenderer.WeatherChannelId))
+            {
+                list.Add(WeatherSlideRenderer.CreateChannelDefinition(config.WeatherChannelNumber, list));
+            }
+            return list;
+        }
+
+        /// <summary>
+        /// Hours of listings in the XMLTV guides. Emby imports the guide once a day by default, so a single day would leave the end of its
+        /// listings empty before the next import.
+        /// </summary>
+        public const int GuideHours = 48;
+
+        // A little longer than what is served, so a cached build still covers the full window when it is a few minutes old.
+        private static readonly TimeSpan WindowMargin = TimeSpan.FromMinutes(30);
+        private static readonly TimeSpan NowHours = TimeSpan.FromHours(6);
+
+        /// <summary>Schedules for the guides. Host-free and shared by all callers.</summary>
+        private static readonly RefreshingCache<LineupSchedules> GuideCache = NewScheduleCache();
+
+        /// <summary>A shorter build for the channel list, used while no guide is cached, so the first list does not wait for two days of schedules.</summary>
+        private static readonly RefreshingCache<LineupSchedules> NowCache = NewScheduleCache();
+
+        private static RefreshingCache<LineupSchedules> NewScheduleCache()
+        {
+            // Fresh + stale must stay below WindowMargin.
+            return new RefreshingCache<LineupSchedules>(TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(1));
+        }
+
+        /// <summary>Settings were saved: cached schedules are wrong.</summary>
+        public static void InvalidateSchedules()
+        {
+            GuideCache.Invalidate();
+            NowCache.Invalidate();
+        }
+
+        /// <summary>The library or break marks changed: cached schedules are replaced soon.</summary>
+        public static void MarkSchedulesChanged()
+        {
+            GuideCache.MarkChanged();
+            NowCache.MarkChanged();
+        }
+
+        /// <summary>Schedules from now to at least <see cref="GuideHours"/> ahead, normally from the cache.</summary>
+        public LineupSchedules GuideSchedules(out ClientCacheStatus status)
+        {
+            return GuideCache.Get(BuildGuideWindow, out status);
+        }
+
+        /// <summary>Schedules from now to at least 6 hours ahead, normally from the cache.</summary>
+        public LineupSchedules NowSchedules(out ClientCacheStatus status)
+        {
+            return GuideCache.HasValue ? GuideCache.Get(BuildGuideWindow, out status) : NowCache.Get(() => BuildSchedules(NowHours + WindowMargin), out status);
+        }
+
+        /// <summary>Builds the guide schedules again from the library as it is now, and keeps them for the next guide request.</summary>
+        public LineupSchedules RebuildGuideSchedules() => GuideCache.Rebuild(BuildGuideWindow);
+
+        private LineupSchedules BuildGuideWindow() => BuildSchedules(TimeSpan.FromHours(GuideHours) + WindowMargin);
+
+        /// <summary>Builds every enabled channel's schedule from a new read of the library. A channel that fails gets an empty list, so it never breaks the others.</summary>
+        public LineupSchedules BuildSchedules(TimeSpan length)
+        {
+            var config = Plugin.Instance?.Configuration ?? new PluginConfiguration();
+            var channels = ChannelsWithSynthetic(config);
+            var fromUtc = DateTime.UtcNow;
+            var toUtc = fromUtc + length;
+            var schedules = new LineupSchedules(channels, fromUtc, toUtc);
+            var scheduler = CreateScheduler();
+            var library = new LibraryRead();
+            foreach (var c in channels)
+            {
+                if (!c.Enabled) continue;
+                try
+                {
+                    if (IsSyntheticChannel(c.Id))
+                    {
+                        schedules.Set(c.Id, BuildSyntheticGuidePrograms(c, fromUtc, toUtc), 1);
+                        continue;
+                    }
+                    var items = LoadContentFiltered(c, config, library);
+                    ContentCache.Ttl = ContentTtl(config);
+                    ContentCache.Store(ContentKey(c, config), items);
+                    schedules.Set(c.Id, scheduler.BuildGuide(c, items, fromUtc, toUtc), items.Count);
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Instance?.DebugLog.Warn("livetv", "Schedule failed for " + c.Id + ": " + ex.Message);
+                    schedules.Set(c.Id, new List<BroadcastProgram>(), 0);
+                }
+            }
+            return schedules;
+        }
+
+        /// <summary>
+        /// Library items and break marks read so far in one build. Channels mostly draw from the same episodes and movies, and reading the
+        /// chapters of every item again for each channel was most of the time a guide spent loading.
+        /// </summary>
+        private sealed class LibraryRead
+        {
+            public readonly Dictionary<string, IReadOnlyList<BaseItem>> ItemsByType = new Dictionary<string, IReadOnlyList<BaseItem>>(StringComparer.Ordinal);
+            public readonly Dictionary<Guid, List<double>> BreakSeconds = new Dictionary<Guid, List<double>>();
+            public readonly Dictionary<string, BaseItem> Series = new Dictionary<string, BaseItem>(StringComparer.Ordinal);
+        }
+
+        public static bool IsSyntheticChannel(string channelId)
+        {
+            return string.Equals(channelId, TvGuideChannelBuilder.ChannelId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(channelId, WeatherSlideRenderer.WeatherChannelId, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool ContainsChannelId(List<VirtualChannelDefinition> list, string id)
+        {
+            foreach (var c in list)
+            {
+                if (c != null && string.Equals(c.Id, id, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>v1.9.0: builds synthetic XMLTV programs (30-minute blocks) for TV Guide or Local Weather.</summary>
+        public static List<BroadcastProgram> BuildSyntheticGuidePrograms(VirtualChannelDefinition channel, DateTime startUtc, DateTime endUtc)
+        {
+            var programs = new List<BroadcastProgram>();
+            if (channel == null) return programs;
+            bool isWeather = string.Equals(channel.Id, WeatherSlideRenderer.WeatherChannelId, StringComparison.OrdinalIgnoreCase);
+            var cursor = new DateTime(startUtc.Year, startUtc.Month, startUtc.Day, startUtc.Hour, startUtc.Minute < 30 ? 0 : 30, 0, DateTimeKind.Utc);
+            while (cursor < endUtc)
+            {
+                var next = cursor.AddMinutes(30);
+                programs.Add(new BroadcastProgram
+                {
+                    ProgramItemId = channel.Id + "-" + cursor.ToString("yyyyMMddHHmm", System.Globalization.CultureInfo.InvariantCulture),
+                    Title = isWeather ? "Local on the 8s Weather" : "Live Channel Listings",
+                    Overview = isWeather
+                        ? "Current conditions and 3-day local forecast from NOAA/NWS."
+                        : "Rolling Now & Next program guide across your We'll Be Right Back lineup.",
+                    StartUtc = cursor,
+                    EndUtc = next
+                });
+                cursor = next;
+            }
+            return programs;
+        }
+
+        /// <summary>v1.9.0: builds a continuous synthetic LivePlaybackPlan for tv-guide or weather-local.</summary>
+        public LivePlaybackPlan BuildSyntheticPlaybackPlan(
+            VirtualChannelDefinition channel,
+            PluginConfiguration config,
+            LiveTvStreamProfile profile,
+            DateTime utcNow)
+        {
+            var hdCrt = config?.GetHdCrtSettings() ?? HdCrtSettings.Default;
+            var localNow = utcNow.ToLocalTime();
+            bool isWeather = string.Equals(channel.Id, WeatherSlideRenderer.WeatherChannelId, StringComparison.OrdinalIgnoreCase);
+            double segSeconds = isWeather ? WeatherSlideRenderer.DefaultChannelSegmentSeconds : TvGuideChannelBuilder.DefaultSegmentSeconds;
+
+            string ffmpegArgs;
+            string segTitle;
+            if (isWeather)
+            {
+                var snap = LocalWeatherService.Shared.GetForecastAsync(
+                    config?.DefaultZipCode,
+                    LocalWeatherService.ClampRefreshMinutes(config?.WeatherRefreshMinutes ?? LocalWeatherService.DefaultRefreshMinutes))
+                    .GetAwaiter().GetResult();
+                var weatherTheme = config != null ? config.GetResolvedWeatherTheme() : WeatherChannelThemeResolver.Default;
+                ffmpegArgs = WeatherSlideRenderer.BuildWeatherStreamArguments(snap, localNow, segSeconds, 0, profile, hdCrt, null, weatherTheme);
+                segTitle = "Local on the 8s Weather";
+            }
+            else
+            {
+                var rows = BuildTvGuideRows(config, utcNow);
+                ffmpegArgs = TvGuideChannelBuilder.BuildFfmpegArguments(rows, localNow, segSeconds, 0, profile, hdCrt, null, channel.Name);
+                segTitle = channel.Name ?? TvGuideChannelBuilder.DefaultChannelName;
+            }
+
+            var queue = new List<BroadcastSegment>();
+            for (int i = 0; i < 60; i++)
+            {
+                queue.Add(new BroadcastSegment
+                {
+                    Kind = SegmentKind.Content,
+                    ItemId = channel.Id + "-" + i,
+                    Title = segTitle,
+                    DurationSeconds = segSeconds,
+                    StartOffsetSeconds = 0,
+                    ChannelStartOffsetSeconds = i * segSeconds,
+                    SyntheticFfmpegArgs = ffmpegArgs
+                });
+            }
+
+            return new LivePlaybackPlan
+            {
+                CurrentSegment = queue[0],
+                Queue = queue,
+                SeekSeconds = 0,
+                CurrentSegmentRemainingSeconds = segSeconds
+            };
+        }
+
+        private List<TvGuideListingRow> BuildTvGuideRows(PluginConfiguration config, DateTime utcNow)
+        {
+            var rows = new List<TvGuideListingRow>();
+            var scheduler = CreateScheduler();
+            foreach (var c in Channels(config))
+            {
+                if (!c.Enabled) continue;
+                string nowTitle = "On Air";
+                string nextTitle = "Up Next";
+                try
+                {
+                    var items = LoadContent(c, config);
+                    var sched = scheduler.BuildGuide(c, items, utcNow, utcNow.AddHours(3));
+                    int idx = sched.FindIndex(p => p.StartUtc <= utcNow && utcNow < p.EndUtc);
+                    if (idx >= 0)
+                    {
+                        nowTitle = sched[idx].Title;
+                        if (idx + 1 < sched.Count) nextTitle = sched[idx + 1].Title;
+                    }
+                    else if (sched.Count > 0)
+                    {
+                        nowTitle = sched[0].Title;
+                        if (sched.Count > 1) nextTitle = sched[1].Title;
+                    }
+                }
+                catch (Exception)
+                {
+                }
+                rows.Add(new TvGuideListingRow
+                {
+                    ChannelId = c.Id,
+                    ChannelNumber = c.Number,
+                    ChannelName = c.Name,
+                    NowPlaying = nowTitle,
+                    NextUp = nextTitle
+                });
+            }
+            return rows;
+        }
+
+        /// <summary>Shared 60-second per-channel content cache (setting: LiveTvContentCacheSeconds).</summary>
+        public static readonly ChannelContentCache ContentCache = new ChannelContentCache(staleWindow: TimeSpan.FromMinutes(10));
+
+        /// <param name="channel">The virtual channel.</param>
+        /// <param name="config">Plugin settings.</param>
+        public List<LiveTvContentItem> LoadContent(VirtualChannelDefinition channel, PluginConfiguration config)
+        {
+            ContentCache.Ttl = ContentTtl(config);
+            return ContentCache.GetOrLoad(ContentKey(channel, config), () => LoadContentFiltered(channel, config, new LibraryRead()));
+        }
+
+        private static TimeSpan ContentTtl(PluginConfiguration config) => TimeSpan.FromSeconds(config?.LiveTvContentCacheSeconds ?? ChannelContentCache.DefaultTtlSeconds);
+
+        private static string ContentKey(VirtualChannelDefinition channel, PluginConfiguration config)
+        {
+            var prefix = string.IsNullOrWhiteSpace(config?.BreakChapterLabel) ? BreakMark.DefaultLabel : config.BreakChapterLabel;
+            return channel.Id + "|" + (channel.NeedsEpisodes ? "E" : "") + (channel.NeedsMovies ? "M" : "") + "|" + prefix + "|" + ChannelContentFilter.Signature(channel) + "|" + DaypartMatcher.Signature(channel);
+        }
+
+        /// <summary>
+        /// Loads the channel's content, then applies the genre / tag / studio filter (strict, or fallback to all when the channel allows it).
+        /// A channel with dayparts gets everything it may need (episodes and movies, no channel filter): the scheduler applies the channel
+        /// filter outside the blocks and each block's own filter inside them, so live playback and the guide agree.
+        /// </summary>
+        private List<LiveTvContentItem> LoadContentFiltered(VirtualChannelDefinition channel, PluginConfiguration config, LibraryRead library)
+        {
+            var all = LoadContentUncached(channel, config, library);
+            if (channel.HasDayparts)
+            {
+                return all;
+            }
+            var filtered = ChannelContentFilter.Apply(all, channel);
+            if (filtered.Note != null)
+            {
+                Plugin.Instance?.DebugLog.Info("livetv", filtered.Note);
+            }
+            return filtered.Items;
+        }
+
+        private List<LiveTvContentItem> LoadContentUncached(VirtualChannelDefinition channel, PluginConfiguration config, LibraryRead library)
+        {
+            var types = new List<string>();
+            if (channel.NeedsEpisodes) types.Add("Episode");
+            if (channel.NeedsMovies) types.Add("Movie");
+            var result = new List<LiveTvContentItem>();
+            if (types.Count == 0)
+            {
+                return result;
+            }
+            var items = new List<BaseItem>();
+            foreach (var type in types)
+            {
+                IReadOnlyList<BaseItem> ofType;
+                if (!library.ItemsByType.TryGetValue(type, out ofType))
+                {
+                    ofType = _libraryManager.GetItemList(new InternalItemsQuery
+                    {
+                        Recursive = true,
+                        IncludeItemTypes = new[] { type == "Episode" ? BaseItemKind.Episode : BaseItemKind.Movie },
+                        IsVirtualItem = false,
+                        MediaTypes = new[] { global::Jellyfin.Data.Enums.MediaType.Video }
+                    });
+                    library.ItemsByType[type] = ofType;
+                }
+                items.AddRange(ofType);
+            }
+            var prefix = string.IsNullOrWhiteSpace(config?.BreakChapterLabel) ? BreakMark.DefaultLabel : config.BreakChapterLabel;
+            bool filterActive = channel.AnyContentFilter;
+            var seriesCache = library.Series;
+            var sources = channel.HasSourceScope ? LoadSourceMembership(channel) : null;
+
+            foreach (var item in items)
+            {
+                if (item == null || item.IsFolder || string.IsNullOrEmpty(item.Path))
+                {
+                    continue;
+                }
+                double duration = (item.RunTimeTicks ?? 0) / (double)ChapterEntry.TicksPerSecond;
+                if (duration <= 60)
+                {
+                    continue;
+                }
+                var c = new LiveTvContentItem
+                {
+                    ItemId = item.Id.ToString("D"),
+                    Title = item.Name,
+                    Overview = item.Overview,
+                    MediaPath = item.Path,
+                    DurationSeconds = duration,
+                    IsMovie = item is Movie,
+                    ProductionYear = item.ProductionYear ?? item.PremiereDate?.Year,
+                    OfficialRating = string.IsNullOrWhiteSpace(item.OfficialRating) ? null : item.OfficialRating
+                };
+                c.Genres = ToList(item.Genres);
+                c.Tags = ToList(item.Tags);
+                c.Studios = ToList(item.Studios);
+                var ep = item as Episode;
+                if (ep != null)
+                {
+                    c.SeriesName = ep.SeriesName;
+                    c.EpisodeTitle = ep.Name;
+                    c.SeriesId = ep.SeriesId != Guid.Empty ? ep.SeriesId.ToString("D") : null;
+                    c.SeasonNumber = ep.ParentIndexNumber;
+                    c.EpisodeNumber = ep.IndexNumber;
+                    c.EpisodeNumberEnd = ep.IndexNumberEnd;
+                    if (c.ProductionYear == null || c.OfficialRating == null)
+                    {
+                        var parent = GetSeries(ep, seriesCache);
+                        if (parent != null)
+                        {
+                            c.ProductionYear = c.ProductionYear ?? parent.ProductionYear;
+                            c.OfficialRating = c.OfficialRating ?? (string.IsNullOrWhiteSpace(parent.OfficialRating) ? null : parent.OfficialRating);
+                        }
+                    }
+                    if (filterActive)
+                    {
+                        var series = GetSeries(ep, seriesCache);
+                        if (series != null)
+                        {
+                            c.SeriesGenres = ToList(series.Genres);
+                            c.SeriesTags = ToList(series.Tags);
+                            c.SeriesStudios = ToList(series.Studios);
+                        }
+                    }
+                }
+                c.ImagePath = ImagePathFor(item, ep, seriesCache);
+                if (sources != null)
+                {
+                    sources.Tag(c, item, ep);
+                }
+                List<double> breaks;
+                if (!library.BreakSeconds.TryGetValue(item.Id, out breaks))
+                {
+                    breaks = ReadBreakSeconds(item, prefix);
+                    library.BreakSeconds[item.Id] = breaks;
+                }
+                c.BreakSeconds = breaks;
+                result.Add(c);
+            }
+            return result;
+        }
+
+        private List<double> ReadBreakSeconds(BaseItem item, string prefix)
+        {
+            var breaks = new List<double>();
+            try
+            {
+                foreach (var ch in _itemRepository.GetChapters(item.Id) ?? new List<ChapterInfo>())
+                {
+                    if (ch != null && ch.Name != null && ch.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    {
+                        breaks.Add(ch.StartPositionTicks / (double)ChapterEntry.TicksPerSecond);
+                    }
+                }
+            }
+            catch (Exception)
+            {
+            }
+            return breaks;
+        }
+
+        /// <summary>Emby-relative thumbnail path (the guide builder adds the server address). Episodes without a picture use the series' one.</summary>
+        private static string ImagePathFor(BaseItem item, Episode ep, Dictionary<string, BaseItem> seriesCache)
+        {
+            try
+            {
+                if (item.HasImage(ImageType.Primary))
+                {
+                    return "/Items/" + item.Id.ToString("D") + "/Images/Primary?maxWidth=400";
+                }
+                if (ep != null)
+                {
+                    var series = GetSeries(ep, seriesCache);
+                    if (series != null && series.HasImage(ImageType.Primary))
+                    {
+                        return "/Items/" + series.Id.ToString("D") + "/Images/Primary?maxWidth=400";
+                    }
+                }
+            }
+            catch (Exception)
+            {
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// v1.6: finds the Collections (BoxSets) and Playlists the channel points at, and which library items they hold.
+        /// A Series inside a collection brings all of its episodes; a Season or other folder brings the movies and episodes under it.
+        /// </summary>
+        private SourceMembership LoadSourceMembership(VirtualChannelDefinition channel)
+        {
+            var result = new SourceMembership();
+            var collectionNames = ToLowerSet(channel.CollectionNames);
+            var playlistNames = ToLowerSet(channel.PlaylistNames);
+            var ids = ToLowerSet(channel.SourceCollectionIds);
+            try
+            {
+                var containers = _libraryManager.GetItemList(new InternalItemsQuery
+                {
+                    Recursive = true,
+                    IncludeItemTypes = new[] { BaseItemKind.BoxSet, BaseItemKind.Playlist }
+                });
+                foreach (var container in containers)
+                {
+                    var folder = container as Folder;
+                    if (folder == null || string.IsNullOrWhiteSpace(container.Name))
+                    {
+                        continue;
+                    }
+                    bool isPlaylist = string.Equals(container.GetType().Name, "Playlist", StringComparison.Ordinal);
+                    string internalId = container.Id.ToString("D");
+                    string name = container.Name.Trim().ToLowerInvariant();
+                    bool wanted = (isPlaylist ? playlistNames : collectionNames).Contains(name)
+                        || ids.Contains(internalId)
+                        || ids.Contains(container.Id.ToString("N"))
+                        || ids.Contains(container.Id.ToString("D"));
+                    if (!wanted)
+                    {
+                        continue;
+                    }
+                    var set = new HashSet<string>(StringComparer.Ordinal);
+                    foreach (var child in GetMembers(_libraryManager, folder, isPlaylist))
+                    {
+                        if (child == null)
+                        {
+                            continue;
+                        }
+                        set.Add(child.Id.ToString("D"));
+                        if (child is Folder && !(child is Series))
+                        {
+                            foreach (var inner in _libraryManager.GetItemList(new InternalItemsQuery
+                            {
+                                Recursive = true,
+                                AncestorIds = new[] { child.Id },
+                                IncludeItemTypes = new[] { BaseItemKind.Episode, BaseItemKind.Movie }
+                            }))
+                            {
+                                set.Add(inner.Id.ToString("D"));
+                            }
+                        }
+                    }
+                    result.Add(new SourceContainer { Id = internalId, Name = container.Name.Trim(), IsPlaylist = isPlaylist, Members = set });
+                }
+            }
+            catch (Exception ex)
+            {
+                Plugin.Instance?.DebugLog.Warn("livetv", "Collection / playlist lookup failed for " + channel.Id + ": " + ex.Message);
+            }
+            if (result.Count == 0)
+            {
+                Plugin.Instance?.DebugLog.Info("livetv", channel.Id + ": none of its collections / playlists were found in Emby.");
+            }
+            return result;
+        }
+
+        /// <summary>The items a Collection or Playlist holds. Collections are asked two ways (their children, and the CollectionIds query) because Emby versions differ.</summary>
+        internal static List<BaseItem> GetMembers(ILibraryManager libraryManager, Folder folder, bool isPlaylist)
+        {
+            var list = new List<BaseItem>();
+            var seen = new HashSet<Guid>();
+            try
+            {
+                foreach (var child in folder.GetLinkedChildren())
+                {
+                    if (child != null && seen.Add(child.Id))
+                    {
+                        list.Add(child);
+                    }
+                }
+            }
+            catch (Exception)
+            {
+            }
+            if (!isPlaylist)
+            {
+                try
+                {
+                    foreach (var child in libraryManager.GetItemList(new InternalItemsQuery
+                    {
+                        Recursive = true,
+                        LinkedChildAncestorIds = new[] { folder.Id },
+                        IncludeItemTypes = new[] { BaseItemKind.Movie, BaseItemKind.Series, BaseItemKind.Episode, BaseItemKind.Season, BaseItemKind.Video, BaseItemKind.MusicVideo }
+                    }))
+                    {
+                        if (child != null && seen.Add(child.Id))
+                        {
+                            list.Add(child);
+                        }
+                    }
+                }
+                catch (Exception)
+                {
+                }
+            }
+            return list;
+        }
+
+        private static HashSet<string> ToLowerSet(List<string> values)
+        {
+            var set = new HashSet<string>(StringComparer.Ordinal);
+            if (values != null)
+            {
+                foreach (var v in values)
+                {
+                    if (!string.IsNullOrWhiteSpace(v))
+                    {
+                        set.Add(v.Trim().ToLowerInvariant());
+                    }
+                }
+            }
+            return set;
+        }
+
+        private sealed class SourceContainer
+        {
+            public string Id;
+            public string Name;
+            public bool IsPlaylist;
+            public HashSet<string> Members;
+        }
+
+        private sealed class SourceMembership
+        {
+            private readonly List<SourceContainer> _containers = new List<SourceContainer>();
+
+            public int Count => _containers.Count;
+
+            public void Add(SourceContainer c)
+            {
+                _containers.Add(c);
+            }
+
+            /// <summary>Records the collections / playlists that hold the item itself or (for an episode) its series.</summary>
+            public void Tag(LiveTvContentItem c, BaseItem item, Episode ep)
+            {
+                string own = item.Id.ToString("D");
+                string series = ep != null && ep.SeriesId != Guid.Empty ? ep.SeriesId.ToString("D") : null;
+                foreach (var s in _containers)
+                {
+                    if (!s.Members.Contains(own) && (series == null || !s.Members.Contains(series)))
+                    {
+                        continue;
+                    }
+                    if (s.IsPlaylist)
+                    {
+                        c.PlaylistNames.Add(s.Name);
+                        c.PlaylistIds.Add(s.Id);
+                    }
+                    else
+                    {
+                        c.CollectionNames.Add(s.Name);
+                        c.CollectionIds.Add(s.Id);
+                    }
+                }
+            }
+        }
+
+        private static List<string> ToList(string[] values)
+        {
+            var list = new List<string>();
+            if (values != null)
+            {
+                foreach (var v in values)
+                {
+                    if (!string.IsNullOrWhiteSpace(v))
+                    {
+                        list.Add(v);
+                    }
+                }
+            }
+            return list;
+        }
+
+        private static BaseItem GetSeries(Episode ep, Dictionary<string, BaseItem> cache)
+        {
+            try
+            {
+                var key = ep.SeriesName ?? string.Empty;
+                BaseItem series;
+                if (!cache.TryGetValue(key, out series))
+                {
+                    series = ep.Series;
+                    cache[key] = series;
+                }
+                return series;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        public VirtualChannelScheduler CreateScheduler()
+        {
+            var index = JellyfinFillerIndexService.Instance.GetIndex(_libraryManager, false);
+            var pools = JellyfinFillerIndexService.Instance.GetPools(_libraryManager);
+            var config = Plugin.Instance?.Configuration;
+            // Dayparts and the sign-off window use the configured time zone (blank = the server's own zone).
+            var zone = VirtualChannelScheduler.ResolveZone(config?.LiveTvTimeZoneId);
+            return new VirtualChannelScheduler(VirtualChannelScheduler.FromPlanner(index, pools: pools), VirtualChannelScheduler.FromSlotPlanner(index, pools), zone, BuildOptions(config), SignOffStepSelector.FromIndex(index)) { ShowPromoIndex = index };
+        }
+
+        /// <summary>The v1.5 scheduler options from the plugin settings (marathons, clock pacing, cooldown, break fallback, holidays).</summary>
+        public static SchedulerOptions BuildOptions(PluginConfiguration config)
+        {
+            var o = new SchedulerOptions();
+            if (config == null)
+            {
+                return o;
+            }
+            o.MarathonBlockSize = config.MarathonBlockSize;
+            o.ClockAlignMinutes = config.ClockAlignMinutes;
+            o.ClockAlignMaxPadSeconds = config.ClockAlignMaxPadMinutes * 60;
+            o.FillerCooldownCount = config.FillerCooldownCount;
+            o.FillerCooldownMinutes = config.FillerCooldownMinutes;
+            o.FillerEraWeight = config.FillerEraWeight;
+            o.UnscannedFallbackBreakIntervalMinutes = config.UnscannedFallbackBreakIntervalMinutes;
+            o.UnscannedFallbackMinDurationMinutes = config.UnscannedFallbackMinDurationMinutes;
+            o.KeepMultiPartEpisodesTogether = config.KeepMultiPartEpisodesTogether;
+            o.HolidayOverridesEnabled = config.EnableHolidayOverrides;
+            o.GlobalHolidayOverrides = HolidayOverrideStore.Parse(config.HolidayOverridesJson);
+            return o;
+        }
+    }
+}

@@ -1,0 +1,861 @@
+<div id="rightBackConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox,emby-select,emby-textarea" data-controller="__plugin/rightbackconfig.js">
+    <div data-role="content">
+        <div class="content-primary">
+            <form class="rightBackConfigForm">
+                <h2>We'll Be Right Back</h2>
+                <p>Break marks are stored in Jellyfin's database only. The break scanner never changes media files. Saved break marks are also published as Commercial Media Segments. The filler converter, Library Optimizer, and baked-in bars jobs are not included in this Jellyfin host.</p>
+                <div id="setupWizardBanner" style="margin: 12px 0; padding: 12px 14px; border: 1px solid rgba(128,128,128,0.35); border-radius: 6px;">
+                    <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;">
+                        <div>
+                            <strong>First-Run Setup Wizard (v1.9.0)</strong>
+                            <div id="setupWizardBannerText" class="fieldDescription" style="margin: 4px 0 0 0;">Configure your ZIP/market lineup, Filler library check, CRT/HD CRT profile, Local Weather, and TV Guide channel in 4 quick steps.</div>
+                        </div>
+                        <div style="display: flex; gap: 8px;">
+                            <button is="emby-button" type="button" class="raised" id="btnOpenSetupWizard"><span>Launch Setup Wizard</span></button>
+                            <button is="emby-button" type="button" class="raised" id="btnDismissSetupWizard"><span>Dismiss</span></button>
+                        </div>
+                    </div>
+
+                    <div id="setupWizardPanel" style="display: none; margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(128,128,128,0.25);">
+                        <div style="margin-bottom: 10px;">
+                            <strong>Step 1 of 4: ZIP Code &amp; Market Lineup</strong>
+                            <div style="display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px;">
+                                <div class="inputContainer" style="flex: 1 1 180px;">
+                                    <input is="emby-input" type="text" id="wizZipCode" label="5-digit US ZIP code" />
+                                </div>
+                                <div class="checkboxContainer" style="flex: 1 1 200px; align-self: center;">
+                                    <label><input type="checkbox" is="emby-checkbox" id="wizIncludeLocalStations" checked /><span>Add local broadcast stations</span></label>
+                                </div>
+                                <div class="checkboxContainer" style="flex: 1 1 200px; align-self: center;">
+                                    <label><input type="checkbox" is="emby-checkbox" id="wizIncludeCablePresets" checked /><span>Add classic cable presets</span></label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div style="margin-bottom: 10px;">
+                            <strong>Step 2 of 4: Filler Library &amp; Overnight Defaults</strong>
+                            <div id="wizHealthBadge" class="fieldDescription" style="margin: 4px 0;">Checking libraries and Filler pool...</div>
+                            <div style="display: flex; flex-wrap: wrap; gap: 12px;">
+                                <div class="inputContainer" style="flex: 1 1 220px;">
+                                    <input is="emby-input" type="text" id="wizFillerLibraryName" label="Filler library name" />
+                                </div>
+                                <div class="inputContainer" style="flex: 1 1 180px;">
+                                    <input is="emby-input" type="number" id="wizOvernightScanHour" label="Overnight scan hour (0-23)" min="0" max="23" />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div style="margin-bottom: 10px;">
+                            <strong>Step 3 of 4: Display Profile &amp; Synthetic Channels</strong>
+                            <div style="display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px;">
+                                <div class="selectContainer" style="flex: 1 1 220px;">
+                                    <select is="emby-select" id="wizDisplayProfile" label="Target display setup">
+                                        <option value="modern-hd">Modern HD / Apple TV / Jellyfin</option>
+                                        <option value="sd-crt">SD CRT (4:3 NTSC 720x480)</option>
+                                        <option value="hd-crt">HD CRT (16:9 1080i / 720p / 480p)</option>
+                                        <option value="mixed">Mixed (HD + CRT)</option>
+                                    </select>
+                                </div>
+                                <div class="checkboxContainer" style="flex: 1 1 200px; align-self: center;">
+                                    <label><input type="checkbox" is="emby-checkbox" id="wizEnableTvGuide" checked /><span>Enable Rolling TV Guide (Ch 99)</span></label>
+                                </div>
+                                <div class="checkboxContainer" style="flex: 1 1 200px; align-self: center;">
+                                    <label><input type="checkbox" is="emby-checkbox" id="wizEnableLocalWeather" /><span>Enable Free NWS Local Weather (Ch 36)</span></label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div>
+                            <strong>Step 4 of 4: Review &amp; Apply</strong>
+                            <div id="wizPreviewText" class="fieldDescription" style="margin: 6px 0; white-space: pre-wrap;"></div>
+                            <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px;">
+                                <button is="emby-button" type="button" class="raised" id="btnPreviewSetupWizard"><span>Preview Plan</span></button>
+                                <button is="emby-button" type="button" class="raised button-submit" id="btnApplySetupWizard"><span>Apply Wizard Settings</span></button>
+                                <button is="emby-button" type="button" class="raised" id="btnCloseSetupWizard"><span>Close</span></button>
+                            </div>
+                            <div id="wizApplyStatus" class="fieldDescription" style="margin-top: 6px;"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkDryRunPreviewOnly" />
+                        <span>Preview only (do not write break marks)</span>
+                    </label>
+                    <div class="fieldDescription">When on, the overnight scan only writes a preview report, and Debug ScanItem with DryRun=false stays a dry run unless ForceWrite=true is also sent.</div>
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableDebugEndpoints" />
+                        <span>Enable admin debug endpoints</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Turn on only for remote troubleshooting.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtFillerLibraryName" label="Filler library name" />
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtSnapshotDirectory" label="Snapshot folder (blank = plugin data folder)" />
+                    <div class="fieldDescription">Changing this folder does not move existing snapshots. Copy them to the new folder yourself if you want Undo and Repair to keep working for items that were already written.</div>
+                </div>
+
+                <div class="fieldDescription">Overnight scan time: the OvernightScanHour setting (0-23) is used only when Jellyfin first registers the task. To change the time later, edit the trigger in Dashboard &gt; Scheduled Tasks. The reports folder keeps the newest 30 report files.</div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtCommercialCooldownMinutes" label="Commercial cooldown (minutes)" min="0" />
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtDefaultBreakSeconds" label="Default break length (seconds)" min="1" />
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtMovieBreakIntervalSeconds" label="Movie break spacing (seconds)" min="60" />
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtBlackMinDurationSeconds" label="Black detection minimum duration (seconds)" min="0.05" step="0.05" />
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtSilenceNoiseDb" label="Silence threshold (dB)" max="0" step="1" />
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtMinSpacingSeconds" label="Minimum spacing between breaks (seconds)" min="0" />
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtDefaultZipCode" label="Default ZIP code (local TV lineup)" />
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtDefaultDmaOverride" label="Default DMA override (blank = use ZIP)" />
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtZipDmaTablePath" label="ZIP-to-DMA table file (optional TSV/CSV on the Jellyfin server)" />
+                </div>
+
+                <div id="wbrbUnsupportedFileJobs" hidden>
+                <p class="fieldDescription">The filler converter, Library Optimizer, and baked-in bars jobs rewrite media files. They are not part of the Jellyfin 2.0 host.</p>
+                <h3>Filler format compatibility (optional)</h3>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableOvernightFillerConvert" />
+                        <span>Enable overnight filler compatibility converter</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. When off, the overnight filler compatibility task exits without touching files.</div>
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkFillerConvertDryRun" />
+                        <span>Filler converter dry run (plan only)</span>
+                    </label>
+                    <div class="fieldDescription">On by default. Turn off only when you want flagged filler clips converted and replaced. A converted file replaces the original only after it passes verification.</div>
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkFillerQuarantineCorruptFiles" />
+                        <span>Move corrupt filler files to quarantine</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Corrupt files are moved, never deleted.</div>
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkFillerConvertUseHardwareAccel" />
+                        <span>Use the GPU for filler conversions when one is available</span>
+                    </label>
+                    <div class="fieldDescription">On by default. Uses NVENC, QSV or VAAPI (the mode set under Live TV hardware acceleration) and falls back to CPU libx264 when there is no GPU or the GPU encode fails. Clips are never upscaled.</div>
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableFillerLoudnessNormalization" />
+                        <span>Level filler audio in Live TV streams</span>
+                    </label>
+                    <div class="fieldDescription">On by default. Keeps commercials, bumpers, idents, and sign-offs from jumping too far in volume. Show audio is never changed.</div>
+                </div>
+
+                <div class="selectContainer">
+                    <select is="emby-select" id="selFillerLevelingMode" label="Filler leveling">
+                        <option value="cap">Limit large jumps (default)</option>
+                        <option value="match">Same loudness for every clip</option>
+                    </select>
+                    <div class="fieldDescription">"Limit large jumps" keeps each clip's own loudness, so a commercial can still be louder than the show, and only reduces steps larger than the limit below.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" step="0.5" id="txtFillerMaxJumpDb" label="Largest loudness jump in dB (0 to 20, default 6)" min="0" max="20" />
+                    <div class="fieldDescription">Used by "Limit large jumps", between a show and its break and between two clips. Lower is more even.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" step="0.5" id="txtFillerTargetLufs" label="Filler loudness target in LUFS (-30 to -10, default -16)" min="-30" max="-10" />
+                    <div class="fieldDescription">The level of every clip with "Same loudness for every clip". With "Limit large jumps" it is only used when the show's own loudness is not known.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" step="0.5" id="txtFillerVolumeDb" label="Extra filler volume trim in dB (-12 to +6, default -2)" min="-12" max="6" />
+                    <div class="fieldDescription">Applied only to Live TV filler segments so loud 80s/90s commercials sit slightly softer than shows. Set to 0 for no extra trim.</div>
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkFillerConvertNormalizeAudio" />
+                        <span>Normalize audio when the overnight Filler converter re-encodes a clip</span>
+                    </label>
+                    <div class="fieldDescription">On by default. Applies loudnorm when audio is already being re-encoded; never forces remux-only clips to re-encode.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtFillerConvertMaxItemsPerRun" label="Filler conversions per overnight run (0-500)" min="0" max="500" />
+                </div>
+
+                <div class="inputContainer">
+                    <label class="selectLabel" for="selFillerConvertProfile">Filler convert profile</label>
+                    <select is="emby-select" id="selFillerConvertProfile" class="emby-select-withcolor emby-select">
+                        <option value="UniversalMp4">UniversalMp4 (keep native resolution)</option>
+                        <option value="Fs42CrtSd">Fs42CrtSd (max 720x480)</option>
+                        <option value="NostalgexHd720">NostalgexHd720 (max 1280x720)</option>
+                        <option value="NostalgexHd1080">NostalgexHd1080 (max 1920x1080)</option>
+                        <option value="DirectEmby">DirectEmby (never re-encode)</option>
+                    </select>
+                    <div class="fieldDescription">Output is never upscaled.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtFillerConvertHour" label="Overnight filler converter hour (0-23)" min="0" max="23" />
+                    <div class="fieldDescription">Default 4 (4:00 AM). Used only when Jellyfin first registers the task; change the time later in Dashboard &gt; Scheduled Tasks.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtFillerQuarantineFolder" label="Quarantine folder (blank = plugin data folder/quarantine)" />
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtFfprobePath" label="ffprobe path (blank = auto-detect)" />
+                </div>
+
+                </div>
+                <h3>Overnight filler checks (optional)</h3>
+                <div class="fieldDescription">Three scheduled tasks for the Filler library. They only read the media files, one clip at a time at low priority, and pause while anyone is watching. A clip is read once, and again only when its file changes.</div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableFillerCardCheck" />
+                        <span>Find clips with a Periscope Film title card</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Looks for the still card in the first and last 20 seconds and tags those clips <code>PeriscopeFilmCard</code>. They stay in rotation. If you remove the tag, it is not added again unless the file changes.</div>
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableFillerPromoTagging" />
+                        <span>Tag promos for one show or movie</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Finds them by file name and Jellyfin metadata and adds the tag <code>promo-for:&lt;title&gt;</code>, so they only play right before that program. Clips that already have a promo-for tag are left alone, and so are compilations and product ads.</div>
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableFillerLoudnessScan" />
+                        <span>Measure filler loudness ahead of time</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Used by "Limit large jumps" above, so clips do not have to be measured during playback. Audio is not changed.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" min="1" max="5000" id="txtFillerJobsMaxClipsPerNight" label="Max clips per check and night (1-5000)" />
+                    <div class="fieldDescription">Default 300.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" min="0" max="60" id="txtFillerJobsPauseSeconds" label="Rest after each clip in seconds (0-60)" />
+                    <div class="fieldDescription">Default 2. Longer is easier on the disk.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" min="0" max="23" id="txtFillerJobsHour" label="Start hour (0-23)" />
+                    <div class="fieldDescription">Default 1 (1:00 AM). The checks run one after another. Used when Jellyfin first registers the tasks; change later in Dashboard &gt; Scheduled Tasks.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" min="0" max="23" id="txtFillerJobsStopHour" label="Stop hour (0-23)" />
+                    <div class="fieldDescription">Default 7 (7:00 AM). No new clip is started after this. The rest follows the next night.</div>
+                </div>
+
+                <div id="wbrbUnsupportedOptimizer" hidden>
+                <h3>Library Optimizer (optional)</h3>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableLibraryOptimizerTask" />
+                        <span>Enable Library Optimizer scheduled task</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Audits selected libraries for legacy codecs (MPEG-2, VC-1, DivX/Xvid) and bloated H.264. Always skips the Filler library.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtLibraryOptimizerLibraries" label="Libraries to optimize (comma-separated Jellyfin library names)" />
+                    <div class="fieldDescription">Example: Movies, TV Shows. The Filler library is always skipped because the overnight filler converter handles it.</div>
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkLibraryOptimizerEnableConvert" />
+                        <span>Enable flagged-file conversion</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Separate switch from the read-only audit. Pauses automatically, also in the middle of a file, while anyone is watching Jellyfin or a plugin Live TV stream.</div>
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkLibraryOptimizerDryRun" />
+                        <span>Library Optimizer dry run (plan only)</span>
+                    </label>
+                    <div class="fieldDescription">On by default. Logs planned ffmpeg commands without modifying any files. Turn off only when ready to convert and replace verified files.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtLibraryOptimizerMaxItemsPerNight" label="Max flagged files per night (1-100)" min="1" max="100" />
+                    <div class="fieldDescription">Default 5. Runs at low priority and pauses while anyone is watching. A file that failed 3 times is skipped until it changes, or for 30 days.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <label class="selectLabel" for="selLibraryOptimizerVideoCodec">Target video codec</label>
+                    <select is="emby-select" id="selLibraryOptimizerVideoCodec" class="emby-select-withcolor emby-select">
+                        <option value="hevc">HEVC / H.265 (default)</option>
+                        <option value="h264">H.264 / AVC</option>
+                    </select>
+                    <div class="fieldDescription">Keyframes every 2 seconds. Resolution never goes up. Subtitles and chapters are preserved.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <label class="selectLabel" for="selLibraryOptimizerAudioCodec">Fallback audio codec (for incompatible audio tracks)</label>
+                    <select is="emby-select" id="selLibraryOptimizerAudioCodec" class="emby-select-withcolor emby-select">
+                        <option value="aac">AAC (default)</option>
+                        <option value="ac3">AC-3</option>
+                    </select>
+                    <div class="fieldDescription">Audio tracks that are already AAC or AC-3 are stream-copied without re-encoding.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtLibraryOptimizerBackupRetentionDays" label="Original backup retention in days (0-365)" min="0" max="365" />
+                    <div class="fieldDescription">Default 7. Originals are kept next to the new file as name.wbrb-opt-bak.&lt;timestamp&gt;.avi.bak (with their own extension) after verified replacement. Jellyfin does not list them. Expired backups are cleaned up on every run of this task, also with conversion off or in dry run.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtLibraryOptimizerHour" label="Library Optimizer scheduled hour (0-23)" min="0" max="23" />
+                    <div class="fieldDescription">Default 3 (3:00 AM). Used when Jellyfin first registers the task; change later in Dashboard &gt; Scheduled Tasks.</div>
+                </div>
+
+                <h3>Baked-in bars (optional)</h3>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableBakedBarsTask" />
+                        <span>Find videos with baked-in bars and tag them</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Looks for letterbox and pillarbox bars, black or gray, that are part of the picture, and tags confirmed videos <code>BakedBars</code>. Always skips the Filler library. If you remove the tag, it is not added again unless the file changes.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtBakedBarsLibraries" label="Libraries to check (comma-separated Jellyfin library names, blank = all)" />
+                    <div class="fieldDescription">Example: Movies, TV Shows. Applies to tagging and cropping.</div>
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkBakedBarsEnableCrop" />
+                        <span>Crop tagged videos overnight</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Only videos tagged <code>BakedBars</code> are cropped. Runs at low priority and pauses while anyone is watching. A cropped video gets the tag <code>BakedBarsCropped</code> instead.</div>
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkBakedBarsDryRun" />
+                        <span>Dry run (only log what would be cropped)</span>
+                    </label>
+                    <div class="fieldDescription">On by default. Turn off to crop. Dry run only logs what would be cropped and never changes or deletes a file. A real crop deletes the original only after the cropped file is verified and in place. A failed crop leaves the original untouched.</div>
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkBakedBarsOnlyVisible" />
+                        <span>Skip crops that make no difference on a 16:9 screen</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Leaves out videos such as widescreen movies with black bars, where the TV would show the same black bars anyway.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" min="1" max="5000" id="txtBakedBarsMaxScansPerNight" label="Max videos checked per night (1-5000)" />
+                    <div class="fieldDescription">Default 200. Each video is checked once, and again when the file changes.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" min="1" max="100" id="txtBakedBarsMaxCropsPerNight" label="Max videos cropped per night (1-100)" />
+                    <div class="fieldDescription">Default 3. Cropping encodes the picture again. Sound and subtitles are copied.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" min="2.5" max="20" step="0.5" id="txtBakedBarsMinBarPercent" label="Smallest bar on each side, in percent of the picture (2.5-20)" />
+                    <div class="fieldDescription">Default 2.5, the same as RightBack TV.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <label class="selectLabel" for="selBakedBarsVideoCodec">Video codec of cropped files</label>
+                    <select is="emby-select" id="selBakedBarsVideoCodec" class="emby-select-withcolor emby-select">
+                        <option value="auto">Same as the original (default)</option>
+                        <option value="h264">H.264 / AVC</option>
+                        <option value="hevc">HEVC / H.265</option>
+                    </select>
+                    <div class="fieldDescription">Older codecs become H.264. 10-bit video is always HEVC.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" min="12" max="28" id="txtBakedBarsCrf" label="Picture quality of cropped files (CRF 12-28)" />
+                    <div class="fieldDescription">Default 18. Lower is better and larger.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" min="0" max="23" id="txtBakedBarsHour" label="Start hour (0-23)" />
+                    <div class="fieldDescription">Default 2 (2:00 AM). Used when Jellyfin first registers the task; change later in Dashboard &gt; Scheduled Tasks.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" min="0" max="23" id="txtBakedBarsStopHour" label="Stop hour (0-23)" />
+                    <div class="fieldDescription">Default 7 (7:00 AM). No new video is started after this. A crop that is already running finishes.</div>
+                </div>
+
+                </div>
+                <h3>Virtual Live TV channels</h3>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableLiveTvChannels" />
+                        <span>Enable virtual Live TV channels</span>
+                    </label>
+                    <div class="fieldDescription">On by default. Serves the M3U playlist, XMLTV guide and live MPEG-TS streams.</div>
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkLiveTvGuideAutoRefresh" />
+                        <span>Keep Jellyfin's TV guide in step with the live schedule</span>
+                    </label>
+                    <div class="fieldDescription">On by default. Runs Jellyfin's Refresh Guide task when its listings no longer match these channels. Needs this plugin's XMLTV address as a TV guide provider in Jellyfin Live TV.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtLiveTvMaxConcurrentStreams" label="Maximum simultaneous Live TV streams (1-16)" min="1" max="16" />
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtLiveTvDefaultBreakSeconds" label="Default Live TV break length (15-300 seconds)" min="15" max="300" />
+                </div>
+
+                <div class="inputContainer">
+                    <textarea is="emby-textarea" id="txtLiveTvChannelsJson" label="Channels JSON (blank = defaults: 101 WBRB Classic TV, 102 WBRB Movie Night)" rows="4"></textarea>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtCustomLogoDirectory" label="Custom channel logo folder (blank = built-in badges)" />
+                    <div class="fieldDescription">Optional. Drop your own station logos into a folder mounted in Jellyfin. Name files by logo slug, callsign or channel number, for example <code>local-wnbc-4-4.png</code>, <code>wnbc.png</code> or <code>4.png</code>. PNG is preferred; <code>.webp</code> and <code>.jpg</code> also work. Leave blank to keep the built-in generated badges. The plugin does not ship network logos.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtLiveTvTimeZoneId" label="Schedule time zone (blank = Jellyfin server time zone)" />
+                    <div class="fieldDescription">Dayparts (Saturday Morning Cartoons, Prime Time, ...) and sign-off windows run on this clock, for example America/New_York. A server in a Docker container usually runs in UTC, so set your own zone here. An unknown name falls back to the server's zone.</div>
+                </div>
+
+                <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start;">
+                    <div class="selectContainer" style="flex: 1 1 260px;">
+                        <select is="emby-select" id="selLiveTvHardwareAccelMode" label="Live TV hardware acceleration">
+                            <option value="Auto">Auto (NVENC -&gt; QSV -&gt; VAAPI -&gt; Software)</option>
+                            <option value="Software">Software (libx264 CPU)</option>
+                            <option value="Vaapi">VAAPI (Intel / AMD Linux)</option>
+                            <option value="Nvenc">NVENC (NVIDIA GPU)</option>
+                            <option value="Qsv">QSV (Intel Quick Sync)</option>
+                        </select>
+                    </div>
+                    <div class="inputContainer" style="flex: 1 1 260px;">
+                        <input is="emby-input" type="text" id="txtLiveTvVaapiDevicePath" label="VAAPI / QSV render device path" />
+                    </div>
+                </div>
+                <div class="fieldDescription" id="lblLiveTvHardwareAccelStatus">Checking hardware acceleration capabilities...</div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkLiveTvEnableHardwareDecode" />
+                        <span>Also decode Live TV video on the GPU</span>
+                    </label>
+                    <div class="fieldDescription">On by default. Adds -hwaccel cuda, qsv or vaapi when the GPU mode is NVENC, QSV or VAAPI. Software mode never uses it, and a failed GPU decode falls back to software decode.</div>
+                </div>
+
+                <h3>HD CRT stream profile</h3>
+                <div class="fieldDescription">For HD CRTs on HDMI, component or an ATSC / QAM board. Use <code>?profile=hd-crt</code> (alias <code>crt-hd</code>) on the stream or HLS URL of a channel. The standard-definition <code>?profile=crt</code> is not changed.</div>
+                <div class="selectContainer">
+                    <select is="emby-select" id="selHdCrtResolutionMode" label="HD CRT output size">
+                        <option value="1080i">1080i (1920x1080 interlaced, 29.97 fps, about 7 Mbps)</option>
+                        <option value="720p">720p (1280x720 progressive, 59.94 fps, about 5 Mbps)</option>
+                        <option value="480p">480p (720x480 progressive 16:9, 29.97 fps, about 3.5 Mbps)</option>
+                    </select>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkHdCrtAvoidUpscalingSd" />
+                        <span>Do not upscale standard-definition sources on the HD CRT profile</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. 4:3 SD shows and commercials are scaled cleanly to full height with pillarbox bars on 1080i and 720p HD CRTs (never stretched). Turn on to keep SD at its own size, centered with black borders. Want the HD CRT itself to upscale? Use the 480p mode, which outputs true 480p. Only the GPU-free software encoder writes true interlaced 1080i; GPU encoders send 1080 at 29.97 fps progressive.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <textarea is="emby-textarea" id="txtM3uProxySourcesJson" label="M3U proxy sources JSON (blank = none)" rows="4"></textarea>
+                    <div class="fieldDescription">Each source: {"id":"pluto","name":"Pluto TV","sourceUrl":"https://...","reservePreset":"broadcast","offset":5000}. Use the proxy URL /RightBack/LiveTv/Proxy/m3u?source=pluto as the Jellyfin tuner URL so low IPTV channel numbers move out of the reserved range.</div>
+                </div>
+
+                <div class="fieldDescription">Jellyfin Live TV setup: add an M3U tuner with playlist URL <span id="lblLiveTvM3u"></span> and an XMLTV guide with URL <span id="lblLiveTvGuide"></span>. Add your Jellyfin API key as ?ApiKey=YOUR_KEY if the tuner cannot send login headers.</div>
+
+                <h3>Classic Cable Channel Presets</h3>
+                <div class="fieldDescription">Pick classic US cable channels (MTV, Nickelodeon, TNT, ...). Each one plays the matching genre from your library with era-style commercial breaks. Numbers follow your home market (ZIP / DMA in the local lineup settings) so they never land on a local channel, and every number can be edited. Applying only adds or updates cable presets; your local and custom channels are never removed.</div>
+                <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start;">
+                    <div class="selectContainer" style="flex: 1 1 260px;">
+                        <select is="emby-select" id="selCableNumberingMode" label="Numbering mode">
+                            <option value="digital">Digital 200-299</option>
+                            <option value="classic-cable">Classic Cable (Market-Aware)</option>
+                            <option value="crt-uhf">CRT Analog UHF (Non-Adjacent)</option>
+                        </select>
+                    </div>
+                    <div class="selectContainer" style="flex: 1 1 260px;">
+                        <select is="emby-select" id="selCableProvider" label="Cable Provider (Home Market)">
+                            <option value="">National Classic Cable</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="fieldDescription">Digital: 201-214, clear of all locals. Classic Cable: the real dial of your home-market cable provider (for example Cablevision (classic), Optimum, Spectrum or Fios in the New York market), moved when a local in your market uses a slot. CRT Analog UHF: 14, 16, 18, ... skipping UHF locals and their neighbours so adjacent channels do not interfere on an RF modulator. The provider list follows your ZIP code / DMA; markets without a provider entry yet use the National Classic Cable dial. The provider only changes the numbers in Classic Cable mode.</div>
+                <div id="cableProviderInfo" class="fieldDescription" style="margin: 6px 0;"></div>
+                <div id="cableMarketInfo" class="fieldDescription" style="margin: 6px 0;"></div>
+                <div id="cablePresetList" style="margin: 12px 0;"></div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkCableFallbackToAll" checked />
+                        <span>If nothing in my library matches a channel's genre, play any library content on it</span>
+                    </label>
+                    <div class="fieldDescription">On keeps every channel playable with a small library (MTV may then show non-music shows). Off makes the channel empty until matching content exists.</div>
+                </div>
+                <button is="emby-button" type="button" class="raised" id="btnApplyCablePresets"><span>Apply Cable Presets</span></button>
+                <div id="cableApplyStatus" class="fieldDescription" style="margin: 6px 0;"></div>
+
+                <h3>Bumpers, Idents &amp; Daypart Schedule</h3>
+                <div class="fieldDescription">Per channel: turn on era-matched "We'll be right back" / "Now back to our show" bumpers and station idents (they play only when your Filler library has clips in <code>bumpers/</code>, <code>idents/</code>, <code>station-ids/</code> or <code>signoffs/</code>; otherwise nothing changes), and edit the daypart schedule. Each daypart has a <code>name</code>, optional <code>daysOfWeek</code>, <code>startHour</code> 0-23, <code>endHour</code> 1-24 (22 to 4 runs overnight), optional <code>includeGenres</code>, <code>includeTags</code>, <code>includeStudios</code>, <code>decade</code>, <code>contentType</code> (Episode, Movie or Mixed) and <code>blockLabel</code>. The first block that matches wins. Dayparts are optional: a channel without any plays as before.</div>
+                <div class="fieldDescription"><strong>Filler pools</strong> let a channel pick its commercials, bumpers and idents by Jellyfin tag or collection. Clips in any library work, but outside the Filler library only those up to 5 minutes long. A clip that is already in a folder such as <code>bumpers/</code> only counts as that kind, so one collection can feed all three. Tag and collection edits in Jellyfin show up once the filler index refreshes (every 15 minutes by default).</div>
+                <div id="daypartChannelList" style="margin: 12px 0;"></div>
+                <div style="display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0;">
+                    <button is="emby-button" type="button" class="raised" id="btnDaypartApply"><span>Update Channels JSON</span></button>
+                    <button is="emby-button" type="button" class="raised" id="btnDaypartDefaults"><span>Add Classic Dayparts to Channels Without Any</span></button>
+                    <button is="emby-button" type="button" class="raised" id="btnDaypartReset"><span>Reset All to Classic Dayparts</span></button>
+                </div>
+                <div id="daypartStatus" class="fieldDescription" style="margin: 6px 0;"></div>
+
+
+                <h3>Marathons, Smart Break Pacing &amp; Holiday Schedules (v1.5)</h3>
+                <div class="fieldDescription">These are the defaults for every virtual channel. A channel can override marathon size, clock pacing, filler cooldown and the unscanned-episode break interval in the channel list above ("Programming" row); a daypart can set <code>marathonBlockSize</code> in its JSON.</div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkKeepMultiPartEpisodesTogether" />
+                        <span>Keep multi-part episodes together</span>
+                    </label>
+                    <div class="fieldDescription">On by default. "Part 1 / Part 2", "Pt. 1", "(1) / (2)", "Part I / Part II" and multi-episode files stay back to back in order, with no break, ident or daypart change between the parts.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtMarathonBlockSize" label="Marathon block size (1-6 episodes in a row)" min="1" max="6" />
+                    <div class="fieldDescription">1 (default) = normal single episodes. 2-6 plays that many consecutive episodes of the same series, in episode order, before moving to another series: syndication double features, Saturday morning blocks, weekend marathons.</div>
+                </div>
+
+                <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start;">
+                    <div class="selectContainer" style="flex: 1 1 260px;">
+                        <select is="emby-select" id="selClockAlignMinutes" label="Clock-aligned break pacing">
+                            <option value="0">Off</option>
+                            <option value="30">Every 30 minutes (:00 / :30)</option>
+                            <option value="15">Every 15 minutes (:00 / :15 / :30 / :45)</option>
+                            <option value="60">Every hour (:00)</option>
+                        </select>
+                    </div>
+                    <div class="inputContainer" style="flex: 1 1 260px;">
+                        <input is="emby-input" type="number" id="txtClockAlignMaxPadMinutes" label="Longest pad allowed (minutes)" min="1" max="60" />
+                    </div>
+                </div>
+                <div class="fieldDescription">After each program and its mid-roll breaks, extra commercials and bumpers fill the gap so the next show starts exactly on the grid in your schedule time zone. A wait longer than the limit is skipped, so a 22-minute show is never stretched into a long slot and no show is ever clipped.</div>
+
+                <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start;">
+                    <div class="inputContainer" style="flex: 1 1 200px;">
+                        <input is="emby-input" type="number" id="txtFillerCooldownCount" label="Filler cooldown (clips, 0 = off)" min="0" max="50" />
+                    </div>
+                    <div class="inputContainer" style="flex: 1 1 200px;">
+                        <input is="emby-input" type="number" id="txtFillerCooldownMinutes" label="Filler cooldown (minutes, 0 = off)" min="0" max="720" />
+                    </div>
+                    <div class="inputContainer" style="flex: 1 1 200px;">
+                        <input is="emby-input" type="number" id="txtFillerEraWeight" label="Era weight (1-10)" min="1" max="10" step="0.5" />
+                    </div>
+                </div>
+                <div class="fieldDescription">A commercial is not repeated until that many other clips have played (default 5). If your filler library is smaller than the cooldown, it relaxes by itself and plays the least recently used clip first. Era weight makes clips from the channel's decade play that many times as often (default 2; 1 = off). Tag or name a clip <code>weight:3</code> to make it play about three times as often.</div>
+
+                <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start;">
+                    <div class="inputContainer" style="flex: 1 1 260px;">
+                        <input is="emby-input" type="number" id="txtUnscannedFallbackBreakIntervalMinutes" label="Unscanned episode break interval (minutes, 0 = off)" min="0" max="30" />
+                    </div>
+                    <div class="inputContainer" style="flex: 1 1 260px;">
+                        <input is="emby-input" type="number" id="txtUnscannedFallbackMinDurationMinutes" label="Never cut episodes shorter than (minutes)" min="5" max="120" />
+                    </div>
+                </div>
+                <div class="fieldDescription">Off by default. When on (try 8-12), episodes the overnight scanner has not scanned yet get a break every N minutes (never within 2 minutes of the start or end). Scanned episodes keep their real break marks. Movies and short clips are never cut up.</div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableHolidayOverrides" />
+                        <span>Enable holiday / seasonal overrides</span>
+                    </label>
+                    <div class="fieldDescription">On by default, and nothing changes until you add rules. While a rule's date range is on (read in your schedule time zone), programs whose tags, title or genre match its keywords play first, along with matching commercials, bumpers and idents. With no matching media the channel just plays its normal schedule.</div>
+                </div>
+                <div class="inputContainer">
+                    <textarea is="emby-textarea" id="txtHolidayOverridesJson" label="Holiday overrides JSON (blank = none)" rows="6"></textarea>
+                    <div class="fieldDescription">A list of rules: {"name":"Christmas","startMonth":12,"startDay":15,"endMonth":12,"endDay":26,"tagKeywords":["christmas"],"programKeywords":["christmas","xmas"],"fillerKeywords":["christmas"],"priority":10,"enabled":true}. Ranges may wrap the year (Dec 31 - Jan 2). Higher priority wins; a tie goes to the shorter range. Add <code>holidayOverrides</code> to one channel in the Channels JSON for channel-only rules.</div>
+                </div>
+                <div style="display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0;">
+                    <button is="emby-button" type="button" class="raised" id="btnHolidayPresets"><span>Apply Classic Holiday Presets</span></button>
+                </div>
+                <div id="holidayStatus" class="fieldDescription" style="margin: 6px 0;"></div>
+                <div id="holidayActiveNow" class="fieldDescription" style="margin: 6px 0;"></div>
+
+                <h3>Guide, Sources, Sign-Off Sequences &amp; FieldStation42 (v1.6)</h3>
+                <div class="fieldDescription">Per channel (in the editor above): point a channel at one or more <strong>Jellyfin Collections or Playlists</strong> (for example "90s Nicktoons" or "Holiday Specials"), set a channel logo for the guide, and build a <strong>multi-clip sign-off sequence</strong> (station-id, anthem, color-bars ...) that plays once and then loops the last step until sign-on. The XMLTV guide now carries sub-titles, season/episode numbers, years, ratings and thumbnails. Press <em>Update Channels JSON</em> in the editor, then Save.</div>
+
+                <h4>FieldStation42 station configs</h4>
+                <div class="fieldDescription">Builds ready-to-drop <code>confs/&lt;station&gt;.json</code> files from your WBRB channels (dayparts become the weekly hour grid, the sign-off window becomes off-air hours, holiday rules become <code>date_overrides</code>). Preview and download always work, even with no FieldStation42 box yet. Sync only writes into the folder you set below, never creates it, never touches files WBRB did not make, and the dry run is the default.</div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtFs42ConfDirectory" label="FieldStation42 confs folder on this server (blank = preview only)" />
+                    <div class="fieldDescription">A full path, for example <code>/mnt/fs42/confs</code> (a mounted share of the FieldStation42 <code>confs</code> folder).</div>
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtFs42ContentRoot" label="Content folder (content_dir parent)" />
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtFs42CommercialDir" label="Commercial folder (commercial_dir)" />
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtFs42BumpDir" label="Bump folder (bump_dir)" />
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtFs42SignOffVideo" label="Sign-off video (sign_off_video, blank = none)" />
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtFs42OffAirVideo" label="Off-air video / test pattern (off_air_video, blank = none)" />
+                </div>
+                <div class="selectContainer">
+                    <select is="emby-select" id="selFs42ScheduleIncrement" label="Schedule increment">
+                        <option value="30">30 minutes</option>
+                        <option value="60">60 minutes</option>
+                    </select>
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtFs42ApiBaseUrl" label="FieldStation42 Station API URL (optional, e.g. http://localhost:4242)" />
+                    <div class="fieldDescription">Optional. Used by Push to Station API to create/update FS42 streaming stations directly over HTTP.</div>
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="password" id="txtFs42ApiKey" label="FieldStation42 Station API key (X-API-Key, optional)" autocomplete="off" />
+                    <div class="fieldDescription">Sent only in the X-API-Key header to your local FieldStation42 server. Never logged or exported in channel packs.</div>
+                </div>
+                <div style="display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0;">
+                    <button is="emby-button" type="button" class="raised" id="btnFs42Preview"><span>Preview Standard Configs</span></button>
+                    <button is="emby-button" type="button" class="raised" id="btnFs42StreamingPreview"><span>Preview Streaming Stations</span></button>
+                    <button is="emby-button" type="button" class="raised" id="btnFs42DryRun"><span>Sync Files (Dry Run)</span></button>
+                    <button is="emby-button" type="button" class="raised" id="btnFs42Write"><span>Sync Files (Write)</span></button>
+                    <button is="emby-button" type="button" class="raised" id="btnFs42PushDryRun"><span>Push to Station API (Dry Run)</span></button>
+                    <button is="emby-button" type="button" class="raised" id="btnFs42PushLive"><span>Push to Station API</span></button>
+                </div>
+                <div id="fs42Status" class="fieldDescription" style="margin: 6px 0;"></div>
+                <div class="inputContainer">
+                    <textarea is="emby-textarea" id="txtFs42Preview" label="Preview / sync result" rows="10" readonly></textarea>
+                </div>
+                <div class="fieldDescription">Single station file download (add <code>?File=nickelodeon.json</code>): <code id="lnkFs42Download"></code></div>
+
+                <h3>Channel Pack Export &amp; Import</h3>
+                <div class="fieldDescription">Export your channels, dayparts, holiday presets, and break/loudness settings as a portable JSON Channel Pack (no API keys or server secrets are ever included). Import safely with a dry-run preview before applying.</div>
+                <div style="display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0;">
+                    <button is="emby-button" type="button" class="raised" id="btnChannelPackExport"><span>Export Channel Pack (.json)</span></button>
+                </div>
+                <div class="selectContainer">
+                    <select is="emby-select" id="selChannelPackMode" label="Import mode">
+                        <option value="merge">Merge (keep existing channels, update matching IDs, skip channel number collisions)</option>
+                        <option value="replace">Replace (replace channels and holidays with the imported pack)</option>
+                    </select>
+                </div>
+                <div class="inputContainer">
+                    <textarea is="emby-textarea" id="txtChannelPackImportJson" label="Channel Pack JSON to import" rows="6"></textarea>
+                </div>
+                <div style="display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0;">
+                    <button is="emby-button" type="button" class="raised" id="btnChannelPackPreview"><span>Preview Import (Dry Run)</span></button>
+                    <button is="emby-button" type="button" class="raised" id="btnChannelPackApply"><span>Apply Channel Pack Import</span></button>
+                </div>
+                <div id="channelPackStatus" class="fieldDescription" style="margin: 6px 0;"></div>
+
+                <h3>Break-Pacing &amp; Dead-Air Audit</h3>
+                <div class="fieldDescription">Checks every enabled virtual channel for empty program pools, thin filler pools, long unbroken runs without break marks, and potential dead-air gaps.</div>
+                <div style="display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0;">
+                    <button is="emby-button" type="button" class="raised" id="btnBreakAuditRun"><span>Run Break-Pacing Audit</span></button>
+                </div>
+                <div id="breakAuditStatus" class="fieldDescription" style="margin: 6px 0;"></div>
+                <div class="inputContainer">
+                    <textarea is="emby-textarea" id="txtBreakAuditResult" label="Break-pacing audit result" rows="6" readonly></textarea>
+                </div>
+
+                <h3>Curated FAST / IPTV Catalog (opt-in)</h3>
+                <div class="fieldDescription">Pick any free legal US FAST/IPTV sources to serve through the renumbering proxy (channels 1-99 stay reserved for locals). Nothing is enabled on fresh installs, and custom JSON entries above always take precedence for the same ID.</div>
+                <div id="catalogSourceList" style="margin: 12px 0;"></div>
+
+                <h3>Periodic Stream Health Verification</h3>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnablePeriodicStreamHealthCheck" />
+                        <span>Enable periodic stream health check</span>
+                    </label>
+                    <div class="fieldDescription">Runs a low-priority background check on enabled proxy streams to detect offline feeds and restore recovered channels automatically.</div>
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkAutoHideOfflineStreams" />
+                        <span>Auto-hide offline streams in proxied &amp; combined M3U feeds</span>
+                    </label>
+                    <div class="fieldDescription">When enabled, streams marked Offline are excluded from /Proxy/m3u and /Combined/channels.m3u until they recover.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtStreamHealthCheckIntervalHours" label="Health check interval (1-168 hours)" min="1" max="168" />
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtStreamHealthFailureThreshold" label="Consecutive failures before marking offline (1-10)" min="1" max="10" />
+                    <div class="fieldDescription">Default 2 so brief network hiccups do not hide working channels.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtStreamHealthMaxConcurrency" label="Max concurrent stream probes (1-16)" min="1" max="16" />
+                </div>
+
+                <h3>Combined Feed &amp; Apple TV Client API</h3>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableCombinedChannelDeduplication" />
+                        <span>Deduplicate overlapping FAST channels in the combined feed</span>
+                    </label>
+                    <div class="fieldDescription">Opt-in: merges duplicate FAST channels across sources by picking the healthiest online stream with guide data (never drops WBRB virtual/local channels).</div>
+                </div>
+
+                <div class="fieldDescription" style="margin-bottom: 14px;">
+                    <strong>Combined &amp; Client endpoints:</strong><br />
+                    Combined M3U: <code id="lblCombinedM3u"></code><br />
+                    Merged XMLTV: <code id="lblCombinedGuide"></code><br />
+                    Client Lineup JSON: <code id="lblClientLineup"></code><br />
+                    Apple TV Top Shelf JSON (now with live break / bumper / countdown fields): <code id="lblClientTopShelf"></code><br />
+                    FieldStation42 export JSON: <code id="lblFs42Export"></code><br />
+                    Stream Health JSON: <code id="lblClientHealth"></code>
+                </div>
+
+                <h3>Local Weather, Rolling TV Guide &amp; CRT Authenticity (v1.9.0)</h3>
+                <div class="fieldDescription">Free NOAA/NWS weather (api.weather.gov, no API key), a rolling Prevue-style TV Guide channel, opt-in CEA-608 closed-caption pass-through, and per-channel audio/subtitle language &amp; year-range filters (<code>preferredAudioLanguage</code>, <code>preferredSubtitleLanguage</code>, <code>burnInSubtitles</code>, <code>minYear</code>, <code>maxYear</code> in Channels JSON).</div>
+
+                <h4>Local Weather (NOAA/NWS — US ZIP codes)</h4>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableLocalWeather" />
+                        <span>Enable free NOAA/NWS local weather for Default ZIP code</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Uses api.weather.gov with a 30-minute cache and zero API keys.</div>
+                </div>
+                <div style="display: flex; flex-wrap: wrap; gap: 12px;">
+                    <div class="inputContainer" style="flex: 1 1 180px;">
+                        <input is="emby-input" type="number" id="txtWeatherRefreshMinutes" label="Weather cache refresh (5-240 min)" min="5" max="240" />
+                    </div>
+                    <div class="inputContainer" style="flex: 1 1 180px;">
+                        <input is="emby-input" type="text" id="txtWeatherChannelNumber" label="Weather channel number (default 36)" />
+                    </div>
+                    <div class="selectContainer" style="flex: 1 1 200px;">
+                        <label class="selectLabel" for="selOsdTheme">OSD Theme</label>
+                        <select is="emby-select" id="selOsdTheme" class="emby-select-withcolor emby-select">
+                            <option value="80s-crt">1980s CRT (Retro)</option>
+                            <option value="90s-cable">1990s Classic Cable (Default)</option>
+                            <option value="2000s-digital">2000s Digital Cable</option>
+                            <option value="modern-hd">Modern HD</option>
+                            <option value="monochrome">Monochrome / Phosphor</option>
+                        </select>
+                    </div>
+                    <div class="selectContainer" style="flex: 1 1 220px;">
+                        <label class="selectLabel" for="selWeatherThemeMode">Weather Channel Era Theme</label>
+                        <select is="emby-select" id="selWeatherThemeMode" class="emby-select-withcolor emby-select">
+                            <option value="auto">Auto (Match Selected OSD Theme)</option>
+                            <option value="weatherstar-3000">1980s WeatherStar 3000</option>
+                            <option value="weatherstar-4000">1990s WeatherStar 4000</option>
+                            <option value="intellistar">2000s WeatherStar XL / IntelliStar</option>
+                            <option value="modern-hd">Modern HD Broadcast</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableWeatherChannel" />
+                        <span>Enable dedicated "Local on the 8s" Weather Channel (<code>weather-local</code>)</span>
+                    </label>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableWeatherBumpers" />
+                        <span>Enable short Local Weather bumpers during commercial breaks</span>
+                    </label>
+                </div>
+                <div style="display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 12px 0;">
+                    <button is="emby-button" type="button" class="raised" id="btnPreviewWeather"><span>Preview Local Weather</span></button>
+                </div>
+                <div id="weatherPreviewStatus" class="fieldDescription" style="margin-bottom: 12px;"></div>
+
+                <h4>Rolling TV Guide / Prevue Channel</h4>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableTvGuideChannel" />
+                        <span>Enable rolling TV Guide / Prevue channel (<code>tv-guide</code>)</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Renders live Now &amp; Next listings for all enabled WBRB channels as a playable MPEG-TS / HLS stream (Default, CRT, and HD CRT).</div>
+                </div>
+                <div style="display: flex; flex-wrap: wrap; gap: 12px;">
+                    <div class="inputContainer" style="flex: 1 1 180px;">
+                        <input is="emby-input" type="text" id="txtTvGuideChannelNumber" label="TV Guide channel number (default 99)" />
+                    </div>
+                    <div class="inputContainer" style="flex: 1 1 260px;">
+                        <input is="emby-input" type="text" id="txtTvGuideChannelName" label="TV Guide channel name" />
+                    </div>
+                </div>
+
+                <h4>CEA-608 Closed Captions (opt-in)</h4>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableClosedCaptions608" />
+                        <span>Enable CEA-608 / ATSC A/53 closed-caption pass-through (<code>-a53cc 1</code>)</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Preserves embedded ATSC A/53 CEA-608/708 SEI captions on libx264/NVENC MPEG-TS streams and copies caption/subtitle tracks. Analog composite Line 21 VBI output still requires a hardware VBI inserter.</div>
+                </div>
+
+                <button is="emby-button" type="submit" class="raised button-submit block">
+                    <span>Save</span>
+                </button>
+            </form>
+        </div>
+    </div>
+</div>

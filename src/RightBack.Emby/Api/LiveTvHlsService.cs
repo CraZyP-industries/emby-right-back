@@ -26,7 +26,7 @@ namespace RightBack.Emby.Api
         public string ChannelId { get; set; }
         public string SegmentFile { get; set; }
 
-        [ApiMember(Name = "Profile", Description = "default, crt (720x480 NTSC 4:3) or hd-crt (1080i / 720p / 480p 16:9, alias crt-hd)", DataType = "string", ParameterType = "query")]
+        [ApiMember(Name = "Profile", Description = "default, crt (720x480 NTSC 4:3), hd-crt (1080i / 720p / 480p 16:9, alias crt-hd) or low-power (720x480 4:3 Constrained Baseline, never upscales)", DataType = "string", ParameterType = "query")]
         public string Profile { get; set; }
 
         [ApiMember(Name = "RbViewer", Description = "Optional opaque id of one player instance", DataType = "string", ParameterType = "query")]
@@ -189,7 +189,8 @@ namespace RightBack.Emby.Api
                     overlayGpu,
                     weather,
                     config.DefaultZipCode,
-                    config.WeatherRefreshMinutes);
+                    config.WeatherRefreshMinutes,
+                    config.GetLiveTvTimeshiftSettings());
             }
             catch (Exception ex)
             {
@@ -240,6 +241,7 @@ namespace RightBack.Emby.Api
                 var text = TryReadPlaylist(session.PlaylistPath);
                 if (text != null)
                 {
+                    text = session.ReadServedPlaylist(text);
                     last = text;
                 }
                 switch (HlsPlaylistReadiness.Decide(text, DateTime.UtcNow - started, session.IsAlive))
