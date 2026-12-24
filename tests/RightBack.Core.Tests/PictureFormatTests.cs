@@ -32,6 +32,20 @@ public class PictureFormatTests
         Assert.Null(onlyScan.AspectRatio);
         Assert.Null(onlyScan.AspectRatioValue);
         Assert.True(onlyScan.IsInterlaced);
+        Assert.Null(onlyScan.IsHd);
+    }
+
+    [Theory]
+    [InlineData(640, 480, false)]
+    [InlineData(720, 480, false)]
+    [InlineData(1280, 720, true)]
+    [InlineData(1920, 1080, true)]
+    [InlineData(1920, 800, true)]
+    [InlineData(720, 720, true)]
+    public void Resolve_MarksHdFromTheFrameSize(int width, int height, bool hd)
+    {
+        var p = PictureFormat.Resolve(null, width, height, false);
+        Assert.Equal(hd, p.IsHd);
     }
 
     [Theory]

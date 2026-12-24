@@ -15,6 +15,9 @@ namespace RightBack.Core.LiveTv
         /// <summary>True when the video is stored as interlaced fields.</summary>
         public bool? IsInterlaced { get; set; }
 
+        /// <summary>True from 1280 pixels wide or 720 lines high. Null when the frame size is unknown.</summary>
+        public bool? IsHd { get; set; }
+
         private const double FourByThree = 4.0 / 3.0;
         private const double SixteenByNine = 16.0 / 9.0;
         private const double SnapTolerance = 0.045;
@@ -32,6 +35,10 @@ namespace RightBack.Core.LiveTv
                 return null;
             }
             var format = new PictureFormat { IsInterlaced = isInterlaced };
+            if (width > 0 && height > 0)
+            {
+                format.IsHd = width >= 1280 || height >= 720;
+            }
             if (ratio != null)
             {
                 double r = ratio.Value;
