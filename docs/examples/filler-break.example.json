@@ -1,0 +1,47 @@
+{
+  "ItemIds": [
+    "a1b2c3d4e5f64789a0b1c2d3e4f50617",
+    "b2c3d4e5f64789a0b1c2d3e4f5061728",
+    "c3d4e5f64789a0b1c2d3e4f506172839"
+  ],
+  "Clips": [
+    {
+      "ItemId": "a1b2c3d4e5f64789a0b1c2d3e4f50617",
+      "Name": "NBC 1980 bumper out",
+      "Type": "bump",
+      "Role": "bumperout",
+      "Channel": "nbc",
+      "Decade": 1980,
+      "DecadeLabel": "1980s",
+      "Market": null,
+      "DurationSeconds": 5.0
+    },
+    {
+      "ItemId": "b2c3d4e5f64789a0b1c2d3e4f5061728",
+      "Name": "NBC 1980 example spot",
+      "Type": "commercial",
+      "Role": "commercial",
+      "Channel": "nbc",
+      "Decade": 1980,
+      "DecadeLabel": "1980s",
+      "Market": null,
+      "DurationSeconds": 30.0
+    },
+    {
+      "ItemId": "c3d4e5f64789a0b1c2d3e4f506172839",
+      "Name": "NBC 1980 bumper in",
+      "Type": "bump",
+      "Role": "bumperin",
+      "Channel": "nbc",
+      "Decade": 1980,
+      "DecadeLabel": "1980s",
+      "Market": null,
+      "DurationSeconds": 5.0
+    }
+  ],
+  "RequestedSeconds": 90,
+  "TotalSeconds": 40.0,
+  "FallbackUsed": "channel+decade",
+  "Notes": [],
+  "IsStub": false
+}

@@ -1,10 +1,10 @@
 # Live TV and channels
 
-Virtual channels play library episodes and movies. Saved `WBRB Break` marks become commercial breaks filled from the Filler library. Default channels are `101 WBRB Classic TV` (episodes) and `102 WBRB Movie Night` (movies) when `LiveTvChannelsJson` is blank.
+Virtual channels play library episodes and movies. Saved `WBRB Break` marks become commercial breaks filled from the Filler library. Default channels are `101 WBRB Classic TV` (episodes) and `102 WBRB Movie Night` (movies) when `LiveTvChannelsJson` is blank. Library play of the original file stays seekable. On Jellyfin, keep **Commercial skip = None** so 180 s Commercial Media Segment spans never skip show footage. Handheld notes: [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md).
 
 The schedule is deterministic: each UTC day has its own program order, seeded by channel and date, so the M3U, guide, and stream agree.
 
-Related: [Getting started](GETTING-STARTED.md), [Third-party clients](THIRD-PARTY-CLIENTS.md), [CRT hardware guides](CRT-HARDWARE-GUIDES.md).
+Related: [Getting started](GETTING-STARTED.md), [Third-party clients](THIRD-PARTY-CLIENTS.md), [CRT hardware guides](CRT-HARDWARE-GUIDES.md), [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md).
 
 ## Turn channels on
 
@@ -158,7 +158,7 @@ Pass `?profile=` on the MPEG-TS stream, the HLS playlist, and on Emby the M3U pl
 | --- | --- | --- | --- |
 | `crt` | `crt-ntsc`, `ntsc` | 720x480, SAR 8:9, 29.97 fps, H.264 Main L3.1, AAC 48 kHz 128 kbps | SD CRT / analog RF |
 | `hd-crt` | `crt-hd`, `hdcrt`, `hd_crt`, `crt_hd` | 16:9; size from `HdCrtResolutionMode` (`1080i` default, `720p`, `480p`); AAC 48 kHz 192 kbps | HD CRT component |
-| `low-power` | `lowpower`, `low_power`, `lp` | 720x480 4:3, Constrained Baseline L3.1, about 1.5 Mbps, AAC 48 kHz 128 kbps; never upscales | Raspberry Pi Zero 2 W, older sticks |
+| `low-power` | `lowpower`, `low_power`, `lp` | 720x480 4:3, Constrained Baseline L3.1, about 1.5 Mbps, AAC 48 kHz 128 kbps; never upscales | Raspberry Pi Zero 2 W, older sticks, AYN Thor Max when default HLS is too heavy |
 
 `HdCrtAvoidUpscalingSd` defaults to `false` (4:3 SD is scaled to full height with pillarbox bars). Each profile has its own HLS session. Hardware setup for real CRTs: [CRT hardware guides](CRT-HARDWARE-GUIDES.md).
 

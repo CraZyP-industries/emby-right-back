@@ -2,7 +2,9 @@
 
 We'll Be Right Back can feed Emby Live TV, Jellyfin Live TV, RightBack TV, FieldStation42, Nostalgex, and several IPTV / DVR apps. This guide covers the optional tuners and APIs. HDHomeRun emulation and the Xtream Codes API are **Emby 1.13.0** features. FieldStation42 export and the Nostalgex filler contract exist on both hosts.
 
-Related: [Live TV and channels](LIVE-TV-AND-CHANNELS.md), [Jellyfin v2.0](JELLYFIN-V2.md).
+Keep Jellyfin **Commercial skip = None** on libraries this plugin scans. Commercial breaks are never skippable. Handheld and Nostalgex client policy: [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md).
+
+Related: [Live TV and channels](LIVE-TV-AND-CHANNELS.md), [Jellyfin v2.0](JELLYFIN-V2.md), [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md).
 
 ## HDHomeRun tuner emulation (Emby)
 
@@ -101,16 +103,22 @@ CRT wiring: [SD CRT setup](SD-CRT-SETUP.md), [HD CRT setup](HD-CRT-SETUP.md).
 
 ## Nostalgex
 
-Nostalgex is an HDTV client that reads the filler contract:
+Nostalgex is an HDTV client. Integration with this plugin stays **API-based**. This repository documents the HTTP contract. It does not ship Nostalgex code.
+
+Nostalgex can read the filler contract:
 
 - `GET /Filler/Clips` — `Channel`, `Type`, `Decade`, `Market`, `MaxDuration`, `Refresh`
 - `GET /Filler/Break` — `Seconds` (plugin default `DefaultBreakSeconds` = 180), `Channel`, `Decade`, `Bumps` (default true), `Market`, `Refresh`
 
-Both need a logged-in user or API key. Channel alias matching and the commercial cooldown (`CommercialCooldownMinutes`, default 60) apply.
+Both need a logged-in user or API key. Channel alias matching and the commercial cooldown (`CommercialCooldownMinutes`, default 60) apply. Example: `GET /Filler/Break?Seconds=90&Channel=nbc&Decade=1980`. JSON examples live in [`examples/filler-break.example.json`](examples/filler-break.example.json) and [`examples/filler-clips.example.json`](examples/filler-clips.example.json).
 
-Filler clips aimed at Nostalgex can be audited and converted on Emby with profiles `NostalgexHd720` (max 1280x720) and `NostalgexHd1080` (max 1920x1080). Output is never upscaled. `DirectEmby` never re-encodes. See [Getting started](GETTING-STARTED.md).
+Filler clips aimed at Nostalgex can be audited and converted on Emby with profiles `NostalgexHd720` (max 1280x720) and `NostalgexHd1080` (max 1920x1080). Output is never upscaled. `DirectEmby` never re-encodes. See [Getting started](GETTING-STARTED.md). The Jellyfin host cannot convert; Capabilities reports filler convert off.
 
-Nostalgex can also play the native HLS playlists at `/RightBack/LiveTv/hls/{channelId}/live.m3u8` when it can send a login or API key.
+Nostalgex can also play the native HLS playlists at `/RightBack/LiveTv/hls/{channelId}/live.m3u8` when it can send a login or API key. Keep Commercial skip = **None**. Play through the 180 s Commercial span. Full client policy: [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md).
+
+## Argosy and AYN Thor Max
+
+Argosy on AYN Thor Max is a **best-effort** handheld path behind Jellyfin Android TV and the stock Jellyfin app. Argosy plays Jellyfin library items in its own player. `WBRB Break` chapters appear as bookmarks. Keep Commercial skip = **None**. Start Live TV with default HLS. If the handheld struggles, add `?profile=low-power`. Details: [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md).
 
 ## RightBack TV
 

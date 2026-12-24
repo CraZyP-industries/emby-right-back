@@ -1,0 +1,40 @@
+{
+  "PluginName": "We'll Be Right Back",
+  "PluginId": "7c2e9b14-6a58-4d3f-9e71-2b8c0f4a6d15",
+  "PluginVersion": "2.0.0.0",
+  "ApiVersion": 1,
+  "ChapterPrefix": "WBRB Break",
+  "Features": {
+    "BreakChapters": true,
+    "FillerIndex": true,
+    "FillerBreak": true,
+    "Lineup": true,
+    "FieldStation42Export": true,
+    "FillerFormatAudit": false,
+    "FillerFormatConvert": false,
+    "DebugEndpointsEnabled": false,
+    "XtreamApi": false,
+    "LiveTvStreamProfiles": true,
+    "LiveTvTimeshift": false,
+    "LiveTvTimeshiftWindowMinutes": 0
+  },
+  "Endpoints": {
+    "Capabilities": "/RightBack/Capabilities",
+    "FillerClips": "/Filler/Clips",
+    "FillerBreak": "/Filler/Break",
+    "Lineup": "/RightBack/Lineup",
+    "FieldStation42Export": "/RightBack/Export/FieldStation42",
+    "FillerAudit": null,
+    "FillerConvert": null,
+    "XtreamPlayerApi": "/RightBack/xtream/player_api.php",
+    "XtreamPlaylist": "/RightBack/xtream/get.php",
+    "XtreamGuide": "/RightBack/xtream/xmltv.php"
+  },
+  "FillerClipCount": 0,
+  "StreamProfiles": [
+    "default",
+    "crt",
+    "hd-crt",
+    "low-power"
+  ]
+}

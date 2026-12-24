@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Client policy docs for Argosy / AYN Thor Max and Nostalgex: [docs/ARGOSY-AND-NOSTALGEX.md](docs/ARGOSY-AND-NOSTALGEX.md). Argosy on Thor Max is a best-effort handheld path behind Jellyfin Android TV and the stock Jellyfin app. Handheld Live TV starts with default HLS; `?profile=low-power` is documented when the default stream is too heavy. Nostalgex integration stays API-based in this repository, with stable JSON examples under `docs/examples/`.
+- Locked **no commercial skip** rule in the user-facing docs: keep Jellyfin **Commercial skip = None** so 180 s Commercial Media Segment spans never skip show footage.
+
 ## 1.13.0
 
 ### Added
