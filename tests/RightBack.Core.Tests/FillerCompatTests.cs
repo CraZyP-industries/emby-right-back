@@ -299,6 +299,12 @@ public class FillerCompatTests : IDisposable
         Assert.True(FillerFileSwapPlanner.Plan("/x/a.MP4").OriginalIsMp4);
         Assert.True(FillerFileSwapPlanner.IsWorkingFile(p.TempPath));
         Assert.False(FillerFileSwapPlanner.IsWorkingFile(p.FinalPath));
+
+        var win = FillerFileSwapPlanner.Plan(@"C:\media\Filler\1980s\nbc\commercial\cola ad.ogg");
+        Assert.Equal(@"C:\media\Filler\1980s\nbc\commercial\cola ad.wbrb-tmp.mp4", win.TempPath);
+        Assert.Equal(@"C:\media\Filler\1980s\nbc\commercial\cola ad.mp4", win.FinalPath);
+        Assert.Equal(@"C:\media\Filler\1980s\nbc\commercial\cola ad.wbrb-old.mp4", win.BackupPath);
+        Assert.False(win.OriginalIsMp4);
     }
 
     [Fact]
