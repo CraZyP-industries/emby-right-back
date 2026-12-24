@@ -517,6 +517,53 @@
                     <div class="fieldDescription">On by default. Adds -hwaccel cuda, qsv or vaapi when the GPU mode is NVENC, QSV or VAAPI. Software mode never uses it, and a failed GPU decode falls back to software decode.</div>
                 </div>
 
+                <h3>Broadcast overlays (opt-in)</h3>
+                <div class="fieldDescription">Off by default, so existing streams stay unchanged. These overlays are burned into the Live TV picture. CRT scanlines and other display effects stay in RightBack TV and are never written into the stream.</div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableLiveTvBroadcastOverlays" />
+                        <span>Enable broadcast overlays</span>
+                    </label>
+                    <div class="fieldDescription">Master switch for the Now/Next banner and the weather ticker. The existing per-channel corner bug is unchanged.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableNowNextLowerThird" />
+                        <span>Now/Next lower-third banner</span>
+                    </label>
+                    <div class="fieldDescription">Shows the current and next program at the start of a show and when returning from a commercial break.</div>
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtNowNextOverlaySeconds" label="Now/Next banner seconds (3-20)" min="3" max="20" />
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableWeatherTickerOverlay" />
+                        <span>Weather / alert ticker</span>
+                    </label>
+                    <div class="fieldDescription">Needs local weather turned on. Severe conditions such as a warning or thunderstorm are marked ALERT.</div>
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtWeatherTickerOverlaySeconds" label="Weather ticker seconds (4-30)" min="4" max="30" />
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableGpuOverlayCompositing" />
+                        <span>Composite overlays on the GPU</span>
+                    </label>
+                    <div class="fieldDescription">Uses overlay_vaapi, overlay_cuda, overlay_qsv or overlay_vulkan when that filter and device are present. If the GPU filter is missing or fails, the stream falls back to the CPU overlay filter.</div>
+                </div>
+                <div class="selectContainer">
+                    <select is="emby-select" id="selLiveTvOverlayGpuBackend" label="Overlay GPU backend">
+                        <option value="Auto">Auto (match the encoder, else Vulkan, else CPU)</option>
+                        <option value="Software">Software (CPU overlay)</option>
+                        <option value="Vaapi">VAAPI (overlay_vaapi)</option>
+                        <option value="Cuda">CUDA / NVENC (overlay_cuda)</option>
+                        <option value="Qsv">QSV (overlay_qsv)</option>
+                        <option value="Vulkan">Vulkan (overlay_vulkan)</option>
+                    </select>
+                </div>
+
                 <h3>HD CRT stream profile</h3>
                 <div class="fieldDescription">For HD CRTs on HDMI, component or an ATSC / QAM board. Use <code>?profile=hd-crt</code> (alias <code>crt-hd</code>) on the stream or HLS URL of a channel. The standard-definition <code>?profile=crt</code> is not changed.</div>
                 <div class="selectContainer">

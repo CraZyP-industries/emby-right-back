@@ -487,10 +487,14 @@ namespace RightBack.Emby.Api
                 }
                 var ffmpeg = new EmbyFfmpegProber(_mediaEncoder, null, config.FfmpegPath, Plugin.Instance?.DebugLog).ResolveFfmpegPath();
                 var hwAccel = HardwareAccelProbe.Shared.Resolve(ffmpeg, config.LiveTvHardwareAccelMode, config.LiveTvVaapiDevicePath).WithHardwareDecode(config.LiveTvEnableHardwareDecode);
+                LiveTvOverlaySettings overlaySettings;
+                GpuOverlayResolution overlayGpu;
+                RightBack.Core.Weather.LocalWeatherSnapshot weather;
+                EmbyLiveTvOverlays.Resolve(config, ffmpeg, hwAccel, out overlaySettings, out overlayGpu, out weather);
                 var token = Request?.CancellationToken ?? CancellationToken.None;
                 var trackOptions = LiveTvTrackOptions.FromChannel(channel, config.EnableClosedCaptions608);
-                Plugin.Instance?.DebugLog.Info("livetv", "Live stream started on " + channel.Id + LiveTvFfmpegArgs.ProfileLogTag(profile, config.GetHdCrtSettings()) + " [" + HardwareAccelPlanner.FormatMode(hwAccel.EffectiveMode) + (hwAccel.EnableHardwareDecode ? "+hwdec" : "") + (channel.HasBug ? "+bug" : "") + (config.EnableClosedCaptions608 ? "+cc608" : "") + "] at " + plan.SeekSeconds.ToString("0.###", CultureInfo.InvariantCulture) + "s into " + plan.CurrentSegment.Kind);
-                var stream = new LiveTvMpegTsStream(plan, ffmpeg, token, release, Plugin.Instance?.DebugLog, profile, hwAccel, channel.Bug, config.GetHdCrtSettings(), config.GetFillerLoudnessSettings(), trackOptions);
+                Plugin.Instance?.DebugLog.Info("livetv", "Live stream started on " + channel.Id + LiveTvFfmpegArgs.ProfileLogTag(profile, config.GetHdCrtSettings()) + " [" + HardwareAccelPlanner.FormatMode(hwAccel.EffectiveMode) + (hwAccel.EnableHardwareDecode ? "+hwdec" : "") + (channel.HasBug ? "+bug" : "") + (config.EnableClosedCaptions608 ? "+cc608" : "") + (overlaySettings.Enabled ? "+ovl/" + LiveTvOverlaySettings.FormatBackend(overlayGpu.EffectiveBackend) : "") + "] at " + plan.SeekSeconds.ToString("0.###", CultureInfo.InvariantCulture) + "s into " + plan.CurrentSegment.Kind);
+                var stream = new LiveTvMpegTsStream(plan, ffmpeg, token, release, Plugin.Instance?.DebugLog, profile, hwAccel, channel.Bug, config.GetHdCrtSettings(), config.GetFillerLoudnessSettings(), trackOptions, LiveTvFfmpegArgs.DefaultBurstSeconds, overlaySettings, overlayGpu, weather, overlaySettings.Enabled ? EmbyLiveTvOverlays.CreateWorkDirectory() : null, config.DefaultZipCode, config.WeatherRefreshMinutes);
                 return new StreamingHttpResult(stream, "video/mp2t", 200, flushEachChunk: true);
             }
             catch (Exception ex)

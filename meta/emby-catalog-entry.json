@@ -20,7 +20,7 @@
   "testedServerVersions": [
     "4.10.3.0"
   ],
-  "changelog": "v1.13.0: Low-power Live TV stream profile (?profile=low-power) for Raspberry Pi Zero 2 W, older sticks and lightweight analog players. See CHANGELOG.md.",
+  "changelog": "v1.13.0: Low-power Live TV stream profile (?profile=low-power) for Raspberry Pi Zero 2 W, older sticks and lightweight analog players; opt-in Now/Next and weather overlays, with VAAPI, CUDA, QSV and Vulkan compositing and automatic CPU fallback. See CHANGELOG.md.",
   "assets": {
     "thumbnail16x9": "https://raw.githubusercontent.com/crazyp83/emby-right-back/main/meta/assets/thumbnail-16x9.png",
     "previewImages": [

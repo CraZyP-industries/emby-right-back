@@ -1162,6 +1162,13 @@ define(['loading'], function (loading) {
         page.querySelector('#txtFillerVolumeDb').value = config.FillerVolumeDb !== undefined ? config.FillerVolumeDb : -2;
         page.querySelector('#chkFillerConvertNormalizeAudio').checked = config.FillerConvertNormalizeAudio !== false;
         page.querySelector('#chkLiveTvEnableHardwareDecode').checked = config.LiveTvEnableHardwareDecode !== false;
+        page.querySelector('#chkEnableLiveTvBroadcastOverlays').checked = !!config.EnableLiveTvBroadcastOverlays;
+        page.querySelector('#chkEnableNowNextLowerThird').checked = !!config.EnableNowNextLowerThird;
+        page.querySelector('#txtNowNextOverlaySeconds').value = config.NowNextOverlaySeconds !== undefined ? config.NowNextOverlaySeconds : 8;
+        page.querySelector('#chkEnableWeatherTickerOverlay').checked = !!config.EnableWeatherTickerOverlay;
+        page.querySelector('#txtWeatherTickerOverlaySeconds').value = config.WeatherTickerOverlaySeconds !== undefined ? config.WeatherTickerOverlaySeconds : 12;
+        page.querySelector('#chkEnableGpuOverlayCompositing').checked = !!config.EnableGpuOverlayCompositing;
+        page.querySelector('#selLiveTvOverlayGpuBackend').value = config.LiveTvOverlayGpuBackend || 'Auto';
         page.querySelector('#selHdCrtResolutionMode').value = config.HdCrtResolutionMode || '1080i';
         page.querySelector('#chkEnableLocalWeather').checked = !!config.EnableLocalWeather;
         page.querySelector('#txtWeatherRefreshMinutes').value = config.WeatherRefreshMinutes !== undefined ? config.WeatherRefreshMinutes : 30;
@@ -1428,6 +1435,13 @@ define(['loading'], function (loading) {
                 config.FillerVolumeDb = Math.max(-12, Math.min(6, num(page, '#txtFillerVolumeDb', -2)));
                 config.FillerConvertNormalizeAudio = page.querySelector('#chkFillerConvertNormalizeAudio').checked;
                 config.LiveTvEnableHardwareDecode = page.querySelector('#chkLiveTvEnableHardwareDecode').checked;
+                config.EnableLiveTvBroadcastOverlays = page.querySelector('#chkEnableLiveTvBroadcastOverlays').checked;
+                config.EnableNowNextLowerThird = page.querySelector('#chkEnableNowNextLowerThird').checked;
+                config.NowNextOverlaySeconds = Math.max(3, Math.min(20, Math.round(num(page, '#txtNowNextOverlaySeconds', 8))));
+                config.EnableWeatherTickerOverlay = page.querySelector('#chkEnableWeatherTickerOverlay').checked;
+                config.WeatherTickerOverlaySeconds = Math.max(4, Math.min(30, Math.round(num(page, '#txtWeatherTickerOverlaySeconds', 12))));
+                config.EnableGpuOverlayCompositing = page.querySelector('#chkEnableGpuOverlayCompositing').checked;
+                config.LiveTvOverlayGpuBackend = page.querySelector('#selLiveTvOverlayGpuBackend').value || 'Auto';
                 config.HdCrtResolutionMode = page.querySelector('#selHdCrtResolutionMode').value || '1080i';
                 config.EnableLocalWeather = page.querySelector('#chkEnableLocalWeather').checked;
                 config.WeatherRefreshMinutes = Math.max(5, Math.min(240, Math.round(num(page, '#txtWeatherRefreshMinutes', 30))));

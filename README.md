@@ -390,6 +390,18 @@ Hardware guides for feeding We'll Be Right Back Live TV to real CRTs. The plugin
   Audio is AAC stereo 48 kHz at 192 kbps. 4:3 pictures are pillarboxed and never stretched. With `HdCrtAvoidUpscalingSd = false` (default since v1.7.1), 4:3 SD sources are scaled cleanly to full height with pillarbox bars on 1080i and 720p HD CRTs. Set it to `true` to keep SD sources (576 lines or fewer) at their own size, centered with black borders. If you want the HD CRT itself to do the upscaling, use the `480p` mode, which outputs true 480p. Only the software encoder writes true interlaced 1080i; GPU encoders send 1080 at 29.97 fps progressive. `GET /RightBack/LiveTv/Channels` shows `HdCrtStreamPath` / `HdCrtStreamUrl`. The SD `?profile=crt` is unchanged.
 - **Hardware setup.** Analog component (YPbPr) wiring, CEA-770.2 / CEA-770.3 mode choice, and scanline-effect notes are in [docs/HD-CRT-SETUP.md](docs/HD-CRT-SETUP.md). Overview: [docs/CRT-HARDWARE-GUIDES.md](docs/CRT-HARDWARE-GUIDES.md).
 
+### Broadcast overlays and GPU overlay compositing (v1.13.0)
+
+These overlays are burned into the Live TV MPEG-TS / HLS picture. They are separate from the RightBack TV on-screen display, which stays in the client.
+
+- **Opt-in, off by default.** `EnableLiveTvBroadcastOverlays` is the master switch. Existing streams stay unchanged until you turn it on. The per-channel corner bug from v1.4.0 is unchanged, including its original CPU `scale2ref` / `overlay` graph when the new overlays are off.
+- **Now/Next lower-third.** `EnableNowNextLowerThird` draws the current and next program at the start of a show and when returning from a commercial break, for `NowNextOverlaySeconds` (3-20, default 8). Tuning in mid-show does not replay the banner unless the join is a return from a break.
+- **Weather / alert ticker.** `EnableWeatherTickerOverlay` draws a ticker from the local NOAA/NWS forecast when `EnableLocalWeather` is also on. Warnings, watches, thunderstorms and similar conditions are marked `ALERT`. Duration is `WeatherTickerOverlaySeconds` (4-30, default 12). The ticker can also appear on bumpers.
+- **GPU overlay compositing.** `EnableGpuOverlayCompositing` (default false) uses `overlay_vaapi`, `overlay_cuda`, `overlay_qsv` or `overlay_vulkan` with the matching `hwupload` / `hwupload_cuda` step. `LiveTvOverlayGpuBackend` is `Auto` (match the encoder, else Vulkan, else CPU), `Software`, `Vaapi`, `Cuda`, `Qsv` or `Vulkan`. If the filter or device is missing, the source size cannot be read, or a GPU overlay produces no output, the stream falls back to the CPU `overlay` filter. Encoder fallback to `libx264` still happens after that, if needed.
+- **ffmpeg 5.1 limits (Emby 4.10).** `overlay_vaapi` and `overlay_vulkan` take integer `x` / `y`, so the default profile probes the source size with ffprobe. `overlay_vaapi` has no `eof_action` and blends with global alpha only, so a timed banner is split into a short overlay slice plus the rest of the segment, and a transparent corner bug stays on the CPU overlay. `overlay_vulkan` also cannot hide a timed banner, so it uses the same split. CUDA and QSV hide a timed overlay with `eof_action=pass`.
+- **No CRT scanlines in the stream.** Scanlines and other display effects stay client-side in RightBack TV. The overlay renderer never draws them.
+- Settings live on the plugin page under **Broadcast overlays (opt-in)**. Filter-graph planning, PNG rendering and the GPU probe live in `RightBack.Core`. Emby stores the settings, fetches the weather snapshot, and starts ffmpeg.
+
 ### Hardware-accelerated transcoding and on-screen channel bugs (v1.4.0)
 
 - **Hardware transcoding with automatic Software fallback.** Live TV streams (default HD, `?profile=crt` NTSC 4:3, `?profile=hd-crt`, `?profile=low-power`, and native HLS) support `Auto` (default), `Software`, `Vaapi`, `Nvenc`, and `Qsv` via `LiveTvHardwareAccelMode` and `LiveTvVaapiDevicePath` (default `/dev/dri/renderD128`). `Auto` probes ffmpeg's compiled encoders (`h264_nvenc`, `h264_qsv`, `h264_vaapi`) and host GPU devices (`/dev/nvidia0` / `nvidia-smi`, `/dev/dri/renderD128`), caches the result, and picks `NVENC -> QSV -> VAAPI -> Software (libx264)`. Servers without a GPU render node (for example server BMC VGA) fall back cleanly to software `libx264` with zero errors, and a runtime safety net also falls back to `libx264` if a hardware encoder produces no output.
@@ -467,7 +479,7 @@ We'll Be Right Back encodes every live channel stream itself, so the hardware yo
 
 - We'll Be Right Back starts its own `ffmpeg` process for each live segment. Its GPU encoding does not need Emby Premiere.
 - `LiveTvHardwareAccelMode = Auto` (the default) probes `NVENC` (`h264_nvenc`), then `QSV` (`h264_qsv`), then `VAAPI` (`h264_vaapi`), and falls back to CPU `libx264`. The VAAPI / QSV render device is set with `LiveTvVaapiDevicePath` (default `/dev/dri/renderD128`).
-- **Since v1.7.0, the GPU can also decode** (`LiveTvEnableHardwareDecode`, default on): `-hwaccel cuda`, `qsv` or `vaapi` is added when the effective mode is NVENC, QSV or VAAPI. Scaling, the channel-bug overlay and the upload to the GPU still run on the CPU, so give the Emby server or container enough CPU cores. Software mode, or a failed GPU decode, falls back to software decode.
+- **Since v1.7.0, the GPU can also decode** (`LiveTvEnableHardwareDecode`, default on): `-hwaccel cuda`, `qsv` or `vaapi` is added when the effective mode is NVENC, QSV or VAAPI. Scaling, the channel-bug overlay and the upload to the GPU still run on the CPU unless the opt-in GPU overlay compositor (v1.13.0) is on. Software mode, or a failed GPU decode, falls back to software decode.
 - **Since v1.7.0, the overnight Filler converter can use the GPU** (`FillerConvertUseHardwareAccel`, default on). It uses the same mode and probe order as Live TV (NVENC, QSV, VAAPI) and falls back to `libx264` (low priority, `-threads 1`) when there is no GPU or the GPU encode fails. It never upscales.
 
 ### Platform and card caveats
@@ -498,6 +510,7 @@ The test suite covers `RightBack.Core`, the Emby host, and the Jellyfin host.
 - **Collections, richer guide, live client state, sign-off sequences, FieldStation42 export and sync, and Emby catalog prep (done in v1.6.0).**
 - **Remote self test and live smoke test script (done in v1.6.1).**
 - **HD CRT profile, GPU decode for Live TV and a GPU Filler converter (done in v1.7.0).**
+- **Opt-in Now/Next and weather overlays, with VAAPI / CUDA / QSV / Vulkan compositing and CPU fallback (done in v1.13.0).**
 - **Low-power Live TV stream profile for small clients (done in v1.13.0).**
 - **Jellyfin v2.0:** Jellyfin 12 host on .NET 10 over `RightBack.Core`, with Media Segments, JPRM packaging, and repository install notes in [docs/JELLYFIN-V2.md](docs/JELLYFIN-V2.md).
 
