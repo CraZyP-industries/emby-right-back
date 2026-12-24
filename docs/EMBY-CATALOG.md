@@ -15,7 +15,7 @@ Emby's catalog is run by the Emby team at <https://plugins.emby.tv>. Unlike Jell
 1. **Self-hosted (works now):** attach `RightBack.Emby.dll` to a GitHub Release and tell users to copy it into Emby's `plugins/` folder (see the README install steps). Updates are manual.
 2. **Emby catalog (needs Emby's OK):** follow the steps below. Users then install and update from Dashboard > Plugins > Catalog.
 
-A Jellyfin-style `manifest.json` (zip, MD5, `targetAbi`) is planned together with the Jellyfin host in v2.0. It is not needed for Emby.
+The Jellyfin host ships its own repository manifest at [`meta/jellyfin-manifest.json`](../meta/jellyfin-manifest.json). That file is for Jellyfin. It is not needed for Emby.
 
 ## Submitting to the Emby catalog
 

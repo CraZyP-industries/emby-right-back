@@ -395,10 +395,11 @@ namespace RightBack.Emby.LiveTv
                             c.OfficialRating = c.OfficialRating ?? (string.IsNullOrWhiteSpace(parent.OfficialRating) ? null : parent.OfficialRating);
                         }
                     }
-                    if (filterActive)
+                    var series = GetSeries(ep, seriesCache);
+                    if (series != null)
                     {
-                        var series = GetSeries(ep, seriesCache);
-                        if (series != null)
+                        c.GuideSeriesGenres = ToList(series.Genres);
+                        if (filterActive)
                         {
                             c.SeriesGenres = ToList(series.Genres);
                             c.SeriesTags = ToList(series.Tags);
