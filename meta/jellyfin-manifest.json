@@ -12,8 +12,8 @@
         "changelog": "Jellyfin host 2.0.1: opt-in HLS timeshift, remaining-market station history, and near-zero-length Commercial Media Segment markers. Commercial skip stays None.",
         "targetAbi": "12.0.0.0",
         "sourceUrl": "https://github.com/CraZyP-industries/emby-right-back/releases/download/jellyfin-v2.0.1/rightback-jellyfin_2.0.1.zip",
-        "checksum": "3cb1e15d4cb582c889ad5a40cc9d9f43",
-        "timestamp": "2026-12-24T18:44:46Z"
+        "checksum": "1d14e1207c550575ba6c7f5fbfa80d10",
+        "timestamp": "2026-12-24T18:58:45Z"
       },
       {
         "version": "2.0.0.0",
