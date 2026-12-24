@@ -111,6 +111,62 @@ namespace RightBack.Jellyfin.Api
             return Write(Combined(call).Get(await HostBinder.BindAsync<GetRightBackClientHealth>(HttpContext).ConfigureAwait(false)), call);
         }
 
+        [HttpPost("/RightBack/OnDemand/Sessions")]
+        public async Task<IActionResult> OnDemandCreate()
+        {
+            var call = HostCall.From(HttpContext);
+            var svc = new OnDemandBroadcastService(_libraryManager, _chapters, _mediaEncoder) { Call = call };
+            return Write(svc.Post(await HostBinder.BindAsync<PostRightBackOnDemandSessions>(HttpContext).ConfigureAwait(false)), call);
+        }
+
+        [HttpGet("/RightBack/OnDemand/{sessionId}/stream")]
+        public async Task<IActionResult> OnDemandStream(string sessionId)
+        {
+            var call = HostCall.From(HttpContext);
+            var request = await HostBinder.BindAsync<GetRightBackOnDemandStream>(HttpContext).ConfigureAwait(false);
+            request.SessionId = sessionId;
+            var svc = new OnDemandBroadcastService(_libraryManager, _chapters, _mediaEncoder) { Call = call };
+            return Write(svc.Get(request), call);
+        }
+
+        [HttpGet("/RightBack/OnDemand/{sessionId}/live.m3u8")]
+        public async Task<IActionResult> OnDemandHlsPlaylist(string sessionId)
+        {
+            return await OnDemandHls(sessionId, "live.m3u8").ConfigureAwait(false);
+        }
+
+        [HttpGet("/RightBack/OnDemand/{sessionId}/channels.m3u")]
+        public async Task<IActionResult> OnDemandM3u(string sessionId)
+        {
+            var call = HostCall.From(HttpContext);
+            var request = await HostBinder.BindAsync<GetRightBackOnDemandM3u>(HttpContext).ConfigureAwait(false);
+            request.SessionId = sessionId;
+            var svc = new OnDemandBroadcastService(_libraryManager, _chapters, _mediaEncoder) { Call = call };
+            return Write(svc.Get(request), call);
+        }
+
+        [HttpGet("/RightBack/OnDemand/{sessionId}/{segmentFile}")]
+        public async Task<IActionResult> OnDemandHlsSegment(string sessionId, string segmentFile)
+        {
+            return await OnDemandHls(sessionId, segmentFile).ConfigureAwait(false);
+        }
+
+        [HttpGet("/RightBack/OnDemand/{sessionId}")]
+        public IActionResult OnDemandStatus(string sessionId)
+        {
+            var call = HostCall.From(HttpContext);
+            var svc = new OnDemandBroadcastService(_libraryManager, _chapters, _mediaEncoder) { Call = call };
+            return Write(svc.Get(new GetRightBackOnDemandSession { SessionId = sessionId }), call);
+        }
+
+        [HttpPost("/RightBack/OnDemand/{sessionId}/Stop")]
+        public IActionResult OnDemandStop(string sessionId)
+        {
+            var call = HostCall.From(HttpContext);
+            var svc = new OnDemandBroadcastService(_libraryManager, _chapters, _mediaEncoder) { Call = call };
+            return Write(svc.Post(new PostRightBackOnDemandStop { SessionId = sessionId }), call);
+        }
+
         [HttpGet("/RightBack/LiveTv/Channels")]
         public IActionResult LiveTvChannels()
         {
@@ -339,6 +395,16 @@ namespace RightBack.Jellyfin.Api
             var call = HostCall.From(HttpContext);
             var svc = new DiagnosticsSelfTestService(_libraryManager, _mediaEncoder, _chapters) { Call = call };
             return Write(svc.Get(new GetRightBackDiagnosticsBreakAudit()), call);
+        }
+
+        private async Task<IActionResult> OnDemandHls(string sessionId, string segmentFile)
+        {
+            var call = HostCall.From(HttpContext);
+            var request = await HostBinder.BindAsync<GetRightBackOnDemandHls>(HttpContext).ConfigureAwait(false);
+            request.SessionId = sessionId;
+            request.SegmentFile = segmentFile;
+            var svc = new OnDemandBroadcastService(_libraryManager, _chapters, _mediaEncoder) { Call = call };
+            return Write(svc.Get(request), call);
         }
 
         private async Task<IActionResult> Hls(string channelId, string segmentFile)

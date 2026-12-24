@@ -35,6 +35,9 @@ namespace RightBack.Core.Models
 
         /// <summary>Filler staging scan and apply. Dry-run by default. Convert stays host-specific.</summary>
         public bool FillerStaging { get; set; } = true;
+
+        /// <summary>True when opt-in on-demand live-style broadcast playback is enabled.</summary>
+        public bool OnDemandBroadcast { get; set; }
     }
 
     /// <summary>Endpoint paths reported by GET /RightBack/Capabilities. Paths only, never server file paths.</summary>
@@ -65,6 +68,16 @@ namespace RightBack.Core.Models
         public string XtreamPlaylist { get; set; } = "/RightBack/xtream/get.php";
 
         public string XtreamGuide { get; set; } = "/RightBack/xtream/xmltv.php";
+
+        public string OnDemandSessions { get; set; } = "/RightBack/OnDemand/Sessions";
+
+        public string OnDemandSession { get; set; } = "/RightBack/OnDemand/{SessionId}";
+
+        public string OnDemandStream { get; set; } = "/RightBack/OnDemand/{SessionId}/stream";
+
+        public string OnDemandHls { get; set; } = "/RightBack/OnDemand/{SessionId}/live.m3u8";
+
+        public string OnDemandM3u { get; set; } = "/RightBack/OnDemand/{SessionId}/channels.m3u";
     }
 
     /// <summary>
@@ -117,6 +130,11 @@ namespace RightBack.Core.Models
 
         public static CapabilitiesInfo Build(string pluginVersion, bool debugEndpointsEnabled, int fillerClipCount, string chapterPrefix, bool liveTvTimeshift, int liveTvTimeshiftWindowMinutes, bool xtreamApiEnabled = false)
         {
+            return Build(pluginVersion, debugEndpointsEnabled, fillerClipCount, chapterPrefix, liveTvTimeshift, liveTvTimeshiftWindowMinutes, xtreamApiEnabled, false);
+        }
+
+        public static CapabilitiesInfo Build(string pluginVersion, bool debugEndpointsEnabled, int fillerClipCount, string chapterPrefix, bool liveTvTimeshift, int liveTvTimeshiftWindowMinutes, bool xtreamApiEnabled, bool onDemandBroadcast)
+        {
             int window = 0;
             if (liveTvTimeshift)
             {
@@ -131,7 +149,8 @@ namespace RightBack.Core.Models
                     DebugEndpointsEnabled = debugEndpointsEnabled,
                     LiveTvTimeshift = liveTvTimeshift,
                     LiveTvTimeshiftWindowMinutes = window,
-                    XtreamApi = xtreamApiEnabled
+                    XtreamApi = xtreamApiEnabled,
+                    OnDemandBroadcast = onDemandBroadcast
                 },
                 Endpoints = new CapabilitiesEndpoints(),
                 FillerClipCount = Math.Max(0, fillerClipCount),

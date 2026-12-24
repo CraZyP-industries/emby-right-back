@@ -5,6 +5,7 @@
 ### Added
 - **MIT-clean historical call-sign station DB.** `RightBack.Core` loads an embedded public-record catalog for the 12 built-in markets, including authored New York history (WABD → WNEW-TV → WNYW, WOR-TV → WWOR, WPIX affiliation spans). `GET /RightBack/Lineup` accepts optional `Year`. Omitting `Year` keeps present-day call signs. `POST /RightBack/Lineup/ApplyYear` (admin, dry run by default) renames decade or era local channels only when an admin applies a year.
 - **Bundled public-domain ZIP-to-market map.** Generated from the US Census 2020 ZCTA-to-county file and a project-authored county map. `ZipDmaTablePath` remains an admin override. Sources, the generator (`tools/generate-zip-market-map.py`), and licensing are in `docs/DATA-LICENSE.md`.
+- **Opt-in on-demand live-style broadcast playback.** `EnableOnDemandBroadcast` (default `false`) plays one movie or episode as a finite live stream with era-matched filler at `WBRB Break` marks. Unscanned episodes get mid-roll fallback. Closing bumper is off by default. MPEG-TS, native HLS, and a one-item M3U are available to any logged-in user or API key. Sessions count toward `LiveTvMaxConcurrentStreams`. Pause is allowed. Commercial skip stays None.
 
 ## 1.13.0
 

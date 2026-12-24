@@ -67,6 +67,8 @@ Useful defaults on a fresh install:
 | `EnableLiveTvChannels` | `true` | Virtual Live TV endpoints |
 | `LiveTvMaxConcurrentStreams` | `2` | Simultaneous Live TV streams, clamped 1–16 |
 | `LiveTvDefaultBreakSeconds` | `90` | Default virtual-channel break length, clamped 15–300 |
+| `EnableOnDemandBroadcast` | `false` | Opt-in finite live-style playback of one movie or episode |
+| `EnableOnDemandClosingBumper` | `false` | Optional closing ident after an on-demand broadcast |
 | `EnableDebugEndpoints` | `false` | Admin `/RightBack/Debug/*` routes |
 
 Set `DefaultZipCode` (and `DefaultDmaOverride` for a border ZIP) if you want local stations. The plugin already bundles a public-domain ZIP-to-market map for the 12 built-in markets. `ZipDmaTablePath` can still point at an override `zip_code`, `dma_code`, `dma_description` TSV/CSV. `GET /RightBack/Lineup?Zip=...` (optional `Dma`, `Channels`, `Year`) returns the local lineup. See [Station history](STATION-HISTORY.md).
@@ -170,7 +172,7 @@ The checks start at `FillerJobsHour` (1:00 AM), run one clip at a time at below-
 
 1. Leave `DryRunPreviewOnly` on, run the overnight task (or wait for 3:00 AM), and read the preview report.
 2. When the marks look right, turn preview off and scan again.
-3. Add Live TV: [Live TV and channels](LIVE-TV-AND-CHANNELS.md).
+3. Add Live TV: [Live TV and channels](LIVE-TV-AND-CHANNELS.md). On-demand live-style playback of one title stays off until `EnableOnDemandBroadcast` is true.
 4. CRT playback: [CRT hardware guides](CRT-HARDWARE-GUIDES.md).
 5. Third-party apps: [Third-party clients](THIRD-PARTY-CLIENTS.md).
 6. Optional Emby file jobs: [Emby library jobs](EMBY-LIBRARY-JOBS.md).

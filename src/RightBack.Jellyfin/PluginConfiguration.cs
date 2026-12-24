@@ -262,6 +262,15 @@ namespace RightBack.Jellyfin
         /// <summary>Enables the virtual Live TV endpoints (channels, M3U, XMLTV guide, streams). Default true.</summary>
         public bool EnableLiveTvChannels { get; set; } = true;
 
+        /// <summary>
+        /// Opt-in on-demand live-style broadcast playback for one movie or episode. Default false.
+        /// When false, /RightBack/OnDemand routes return HTTP 404 and library play is unchanged.
+        /// </summary>
+        public bool EnableOnDemandBroadcast { get; set; } = false;
+
+        /// <summary>Play a closing ident after the credits on an on-demand broadcast. Default false.</summary>
+        public bool EnableOnDemandClosingBumper { get; set; } = false;
+
         private int _liveTvMaxConcurrentStreams = 2;
 
         /// <summary>Maximum simultaneous Live TV streams. Clamped to 1-16.</summary>

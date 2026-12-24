@@ -63,7 +63,12 @@ public class JellyfinHostContractTests
             "/RightBack/LiveTv/channels.m3u",
             "/RightBack/LiveTv/guide.xml",
             "/RightBack/LiveTv/stream/{channelId}",
-            "/RightBack/LiveTv/hls/{channelId}/live.m3u8"
+            "/RightBack/LiveTv/hls/{channelId}/live.m3u8",
+            "/RightBack/OnDemand/Sessions",
+            "/RightBack/OnDemand/{sessionId}/stream",
+            "/RightBack/OnDemand/{sessionId}/live.m3u8",
+            "/RightBack/OnDemand/{sessionId}/channels.m3u",
+            "/RightBack/OnDemand/{sessionId}/Stop"
         })
         {
             Assert.Contains(route, src);

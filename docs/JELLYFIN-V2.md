@@ -11,6 +11,7 @@ The Emby plugin is unchanged. Emby keeps plugin id `b7d484d4-4e2a-45b2-af81-be83
 - Overnight break scanner and chapter marks stored in Jellyfin's database. Media files are not modified.
 - **Media Segments.** Saved `WBRB Break` chapters are published as `Commercial` segments. A break mark is a point in the file. The segment runs for the configured break length, and stops at the next break or the end of the item. The source file has no commercial footage; the segment marks where Live TV inserts filler. The provider reads chapters that are already saved. It does not run ffmpeg during a library scan.
 - Virtual Live TV: M3U playlist, XMLTV guide, MPEG-TS stream, and HLS.
+- Opt-in on-demand live-style broadcast playback (`EnableOnDemandBroadcast`, default false): `/RightBack/OnDemand/*`.
 - `GET /RightBack/Capabilities`, `GET /RightBack/Lineup` (optional `Year`), `POST /RightBack/Lineup/ApplyYear`, `GET /RightBack/Logos/{key}`, `GET /Filler/Break`, `GET /Filler/Clips`, `GET /RightBack/Client/Lineup`, and `GET /RightBack/Client/TopShelf`.
 - Settings page, overnight filler checks (Periscope card tags, show-promo tags, loudness measurement), and the stream health check.
 - Filler staging scan and apply (`/RightBack/Filler/Staging/*`). Dry-run by default. See [Filler staging import](FILLER-STAGING.md).

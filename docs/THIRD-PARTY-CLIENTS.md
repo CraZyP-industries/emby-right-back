@@ -112,6 +112,10 @@ Filler clips aimed at Nostalgex can be audited and converted on Emby with profil
 
 Nostalgex can also play the native HLS playlists at `/RightBack/LiveTv/hls/{channelId}/live.m3u8` when it can send a login or API key.
 
+## On-demand live-style broadcast
+
+Off until `EnableOnDemandBroadcast` is true. After `POST /RightBack/OnDemand/Sessions`, clients can play `/RightBack/OnDemand/{SessionId}/stream`, `/RightBack/OnDemand/{SessionId}/live.m3u8`, or the one-item tuner playlist `/RightBack/OnDemand/{SessionId}/channels.m3u`. Keep Commercial skip set to **None**. Pause is allowed. Fast-forward and rewind are not part of this route. Details: [Live TV and channels](LIVE-TV-AND-CHANNELS.md).
+
 ## RightBack TV
 
 RightBack TV for Apple TV uses `GET /RightBack/Client/Lineup` and `GET /RightBack/Client/TopShelf` with `X-Emby-Token` (Emby) or the Jellyfin token. Logo URLs stay token-free; `GET /RightBack/Logos/{key}.png` does not need a token. Standby HLS players should send `rbviewer` and `rbrole`.

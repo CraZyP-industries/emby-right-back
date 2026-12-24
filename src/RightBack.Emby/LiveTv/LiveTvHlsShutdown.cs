@@ -13,6 +13,7 @@ namespace RightBack.Emby.LiveTv
         public void Dispose()
         {
             LiveTvHlsSessionManager.ShutdownShared();
+            OnDemandSessionManager.ShutdownShared();
         }
     }
 }
