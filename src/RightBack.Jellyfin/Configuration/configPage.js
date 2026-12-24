@@ -1113,6 +1113,13 @@ define(['loading'], function (loading) {
         page.querySelector('#chkDryRunPreviewOnly').checked = !!config.DryRunPreviewOnly;
         page.querySelector('#chkEnableDebugEndpoints').checked = !!config.EnableDebugEndpoints;
         page.querySelector('#txtFillerLibraryName').value = config.FillerLibraryName || '';
+        page.querySelector('#txtMaxClipSeconds').value = config.MaxClipSeconds !== undefined ? config.MaxClipSeconds : 120;
+        page.querySelector('#chkEnableFillerStagingScan').checked = !!config.EnableFillerStagingScan;
+        page.querySelector('#chkFillerStagingDryRun').checked = config.FillerStagingDryRun !== false;
+        page.querySelector('#txtFillerStagingInboxPath').value = config.FillerStagingInboxPath || '';
+        page.querySelector('#txtFillerStagingSettleSeconds').value = config.FillerStagingSettleSeconds !== undefined ? config.FillerStagingSettleSeconds : 15;
+        page.querySelector('#chkFillerStagingAllowCopyFromReadOnly').checked = !!config.FillerStagingAllowCopyFromReadOnly;
+        page.querySelector('#txtFillerStagingReadOnlyRoots').value = config.FillerStagingReadOnlyRoots !== undefined ? config.FillerStagingReadOnlyRoots : '/fieldstation42';
         page.querySelector('#txtSnapshotDirectory').value = config.SnapshotDirectory || '';
         page.querySelector('#txtCommercialCooldownMinutes').value = config.CommercialCooldownMinutes;
         page.querySelector('#txtDefaultBreakSeconds').value = config.DefaultBreakSeconds;
@@ -1370,6 +1377,13 @@ define(['loading'], function (loading) {
                 config.DryRunPreviewOnly = page.querySelector('#chkDryRunPreviewOnly').checked;
                 config.EnableDebugEndpoints = page.querySelector('#chkEnableDebugEndpoints').checked;
                 config.FillerLibraryName = page.querySelector('#txtFillerLibraryName').value;
+                config.MaxClipSeconds = Math.max(1, Math.min(3600, Math.round(num(page, '#txtMaxClipSeconds', 120))));
+                config.EnableFillerStagingScan = page.querySelector('#chkEnableFillerStagingScan').checked;
+                config.FillerStagingDryRun = page.querySelector('#chkFillerStagingDryRun').checked;
+                config.FillerStagingInboxPath = page.querySelector('#txtFillerStagingInboxPath').value;
+                config.FillerStagingSettleSeconds = Math.max(0, Math.min(3600, Math.round(num(page, '#txtFillerStagingSettleSeconds', 15))));
+                config.FillerStagingAllowCopyFromReadOnly = page.querySelector('#chkFillerStagingAllowCopyFromReadOnly').checked;
+                config.FillerStagingReadOnlyRoots = page.querySelector('#txtFillerStagingReadOnlyRoots').value;
                 config.SnapshotDirectory = page.querySelector('#txtSnapshotDirectory').value;
                 config.CommercialCooldownMinutes = Math.round(num(page, '#txtCommercialCooldownMinutes', config.CommercialCooldownMinutes));
                 config.DefaultBreakSeconds = Math.round(num(page, '#txtDefaultBreakSeconds', config.DefaultBreakSeconds));

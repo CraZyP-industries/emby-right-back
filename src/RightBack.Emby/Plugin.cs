@@ -141,6 +141,9 @@ namespace RightBack.Emby
         /// <summary>Held by the filler converter (task or endpoint). It also takes ScanLock, so converting never overlaps break scanning.</summary>
         public static readonly SemaphoreSlim ConvertLock = new SemaphoreSlim(1, 1);
 
+        /// <summary>Held by filler staging scan/apply so two movers never touch one file. Also taken with ConvertLock.</summary>
+        public static readonly SemaphoreSlim StagingLock = new SemaphoreSlim(1, 1);
+
         /// <summary>Held by the overnight filler checks (cards, promos, loudness), so only one of them runs at a time.</summary>
         public static readonly SemaphoreSlim FillerJobsLock = new SemaphoreSlim(1, 1);
 

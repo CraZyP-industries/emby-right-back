@@ -34,6 +34,10 @@ public class CapabilitiesTests
         Assert.Equal("/RightBack/Export/FieldStation42", c.Endpoints.FieldStation42Export);
         Assert.Equal("/RightBack/Filler/Audit", c.Endpoints.FillerAudit);
         Assert.Equal("/RightBack/Filler/Convert", c.Endpoints.FillerConvert);
+        Assert.True(c.Features.FillerStaging);
+        Assert.Equal("/RightBack/Filler/Staging/Preview", c.Endpoints.FillerStagingPreview);
+        Assert.Equal("/RightBack/Filler/Staging/Scan", c.Endpoints.FillerStagingScan);
+        Assert.Equal("/RightBack/Filler/Staging/Apply", c.Endpoints.FillerStagingApply);
         Assert.False(c.Features.XtreamApi);
         Assert.Equal("/RightBack/xtream/player_api.php", c.Endpoints.XtreamPlayerApi);
         Assert.Equal("/RightBack/xtream/get.php", c.Endpoints.XtreamPlaylist);

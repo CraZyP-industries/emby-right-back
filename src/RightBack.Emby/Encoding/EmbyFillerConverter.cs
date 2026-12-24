@@ -218,7 +218,8 @@ namespace RightBack.Emby.Encoding
             });
             foreach (var item in items)
             {
-                if (item == null || item.IsFolder || string.IsNullOrEmpty(item.Path) || FillerFileSwapPlanner.IsWorkingFile(item.Path))
+                if (item == null || item.IsFolder || string.IsNullOrEmpty(item.Path) || FillerFileSwapPlanner.IsWorkingFile(item.Path)
+                    || RightBack.Core.Filler.FillerStagingPaths.IsExcludedFromIndex(item.Path))
                 {
                     continue;
                 }

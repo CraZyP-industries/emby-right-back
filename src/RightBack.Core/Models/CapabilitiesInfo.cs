@@ -32,6 +32,9 @@ namespace RightBack.Core.Models
 
         /// <summary>Configured rewind window in minutes. 0 when timeshift is off.</summary>
         public int LiveTvTimeshiftWindowMinutes { get; set; }
+
+        /// <summary>Filler staging scan and apply. Dry-run by default. Convert stays host-specific.</summary>
+        public bool FillerStaging { get; set; } = true;
     }
 
     /// <summary>Endpoint paths reported by GET /RightBack/Capabilities. Paths only, never server file paths.</summary>
@@ -50,6 +53,12 @@ namespace RightBack.Core.Models
         public string FillerAudit { get; set; } = "/RightBack/Filler/Audit";
 
         public string FillerConvert { get; set; } = "/RightBack/Filler/Convert";
+
+        public string FillerStagingPreview { get; set; } = "/RightBack/Filler/Staging/Preview";
+
+        public string FillerStagingScan { get; set; } = "/RightBack/Filler/Staging/Scan";
+
+        public string FillerStagingApply { get; set; } = "/RightBack/Filler/Staging/Apply";
 
         public string XtreamPlayerApi { get; set; } = "/RightBack/xtream/player_api.php";
 

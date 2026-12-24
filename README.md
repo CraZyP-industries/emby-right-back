@@ -29,7 +29,7 @@ Emby plugin **1.13.0**. Jellyfin plugin **2.0.0**. Source: [CraZyP-industries/em
 ## What it does
 
 - Overnight, low-priority break scan. ffmpeg runs below normal with `-threads 1`. Uniform 5-minute auto-chapters are ignored. Preview mode (`DryRunPreviewOnly`) is on by default.
-- Filler library (default name `Filler`) with channel, decade, bumper, ident, and sign-off folders. `GET /Filler/Clips` and `GET /Filler/Break`.
+- Filler library (default name `Filler`) with channel, decade, bumper, ident, and sign-off folders. `GET /Filler/Clips` and `GET /Filler/Break`. Staging import uses a sibling `_inbox`, `MaxClipSeconds` (default 120), and `_review` buckets. See [docs/FILLER-STAGING.md](docs/FILLER-STAGING.md).
 - Virtual Live TV: M3U, XMLTV, MPEG-TS, and native HLS. Default channels `101 WBRB Classic TV` and `102 WBRB Movie Night`. `LiveTvMaxConcurrentStreams` (1-16), default 2.
 - Stream profiles: default, `?profile=crt`, `?profile=hd-crt` (`HdCrtResolutionMode`), and `?profile=low-power`. Pictures are never upscaled.
 - Hardware encode: `LiveTvHardwareAccelMode` `Auto` tries NVENC, QSV, VAAPI, then `libx264`. `LiveTvEnableHardwareDecode` and `FillerConvertUseHardwareAccel` default on and fall back to software.
