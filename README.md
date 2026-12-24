@@ -110,11 +110,11 @@ Three scheduled tasks for the Filler library. All are off by default. The settin
 - The schedule is deterministic: each UTC day has its own program order, seeded by channel and date, so the M3U, guide and stream requests agree and the schedule does not jump.
 - Endpoints (any logged-in user, or `?api_key=`):
   - `GET /RightBack/LiveTv/Channels`: channels and what is on now. Cached, see below.
-  - `GET /RightBack/LiveTv/channels.m3u`: M3U playlist for Emby's M3U tuner. Stream URLs do not include a key unless `IncludeToken=true` is passed.
+  - `GET /RightBack/LiveTv/channels.m3u`: M3U playlist for Emby's M3U tuner. Stream URLs do not include a key unless `IncludeToken=true` is passed. By default each WBRB channel points at the MPEG-TS stream (`/RightBack/LiveTv/stream/{channelId}`). Set the plugin default `LiveTvM3uStreamFormat` to `hls`, or pass `?format=hls`, to point those URLs at the native HLS playlist (`/RightBack/LiveTv/hls/{channelId}/live.m3u8`). `?format=ts` or `?format=mpegts` forces MPEG-TS. `profile` and, when `IncludeToken=true`, `api_key` are copied onto the stream URLs.
   - `GET /RightBack/LiveTv/guide.xmltv` (or `/RightBack/LiveTv/guide`): XMLTV guide for the next 48 hours. Cached, see below. Emby strips a `.xml` ending before matching routes, so use `.xmltv` or `/guide` rather than `/guide.xml`.
   - `GET /RightBack/LiveTv/stream/{channelId}`: live MPEG-TS stream. Tuning in mid-show starts at the right point on the live clock.
 - Streaming runs one ffmpeg per segment, normalizes to H.264 + AAC stereo 48 kHz MPEG-TS, and moves on to the next slice, break or show. Since v1.1.1 pacing is done by the plugin (see below) instead of ffmpeg's `-re`. ffmpeg is stopped when the client disconnects. Simultaneous streams are capped by `LiveTvMaxConcurrentStreams` (default 2).
-- Settings: `EnableLiveTvChannels` (default true), `LiveTvMaxConcurrentStreams` (1-16), `LiveTvDefaultBreakSeconds` (15-300), `LiveTvChannelsJson`.
+- Settings: `EnableLiveTvChannels` (default true), `LiveTvM3uStreamFormat` (`ts` default, or `hls`), `LiveTvMaxConcurrentStreams` (1-16), `LiveTvDefaultBreakSeconds` (15-300), `LiveTvChannelsJson`.
 - Quick setup in Emby:
   1. Dashboard > Live TV > add a **Tuner** of type **M3U**, URL `http://<emby-host>:8096/RightBack/LiveTv/channels.m3u?api_key=<your Emby API key>`.
   2. Add a **TV Guide** provider of type **XMLTV**, URL `http://<emby-host>:8096/RightBack/LiveTv/guide.xmltv?api_key=<your Emby API key>`.
@@ -273,7 +273,7 @@ Finds videos whose file has letterbox or pillarbox bars in the picture itself, t
   - `GET /RightBack/LiveTv/Proxy/Sources`: effective proxy sources (custom + enabled catalog).
 - **Periodic stream health verifier:** Low-priority Emby scheduled task ("We'll Be Right Back: Stream Health Check", default every 6 hours) probes enabled proxy streams with lightweight HEAD/prefix-GET checks, tracks consecutive failures (default threshold `2` so brief blips don't drop channels), persists state to `<plugin data>/stream-health.json`, auto-hides offline streams when `AutoHideOfflineStreams` is enabled (or `?hideOffline=true`), and automatically restores channels when they come back online.
 - **Combined M3U, merged XMLTV & Apple TV / mobile client JSON API:**
-  - `GET /RightBack/LiveTv/Combined/channels.m3u`: unified M3U combining WBRB virtual channels and enabled proxy sources (supports `?sources=`, `?dedupe=true|false`, `?hideOffline=true|false`, `?maxChannels=750`).
+  - `GET /RightBack/LiveTv/Combined/channels.m3u`: unified M3U combining WBRB virtual channels and enabled proxy sources (supports `?sources=`, `?dedupe=true|false`, `?hideOffline=true|false`, `?maxChannels=750`, `?format=hls|ts|mpegts`, `?profile=`, and `?IncludeToken=true`). `format` only rewrites WBRB channel URLs; upstream FAST/IPTV stream URLs stay as they are.
   - `GET /RightBack/LiveTv/Combined/guide.xmltv`: resilient merged XMLTV guide (gzip-aware `.xml.gz` support with per-source error isolation).
   - `GET /RightBack/Client/Lineup`: fast JSON lineup with health status, `isLocal`/`isWbrbVirtual` flags, and cached current/next program data. `LogoUrl` is the custom logo or the built-in PNG. Picture format and decade fields are described below.
   - `GET /RightBack/Client/TopShelf`: lightweight JSON payload of local and featured live channels with current program title, progress, artwork, and deep links for Apple TV Top Shelf. `ArtworkUrl` falls back to the channel logo when the program has no thumbnail.
