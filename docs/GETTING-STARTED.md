@@ -39,6 +39,8 @@ Jellyfin 12 uses `?ApiKey=`, not `?api_key=`. Plugin routes are at the server ro
 
 The Jellyfin host publishes saved `WBRB Break` chapters as **Commercial** Media Segments. Enable the We'll Be Right Back segment provider on the libraries you scan if Jellyfin does not enable new providers automatically.
 
+Keep Jellyfin **Commercial skip = None** on those libraries. Each Commercial span still holds show footage for `DefaultBreakSeconds` (180). Live TV inserts filler at the matching `WBRB Break` marks. Library play treats the chapters as bookmarks. Handheld and Nostalgex notes: [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md).
+
 The filler converter, Library Optimizer, and baked-in bars jobs are not part of the Jellyfin host.
 
 ## First configuration
@@ -174,5 +176,5 @@ The checks start at `FillerJobsHour` (1:00 AM), run one clip at a time at below-
 2. When the marks look right, turn preview off and scan again.
 3. Add Live TV: [Live TV and channels](LIVE-TV-AND-CHANNELS.md). On-demand live-style playback of one title stays off until `EnableOnDemandBroadcast` is true.
 4. CRT playback: [CRT hardware guides](CRT-HARDWARE-GUIDES.md).
-5. Third-party apps: [Third-party clients](THIRD-PARTY-CLIENTS.md).
+5. Third-party apps: [Third-party clients](THIRD-PARTY-CLIENTS.md). Handhelds and Nostalgex: [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md).
 6. Optional Emby file jobs: [Emby library jobs](EMBY-LIBRARY-JOBS.md).

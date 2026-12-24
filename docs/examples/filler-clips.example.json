@@ -1,0 +1,29 @@
+{
+  "Count": 1,
+  "IndexTotal": 1,
+  "LibraryName": "Filler",
+  "IndexStatus": "ok",
+  "ByChannel": {
+    "nbc": 1
+  },
+  "ByType": {
+    "commercial": 1
+  },
+  "ByDecade": {
+    "1980": 1
+  },
+  "Clips": [
+    {
+      "ItemId": "b2c3d4e5f64789a0b1c2d3e4f5061728",
+      "Name": "NBC 1980 example spot",
+      "Type": "commercial",
+      "Role": "commercial",
+      "Channel": "nbc",
+      "Decade": 1980,
+      "DecadeLabel": "1980s",
+      "Market": null,
+      "DurationSeconds": 30.0
+    }
+  ],
+  "IsStub": false
+}
