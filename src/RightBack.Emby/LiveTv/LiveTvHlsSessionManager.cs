@@ -166,7 +166,7 @@ namespace RightBack.Emby.LiveTv
 
         /// <summary>
         /// One session per channel and output profile (v1.7.0): the default profile keeps the plain channel id, other profiles
-        /// (crt, hd-crt) add "|profile", so a CRT viewer and an Apple TV viewer never share one encode.
+        /// (crt, hd-crt, low-power) add "|profile", so a CRT viewer and an Apple TV viewer never share one encode.
         /// </summary>
         public static string SessionKey(string channelId, LiveTvStreamProfile profile)
         {

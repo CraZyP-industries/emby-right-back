@@ -21,6 +21,9 @@ namespace RightBack.Emby.Api
         public bool? Dedupe { get; set; }
         public bool? HideOffline { get; set; }
         public int? MaxChannels { get; set; }
+
+        /// <summary>Optional stream profile for WBRB virtual channel URLs: default, crt, hd-crt or low-power. Proxy URLs are unchanged.</summary>
+        public string Profile { get; set; }
     }
 
     [Route("/RightBack/LiveTv/Combined/guide.xmltv", "GET", Summary = "Merged XMLTV guide for WBRB virtual channels and enabled FAST/IPTV sources")]
@@ -128,6 +131,10 @@ namespace RightBack.Emby.Api
         public string CrtStreamPath { get; set; }
         /// <summary>Absolute URL of the same CRT stream, without any api_key.</summary>
         public string CrtStreamUrl { get; set; }
+        /// <summary>Relative path of the low-power stream (720x480 4:3, ?profile=low-power) of a WBRB virtual channel. Null for other channels.</summary>
+        public string LowPowerStreamPath { get; set; }
+        /// <summary>Absolute URL of the same low-power stream, without any api_key.</summary>
+        public string LowPowerStreamUrl { get; set; }
         /// <summary>v1.3: true when this WBRB channel has daypart time blocks (Saturday Morning Cartoons, Prime Time, ...).</summary>
         public bool HasDayparts { get; set; }
         /// <summary>v1.3: the daypart on the air right now, or null.</summary>
@@ -381,6 +388,7 @@ namespace RightBack.Emby.Api
                     IsLocal = c.EffectiveTier == "local",
                     HlsPath = LiveTvHls.BuildPlaylistPath(c.Id),
                     CrtStreamPath = LiveTvFfmpegArgs.BuildStreamPath(c.Id, LiveTvStreamProfile.CrtNtsc),
+                    LowPowerStreamPath = LiveTvFfmpegArgs.BuildStreamPath(c.Id, LiveTvStreamProfile.LowPower),
                     HasDayparts = c.HasDayparts,
                     ActiveDaypart = scheduler.ResolveDaypart(c, now)?.Name,
                     HasBug = c.HasBug,
@@ -514,7 +522,7 @@ namespace RightBack.Emby.Api
                 out virtualNowNext,
                 out includedSources);
 
-            string m3u = CombinedLineupBuilder.BuildM3u(lineup.Channels);
+            string m3u = CombinedLineupBuilder.BuildM3u(lineup.Channels, LiveTvFfmpegArgs.ParseProfile(request.Profile));
             m3u = ChannelLogoUrlAuth.AppendApiKeyToPluginLogoUrls(m3u, IncomingApiKey(), BaseUrl());
             return new StreamingHttpResult(m3u, "audio/x-mpegurl; charset=utf-8");
         }
@@ -703,6 +711,8 @@ namespace RightBack.Emby.Api
                     HlsUrl = string.IsNullOrEmpty(ch.HlsPath) ? null : lineupBaseUrl + ch.HlsPath,
                     CrtStreamPath = ch.CrtStreamPath,
                     CrtStreamUrl = string.IsNullOrEmpty(ch.CrtStreamPath) ? null : lineupBaseUrl + ch.CrtStreamPath,
+                    LowPowerStreamPath = ch.LowPowerStreamPath,
+                    LowPowerStreamUrl = string.IsNullOrEmpty(ch.LowPowerStreamPath) ? null : lineupBaseUrl + ch.LowPowerStreamPath,
                     HasDayparts = ch.HasDayparts,
                     ActiveDaypart = ch.ActiveDaypart,
                     HasBug = ch.HasBug,

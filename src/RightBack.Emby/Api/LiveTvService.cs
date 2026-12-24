@@ -49,6 +49,10 @@ namespace RightBack.Emby.Api
     {
         /// <summary>Set true to add the caller's api_key to stream URLs (only when the tuner cannot send headers).</summary>
         public bool? IncludeToken { get; set; }
+
+        /// <summary>Optional stream profile for every channel URL: default, crt, hd-crt (alias crt-hd) or low-power.</summary>
+        [ApiMember(Name = "Profile", Description = "default, crt, hd-crt or low-power. Adds ?profile= to every stream URL.", DataType = "string", ParameterType = "query")]
+        public string Profile { get; set; }
     }
 
     [Route("/RightBack/LiveTv/guide.xml", "GET", Summary = "XMLTV guide for the next 48 hours")]
@@ -65,8 +69,8 @@ namespace RightBack.Emby.Api
     {
         public string ChannelId { get; set; }
 
-        /// <summary>Optional output profile. Blank or "default": normal stream. "crt": 720x480 NTSC 4:3 29.97 fps feed for a CRT / analog RF board (Raspberry Pi Zero 2 W). "hd-crt" (alias "crt-hd"): 16:9 HD CRT feed, size set by HdCrtResolutionMode (1080i, 720p or 480p).</summary>
-        [ApiMember(Name = "Profile", Description = "default, crt (720x480 NTSC 4:3, 29.97 fps, H.264 Main L3.1, AAC 48 kHz) or hd-crt (1080i / 720p / 480p 16:9, AAC 48 kHz 192 kbps)", DataType = "string", ParameterType = "query")]
+        /// <summary>Optional output profile. Blank or "default": normal stream. "crt": 720x480 NTSC 4:3 29.97 fps feed for a CRT / analog RF board (Raspberry Pi Zero 2 W). "hd-crt" (alias "crt-hd"): 16:9 HD CRT feed, size set by HdCrtResolutionMode (1080i, 720p or 480p). "low-power": 720x480 4:3 Constrained Baseline ~1.5 Mbps for small clients; never upscales.</summary>
+        [ApiMember(Name = "Profile", Description = "default, crt (720x480 NTSC 4:3, 29.97 fps, H.264 Main L3.1, AAC 48 kHz), hd-crt (1080i / 720p / 480p 16:9, AAC 48 kHz 192 kbps) or low-power (720x480 4:3, Constrained Baseline L3.1, ~1.5 Mbps, AAC 48 kHz 128 kbps, never upscales)", DataType = "string", ParameterType = "query")]
         public string Profile { get; set; }
     }
 
@@ -111,8 +115,14 @@ namespace RightBack.Emby.Api
         public string HdCrtStreamPath { get; set; }
         /// <summary>v1.7.0: absolute URL of the HD CRT stream, without any api_key.</summary>
         public string HdCrtStreamUrl { get; set; }
+        /// <summary>Relative path of the low-power stream (720x480 4:3, Constrained Baseline, never upscales): the stream path plus ?profile=low-power.</summary>
+        public string LowPowerStreamPath { get; set; }
+        /// <summary>Absolute URL of the low-power stream, without any api_key.</summary>
+        public string LowPowerStreamUrl { get; set; }
         /// <summary>Native HLS playlist path (H.264/AAC, 2-second segments) for players such as tvOS AVPlayer.</summary>
         public string HlsPath { get; set; }
+        /// <summary>Native HLS playlist path for the low-power profile: HlsPath plus ?profile=low-power.</summary>
+        public string LowPowerHlsPath { get; set; }
         public int ProgramCount { get; set; }
         /// <summary>v1.3: true when the channel has at least one valid daypart (time block).</summary>
         public bool HasDayparts { get; set; }
@@ -284,7 +294,10 @@ namespace RightBack.Emby.Api
                     CrtStreamUrl = baseUrl + LiveTvFfmpegArgs.BuildStreamPath(c.Id, LiveTvStreamProfile.CrtNtsc),
                     HdCrtStreamPath = LiveTvFfmpegArgs.BuildStreamPath(c.Id, LiveTvStreamProfile.HdCrt),
                     HdCrtStreamUrl = baseUrl + LiveTvFfmpegArgs.BuildStreamPath(c.Id, LiveTvStreamProfile.HdCrt),
+                    LowPowerStreamPath = LiveTvFfmpegArgs.BuildStreamPath(c.Id, LiveTvStreamProfile.LowPower),
+                    LowPowerStreamUrl = baseUrl + LiveTvFfmpegArgs.BuildStreamPath(c.Id, LiveTvStreamProfile.LowPower),
                     HlsPath = LiveTvHls.BuildPlaylistPath(c.Id),
+                    LowPowerHlsPath = LiveTvFfmpegArgs.BuildHlsPlaylistPath(c.Id, LiveTvStreamProfile.LowPower),
                     HasDayparts = c.HasDayparts,
                     Dayparts = DaypartPresets.Summarize(c.Dayparts),
                     EnableBumpers = c.EnableBumpers,
@@ -373,7 +386,7 @@ namespace RightBack.Emby.Api
             {
                 token = Request?.QueryString?["api_key"];
             }
-            var m3u = M3uPlaylistBuilder.Build(LiveTvScheduleSource.ChannelsWithSynthetic(config), BaseUrl(), token, request.IncludeToken == true);
+            var m3u = M3uPlaylistBuilder.Build(LiveTvScheduleSource.ChannelsWithSynthetic(config), BaseUrl(), token, request.IncludeToken == true, LiveTvFfmpegArgs.ParseProfile(request.Profile));
             m3u = ChannelLogoUrlAuth.AppendApiKeyToPluginLogoUrls(m3u, IncomingApiKey(), BaseUrl());
             return new StreamingHttpResult(m3u, "audio/x-mpegurl");
         }
@@ -471,7 +484,7 @@ namespace RightBack.Emby.Api
                 var hwAccel = HardwareAccelProbe.Shared.Resolve(ffmpeg, config.LiveTvHardwareAccelMode, config.LiveTvVaapiDevicePath).WithHardwareDecode(config.LiveTvEnableHardwareDecode);
                 var token = Request?.CancellationToken ?? CancellationToken.None;
                 var trackOptions = LiveTvTrackOptions.FromChannel(channel, config.EnableClosedCaptions608);
-                Plugin.Instance?.DebugLog.Info("livetv", "Live stream started on " + channel.Id + (profile == LiveTvStreamProfile.CrtNtsc ? " [crt]" : profile == LiveTvStreamProfile.HdCrt ? " [hd-crt " + HdCrtProfile.FormatMode(config.GetHdCrtSettings().Mode) + "]" : "") + " [" + HardwareAccelPlanner.FormatMode(hwAccel.EffectiveMode) + (hwAccel.EnableHardwareDecode ? "+hwdec" : "") + (channel.HasBug ? "+bug" : "") + (config.EnableClosedCaptions608 ? "+cc608" : "") + "] at " + plan.SeekSeconds.ToString("0.###", CultureInfo.InvariantCulture) + "s into " + plan.CurrentSegment.Kind);
+                Plugin.Instance?.DebugLog.Info("livetv", "Live stream started on " + channel.Id + LiveTvFfmpegArgs.ProfileLogTag(profile, config.GetHdCrtSettings()) + " [" + HardwareAccelPlanner.FormatMode(hwAccel.EffectiveMode) + (hwAccel.EnableHardwareDecode ? "+hwdec" : "") + (channel.HasBug ? "+bug" : "") + (config.EnableClosedCaptions608 ? "+cc608" : "") + "] at " + plan.SeekSeconds.ToString("0.###", CultureInfo.InvariantCulture) + "s into " + plan.CurrentSegment.Kind);
                 var stream = new LiveTvMpegTsStream(plan, ffmpeg, token, release, Plugin.Instance?.DebugLog, profile, hwAccel, channel.Bug, config.GetHdCrtSettings(), config.GetFillerLoudnessSettings(), trackOptions);
                 return new StreamingHttpResult(stream, "video/mp2t", 200, flushEachChunk: true);
             }

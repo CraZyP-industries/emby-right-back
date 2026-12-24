@@ -13,6 +13,15 @@ namespace RightBack.Core.LiveTv
         /// </summary>
         public static string Build(IEnumerable<VirtualChannelDefinition> channels, string baseUrl, string token = null, bool includeToken = false)
         {
+            return Build(channels, baseUrl, token, includeToken, LiveTvStreamProfile.Default);
+        }
+
+        /// <summary>
+        /// Like <see cref="Build(IEnumerable{VirtualChannelDefinition}, string, string, bool)"/>, and also adds
+        /// <c>?profile=</c> to every stream URL when <paramref name="profile"/> is not the default.
+        /// </summary>
+        public static string Build(IEnumerable<VirtualChannelDefinition> channels, string baseUrl, string token, bool includeToken, LiveTvStreamProfile profile)
+        {
             var sb = new StringBuilder();
             sb.Append("#EXTM3U\n");
             var root = (baseUrl ?? string.Empty).TrimEnd('/');
@@ -33,9 +42,16 @@ namespace RightBack.Core.LiveTv
                     }
                     sb.Append(" group-title=\"We'll Be Right Back\",").Append(Text(c.Name)).Append('\n');
                     sb.Append(root).Append("/RightBack/LiveTv/stream/").Append(Uri.EscapeDataString(c.Id ?? string.Empty));
+                    bool wroteQuery = false;
                     if (includeToken && !string.IsNullOrEmpty(token))
                     {
                         sb.Append("?api_key=").Append(Uri.EscapeDataString(token));
+                        wroteQuery = true;
+                    }
+                    var profileQuery = LiveTvFfmpegArgs.ProfileQueryValue(profile);
+                    if (!string.IsNullOrEmpty(profileQuery))
+                    {
+                        sb.Append(wroteQuery ? "&" : "?").Append("profile=").Append(profileQuery);
                     }
                     sb.Append('\n');
                 }

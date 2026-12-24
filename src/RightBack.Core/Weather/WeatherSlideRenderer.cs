@@ -114,9 +114,10 @@ namespace RightBack.Core.Weather
             int height = 720;
             bool crt = profile == LiveTvStreamProfile.CrtNtsc;
             bool hdCrtMode = profile == LiveTvStreamProfile.HdCrt;
+            bool lowPower = profile == LiveTvStreamProfile.LowPower;
             hdCrt = hdCrt ?? HdCrtSettings.Default;
 
-            if (crt)
+            if (crt || lowPower)
             {
                 width = 640;
                 height = 480;
@@ -223,7 +224,7 @@ namespace RightBack.Core.Weather
                   .Append(":fontsize=").Append(rowSize).Append(":fontcolor=").Append(rowHex);
             }
 
-            if (crt)
+            if (crt || lowPower)
             {
                 vf.Append(",scale=720:480,setsar=8/9,fps=30000/1001");
             }
@@ -248,6 +249,11 @@ namespace RightBack.Core.Weather
             {
                 HdCrtProfile.AppendEncoderArguments(sb, HardwareAccelMode.Software, hdCrt);
                 sb.Append(HdCrtProfile.AudioArguments);
+            }
+            else if (lowPower)
+            {
+                LowPowerProfile.AppendEncoderArguments(sb, HardwareAccelMode.Software);
+                sb.Append(LowPowerProfile.AudioArguments);
             }
             else if (crt)
             {

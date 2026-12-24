@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.13.0
+
+### Added
+- **Low-power Live TV stream profile.** `?profile=low-power` (aliases `lowpower`, `low_power`, `lp`) on the MPEG-TS stream (`/RightBack/LiveTv/stream/{channelId}`), the native HLS playlist (`/RightBack/LiveTv/hls/{channelId}/live.m3u8`), and the M3U tuner playlists (`/RightBack/LiveTv/channels.m3u?profile=low-power` and `/RightBack/LiveTv/Combined/channels.m3u?profile=low-power`). Aimed at Raspberry Pi Zero 2 W, older sticks, and lightweight analog broadcast players.
+  - 720x480 4:3 canvas, 29.97 fps, SAR 8:9. 16:9 is letterboxed and narrower pictures are pillarboxed. Nothing is cropped.
+  - Sources smaller than the 640x480 square-pixel box are never upscaled; they sit centered with black borders.
+  - H.264 Constrained Baseline Level 3.1, no B-frames, one reference frame, CAVLC, `ultrafast` + `fastdecode`, about 1.5 Mbps (max 1.5 Mbps).
+  - AAC stereo 48 kHz 128 kbps.
+  - Each profile keeps its own HLS session. Playlist segment lines carry `profile=low-power`.
+  - `GET /RightBack/LiveTv/Channels` adds `LowPowerStreamPath`, `LowPowerStreamUrl` and `LowPowerHlsPath`. `GET /RightBack/Client/Lineup` adds `LowPowerStreamPath` / `LowPowerStreamUrl` on WBRB virtual channels.
+  - `GET /RightBack/Capabilities` lists `StreamProfiles`: `default`, `crt`, `hd-crt`, `low-power`.
+  - The settings page documents the profile. FieldStation42 streaming export accepts `Profile=low-power`. TV Guide and Local Weather synthetic channels honour it too.
+  - `?profile=crt`, `?profile=hd-crt` and the default stream are unchanged.
+
 ## 1.12.0
 
 ### Added
