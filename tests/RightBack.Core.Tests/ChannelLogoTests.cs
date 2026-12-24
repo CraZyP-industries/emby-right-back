@@ -135,6 +135,8 @@ public class ChannelLogoTests
         Assert.Contains("/RightBack/Logos/{Key}", logoSvc);
         Assert.Contains("image/png", logoSvc);
         Assert.Contains("Cache-Control", logoSvc);
+        Assert.Contains("CustomChannelLogoStore.TryRead", logoSvc);
+        Assert.Contains("CustomLogoDirectory", logoSvc);
         Assert.Contains("[Unauthenticated]", logoSvc);
         Assert.DoesNotContain("[Authenticated]", logoSvc);
         Assert.Contains("using MediaBrowser.Controller.Net;", logoSvc);

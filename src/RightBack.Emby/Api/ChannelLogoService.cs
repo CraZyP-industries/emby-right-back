@@ -24,11 +24,27 @@ namespace RightBack.Emby.Api
         public object Get(GetRightBackChannelLogo request)
         {
             EnsureDiskCache();
-            var key = ChannelLogoCatalog.NormalizeKey(request != null ? request.Key : null);
+            var rawKey = request != null ? request.Key : null;
+            if (!CustomChannelLogoStore.IsSafeRequestKey(rawKey))
+            {
+                return new StreamingHttpResult("{\"error\":\"Unknown logo key.\"}", "application/json", 404);
+            }
+            var key = ChannelLogoCatalog.NormalizeKey(rawKey);
             if (key == null)
             {
                 return new StreamingHttpResult("{\"error\":\"Unknown logo key.\"}", "application/json", 404);
             }
+
+            CustomChannelLogo custom;
+            var customDir = Plugin.Instance?.Configuration?.CustomLogoDirectory;
+            if (CustomChannelLogoStore.TryRead(customDir, rawKey, out custom) && custom != null && custom.Bytes != null && custom.Bytes.Length > 0)
+            {
+                var customResult = new StreamingHttpResult(new MemoryStream(custom.Bytes, writable: false), custom.ContentType ?? "image/png");
+                customResult.Headers["Cache-Control"] = CustomChannelLogoStore.CacheControl;
+                customResult.Headers["X-Content-Type-Options"] = "nosniff";
+                return customResult;
+            }
+
             var png = ChannelLogoCache.GetPng(key);
             if (png == null || png.Length == 0)
             {

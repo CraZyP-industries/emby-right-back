@@ -236,6 +236,12 @@ namespace RightBack.Emby
         public string LiveTvChannelsJson { get; set; } = string.Empty;
 
         /// <summary>
+        /// Optional folder of user-supplied station logos (.png preferred, also .webp / .jpg). Blank (default) uses the built-in generated badges.
+        /// Drop files named by logo slug, callsign or channel number, for example local-wnbc-4-4.png, wnbc.png or 4.png.
+        /// </summary>
+        public string CustomLogoDirectory { get; set; } = string.Empty;
+
+        /// <summary>
         /// v1.3: time zone the channel dayparts and sign-off windows are read in, e.g. "America/New_York". Blank (default) = the Emby
         /// server's own time zone. Set this when the server (for example a Docker container) runs in UTC but you live elsewhere.
         /// </summary>

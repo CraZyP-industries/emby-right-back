@@ -1196,6 +1196,7 @@ define(['loading'], function (loading) {
         page.querySelector('#txtLiveTvDefaultBreakSeconds').value = config.LiveTvDefaultBreakSeconds;
         savedChannelsJson = config.LiveTvChannelsJson || '';
         page.querySelector('#txtLiveTvChannelsJson').value = savedChannelsJson;
+        page.querySelector('#txtCustomLogoDirectory').value = config.CustomLogoDirectory || '';
         page.querySelector('#txtLiveTvTimeZoneId').value = config.LiveTvTimeZoneId || '';
         page.querySelector('#selLiveTvHardwareAccelMode').value = config.LiveTvHardwareAccelMode || 'Auto';
         page.querySelector('#txtLiveTvVaapiDevicePath').value = config.LiveTvVaapiDevicePath || '/dev/dri/renderD128';
@@ -1448,6 +1449,7 @@ define(['loading'], function (loading) {
                 config.LiveTvDefaultBreakSeconds = Math.max(15, Math.min(300, Math.round(num(page, '#txtLiveTvDefaultBreakSeconds', config.LiveTvDefaultBreakSeconds))));
                 config.LiveTvChannelsJson = page.querySelector('#txtLiveTvChannelsJson').value;
                 channelsJsonToSave = config.LiveTvChannelsJson;
+                config.CustomLogoDirectory = (page.querySelector('#txtCustomLogoDirectory').value || '').trim();
                 config.LiveTvTimeZoneId = (page.querySelector('#txtLiveTvTimeZoneId').value || '').trim();
                 config.LiveTvHardwareAccelMode = page.querySelector('#selLiveTvHardwareAccelMode').value || 'Auto';
                 config.LiveTvVaapiDevicePath = (page.querySelector('#txtLiveTvVaapiDevicePath').value || '').trim() || '/dev/dri/renderD128';
