@@ -54,6 +54,16 @@ namespace RightBack.Core.Onboarding
 
         [DataMember(Name = "hasCompletedSetupWizard")]
         public bool HasCompletedSetupWizard { get; set; }
+
+        /// <summary>
+        /// Holiday channel ids to add. Null = the catalog <c>defaultSelected</c> ids.
+        /// An empty list adds none. Selection does not force-enable a channel that lacks media.
+        /// </summary>
+        [DataMember(Name = "selectedHolidayIds")]
+        public List<string> SelectedHolidayIds { get; set; }
+
+        /// <summary>Library items used to count holiday media. Hosts fill this; tests may pass a stub list.</summary>
+        public List<LiveTvContentItem> LibraryItems { get; set; }
     }
 
     /// <summary>Ready-to-apply plan produced by <see cref="SetupWizardPlanner"/>.</summary>
@@ -116,6 +126,15 @@ namespace RightBack.Core.Onboarding
 
         [DataMember(Name = "recommendedChannels")]
         public List<VirtualChannelDefinition> RecommendedChannels { get; set; } = new List<VirtualChannelDefinition>();
+
+        [DataMember(Name = "holidayChannels")]
+        public List<HolidayChannelStatus> HolidayChannels { get; set; } = new List<HolidayChannelStatus>();
+
+        [DataMember(Name = "selectedHolidayIds")]
+        public List<string> SelectedHolidayIds { get; set; } = new List<string>();
+
+        [DataMember(Name = "holidayChannelCount")]
+        public int HolidayChannelCount { get; set; }
 
         [DataMember(Name = "warnings")]
         public List<string> Warnings { get; set; } = new List<string>();
@@ -297,6 +316,25 @@ namespace RightBack.Core.Onboarding
                 }
             }
 
+            rec.HolidayChannels = HolidayChannelCatalog.Measure(input.LibraryItems);
+            var selectedHolidays = input.SelectedHolidayIds ?? HolidayChannelCatalog.DefaultSelectedIds();
+            rec.SelectedHolidayIds = new List<string>(selectedHolidays);
+            foreach (var ch in rec.RecommendedChannels)
+            {
+                if (ch == null)
+                {
+                    continue;
+                }
+                if (!string.IsNullOrWhiteSpace(ch.Id)) usedIds.Add(ch.Id);
+                if (!string.IsNullOrWhiteSpace(ch.Number)) usedNumbers.Add(ch.Number);
+            }
+            var holidayChannels = HolidayChannelCatalog.CreateSelectedChannels(selectedHolidays, rec.RecommendedChannels);
+            foreach (var holiday in holidayChannels)
+            {
+                rec.RecommendedChannels.Add(holiday);
+                rec.HolidayChannelCount++;
+            }
+
             rec.RecommendedChannelCount = rec.RecommendedChannels.Count;
 
             if (input.FillerClipCount <= 0)
@@ -310,7 +348,8 @@ namespace RightBack.Core.Onboarding
             }
 
             rec.SummarySteps.Add("Lineup: " + (string.IsNullOrEmpty(rec.MarketName) ? "No local market selected" : rec.MarketName + " (ZIP " + rec.ZipCode + ")")
-                + " -> " + rec.LocalStationCount + " local + " + rec.CableChannelCount + " classic cable channels.");
+                + " -> " + rec.LocalStationCount + " local + " + rec.CableChannelCount + " classic cable + " + rec.HolidayChannelCount + " holiday channels.");
+            rec.SummarySteps.Add("Holiday channels stay hidden until matching media reaches 8 items and 240 minutes. defaultSelected only sets the wizard checkbox.");
             rec.SummarySteps.Add("Display profile: " + rec.DisplayProfile
                 + " (recommended stream query: ?profile=" + rec.RecommendedStreamProfile + ", filler loudness normalization enabled).");
             rec.SummarySteps.Add("Overnight schedule: Break scanner at 3:00 AM, Filler converter at 4:00 AM.");

@@ -1729,6 +1729,79 @@ define(['loading'], function (loading) {
             return false;
         });
 
+        function holidayField(item, camel, pascal) {
+            if (!item) return undefined;
+            if (item[camel] !== undefined) return item[camel];
+            return item[pascal];
+        }
+
+        function renderHolidayChannels(pageEl, holidays) {
+            var host = pageEl.querySelector('#wizHolidayList');
+            if (!host) return;
+            host.innerHTML = '';
+            var list = holidays || [];
+            if (!list.length) {
+                host.textContent = 'No holiday channels are available.';
+                return;
+            }
+            var groups = [];
+            var byGroup = {};
+            list.forEach(function (h) {
+                var g = holidayField(h, 'groupLabel', 'GroupLabel') || holidayField(h, 'group', 'Group') || 'Other';
+                if (!byGroup[g]) {
+                    byGroup[g] = [];
+                    groups.push(g);
+                }
+                byGroup[g].push(h);
+            });
+            groups.forEach(function (g) {
+                var title = document.createElement('div');
+                title.style.margin = '8px 0 4px 0';
+                title.innerHTML = '<strong></strong>';
+                title.querySelector('strong').textContent = g;
+                host.appendChild(title);
+                byGroup[g].forEach(function (h) {
+                    var id = holidayField(h, 'id', 'Id') || '';
+                    var name = holidayField(h, 'name', 'Name') || id;
+                    var selected = !!holidayField(h, 'defaultSelected', 'DefaultSelected');
+                    var meets = holidayField(h, 'meetsMediaThreshold', 'MeetsMediaThreshold') !== false;
+                    var labelText = holidayField(h, 'statusLabel', 'StatusLabel') || '';
+                    var note = holidayField(h, 'note', 'Note');
+                    var count = holidayField(h, 'matchingItemCount', 'MatchingItemCount') || 0;
+                    var runtime = Math.floor(holidayField(h, 'matchingRuntimeMinutes', 'MatchingRuntimeMinutes') || 0);
+                    var minItems = holidayField(h, 'minimumItemCount', 'MinimumItemCount') || 8;
+                    var minMins = holidayField(h, 'minimumRuntimeMinutes', 'MinimumRuntimeMinutes') || 240;
+                    var row = document.createElement('label');
+                    row.style.display = 'block';
+                    row.style.margin = '2px 0';
+                    if (!meets) row.style.opacity = '0.55';
+                    var cb = document.createElement('input');
+                    cb.type = 'checkbox';
+                    cb.className = 'wizHolidayCheck';
+                    cb.setAttribute('data-holiday-id', id);
+                    cb.checked = selected;
+                    cb.disabled = !meets;
+                    row.appendChild(cb);
+                    var span = document.createElement('span');
+                    var extra = meets
+                        ? (' — ' + count + '/' + minItems + ' items, ' + runtime + '/' + minMins + ' min')
+                        : (' — ' + (labelText || ('Needs more media (' + count + '/' + minItems + ' items, ' + runtime + '/' + minMins + ' min)')));
+                    span.textContent = ' ' + name + extra + (note ? ' (' + note + ')' : '');
+                    row.appendChild(span);
+                    host.appendChild(row);
+                });
+            });
+        }
+
+        function collectSelectedHolidayIds(pageEl) {
+            var ids = [];
+            var boxes = pageEl.querySelectorAll('.wizHolidayCheck');
+            for (var i = 0; i < boxes.length; i++) {
+                if (boxes[i].checked) ids.push(boxes[i].getAttribute('data-holiday-id'));
+            }
+            return ids;
+        }
+
         function loadSetupWizardPreview(pageEl) {
             var zip = (pageEl.querySelector('#wizZipCode').value || '').trim();
             var prof = pageEl.querySelector('#wizDisplayProfile').value || 'modern-hd';
@@ -1740,6 +1813,7 @@ define(['loading'], function (loading) {
                 if (!data) return;
                 pageEl.querySelector('#wizHealthBadge').textContent = 'Detected libraries: ' + (data.VideoLibraryCount || 0) + ' · Filler clips: ' + (data.FillerClipCount || 0) + ' · Existing channels: ' + (data.ExistingChannelCount || 0);
                 var rec = data.Recommendation || {};
+                renderHolidayChannels(pageEl, data.HolidayChannels || data.holidayChannels || rec.holidayChannels || rec.HolidayChannels || []);
                 var lines = (rec.summarySteps || rec.SummarySteps || []).slice();
                 var warns = rec.warnings || rec.Warnings || [];
                 if (warns.length) {
@@ -1794,6 +1868,7 @@ define(['loading'], function (loading) {
                 EnableTvGuideChannel: view.querySelector('#wizEnableTvGuide').checked,
                 EnableLocalWeather: view.querySelector('#wizEnableLocalWeather').checked,
                 EnableWeatherChannel: view.querySelector('#wizEnableLocalWeather').checked,
+                SelectedHolidayIds: collectSelectedHolidayIds(view),
                 MarkCompleted: true
             };
             ApiClient.ajax({

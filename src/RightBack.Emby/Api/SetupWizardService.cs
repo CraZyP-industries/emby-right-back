@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Net;
+using MediaBrowser.Controller.Persistence;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.Services;
+using RightBack.Emby.LiveTv;
 using RightBack.Core.Lineup;
 using RightBack.Core.LiveTv;
 using RightBack.Core.Onboarding;
@@ -21,6 +23,7 @@ namespace RightBack.Emby.Api
         public string DisplayProfile { get; set; }
         public bool? IncludeLocalWeather { get; set; }
         public bool? IncludeTvGuideChannel { get; set; }
+        public string SelectedHolidayIds { get; set; }
     }
 
     [Route("/RightBack/SetupWizard/Apply", "POST", Summary = "Apply First-Run Setup Wizard selections and mark setup complete")]
@@ -43,6 +46,7 @@ namespace RightBack.Emby.Api
         public int? OvernightScanHour { get; set; }
         public bool? ReplaceExistingChannels { get; set; }
         public bool? MarkCompleted { get; set; }
+        public List<string> SelectedHolidayIds { get; set; }
     }
 
     public sealed class SetupWizardStatusDto
@@ -56,6 +60,7 @@ namespace RightBack.Emby.Api
         public int ExistingChannelCount { get; set; }
         public List<string> DetectedLibraries { get; set; } = new List<string>();
         public SetupWizardRecommendation Recommendation { get; set; }
+        public List<HolidayChannelStatus> HolidayChannels { get; set; } = new List<HolidayChannelStatus>();
     }
 
     public sealed class SetupWizardApplyResultDto
@@ -73,10 +78,12 @@ namespace RightBack.Emby.Api
     public class SetupWizardService : IService
     {
         private readonly ILibraryManager _libraryManager;
+        private readonly IItemRepository _itemRepository;
 
-        public SetupWizardService(ILibraryManager libraryManager)
+        public SetupWizardService(ILibraryManager libraryManager, IItemRepository itemRepository)
         {
             _libraryManager = libraryManager;
+            _itemRepository = itemRepository;
         }
 
         private static PluginConfiguration Config => Plugin.Instance?.Configuration ?? new PluginConfiguration();
@@ -101,6 +108,7 @@ namespace RightBack.Emby.Api
                 : config.SetupWizardDisplayProfile;
 
             var table = LoadZipTable(config);
+            var libraryItems = LoadHolidayLibrary(config);
             var rec = SetupWizardPlanner.BuildRecommendation(new SetupWizardInput
             {
                 ZipCode = zip,
@@ -114,7 +122,9 @@ namespace RightBack.Emby.Api
                 IncludeLocalStations = true,
                 IncludeLocalWeather = request.IncludeLocalWeather ?? config.EnableLocalWeather,
                 IncludeTvGuideChannel = request.IncludeTvGuideChannel ?? config.EnableTvGuideChannel,
-                HasCompletedSetupWizard = config.HasCompletedSetupWizard
+                HasCompletedSetupWizard = config.HasCompletedSetupWizard,
+                SelectedHolidayIds = ParseHolidayIds(request.SelectedHolidayIds),
+                LibraryItems = libraryItems
             }, table);
 
             return new SetupWizardStatusDto
@@ -127,7 +137,8 @@ namespace RightBack.Emby.Api
                 VideoLibraryCount = libs.Count,
                 ExistingChannelCount = existingChannels.Count,
                 DetectedLibraries = libs,
-                Recommendation = rec
+                Recommendation = rec,
+                HolidayChannels = rec.HolidayChannels
             };
         }
 
@@ -150,6 +161,7 @@ namespace RightBack.Emby.Api
             }
 
             var table = LoadZipTable(config);
+            var libraryItems = LoadHolidayLibrary(config);
             var rec = SetupWizardPlanner.BuildRecommendation(new SetupWizardInput
             {
                 ZipCode = zip,
@@ -163,7 +175,9 @@ namespace RightBack.Emby.Api
                 IncludeLocalStations = request.IncludeLocalStations ?? true,
                 IncludeLocalWeather = request.EnableLocalWeather ?? false,
                 IncludeTvGuideChannel = request.EnableTvGuideChannel ?? false,
-                HasCompletedSetupWizard = true
+                HasCompletedSetupWizard = true,
+                SelectedHolidayIds = request.SelectedHolidayIds,
+                LibraryItems = libraryItems
             }, table);
 
             if (!string.IsNullOrWhiteSpace(rec.ZipCode))
@@ -235,6 +249,32 @@ namespace RightBack.Emby.Api
                 SummarySteps = rec.SummarySteps,
                 Warnings = rec.Warnings
             };
+        }
+
+        private List<LiveTvContentItem> LoadHolidayLibrary(PluginConfiguration config)
+        {
+            try
+            {
+                return new LiveTvScheduleSource(_libraryManager, _itemRepository).LoadHolidayLibraryItems(config);
+            }
+            catch (Exception)
+            {
+                return new List<LiveTvContentItem>();
+            }
+        }
+
+        private static List<string> ParseHolidayIds(string raw)
+        {
+            if (raw == null)
+            {
+                return null;
+            }
+            var ids = new List<string>();
+            foreach (var part in raw.Split(new[] { ',', ';', ' ' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                ids.Add(part.Trim());
+            }
+            return ids;
         }
 
         private List<string> DetectLibraries()

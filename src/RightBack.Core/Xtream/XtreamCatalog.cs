@@ -57,7 +57,7 @@ namespace RightBack.Core.Xtream
             int highest = 0;
             foreach (var c in all)
             {
-                if (!c.Enabled) continue;
+                if (!ChannelMediaGate.IsLive(c)) continue;
                 int number;
                 if (!int.TryParse((c.Number ?? string.Empty).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out number) || number < 1 || number > 999999 || !usedNumbers.Add(number))
                 {

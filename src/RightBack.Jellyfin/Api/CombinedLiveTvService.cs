@@ -356,9 +356,10 @@ namespace RightBack.Jellyfin.Api
             var scheduler = scheduleSource.CreateScheduler();
             var now = DateTime.UtcNow;
 
-            foreach (var c in LiveTvScheduleSource.Channels(config))
+            var gatedChannels = scheduleSource.LiveChannelsWithSynthetic(config);
+            foreach (var c in gatedChannels)
             {
-                if (!c.Enabled) continue;
+                if (!ChannelMediaGate.IsLive(c) || LiveTvScheduleSource.IsSyntheticChannel(c.Id)) continue;
                 string tvgId = XmltvGuideOptions.CombinedTvgIdPrefix + c.Id;
                 string streamUrl = baseUrl + "/RightBack/LiveTv/stream/" + c.Id;
                 list.Add(new CombinedChannel
@@ -530,11 +531,11 @@ namespace RightBack.Jellyfin.Api
                 try
                 {
                     var scheduleSource = new LiveTvScheduleSource(_libraryManager, _itemRepository);
-                    var channels = LiveTvScheduleSource.Channels(config);
                     ClientCacheStatus cacheStatus;
                     var schedules = hours <= LiveTvScheduleSource.GuideHours
                         ? scheduleSource.GuideSchedules(out cacheStatus)
                         : scheduleSource.BuildSchedules(TimeSpan.FromHours(hours));
+                    var channels = schedules.Channels;
                     var now = hours <= LiveTvScheduleSource.GuideHours ? DateTime.UtcNow : schedules.FromUtc;
                     var map = schedules.Window(now, now.AddHours(hours));
                     // The combined M3U names these channels rightback.<id>. The wbrb.<id> copy stays for guides already mapped to it by hand.

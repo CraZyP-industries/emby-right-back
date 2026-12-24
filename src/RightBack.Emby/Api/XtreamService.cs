@@ -246,9 +246,9 @@ namespace RightBack.Emby.Api
             return access;
         }
 
-        private static XtreamCatalog Catalog(PluginConfiguration config) => new XtreamCatalog(LiveTvScheduleSource.ChannelsWithSynthetic(config));
+        private XtreamCatalog Catalog(PluginConfiguration config) => new XtreamCatalog(new LiveTvScheduleSource(_libraryManager, _itemRepository).LiveChannelsWithSynthetic(config));
 
-        private static XtreamChannel FindChannel(string name, out string format)
+        private XtreamChannel FindChannel(string name, out string format)
         {
             string id;
             return XtreamStreamName.TryParse(name, out id, out format) ? Catalog(Config).Find(id) : null;

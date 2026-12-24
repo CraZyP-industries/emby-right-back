@@ -27,7 +27,7 @@ namespace RightBack.Core.LiveTv
             foreach (var c in channels)
             {
                 List<BroadcastProgram> list;
-                if (c == null || !c.Enabled || !programs.TryGetValue(c.Id ?? string.Empty, out list))
+                if (c == null || !ChannelMediaGate.IsLive(c) || !programs.TryGetValue(c.Id ?? string.Empty, out list))
                 {
                     continue;
                 }

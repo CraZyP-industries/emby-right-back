@@ -37,7 +37,7 @@ namespace RightBack.Core.LiveTv
     {
         public static bool HasFilters(VirtualChannelDefinition channel)
         {
-            return channel != null && (HasValues(channel.IncludeGenres) || HasValues(channel.IncludeTags) || HasValues(channel.IncludeStudios) || HasSourceScope(channel) || HasDateRange(channel));
+            return channel != null && (HasValues(channel.IncludeGenres) || HasValues(channel.IncludeTags) || HasValues(channel.IncludeStudios) || HasValues(channel.IncludeKeywords) || HasSourceScope(channel) || HasDateRange(channel));
         }
 
         /// <summary>v1.6: true when the channel is pointed at Emby Collections or Playlists (by name or id).</summary>
@@ -135,7 +135,8 @@ namespace RightBack.Core.LiveTv
                 && MatchesDateRange(item, channel)
                 && PassesList(channel.IncludeGenres, item.Genres, item.SeriesGenres)
                 && PassesList(channel.IncludeTags, item.Tags, item.SeriesTags)
-                && PassesList(channel.IncludeStudios, item.Studios, item.SeriesStudios);
+                && PassesList(channel.IncludeStudios, item.Studios, item.SeriesStudios)
+                && MatchesKeywords(item, channel);
         }
 
         public static ChannelContentFilterResult Apply(IEnumerable<LiveTvContentItem> items, VirtualChannelDefinition channel)
@@ -183,7 +184,7 @@ namespace RightBack.Core.LiveTv
             {
                 return string.Empty;
             }
-            return "g=" + Join(channel.IncludeGenres) + ";t=" + Join(channel.IncludeTags) + ";s=" + Join(channel.IncludeStudios) + ";f=" + (channel.FallbackToAllWhenEmpty ? "1" : "0")
+            return "g=" + Join(channel.IncludeGenres) + ";t=" + Join(channel.IncludeTags) + ";s=" + Join(channel.IncludeStudios) + ";k=" + Join(channel.IncludeKeywords) + ";f=" + (channel.FallbackToAllWhenEmpty ? "1" : "0")
                 + (HasSourceScope(channel) ? ";c=" + Join(channel.CollectionNames) + ";p=" + Join(channel.PlaylistNames) + ";i=" + Join(channel.SourceCollectionIds) : string.Empty)
                 + (HasDateRange(channel) ? ";y=" + (channel.MinYear.HasValue ? channel.MinYear.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "") + "-" + (channel.MaxYear.HasValue ? channel.MaxYear.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "") : string.Empty);
         }
@@ -215,6 +216,35 @@ namespace RightBack.Core.LiveTv
             foreach (var s in list)
             {
                 if (!string.IsNullOrWhiteSpace(s))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static bool MatchesKeywords(LiveTvContentItem item, VirtualChannelDefinition channel)
+        {
+            if (!HasValues(channel.IncludeKeywords))
+            {
+                return true;
+            }
+            return HolidayChannelCatalog.ContainsKeyword(channel.IncludeKeywords, item.Title, item.SeriesName, item.EpisodeTitle)
+                || ContainsKeywordInList(channel.IncludeKeywords, item.Tags)
+                || ContainsKeywordInList(channel.IncludeKeywords, item.SeriesTags)
+                || ContainsKeywordInList(channel.IncludeKeywords, item.Genres)
+                || ContainsKeywordInList(channel.IncludeKeywords, item.SeriesGenres);
+        }
+
+        private static bool ContainsKeywordInList(List<string> keywords, List<string> values)
+        {
+            if (values == null)
+            {
+                return false;
+            }
+            foreach (var v in values)
+            {
+                if (HolidayChannelCatalog.ContainsKeyword(keywords, v))
                 {
                     return true;
                 }

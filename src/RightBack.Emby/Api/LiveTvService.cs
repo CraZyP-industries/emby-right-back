@@ -167,6 +167,20 @@ namespace RightBack.Emby.Api
         public int? MaxYear { get; set; }
         public bool IsSynthetic { get; set; }
 
+        /// <summary>Manual enabled flag from channel JSON.</summary>
+        public bool Enabled { get; set; } = true;
+
+        /// <summary>False when the channel is manually disabled or a media threshold is not met.</summary>
+        public bool EffectivelyEnabled { get; set; } = true;
+
+        /// <summary>"needs more media", "manually disabled", or null when the channel is live.</summary>
+        public string AvailabilityReason { get; set; }
+
+        public int? MinimumItemCount { get; set; }
+        public int? MinimumRuntimeMinutes { get; set; }
+        public int MatchingItemCount { get; set; }
+        public double MatchingRuntimeMinutes { get; set; }
+
         /// <summary>Absolute channel logo URL (custom logoUrl, or the plugin's built-in PNG).</summary>
         public string LogoUrl { get; set; }
 
@@ -279,7 +293,7 @@ namespace RightBack.Emby.Api
             var now = DateTime.UtcNow;
             var baseUrl = BaseUrl();
             var guideOptions = new XmltvGuideOptions { BaseUrl = baseUrl };
-            foreach (var c in LiveTvScheduleSource.ChannelsWithSynthetic(config))
+            foreach (var c in source.LiveChannelsWithSynthetic(config))
             {
                 if (!c.Enabled) continue;
                 var logoUrl = guideOptions.ResolveUrl(ChannelLogoResolver.EffectiveLogoUrl(c));
@@ -320,7 +334,14 @@ namespace RightBack.Emby.Api
                     IsSynthetic = LiveTvScheduleSource.IsSyntheticChannel(c.Id),
                     LogoUrl = logoUrl,
                     ImageUrl = logoUrl,
-                    HasImage = !string.IsNullOrWhiteSpace(logoUrl)
+                    HasImage = !string.IsNullOrWhiteSpace(logoUrl),
+                    Enabled = c.Enabled,
+                    EffectivelyEnabled = ChannelMediaGate.IsLive(c),
+                    AvailabilityReason = ChannelMediaGate.IsLive(c) ? null : (c.AvailabilityReason ?? ChannelMediaGate.ReasonNeedsMoreMedia),
+                    MinimumItemCount = c.MinimumItemCount,
+                    MinimumRuntimeMinutes = c.MinimumRuntimeMinutes,
+                    MatchingItemCount = c.ObservedItemCount,
+                    MatchingRuntimeMinutes = c.ObservedRuntimeMinutes
                 };
                 try
                 {
@@ -393,7 +414,7 @@ namespace RightBack.Emby.Api
             try
             {
                 var format = M3uStreamFormats.Resolve(request.Format, config.LiveTvM3uStreamFormat);
-                var m3u = M3uPlaylistBuilder.Build(LiveTvScheduleSource.ChannelsWithSynthetic(config), BaseUrl(), token, request.IncludeToken == true, format, request.Profile);
+                var m3u = M3uPlaylistBuilder.Build(new LiveTvScheduleSource(_libraryManager, _itemRepository).LiveChannelsWithSynthetic(config), BaseUrl(), token, request.IncludeToken == true, format, request.Profile);
                 m3u = ChannelLogoUrlAuth.AppendApiKeyToPluginLogoUrls(m3u, IncomingApiKey(), BaseUrl());
                 return new StreamingHttpResult(m3u, "audio/x-mpegurl");
             }
@@ -468,9 +489,9 @@ namespace RightBack.Emby.Api
                 return Disabled();
             }
             VirtualChannelDefinition channel = null;
-            foreach (var c in LiveTvScheduleSource.ChannelsWithSynthetic(config))
+            foreach (var c in new LiveTvScheduleSource(_libraryManager, _itemRepository).LiveChannelsWithSynthetic(config))
             {
-                if (c.Enabled && string.Equals(c.Id, request.ChannelId?.Trim(), StringComparison.OrdinalIgnoreCase))
+                if (ChannelMediaGate.IsLive(c) && string.Equals(c.Id, request.ChannelId?.Trim(), StringComparison.OrdinalIgnoreCase))
                 {
                     channel = c;
                     break;

@@ -8,7 +8,7 @@
                     <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;">
                         <div>
                             <strong>First-Run Setup Wizard (v1.9.0)</strong>
-                            <div id="setupWizardBannerText" class="fieldDescription" style="margin: 4px 0 0 0;">Configure your ZIP/market lineup, Filler library check, CRT/HD CRT profile, Local Weather, and TV Guide channel in 4 quick steps.</div>
+                            <div id="setupWizardBannerText" class="fieldDescription" style="margin: 4px 0 0 0;">Configure your ZIP/market lineup, Filler library check, CRT/HD CRT profile, holiday channels, Local Weather, and TV Guide channel in 5 quick steps.</div>
                         </div>
                         <div style="display: flex; gap: 8px;">
                             <button is="emby-button" type="button" class="raised" id="btnOpenSetupWizard"><span>Launch Setup Wizard</span></button>
@@ -18,7 +18,7 @@
 
                     <div id="setupWizardPanel" style="display: none; margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(128,128,128,0.25);">
                         <div style="margin-bottom: 10px;">
-                            <strong>Step 1 of 4: ZIP Code &amp; Market Lineup</strong>
+                            <strong>Step 1 of 5: ZIP Code &amp; Market Lineup</strong>
                             <div style="display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px;">
                                 <div class="inputContainer" style="flex: 1 1 180px;">
                                     <input is="emby-input" type="text" id="wizZipCode" label="5-digit US ZIP code" />
@@ -33,7 +33,7 @@
                         </div>
 
                         <div style="margin-bottom: 10px;">
-                            <strong>Step 2 of 4: Filler Library &amp; Overnight Defaults</strong>
+                            <strong>Step 2 of 5: Filler Library &amp; Overnight Defaults</strong>
                             <div id="wizHealthBadge" class="fieldDescription" style="margin: 4px 0;">Checking libraries and Filler pool...</div>
                             <div style="display: flex; flex-wrap: wrap; gap: 12px;">
                                 <div class="inputContainer" style="flex: 1 1 220px;">
@@ -46,7 +46,7 @@
                         </div>
 
                         <div style="margin-bottom: 10px;">
-                            <strong>Step 3 of 4: Display Profile &amp; Synthetic Channels</strong>
+                            <strong>Step 3 of 5: Display Profile &amp; Synthetic Channels</strong>
                             <div style="display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px;">
                                 <div class="selectContainer" style="flex: 1 1 220px;">
                                     <select is="emby-select" id="wizDisplayProfile" label="Target display setup">
@@ -65,8 +65,14 @@
                             </div>
                         </div>
 
+                        <div style="margin-bottom: 10px;">
+                            <strong>Step 4 of 5: Holiday Channels</strong>
+                            <div class="fieldDescription" style="margin: 4px 0;">Christian and American holidays start checked. Other traditions stay unchecked. A holiday below 8 matching items or 240 minutes is greyed out and stays hidden until the library has enough media. Checking a box does not force a thin channel on the air.</div>
+                            <div id="wizHolidayList" style="margin-top: 8px;"></div>
+                        </div>
+
                         <div>
-                            <strong>Step 4 of 4: Review &amp; Apply</strong>
+                            <strong>Step 5 of 5: Review &amp; Apply</strong>
                             <div id="wizPreviewText" class="fieldDescription" style="margin: 6px 0; white-space: pre-wrap;"></div>
                             <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px;">
                                 <button is="emby-button" type="button" class="raised" id="btnPreviewSetupWizard"><span>Preview Plan</span></button>
@@ -530,6 +536,7 @@
 
                 <div class="inputContainer">
                     <textarea is="emby-textarea" id="txtLiveTvChannelsJson" label="Channels JSON (blank = defaults: 101 WBRB Classic TV, 102 WBRB Movie Night)" rows="4"></textarea>
+                    <div class="fieldDescription">Optional per channel: <code>minimumItemCount</code> and <code>minimumRuntimeMinutes</code>. When either is set above 0, the channel stays hidden from the M3U, guide, Client/Lineup, and streams until matching media meets both set thresholds. Null or 0 keeps the previous enabled behavior. Manual <code>enabled: false</code> always wins. Wizard-created holiday channels use 8 items and 240 minutes.</div>
                 </div>
 
                 <div class="inputContainer">

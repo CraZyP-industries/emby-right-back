@@ -55,7 +55,7 @@ namespace RightBack.Core.LiveTv
             {
                 foreach (var c in existingChannels)
                 {
-                    if (c != null && c.Enabled && !string.IsNullOrWhiteSpace(c.Number))
+                    if (c != null && ChannelMediaGate.IsLive(c) && !string.IsNullOrWhiteSpace(c.Number))
                     {
                         used.Add(c.Number.Trim());
                     }
