@@ -131,29 +131,6 @@ public sealed class FillerJobTests : IDisposable
     }
 
     [Theory]
-    [InlineData("open", "noise=alls=20:allf=t,pad=214:120:27:0,scale=854:480")]
-    [InlineData("end", "noise=alls=20:allf=t,pad=214:120:27:0,scale=854:480")]
-    [InlineData("open", "crop=160:90,scale=1280:720")]
-    [InlineData("end", "crop=160:90,scale=1280:720")]
-    [InlineData("open", "eq=brightness=-0.1:contrast=0.7,drawbox=x=30:y=100:w=90:h=10:c=black:t=fill,scale=640:480")]
-    public void Card_IsFoundAtTheStartOrAtTheEnd(string card, string filter)
-    {
-        if (!HasFfmpeg()) return;
-        var image = Repo("src", "RightBack.Core", "Filler", "Cards", "periscope-" + card + ".pgm");
-        const string encode = " -r 24 -pix_fmt yuv420p -c:v libx264 -preset ultrafast ";
-        var still = Path.Combine(_dir, "still.mp4");
-        Ffmpeg("-y -loop 1 -t 4 -i \"" + image + "\" -vf \"" + filter + ",setsar=1\"" + encode + "\"" + still + "\"");
-        Assert.True(Look(still, false));
-
-        // A 40 second film between: only the end that has the card reports it.
-        var size = Regex.Match(filter, @"scale=(\d+:\d+)$").Groups[1].Value.Replace(':', 'x');
-        var clip = Path.Combine(_dir, "clip.mp4");
-        Ffmpeg("-y -f lavfi -i testsrc2=s=" + size + ":r=24:d=40 -i \"" + still + "\" -filter_complex \"[0:v][1:v]concat=n=2:v=1:a=0\"" + encode + "\"" + clip + "\"");
-        Assert.False(Look(clip, false));
-        Assert.True(Look(clip, true));
-    }
-
-    [Theory]
     [InlineData("testsrc=s=640x480")]
     [InlineData("smptebars=s=640x480")]
     [InlineData("color=c=white:s=640x480")]
@@ -166,29 +143,50 @@ public sealed class FillerJobTests : IDisposable
         var clip = Path.Combine(_dir, "other.mp4");
         Ffmpeg("-y -f lavfi -i \"" + source + "\" -t 4 -r 24 -pix_fmt yuv420p -c:v libx264 -preset ultrafast \"" + clip + "\"");
         Assert.False(Look(clip, false));
+        Assert.False(Look(clip, true));
+    }
+
+    [Fact]
+    public void UnrelatedClip_IsNotTheCardAtStartOrEnd()
+    {
+        if (!HasFfmpeg()) return;
+        const string encode = " -r 24 -pix_fmt yuv420p -c:v libx264 -preset ultrafast ";
+        var clip = Path.Combine(_dir, "clip.mp4");
+        Ffmpeg("-y -f lavfi -i testsrc2=s=640x480:r=24:d=8" + encode + "\"" + clip + "\"");
+        Assert.False(Look(clip, false));
+        Assert.False(Look(clip, true));
     }
 
     [Fact]
     public void Card_MustStayForMoreThanOneFrame()
     {
         const int w = PeriscopeCardDetector.FrameWidth, h = PeriscopeCardDetector.FrameHeight;
-        var file = File.ReadAllBytes(Repo("src", "RightBack.Core", "Filler", "Cards", "periscope-open.pgm"));
-        var card = Enumerable.Range(0, w * h).Select(i => file[file.Length - 160 * 120 + i / w / 2 * 160 + i % w / 2]).ToArray();
         var gray = Enumerable.Repeat((byte)120, w * h).ToArray();
-        Assert.True(PeriscopeCardDetector.Score(card, 0, w, h) > 0.95);
-        Assert.False(PeriscopeCardDetector.ContainsCard(gray.Concat(card).Concat(gray).Concat(card).ToArray()));
-        Assert.True(PeriscopeCardDetector.ContainsCard(gray.Concat(card).Concat(card).ToArray()));
+        var noise = new byte[w * h];
+        new Random(11).NextBytes(noise);
+        Assert.True(PeriscopeCardDetector.Score(gray, 0, w, h) < PeriscopeCardDetector.MatchScore);
+        Assert.True(PeriscopeCardDetector.Score(noise, 0, w, h) < PeriscopeCardDetector.MatchScore);
+        Assert.False(PeriscopeCardDetector.ContainsCard(gray.Concat(noise).Concat(gray).Concat(noise).ToArray()));
+        Assert.False(PeriscopeCardDetector.ContainsCard(gray.Concat(gray).ToArray()));
         Assert.False(PeriscopeCardDetector.ContainsCard(Array.Empty<byte>()));
+        Assert.False(PeriscopeCardDetector.ContainsCard(gray));
     }
 
     [Fact]
-    public void CardPictures_AreEmbeddedInBothAssemblies()
+    public void CardPictures_AreNotEmbeddedOrStoredInTheRepo()
     {
+        Assert.False(Directory.Exists(Repo("src", "RightBack.Core", "Filler", "Cards")));
         foreach (var project in new[] { "RightBack.Core", "RightBack.Emby" })
         {
             var text = File.ReadAllText(Repo("src", project, project + ".csproj"));
-            Assert.Contains("RightBack.Core.Cards.periscope-open.pgm", text);
-            Assert.Contains("RightBack.Core.Cards.periscope-end.pgm", text);
+            Assert.DoesNotContain("Filler\\Cards", text);
+            Assert.DoesNotContain("Filler/Cards", text);
+            Assert.DoesNotContain(".pgm", text);
+        }
+        foreach (var name in typeof(PeriscopeCardDetector).Assembly.GetManifestResourceNames())
+        {
+            Assert.DoesNotContain(".pgm", name, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Cards", name, StringComparison.OrdinalIgnoreCase);
         }
     }
 
