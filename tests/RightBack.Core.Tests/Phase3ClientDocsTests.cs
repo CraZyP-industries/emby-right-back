@@ -62,8 +62,10 @@ public class Phase3ClientDocsTests
         }
 
         var jellyfin = Read("docs", "JELLYFIN-V2.md");
-        Assert.Contains("180 s", jellyfin);
+        Assert.Contains("1 ms", jellyfin);
+        Assert.Contains("Commercial skip = None", jellyfin);
         Assert.Contains("show footage", jellyfin);
+        Assert.DoesNotContain("180 s", jellyfin);
         var gettingStarted = Read("docs", "GETTING-STARTED.md");
         Assert.Contains("Commercial skip = None", gettingStarted);
         var liveTv = Read("docs", "LIVE-TV-AND-CHANNELS.md");

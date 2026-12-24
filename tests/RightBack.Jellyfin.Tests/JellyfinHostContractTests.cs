@@ -44,7 +44,9 @@ public class JellyfinHostContractTests
         Assert.Contains("RightBack.Core.csproj", csproj);
         Assert.Contains("Jellyfin.Controller", csproj);
         Assert.Contains("12.0.0", csproj);
-        Assert.Contains("<Version>2.0.0</Version>", csproj);
+        Assert.Contains("<Version>2.0.1</Version>", csproj);
+        Assert.Contains("<AssemblyVersion>2.0.1.0</AssemblyVersion>", csproj);
+        Assert.Contains("<FileVersion>2.0.1.0</FileVersion>", csproj);
     }
 
     [Fact]
@@ -110,12 +112,24 @@ public class JellyfinHostContractTests
         var plugin = doc.RootElement[0];
         Assert.Equal(Plugin.PluginId, plugin.GetProperty("guid").GetString());
         Assert.Equal("We'll Be Right Back", plugin.GetProperty("name").GetString());
-        var version = plugin.GetProperty("versions")[0];
+        var versions = plugin.GetProperty("versions");
+        Assert.True(versions.GetArrayLength() >= 2);
+        var version = versions[0];
+        Assert.Equal("2.0.1.0", version.GetProperty("version").GetString());
         Assert.Equal("12.0.0.0", version.GetProperty("targetAbi").GetString());
-        Assert.False(string.IsNullOrWhiteSpace(version.GetProperty("version").GetString()));
-        Assert.True(version.TryGetProperty("checksum", out _));
-        Assert.True(version.TryGetProperty("sourceUrl", out _));
-        Assert.True(version.TryGetProperty("timestamp", out _));
+        Assert.False(string.IsNullOrWhiteSpace(version.GetProperty("checksum").GetString()));
+        Assert.Equal(
+            "https://github.com/CraZyP-industries/emby-right-back/releases/download/jellyfin-v2.0.1/rightback-jellyfin_2.0.1.zip",
+            version.GetProperty("sourceUrl").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(version.GetProperty("timestamp").GetString()));
+        var previous = versions[1];
+        Assert.Equal("2.0.0.0", previous.GetProperty("version").GetString());
+        Assert.Equal("12.0.0.0", previous.GetProperty("targetAbi").GetString());
+        Assert.Equal("8fd51b4a28e83693ca0fd13963413866", previous.GetProperty("checksum").GetString());
+        Assert.Equal(
+            "https://github.com/CraZyP-industries/emby-right-back/releases/download/jellyfin-v2.0.0/rightback-jellyfin_2.0.0.zip",
+            previous.GetProperty("sourceUrl").GetString());
+        Assert.Equal("2026-12-24T16:16:00Z", previous.GetProperty("timestamp").GetString());
     }
 
     [Fact]
@@ -127,6 +141,7 @@ public class JellyfinHostContractTests
         Assert.Contains("RightBack.Jellyfin.dll", yaml);
         Assert.Contains("RightBack.Core.dll", yaml);
         Assert.Contains("net10.0", yaml);
+        Assert.Contains("version: \"2.0.1\"", yaml);
     }
 
     [Fact]
@@ -139,7 +154,7 @@ public class JellyfinHostContractTests
     }
 
     [Fact]
-    public void BreakSegments_SpanTheConfiguredLength_AndStopAtTheNextBreak()
+    public void BreakSegments_AreNearZeroLengthMarkers_AndStayPositive()
     {
         var chapters = new[]
         {
@@ -147,12 +162,39 @@ public class JellyfinHostContractTests
             new ChapterEntry(10 * ChapterEntry.TicksPerSecond, "WBRB Break"),
             new ChapterEntry(40 * ChapterEntry.TicksPerSecond, "WBRB Break 2")
         };
-        var segments = BreakSegmentPlanner.Plan(chapters, "WBRB Break", 180, 600);
+        var segments = BreakSegmentPlanner.Plan(chapters, "WBRB Break", 600);
+        Assert.Equal(BreakSegmentPlanner.MarkerDurationTicks, TimeSpan.FromMilliseconds(1).Ticks);
         Assert.Equal(2, segments.Count);
         Assert.Equal(10 * ChapterEntry.TicksPerSecond, segments[0].StartTicks);
-        Assert.Equal(40 * ChapterEntry.TicksPerSecond, segments[0].EndTicks);
+        Assert.Equal(segments[0].StartTicks + BreakSegmentPlanner.MarkerDurationTicks, segments[0].EndTicks);
         Assert.Equal(40 * ChapterEntry.TicksPerSecond, segments[1].StartTicks);
-        Assert.Equal(220 * ChapterEntry.TicksPerSecond, segments[1].EndTicks);
+        Assert.Equal(segments[1].StartTicks + BreakSegmentPlanner.MarkerDurationTicks, segments[1].EndTicks);
+        Assert.All(segments, segment =>
+        {
+            Assert.True(segment.EndTicks > segment.StartTicks);
+            Assert.Equal(BreakSegmentPlanner.MarkerDurationTicks, segment.EndTicks - segment.StartTicks);
+            Assert.True(segment.EndTicks - segment.StartTicks < ChapterEntry.TicksPerSecond);
+        });
+    }
+
+    [Fact]
+    public void BreakSegments_ClampToRuntime_AndDropAMarkerThatCannotStayPositive()
+    {
+        var nearEnd = new[]
+        {
+            new ChapterEntry(599 * ChapterEntry.TicksPerSecond + (ChapterEntry.TicksPerSecond - BreakSegmentPlanner.MarkerDurationTicks / 2), "WBRB Break")
+        };
+        var clamped = BreakSegmentPlanner.Plan(nearEnd, "WBRB Break", 600);
+        Assert.Single(clamped);
+        Assert.True(clamped[0].EndTicks > clamped[0].StartTicks);
+        Assert.Equal(600 * ChapterEntry.TicksPerSecond, clamped[0].EndTicks);
+        Assert.True(clamped[0].EndTicks - clamped[0].StartTicks < BreakSegmentPlanner.MarkerDurationTicks);
+
+        var atRuntime = new[]
+        {
+            new ChapterEntry(600 * ChapterEntry.TicksPerSecond, "WBRB Break")
+        };
+        Assert.Empty(BreakSegmentPlanner.Plan(atRuntime, "WBRB Break", 600));
     }
 
     [Fact]
@@ -164,6 +206,8 @@ public class JellyfinHostContractTests
         Assert.Contains("Repositories", doc);
         Assert.Contains("ApiKey", doc);
         Assert.Contains("Media Segments", doc);
+        Assert.Contains("1 ms", doc);
+        Assert.Contains("Commercial skip = None", doc);
         Assert.Contains("7c2e9b14-6a58-4d3f-9e71-2b8c0f4a6d15", doc);
         Assert.Contains("/emby", doc);
         Assert.Matches(new Regex("Jellyfin 12"), doc);

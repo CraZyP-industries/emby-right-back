@@ -15,7 +15,9 @@ namespace RightBack.Jellyfin.MediaSegments
 {
     /// <summary>
     /// Publishes saved WBRB break marks as Jellyfin Commercial Media Segments.
+    /// Each mark becomes a near-zero-length 1 ms Commercial marker.
     /// Reads chapters already stored by the break scanner. Does not run ffmpeg during a library scan.
+    /// Commercial skip = None: commercial breaks are never skippable.
     /// </summary>
     public sealed class RightBackMediaSegmentProvider : IMediaSegmentProvider
     {
@@ -56,7 +58,7 @@ namespace RightBack.Jellyfin.MediaSegments
             }
 
             double? runtime = item.RunTimeTicks.HasValue ? item.RunTimeTicks.Value / (double)ChapterEntry.TicksPerSecond : (double?)null;
-            var planned = BreakSegmentPlanner.Plan(chapters, prefix, config.DefaultBreakSeconds, runtime);
+            var planned = BreakSegmentPlanner.Plan(chapters, prefix, runtime);
             var segments = new List<MediaSegmentDto>(planned.Count);
             foreach (var segment in planned)
             {

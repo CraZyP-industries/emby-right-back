@@ -6,8 +6,22 @@
 - **MIT-clean historical call-sign station DB.** `RightBack.Core` loads an embedded public-record catalog for the 12 built-in markets, including authored New York history (WABD → WNEW-TV → WNYW, WOR-TV → WWOR, WPIX affiliation spans). `GET /RightBack/Lineup` accepts optional `Year`. Omitting `Year` keeps present-day call signs. `POST /RightBack/Lineup/ApplyYear` (admin, dry run by default) renames decade or era local channels only when an admin applies a year.
 - **Bundled public-domain ZIP-to-market map.** Generated from the US Census 2020 ZCTA-to-county file and a project-authored county map. `ZipDmaTablePath` remains an admin override. Sources, the generator (`tools/generate-zip-market-map.py`), and licensing are in `docs/DATA-LICENSE.md`.
 - Client policy docs for Argosy / AYN Thor Max and Nostalgex: [docs/ARGOSY-AND-NOSTALGEX.md](docs/ARGOSY-AND-NOSTALGEX.md). Argosy on Thor Max is a best-effort handheld path behind Jellyfin Android TV and the stock Jellyfin app. Handheld Live TV starts with default HLS; `?profile=low-power` is documented when the default stream is too heavy. Nostalgex integration stays API-based in this repository, with stable JSON examples under `docs/examples/`.
-- Locked **no commercial skip** rule in the user-facing docs: keep Jellyfin **Commercial skip = None** so 180 s Commercial Media Segment spans never skip show footage.
+- Locked **no commercial skip** rule in the user-facing docs: keep Jellyfin **Commercial skip = None**. Commercial breaks are never skippable.
 - **Opt-in on-demand live-style broadcast playback.** `EnableOnDemandBroadcast` (default `false`) plays one movie or episode as a finite live stream with era-matched filler at `WBRB Break` marks. Unscanned episodes get mid-roll fallback. Closing bumper is off by default. MPEG-TS, native HLS, and a one-item M3U are available to any logged-in user or API key. Sessions count toward `LiveTvMaxConcurrentStreams`. Pause is allowed. Commercial skip stays None.
+
+## 1.13.1
+
+### Added
+- **Public-record historical call signs for the remaining 11 built-in markets** ([PR #60](https://github.com/CraZyP-industries/emby-right-back/pull/60)). `RightBack.Core` now carries FCC public-record call-sign and affiliation spans for every built-in market, not only New York. Present-day `GET /RightBack/Lineup` lookups without `Year` stay unchanged.
+
+## Jellyfin host 2.0.1
+
+### Added
+- **Opt-in Jellyfin HLS timeshift / live rewind** ([PR #59](https://github.com/CraZyP-industries/emby-right-back/pull/59)). `EnableLiveTvTimeshift` defaults to **false**. Window and disk-cap settings match Emby. On-demand sessions still ignore timeshift.
+- **Public-record historical call signs for the remaining 11 built-in markets** ([PR #60](https://github.com/CraZyP-industries/emby-right-back/pull/60)). Same Core catalog as Emby 1.13.1.
+
+### Changed
+- **Near-zero-length Commercial Media Segment markers.** `BreakSegmentPlanner` now emits a 1 ms (`EndTicks = StartTicks + 10,000`) `Commercial` marker at each `WBRB Break` point. A client that ignores skip guidance cannot skip show footage. Keep Jellyfin **Commercial skip = None**. Commercial breaks are never skippable.
 
 ## 1.13.0
 

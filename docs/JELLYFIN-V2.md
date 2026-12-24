@@ -9,7 +9,7 @@ The Emby plugin is unchanged. Emby keeps plugin id `b7d484d4-4e2a-45b2-af81-be83
 ## What this host includes
 
 - Overnight break scanner and chapter marks stored in Jellyfin's database. Media files are not modified.
-- **Media Segments.** Saved `WBRB Break` chapters are published as `Commercial` segments. A break mark is a point in the file. The segment runs for the configured break length, and stops at the next break or the end of the item. The source file still holds show footage for that span; the segment marks where Live TV inserts filler. The provider reads chapters that are already saved. It does not run ffmpeg during a library scan. Keep Jellyfin **Commercial skip = None** so a 180 s span never skips program content. Treat the chapters as bookmarks during library play. Client notes: [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md).
+- **Media Segments.** Saved `WBRB Break` chapters are published as `Commercial` segments. A break mark is a point in the file. The provider emits a near-zero-length 1 ms marker (`EndTicks = StartTicks + 10,000`), clamped to the item runtime. Jellyfin 12 stores a segment when `EndTicks` is greater than or equal to `StartTicks`; the marker stays strictly positive. The source file still holds show footage around that point; the segment marks where Live TV inserts filler. The provider reads chapters that are already saved. It does not run ffmpeg during a library scan. Keep Jellyfin **Commercial skip = None**. Commercial breaks are never skippable. Treat the chapters as bookmarks during library play. Client notes: [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md).
 - Virtual Live TV: M3U playlist, XMLTV guide, MPEG-TS stream, and HLS.
 - Opt-in Live TV HLS timeshift / live rewind (`EnableLiveTvTimeshift`, default **false**). `LiveTvTimeshiftWindowMinutes` defaults to 30 (clamped 5–120). `LiveTvTimeshiftMaxDiskMb` defaults to 512 (clamped 32–4096 per HLS session). When off, native HLS keeps the short live playlist. When on, older `.ts` segments stay so a viewer can pause and rewind; the playlist stays live and omits `#EXT-X-ENDLIST`. `GET /RightBack/Capabilities` reports `Features.LiveTvTimeshift` and `Features.LiveTvTimeshiftWindowMinutes` (0 when off).
 - Opt-in on-demand live-style broadcast playback (`EnableOnDemandBroadcast`, default false): `/RightBack/OnDemand/*`. On-demand sessions ignore timeshift, keep a short live window while the queue is running, and write `#EXT-X-ENDLIST` when the item ends.
@@ -29,7 +29,7 @@ Jellyfin 12.0 through 12.4 packages target `net10.0`. This plugin compiles again
 
 ## Install from a plugin repository
 
-1. Build or download `rightback-jellyfin_2.0.0.zip`. The zip contains `RightBack.Jellyfin.dll` and `RightBack.Core.dll`. Both files must stay in the plugin folder. Jellyfin loads `RightBack.Core.dll` from that folder.
+1. Build or download `rightback-jellyfin_2.0.1.zip`. The zip contains `RightBack.Jellyfin.dll` and `RightBack.Core.dll`. Both files must stay in the plugin folder. Jellyfin loads `RightBack.Core.dll` from that folder.
 2. Host a Jellyfin repository manifest. Start from [`meta/jellyfin-manifest.json`](../meta/jellyfin-manifest.json). Replace `checksum` with the MD5 of the zip and set `sourceUrl` to the zip download URL.
 3. In Jellyfin, open **Dashboard → Plugins → Repositories**.
 4. Add the repository name and the manifest URL, then save.
@@ -40,7 +40,7 @@ JPRM can build the zip from [`build.yaml`](../build.yaml).
 
 ### Manual install
 
-Copy `RightBack.Jellyfin.dll` and `RightBack.Core.dll` into a folder under the Jellyfin plugins directory, for example `plugins/We'll Be Right Back_2.0.0.0/`, then restart Jellyfin.
+Copy `RightBack.Jellyfin.dll` and `RightBack.Core.dll` into a folder under the Jellyfin plugins directory, for example `plugins/We'll Be Right Back_2.0.1.0/`, then restart Jellyfin.
 
 ## Jellyfin 12 upgrade notes
 
@@ -57,7 +57,7 @@ Copy `RightBack.Jellyfin.dll` and `RightBack.Core.dll` into a folder under the J
 2. In **Dashboard → Live TV**, add an M3U tuner with the playlist URL `/RightBack/LiveTv/channels.m3u`. Add `?ApiKey=` plus an API key if the tuner cannot send an authorization header.
 3. Add an XMLTV guide provider with `/RightBack/LiveTv/guide.xmltv`.
 4. Enable the **We'll Be Right Back** Media Segment provider for the libraries you scan, under the library's segment provider settings, if Jellyfin does not enable new providers automatically.
-5. Keep Commercial skip = **None** for those libraries. The Commercial spans mark Live TV break points. They still contain the show.
+5. Keep Commercial skip = **None** for those libraries. The 1 ms Commercial markers show Live TV break points. Commercial breaks are never skippable.
 6. Leave **Enable Live TV timeshift / live rewind** off unless viewers need pause and rewind on a virtual channel. On-demand broadcast playback never uses that rewind window.
 
 ## Building and testing

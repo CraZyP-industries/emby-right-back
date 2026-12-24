@@ -1,8 +1,8 @@
 # We'll Be Right Back
 
-**We'll Be Right Back** is a pure managed C# plugin for Emby and Jellyfin (MIT license). It finds natural commercial-break points in classic TV episodes and movies and saves them as chapter marks in the server database. It never writes into media files during a break scan. It also serves channel- and decade-aware filler breaks, and connects the library with [FieldStation42](https://github.com/shane-mason/FieldStation42) (CRT / analog broadcast), Nostalgex (HDTV), and direct playback. Jellyfin Commercial skip stays **None** on libraries this plugin scans, so 180 s Media Segment spans never skip show footage. Argosy on AYN Thor Max is a best-effort handheld path behind Jellyfin Android TV and the stock Jellyfin app. Details: [docs/ARGOSY-AND-NOSTALGEX.md](docs/ARGOSY-AND-NOSTALGEX.md).
+**We'll Be Right Back** is a pure managed C# plugin for Emby and Jellyfin (MIT license). It finds natural commercial-break points in classic TV episodes and movies and saves them as chapter marks in the server database. It never writes into media files during a break scan. It also serves channel- and decade-aware filler breaks, and connects the library with [FieldStation42](https://github.com/shane-mason/FieldStation42) (CRT / analog broadcast), Nostalgex (HDTV), and direct playback. Jellyfin Commercial skip stays **None** on libraries this plugin scans. Commercial Media Segments are 1 ms markers, and commercial breaks are never skippable. Argosy on AYN Thor Max is a best-effort handheld path behind Jellyfin Android TV and the stock Jellyfin app. Details: [docs/ARGOSY-AND-NOSTALGEX.md](docs/ARGOSY-AND-NOSTALGEX.md).
 
-Emby plugin **1.13.0**. Jellyfin plugin **2.0.0**. Source: [CraZyP-industries/emby-right-back](https://github.com/CraZyP-industries/emby-right-back).
+Emby plugin **1.13.1**. Jellyfin plugin **2.0.1**. Source: [CraZyP-industries/emby-right-back](https://github.com/CraZyP-industries/emby-right-back).
 
 ## Documentation
 
@@ -23,8 +23,8 @@ Emby plugin **1.13.0**. Jellyfin plugin **2.0.0**. Source: [CraZyP-industries/em
 
 ## Architecture
 
-- **Emby 1.13.0:** one self-contained `RightBack.Emby.dll`. `RightBack.Core` sources are compiled into it, because Emby 4.10+ did not load a separate companion `RightBack.Core.dll` from the plugins folder. Plugin id `b7d484d4-4e2a-45b2-af81-be8376a07cee`.
-- **Jellyfin 2.0.0:** `RightBack.Jellyfin.dll` on .NET 10 for Jellyfin 12.x, plus `RightBack.Core.dll` in the same plugin folder. Plugin id `7c2e9b14-6a58-4d3f-9e71-2b8c0f4a6d15`. See [docs/JELLYFIN-V2.md](docs/JELLYFIN-V2.md).
+- **Emby 1.13.1:** one self-contained `RightBack.Emby.dll`. `RightBack.Core` sources are compiled into it, because Emby 4.10+ did not load a separate companion `RightBack.Core.dll` from the plugins folder. Plugin id `b7d484d4-4e2a-45b2-af81-be8376a07cee`.
+- **Jellyfin 2.0.1:** `RightBack.Jellyfin.dll` on .NET 10 for Jellyfin 12.x, plus `RightBack.Core.dll` in the same plugin folder. Plugin id `7c2e9b14-6a58-4d3f-9e71-2b8c0f4a6d15`. See [docs/JELLYFIN-V2.md](docs/JELLYFIN-V2.md).
 - **`RightBack.Core`:** host-free `netstandard2.0` logic with no Emby or Jellyfin references.
 
 ## What it does

@@ -1,4 +1,4 @@
-# Next roadmap: shipped phases and remaining follow-ups
+# Next roadmap: shipped phases and completed follow-ups
 
 This document began as an implementation-ready design for four roadmap candidates, grounded in `main` at `1ea2bd2101e9f68a314ba0dd8e68bedf44e8b08d` (Emby plugin **1.13.0**, Jellyfin plugin **2.0.0**). As of `main` `245b3146faf823e3fe4a3df66915e794c4d0c83f` (`v1.13.0` / `jellyfin-v2.0.0`), **Phases 1–4 are all shipped**:
 
@@ -9,11 +9,13 @@ This document began as an implementation-ready design for four roadmap candidate
 | 3 | Argosy / AYN Thor Max and Nostalgex docs, with locked **Commercial skip = None** | [PR #56](https://github.com/CraZyP-industries/emby-right-back/pull/56) |
 | 4 | Opt-in on-demand live-style broadcast playback | [PR #57](https://github.com/CraZyP-industries/emby-right-back/pull/57) |
 
-Remaining optional follow-ups:
+Follow-ups after phases 1–4 are also shipped for the `v1.13.1` / `jellyfin-v2.0.1` patch:
 
-- This change adds Jellyfin HLS timeshift / live rewind, matching Emby's opt-in `EnableLiveTvTimeshift` (default **false**). On-demand sessions still ignore timeshift and still write `#EXT-X-ENDLIST` when the finite queue ends.
-- A parallel PR covers historical call signs for the other 11 built-in markets.
-- Optional near-zero-length Media Segment marker hardening remains deferred. Commercial skip stays **None** either way.
+| Follow-up | What shipped | PR |
+| --- | --- | --- |
+| Jellyfin HLS timeshift | Opt-in `EnableLiveTvTimeshift` (default **false**), matching Emby. On-demand sessions still ignore timeshift. | [PR #59](https://github.com/CraZyP-industries/emby-right-back/pull/59) |
+| Remaining-market station history | Public-record historical call signs for the other 11 built-in markets. | [PR #60](https://github.com/CraZyP-industries/emby-right-back/pull/60) |
+| Near-zero-length Media Segment markers | `BreakSegmentPlanner` emits a 1 ms `Commercial` marker. Commercial skip stays **None**. | this patch |
 
 The original design sections below are kept as the implementation record. Later headings still describe the candidates as they were specified.
 
@@ -46,7 +48,7 @@ Phases 1–4 shipped in the order below. Later items reused earlier safety work.
 | --- | --- | --- | --- |
 | 1 | `_review/` staging import | **medium** | Stops oversized, silent, and non-compliant clips from entering rotation. Independent of playback. Touches the filler index both hosts already share. |
 | 2 | MIT-clean historical call-sign DB | **medium** | Data and resolver work. No stream encoder changes. Decade channels and ZIP lineups already exist to hang names on. |
-| 3 | Argosy / Nostalgex integration scope | **small** for docs + Media Segment policy; **medium** if Argosy needs a Jellyfin Live TV or on-demand URL; **large** only if an upstream Nostalgex PR is chosen | Clarifies which client path is safe before building a new playback route. Commercial skip stays **off**: clients keep Commercial skip set to None so a 180 s `Commercial` span never jumps over show footage. |
+| 3 | Argosy / Nostalgex integration scope | **small** for docs + Media Segment policy; **medium** if Argosy needs a Jellyfin Live TV or on-demand URL; **large** only if an upstream Nostalgex PR is chosen | Clarifies which client path is safe before building a new playback route. Commercial skip stays **off**: clients keep Commercial skip set to None. Commercial breaks are never skippable. |
 | 4 | Non-seekable on-demand playback | **large** | New session type, finite live playlists, stream-cap accounting, and a four-client matrix (Emby Web, Apple TV, Android TV, Roku). Depends on filler quality from phase 1. |
 
 Do not start phase 4 until Paul answers the open decisions in that section. A seekable VOD remux would undo the product goal.
@@ -62,7 +64,7 @@ These match existing plugin habits and must stay true after each implementation 
 5. **Backward compatibility.** Existing endpoints, default channel JSON, `ZipDmaTablePath`, and `/Filler/Break` query names stay valid. New JSON fields are additive. Blank new settings keep 1.13.0 / 2.0.0 behavior.
 6. **Stream cap.** `LiveTvMaxConcurrentStreams` (1–16, default 2) is shared by MPEG-TS and HLS through `LiveTvStreamLimiter`. An on-demand session takes one slot.
 7. **Auth.** New playback and admin routes follow current rules: logged-in user or API key; admin for scan/apply; logos stay anonymous. Jellyfin rewrites `api_key` to `ApiKey`.
-8. **No commercial skip.** Jellyfin `Commercial` Media Segments mark where Live TV inserts filler. The source file still holds show footage for those 180 s spans (`DefaultBreakSeconds`). Clients keep Commercial skip set to **None**. WBRB docs and integrations leave skip-commercial behavior out.
+8. **No commercial skip.** Jellyfin `Commercial` Media Segments mark where Live TV inserts filler. The emitted span is a 1 ms marker. Clients keep Commercial skip set to **None**. Commercial breaks are never skippable. WBRB docs and integrations leave skip-commercial behavior out.
 9. **This spec PR** changes documentation only.
 
 ---
@@ -493,7 +495,7 @@ This plugin already exposes the HTTP contract Nostalgex would need. The first in
 | Surface | What Argosy gets today | Fit for Thor Max |
 | --- | --- | --- |
 | Library item + chapters | `WBRB Break` chapters on the item | Chapters show as markers. They do not insert filler. Playback stays seekable. |
-| Media Segments | `RightBackMediaSegmentProvider` emits `MediaSegmentType.Commercial` | Argosy documents intro skip. Commercial skip stays **off / None** so a 180 s span never skips show footage (see below). |
+| Media Segments | `RightBackMediaSegmentProvider` emits `MediaSegmentType.Commercial` | Argosy documents intro skip. Commercial skip stays **off / None**. The 1 ms marker cannot skip show footage (see below). |
 | Live TV | M3U `/RightBack/LiveTv/channels.m3u`, HLS `/RightBack/LiveTv/hls/{channelId}/live.m3u8`, MPEG-TS `/RightBack/LiveTv/stream/{channelId}` | Closest existing “TV with breaks” path. Argosy’s public wiki describes library play, not Live TV. Treat Live TV as unverified on Argosy until someone plays a channel on a Thor. |
 | Plugin JSON | `/RightBack/Client/Lineup`, `/Filler/Break`, `/RightBack/LiveTv/*` | Usable if Argosy (or a thin helper) calls them. Argosy does not call them today. |
 
@@ -503,7 +505,7 @@ AYN Thor Max is an Android handheld. Argosy is a gamepad-first launcher with opt
 
 Paul decided: **no commercial skip**. Commercial skipping is **off / disallowed** by design.
 
-`BreakSegmentPlanner` turns each break **point** into a Commercial span of `DefaultBreakSeconds` (180), clamped to the next break or the item runtime. The comment on that class is accurate: the source file has **no** commercial footage; the span marks where Live TV inserts filler. Those 180 seconds are still the show.
+`BreakSegmentPlanner` turns each break **point** into a near-zero-length Commercial marker of 1 ms (`EndTicks = StartTicks + 10,000`), clamped to the item runtime. The comment on that class is accurate: the source file has **no** commercial footage; the marker shows where Live TV inserts filler. The surrounding file is still the show.
 
 Required client and docs rule:
 
@@ -517,7 +519,7 @@ Safe Argosy paths with skip remaining off:
 2. **Live TV on the handheld:** if Argosy or the stock Jellyfin Android app can play the plugin M3U / HLS URLs, breaks and filler appear because `LiveTvMpegTsStream` inserts them. Seeking follows Live TV rules, not library rules.
 3. **On-demand route (candidate 1):** best match for “play this movie like TV” on a handheld, after that route exists.
 
-A later provider change (near-zero-length marker or a different segment type) is optional hardening only. It does not reopen skip. Commercial skip stays None either way.
+The provider now emits that near-zero-length marker. Commercial skip stays **None**. Commercial breaks are never skippable.
 
 ### Nostalgex: API-based integration (recommended)
 
@@ -539,7 +541,7 @@ Recommended Nostalgex behavior (upstream, optional):
 1. Read `WBRB Break` chapters from the Emby / Jellyfin item.
 2. At each mark, `GET /Filler/Break` with the channel and decade, then play the returned clip URLs (each clip is a normal library item).
 3. Optionally play a WBRB Live TV HLS URL instead of building a client-side break engine.
-4. Keep Commercial skip **off / None**. Play through the 180 s Commercial span; insert filler from `/Filler/Break` or Live TV. Skip-commercial stays out of Nostalgex docs and settings.
+4. Keep Commercial skip **off / None**. Play through the 1 ms Commercial marker; insert filler from `/Filler/Break` or Live TV. Skip-commercial stays out of Nostalgex docs and settings.
 
 This repo does not need to change for steps 1–4 except documentation and a stable JSON example.
 
@@ -563,14 +565,14 @@ Until that PR exists, the supported path is: Nostalgex plays the library; WBRB L
 ### Test plan
 
 - Jellyfin: Media Segment scan publishes Commercial spans. Docs and client setup keep Commercial skip at **None**.
-- Argosy on a Thor-class device (manual): library play of a marked episode with Commercial skip set to None; confirm the 180 s span plays show footage; confirm chapters appear as bookmarks.
+- Argosy on a Thor-class device (manual): library play of a marked episode with Commercial skip set to None; confirm playback continues through the 1 ms Commercial marker; confirm chapters appear as bookmarks.
 - Jellyfin Android or Argosy (manual): play `/RightBack/LiveTv/hls/{channelId}/live.m3u8` with `ApiKey` if the client allows a custom URL.
 - `GET /Filler/Break?Seconds=90&Channel=nbc&Decade=1980` returns clips with durations and item ids Nostalgex can resolve.
 - Capabilities on Jellyfin still reports filler convert off.
 
 ### Locked decision (Argosy / Nostalgex / Jellyfin Media Segments)
 
-**No commercial skip.** Commercial skipping is **off / disallowed** by design. Clients keep Commercial skip set to **None** so 180 s break spans never skip real show footage. WBRB docs and integrations leave skip-commercial behavior out.
+**No commercial skip.** Commercial skipping is **off / disallowed** by design. Clients keep Commercial skip set to **None**. Commercial Media Segments are 1 ms markers. Commercial breaks are never skippable. WBRB docs and integrations leave skip-commercial behavior out.
 
 ### Open decisions for Paul (Argosy / Nostalgex)
 
@@ -578,7 +580,7 @@ Until that PR exists, the supported path is: Nostalgex plays the library; WBRB L
 2. Should this repo open an upstream Nostalgex PR, or wait until Chad asks for one? (Recommended: API-based docs first.)
 3. For Thor Max, is default HLS enough, or should docs recommend `?profile=low-power`?
 4. After candidate 1 exists, should Argosy docs point at the on-demand session URL as the “watch this movie like TV” path?
-5. Optional later hardening: leave `RightBackMediaSegmentProvider` spans as they are, or emit a near-zero-length marker / different segment type? Skip stays **None** either way.
+5. Media Segment hardening is shipped: `RightBackMediaSegmentProvider` emits a near-zero-length 1 ms marker. Commercial skip stays **None**.
 
 ---
 
@@ -594,5 +596,6 @@ Each implementation PR stays host-safe: Core tests first, then Emby, then Jellyf
 ## Document history
 
 - 2026-12-24: First design specification against `main` `1ea2bd2101e9f68a314ba0dd8e68bedf44e8b08d`.
-- 2026-12-24: Paul locked **no commercial skip**. Clients keep Commercial skip set to None so 180 s Media Segment spans never skip show footage. Skip-commercial stays out of WBRB docs and integrations.
-- 2026-12-24: Status updated against `main` `245b3146faf823e3fe4a3df66915e794c4d0c83f` (`v1.13.0` / `jellyfin-v2.0.0`). Phases 1–4 are shipped (`PR #55`, `PR #54`, `PR #56`, `PR #57`). Remaining optional follow-ups: Jellyfin HLS timeshift, historical call signs for the other 11 built-in markets, and deferred near-zero-length Media Segment marker hardening with skip always None.
+- 2026-12-24: Paul locked **no commercial skip**. Clients keep Commercial skip set to None. Skip-commercial stays out of WBRB docs and integrations.
+- 2026-12-24: Status updated against `main` `245b3146faf823e3fe4a3df66915e794c4d0c83f` (`v1.13.0` / `jellyfin-v2.0.0`). Phases 1–4 are shipped (`PR #55`, `PR #54`, `PR #56`, `PR #57`).
+- 2026-12-24: Follow-ups shipped for `v1.13.1` / `jellyfin-v2.0.1`: Jellyfin HLS timeshift (`PR #59`), historical call signs for the other 11 built-in markets (`PR #60`), and near-zero-length 1 ms Media Segment markers. Commercial skip stays **None**.

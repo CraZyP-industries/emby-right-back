@@ -1,6 +1,6 @@
 # We'll Be Right Back documentation
 
-This folder is the documentation hub for **We'll Be Right Back**. Emby plugin **1.13.0** and Jellyfin plugin **2.0.0** share `RightBack.Core`. Feature notes that apply to only one host say so.
+This folder is the documentation hub for **We'll Be Right Back**. Emby plugin **1.13.1** and Jellyfin plugin **2.0.1** share `RightBack.Core`. Feature notes that apply to only one host say so.
 
 Start with [Getting started](GETTING-STARTED.md). The top-level [README](../README.md) is the short project overview.
 
@@ -22,16 +22,16 @@ Start with [Getting started](GETTING-STARTED.md). The top-level [README](../READ
 | [HD CRT setup](HD-CRT-SETUP.md) | HD CRT over analog component with `?profile=hd-crt` |
 | [Jellyfin v2.0](JELLYFIN-V2.md) | Jellyfin 12 host, Media Segments, repository install, and `ApiKey` authentication |
 | [Emby Plugin Catalog](EMBY-CATALOG.md) | Catalog submission data sheet and self-hosted Emby installs |
-| [Next roadmap](ROADMAP-NEXT.md) | Status of shipped phases 1–4 and remaining optional follow-ups |
+| [Next roadmap](ROADMAP-NEXT.md) | Status of shipped phases 1–4 and the completed follow-ups |
 
-Keep Jellyfin **Commercial skip = None** on libraries this plugin scans. The 180 s Commercial spans still hold show footage. Client setup: [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md).
+Keep Jellyfin **Commercial skip = None** on libraries this plugin scans. Commercial Media Segments are 1 ms markers. Commercial breaks are never skippable. Client setup: [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md).
 
 ## Hosts and versions
 
 | Host | Plugin version | Package | Plugin id |
 | --- | --- | --- | --- |
-| Emby Server 4.8, 4.9, 4.10 | 1.13.0 | `RightBack.Emby.dll` | `b7d484d4-4e2a-45b2-af81-be8376a07cee` |
-| Jellyfin 12.x | 2.0.0 | `RightBack.Jellyfin.dll` + `RightBack.Core.dll` | `7c2e9b14-6a58-4d3f-9e71-2b8c0f4a6d15` |
+| Emby Server 4.8, 4.9, 4.10 | 1.13.1 | `RightBack.Emby.dll` | `b7d484d4-4e2a-45b2-af81-be8376a07cee` |
+| Jellyfin 12.x | 2.0.1 | `RightBack.Jellyfin.dll` + `RightBack.Core.dll` | `7c2e9b14-6a58-4d3f-9e71-2b8c0f4a6d15` |
 
 Source: [https://github.com/CraZyP-industries/emby-right-back](https://github.com/CraZyP-industries/emby-right-back)
 
