@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Xml.Serialization;
 using MediaBrowser.Model.Plugins;
 
 namespace RightBack.Emby
@@ -197,6 +198,21 @@ namespace RightBack.Emby
 
         /// <summary>Enables the virtual Live TV endpoints (channels, M3U, XMLTV guide, streams). Default true.</summary>
         public bool EnableLiveTvChannels { get; set; } = true;
+
+        // ---- Xtream Codes API for IPTV apps ----
+
+        /// <summary>Enables the Xtream Codes API. Off by default. It also needs a username and password, and the virtual Live TV channels turned on.</summary>
+        public bool EnableXtreamApi { get; set; } = false;
+
+        /// <summary>Username for IPTV apps. Not an Emby user.</summary>
+        public string XtreamUsername { get; set; } = string.Empty;
+
+        /// <summary>Salted hash of the password for IPTV apps. The password itself is never stored.</summary>
+        public string XtreamPasswordHash { get; set; } = string.Empty;
+
+        /// <summary>Write-only: a new password from the settings page. It is turned into <see cref="XtreamPasswordHash"/> and cleared before the settings are saved.</summary>
+        [XmlIgnore]
+        public string XtreamNewPassword { get; set; }
 
         private int _liveTvMaxConcurrentStreams = 2;
 

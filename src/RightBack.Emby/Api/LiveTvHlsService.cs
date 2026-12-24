@@ -110,7 +110,11 @@ namespace RightBack.Emby.Api
             };
         }
 
-        public object Get(GetRightBackLiveTvHls request)
+        public object Get(GetRightBackLiveTvHls request) => Serve(request, null);
+
+        /// <param name="request">The channel, and a segment name or nothing for the playlist.</param>
+        /// <param name="segmentFolder">Folder put in front of each segment name in the playlist ("123/"), or null when the segments are next to it.</param>
+        internal object Serve(GetRightBackLiveTvHls request, string segmentFolder)
         {
             var config = Config;
             if (!config.EnableLiveTvChannels)
@@ -127,12 +131,12 @@ namespace RightBack.Emby.Api
             var file = request.SegmentFile;
             if (string.IsNullOrEmpty(file) || LiveTvHls.IsPlaylistFileName(file))
             {
-                return GetPlaylist(channelId, config, profile, mark);
+                return GetPlaylist(channelId, config, profile, mark, segmentFolder);
             }
             return GetSegment(channelId, file, profile, mark);
         }
 
-        private object GetPlaylist(string channelId, PluginConfiguration config, LiveTvStreamProfile profile, HlsViewerMark mark)
+        private object GetPlaylist(string channelId, PluginConfiguration config, LiveTvStreamProfile profile, HlsViewerMark mark, string segmentFolder)
         {
             VirtualChannelDefinition channel = null;
             foreach (var c in LiveTvScheduleSource.ChannelsWithSynthetic(config))
@@ -210,7 +214,7 @@ namespace RightBack.Emby.Api
             }
             LiveTvHlsSessionManager.Instance.Touch(session, mark);
             var apiKey = Request?.QueryString?["api_key"];
-            var result = new StreamingHttpResult(LiveTvHls.PreparePlaylist(text, apiKey, LiveTvFfmpegArgs.ProfileQueryValue(profile), mark), LiveTvHls.PlaylistContentType);
+            var result = new StreamingHttpResult(LiveTvHls.PrefixSegmentLines(LiveTvHls.PreparePlaylist(text, apiKey, LiveTvFfmpegArgs.ProfileQueryValue(profile), mark), segmentFolder), LiveTvHls.PlaylistContentType);
             result.Headers["Cache-Control"] = "no-cache, no-store";
             return result;
         }

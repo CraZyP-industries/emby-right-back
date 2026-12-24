@@ -1223,7 +1223,7 @@ define(['loading'], function (loading) {
         page.querySelector('#txtStreamHealthMaxConcurrency').value = config.StreamHealthMaxConcurrency || 4;
         page.querySelector('#chkEnableCombinedChannelDeduplication').checked = !!config.EnableCombinedChannelDeduplication;
 
-        var base = ApiClient.getUrl ? ApiClient.getUrl('') : '';
+        var base = embyBaseUrl();
         page.querySelector('#lblLiveTvM3u').textContent = base + '/RightBack/LiveTv/channels.m3u';
         page.querySelector('#lblLiveTvGuide').textContent = base + '/RightBack/LiveTv/guide.xmltv';
         page.querySelector('#lblCombinedM3u').textContent = base + '/RightBack/LiveTv/Combined/channels.m3u';
@@ -1233,6 +1233,7 @@ define(['loading'], function (loading) {
         page.querySelector('#lblFs42Export').textContent = base + '/RightBack/LiveTv/FieldStation42/Export';
         page.querySelector('#lblClientHealth').textContent = base + '/RightBack/Client/Health';
 
+        showXtream(page, config);
         renderCatalog(page, fallbackCatalog, config.EnabledCatalogSourceIds || '');
         loadCablePresets(page);
         loadHardwareAccelStatus(page);
@@ -1244,6 +1245,63 @@ define(['loading'], function (loading) {
                 }
             }).catch(function () { /* fallback list already rendered */ });
         }
+    }
+
+    var xtreamPasswordSaved = false;
+    var xtreamSavedUsername = '';
+
+    /** The connection details show what is saved, not what is being typed, so what is copied works. */
+    function showXtream(page, config) {
+        xtreamPasswordSaved = !!config.XtreamPasswordHash;
+        xtreamSavedUsername = config.XtreamUsername || '';
+        page.querySelector('#chkEnableXtreamApi').checked = config.EnableXtreamApi === true;
+        page.querySelector('#txtXtreamUsername').value = xtreamSavedUsername;
+        var password = page.querySelector('#txtXtreamPassword');
+        password.value = '';
+        password.type = 'password';
+        page.querySelector('#lblXtreamPasswordState').textContent = xtreamPasswordSaved ? 'A password is set. Leave blank to keep it.' : 'No password is set.';
+        var server = embyBaseUrl().replace(/\/+$/, '').replace(/\/emby$/i, '');
+        page.querySelector('#lblXtreamServerUrl').textContent = server;
+        page.querySelector('#lblXtreamServerUrlAlt').textContent = server + '/RightBack/xtream';
+        page.querySelector('#lblXtreamUsername').textContent = xtreamSavedUsername;
+        page.querySelector('#xtreamConnection').style.display = config.EnableXtreamApi === true && config.EnableLiveTvChannels !== false && xtreamPasswordSaved && xtreamSavedUsername ? '' : 'none';
+    }
+
+    /** What is wrong with the Xtream fields, or null. The same rules as XtreamCredentials on the server. */
+    function xtreamProblem(page) {
+        var username = page.querySelector('#txtXtreamUsername').value.trim();
+        var password = page.querySelector('#txtXtreamPassword').value;
+        var allowed = /^[A-Za-z0-9][A-Za-z0-9._~-]*$/;
+        var enabled = page.querySelector('#chkEnableXtreamApi').checked;
+        if ((enabled || username) && (username.length < 3 || username.length > 64 || !allowed.test(username))) {
+            return 'The Xtream username must be 3 to 64 characters: letters, digits and . _ ~ - only, starting with a letter or digit.';
+        }
+        if (password && (password.length < 8 || password.length > 64 || !allowed.test(password))) {
+            return 'The Xtream password must be 8 to 64 characters: letters, digits and . _ ~ - only, starting with a letter or digit.';
+        }
+        if (enabled && !password && !xtreamPasswordSaved) {
+            return 'Set an Xtream password before you turn on the Xtream Codes API.';
+        }
+        return null;
+    }
+
+    function generateXtreamPassword(page) {
+        // No 0/O or 1/l/I: this is typed with a TV remote. 32 letters, so each random byte maps evenly.
+        var letters = 'abcdefghijkmnpqrstuvwxyz23456789';
+        var password = Array.prototype.map.call(window.crypto.getRandomValues(new Uint8Array(16)), function (b) { return letters.charAt(b % letters.length); }).join('');
+        var input = page.querySelector('#txtXtreamPassword');
+        input.type = 'text';
+        input.value = password;
+        page.querySelector('#lblXtreamPasswordState').textContent = 'Copy this password now, then save the settings. It is not shown again.';
+    }
+
+    /** Emby's getUrl throws when the name is empty, so the server address is taken from a real route. */
+    function embyBaseUrl() {
+        if (!ApiClient.getUrl) return '';
+        var marker = 'RightBack/Capabilities';
+        var url = ApiClient.getUrl(marker);
+        var at = url.toLowerCase().lastIndexOf('/rightback/capabilities');
+        return at >= 0 ? url.substring(0, at) : url;
     }
 
     function loadHardwareAccelStatus(page) {
@@ -1363,6 +1421,13 @@ define(['loading'], function (loading) {
                 }
                 return false;
             }
+            var xtreamError = xtreamProblem(page);
+            if (xtreamError) {
+                if (window.Dashboard && Dashboard.alert) {
+                    Dashboard.alert(xtreamError);
+                }
+                return false;
+            }
             var channelsJsonToSave = '';
             var holidayJsonToSave = '';
             loading.show();
@@ -1444,6 +1509,9 @@ define(['loading'], function (loading) {
                 config.FillerJobsStopHour = Math.max(0, Math.min(23, Math.round(num(page, '#txtFillerJobsStopHour', 7))));
                 config.FfprobePath = page.querySelector('#txtFfprobePath').value;
                 config.EnableLiveTvChannels = page.querySelector('#chkEnableLiveTvChannels').checked;
+                config.EnableXtreamApi = page.querySelector('#chkEnableXtreamApi').checked;
+                config.XtreamUsername = page.querySelector('#txtXtreamUsername').value.trim();
+                config.XtreamNewPassword = page.querySelector('#txtXtreamPassword').value || null;
                 config.LiveTvGuideAutoRefresh = page.querySelector('#chkLiveTvGuideAutoRefresh').checked;
                 config.LiveTvMaxConcurrentStreams = Math.max(1, Math.min(16, Math.round(num(page, '#txtLiveTvMaxConcurrentStreams', config.LiveTvMaxConcurrentStreams))));
                 config.LiveTvDefaultBreakSeconds = Math.max(15, Math.min(300, Math.round(num(page, '#txtLiveTvDefaultBreakSeconds', config.LiveTvDefaultBreakSeconds))));
@@ -1478,6 +1546,9 @@ define(['loading'], function (loading) {
 
                 return ApiClient.updatePluginConfiguration(pluginId, config);
             }).then(function () {
+                return ApiClient.getPluginConfiguration(pluginId);
+            }).then(function (saved) {
+                showXtream(page, saved);
                 savedChannelsJson = channelsJsonToSave;
                 savedHolidayJson = holidayJsonToSave;
                 loadHardwareAccelStatus(page);
@@ -1515,6 +1586,10 @@ define(['loading'], function (loading) {
                 pageEl.querySelector('#wizPreviewText').textContent = 'Could not load Setup Wizard preview.';
             });
         }
+
+        view.querySelector('#btnXtreamGeneratePassword').addEventListener('click', function () {
+            generateXtreamPassword(view);
+        });
 
         view.querySelector('#btnOpenSetupWizard').addEventListener('click', function () {
             var panel = view.querySelector('#setupWizardPanel');

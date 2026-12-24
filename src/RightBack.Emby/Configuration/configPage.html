@@ -517,6 +517,33 @@
 
                 <div class="fieldDescription">Emby Live TV setup: add an M3U tuner with playlist URL <span id="lblLiveTvM3u"></span> and an XMLTV guide with URL <span id="lblLiveTvGuide"></span>. Add your Emby API key as ?api_key=YOUR_KEY if the tuner cannot send login headers.</div>
 
+                <h3>IPTV apps (Xtream Codes API)</h3>
+                <div class="fieldDescription">Lets IPTV apps such as TiviMate, UHF and Televizo connect with a server URL, a username and a password. Live TV only: the virtual channels, their guide and their streams.</div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableXtreamApi" />
+                        <span>Enable the Xtream Codes API</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. While on, anyone with this username and password can watch these channels without an Emby login. Needs virtual Live TV channels turned on.</div>
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtXtreamUsername" label="Xtream username" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64" />
+                    <div class="fieldDescription">3 to 64 characters. Letters, digits and <code>. _ ~ -</code> only, starting with a letter or digit.</div>
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="password" id="txtXtreamPassword" label="Xtream password" autocomplete="new-password" maxlength="64" />
+                    <div class="fieldDescription"><span id="lblXtreamPasswordState"></span> 8 to 64 characters, same rules as the username. Only a salted hash is stored, so it cannot be shown again. IPTV apps put this password in web addresses, and server logs can record those: never use your Emby password or an API key here.</div>
+                </div>
+                <div style="display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0;">
+                    <button is="emby-button" type="button" class="raised" id="btnXtreamGeneratePassword"><span>Generate Password</span></button>
+                </div>
+                <div id="xtreamConnection" style="display: none; margin: 8px 0;">
+                    <div class="fieldDescription">Enter these in the IPTV app, with the password you set above:</div>
+                    <div class="fieldDescription">Server URL: <code id="lblXtreamServerUrl" style="user-select: all;"></code></div>
+                    <div class="fieldDescription">Username: <code id="lblXtreamUsername" style="user-select: all;"></code></div>
+                    <div class="fieldDescription">If your reverse proxy only passes on Emby's usual paths, use <code id="lblXtreamServerUrlAlt" style="user-select: all;"></code> as the server URL. The address must be one the app's device can reach, not <code>localhost</code>.</div>
+                </div>
+
                 <h3>Classic Cable Channel Presets</h3>
                 <div class="fieldDescription">Pick classic US cable channels (MTV, Nickelodeon, TNT, ...). Each one plays the matching genre from your library with era-style commercial breaks. Numbers follow your home market (ZIP / DMA in the local lineup settings) so they never land on a local channel, and every number can be edited. Applying only adds or updates cable presets; your local and custom channels are never removed.</div>
                 <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start;">
