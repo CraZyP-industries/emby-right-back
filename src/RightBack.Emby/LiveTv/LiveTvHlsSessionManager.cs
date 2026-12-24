@@ -17,8 +17,8 @@ namespace RightBack.Emby.LiveTv
 
     /// <summary>
     /// Keeps at most one rolling HLS session per virtual channel. Sessions stop themselves (ffmpeg
-    /// stopped, temp folder deleted) after 30 seconds without a playlist or segment request, and all of
-    /// them are cleaned up when the plugin or server shuts down.
+    /// stopped, temp folder deleted) after 30 seconds without a playlist or segment request, or 90 seconds
+    /// when timeshift is on, and all of them are cleaned up when the plugin or server shuts down.
     /// </summary>
     public sealed class LiveTvHlsSessionManager : IDisposable
     {
@@ -84,7 +84,7 @@ namespace RightBack.Emby.LiveTv
         }
 
         /// <summary>Returns the live session for a channel, starting one (and taking a stream slot) if needed.</summary>
-        public HlsStartStatus GetOrStart(string channelId, Func<LivePlaybackPlan> planFactory, string ffmpegPath, int maxStreams, RollingDebugLog log, out LiveTvHlsSession session, HardwareAccelResolution hwAccel = null, ChannelBugConfig bug = null, LiveTvStreamProfile profile = LiveTvStreamProfile.Default, HdCrtSettings hdCrt = null, FillerLoudnessSettings fillerLoudness = null, LiveTvTrackOptions trackOptions = null, HlsViewerMark mark = default(HlsViewerMark))
+        public HlsStartStatus GetOrStart(string channelId, Func<LivePlaybackPlan> planFactory, string ffmpegPath, int maxStreams, RollingDebugLog log, out LiveTvHlsSession session, HardwareAccelResolution hwAccel = null, ChannelBugConfig bug = null, LiveTvStreamProfile profile = LiveTvStreamProfile.Default, HdCrtSettings hdCrt = null, FillerLoudnessSettings fillerLoudness = null, LiveTvTrackOptions trackOptions = null, HlsViewerMark mark = default(HlsViewerMark), LiveTvTimeshiftSettings timeshift = null)
         {
             session = null;
             var key = SessionKey(channelId, profile);
@@ -131,7 +131,7 @@ namespace RightBack.Emby.LiveTv
                     int start;
                     _nextStartNumber.TryGetValue(key, out start);
                     var dir = Path.Combine(_baseDirectory, channelId + "-" + Guid.NewGuid().ToString("N"));
-                    created = new LiveTvHlsSession(channelId, dir, ffmpegPath, plan, start, restart || start > 0, release, log, hwAccel, bug, profile, hdCrt, fillerLoudness);
+                    created = new LiveTvHlsSession(channelId, dir, ffmpegPath, plan, start, restart || start > 0, release, log, hwAccel, bug, profile, hdCrt, fillerLoudness, trackOptions, timeshift);
                     created.Start();
                     _sessions[key] = created;
                     log?.Info("livetv-hls", "HLS session started on " + channelId + " (segment " + start + ")");
@@ -293,11 +293,13 @@ namespace RightBack.Emby.LiveTv
         {
             _viewers.Prune(nowUtc);
             var stale = new List<LiveTvHlsSession>();
+            var live = new List<LiveTvHlsSession>();
             lock (_sync)
             {
                 foreach (var kv in _sessions)
                 {
-                    if (nowUtc - kv.Value.LastAccessUtc > IdleTimeout)
+                    live.Add(kv.Value);
+                    if (nowUtc - kv.Value.LastAccessUtc > kv.Value.IdleTimeout)
                     {
                         stale.Add(kv.Value);
                     }
@@ -306,6 +308,13 @@ namespace RightBack.Emby.LiveTv
                 {
                     _sessions.Remove(s.SessionKey);
                     _nextStartNumber.Remove(s.SessionKey);
+                }
+            }
+            foreach (var s in live)
+            {
+                if (!stale.Contains(s))
+                {
+                    s.PruneTimeshift();
                 }
             }
             foreach (var s in stale)

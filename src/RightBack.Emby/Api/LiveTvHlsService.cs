@@ -180,7 +180,8 @@ namespace RightBack.Emby.Api
                     config.GetHdCrtSettings(),
                     config.GetFillerLoudnessSettings(),
                     LiveTvTrackOptions.FromChannel(channel, config.EnableClosedCaptions608),
-                    mark);
+                    mark,
+                    config.GetLiveTvTimeshiftSettings());
             }
             catch (Exception ex)
             {
@@ -231,6 +232,7 @@ namespace RightBack.Emby.Api
                 var text = TryReadPlaylist(session.PlaylistPath);
                 if (text != null)
                 {
+                    text = session.ReadServedPlaylist(text);
                     last = text;
                 }
                 switch (HlsPlaylistReadiness.Decide(text, DateTime.UtcNow - started, session.IsAlive))

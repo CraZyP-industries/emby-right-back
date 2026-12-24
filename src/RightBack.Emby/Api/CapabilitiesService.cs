@@ -36,7 +36,8 @@ namespace RightBack.Emby.Api
                 count = 0;
             }
             var prefix = string.IsNullOrWhiteSpace(config.BreakChapterLabel) ? null : config.BreakChapterLabel;
-            return CapabilitiesBuilder.Build(version, config.EnableDebugEndpoints, count, prefix);
+            var timeshift = config.GetLiveTvTimeshiftSettings();
+            return CapabilitiesBuilder.Build(version, config.EnableDebugEndpoints, count, prefix, timeshift.Enabled, timeshift.WindowMinutes);
         }
     }
 }

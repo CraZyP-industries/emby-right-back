@@ -392,7 +392,7 @@ namespace RightBack.Core.LiveTv
         /// <param name="segmentPattern">Full segment path pattern, for example /tmp/x/seg_%05d.ts.</param>
         /// <param name="startNumber">First media sequence number (use the last number + 1 when restarting).</param>
         /// <param name="discontinuityAtStart">Mark a discontinuity at the start of the playlist (set when restarting).</param>
-        public static string BuildHlsMuxerArguments(string playlistPath, string segmentPattern, int segmentSeconds = DefaultHlsSegmentSeconds, int listSize = DefaultHlsListSize, int startNumber = 0, bool discontinuityAtStart = false)
+        public static string BuildHlsMuxerArguments(string playlistPath, string segmentPattern, int segmentSeconds = DefaultHlsSegmentSeconds, int listSize = DefaultHlsListSize, int startNumber = 0, bool discontinuityAtStart = false, bool retainSegments = false)
         {
             var ci = CultureInfo.InvariantCulture;
             var sb = new StringBuilder();
@@ -402,7 +402,10 @@ namespace RightBack.Core.LiveTv
             sb.Append(" -map 0:v:0 -map 0:a:0? -c copy");
             sb.Append(" -f hls -hls_time ").Append(Math.Max(1, segmentSeconds).ToString(ci));
             sb.Append(" -hls_list_size ").Append(Math.Max(3, listSize).ToString(ci));
-            sb.Append(" -hls_flags delete_segments+independent_segments+omit_endlist+program_date_time");
+            // Timeshift keeps old .ts files; the session prunes them to the window and disk cap.
+            sb.Append(retainSegments
+                ? " -hls_flags independent_segments+omit_endlist+program_date_time"
+                : " -hls_flags delete_segments+independent_segments+omit_endlist+program_date_time");
             if (discontinuityAtStart)
             {
                 sb.Append("+discont_start");
