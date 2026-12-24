@@ -187,6 +187,8 @@ public class HdHomeRunTests
         Assert.Contains("config.EnableHdHomeRunEmulation = page.querySelector('#chkEnableHdHomeRunEmulation').checked", js);
         Assert.Contains("/RightBack/hdhr", js);
         Assert.Contains("guide.xmltv?api_key=YOUR_KEY", js);
+        Assert.Contains("X-Forwarded-For or X-Real-IP", html);
+        Assert.Contains("must forward the client address", Read("README.md"));
         Assert.DoesNotContain("getUrl('')", js);
         Assert.Contains("ApiClient.getUrl('RightBack')", js);
     }
