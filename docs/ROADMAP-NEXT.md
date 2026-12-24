@@ -1,8 +1,23 @@
-# Next roadmap: design specification
+# Next roadmap: shipped phases and remaining follow-ups
 
-This document is an implementation-ready design for the four remaining roadmap candidates. It is grounded in the code on `main` at `1ea2bd2101e9f68a314ba0dd8e68bedf44e8b08d` (Emby plugin **1.13.0**, Jellyfin plugin **2.0.0**). Nothing in this file is shipped yet.
+This document began as an implementation-ready design for four roadmap candidates, grounded in `main` at `1ea2bd2101e9f68a314ba0dd8e68bedf44e8b08d` (Emby plugin **1.13.0**, Jellyfin plugin **2.0.0**). As of `main` `245b3146faf823e3fe4a3df66915e794c4d0c83f` (`v1.13.0` / `jellyfin-v2.0.0`), **Phases 1–4 are all shipped**:
 
-Related: [documentation hub](README.md), [Live TV and channels](LIVE-TV-AND-CHANNELS.md), [Third-party clients](THIRD-PARTY-CLIENTS.md), [Jellyfin v2.0](JELLYFIN-V2.md), [Getting started](GETTING-STARTED.md).
+| Phase | What shipped | PR |
+| --- | --- | --- |
+| 1 | `_review/` filler staging import | [PR #55](https://github.com/CraZyP-industries/emby-right-back/pull/55) |
+| 2 | Station history DB and ZIP / market map | [PR #54](https://github.com/CraZyP-industries/emby-right-back/pull/54) |
+| 3 | Argosy / AYN Thor Max and Nostalgex docs, with locked **Commercial skip = None** | [PR #56](https://github.com/CraZyP-industries/emby-right-back/pull/56) |
+| 4 | Opt-in on-demand live-style broadcast playback | [PR #57](https://github.com/CraZyP-industries/emby-right-back/pull/57) |
+
+Remaining optional follow-ups:
+
+- This change adds Jellyfin HLS timeshift / live rewind, matching Emby's opt-in `EnableLiveTvTimeshift` (default **false**). On-demand sessions still ignore timeshift and still write `#EXT-X-ENDLIST` when the finite queue ends.
+- A parallel PR covers historical call signs for the other 11 built-in markets.
+- Optional near-zero-length Media Segment marker hardening remains deferred. Commercial skip stays **None** either way.
+
+The original design sections below are kept as the implementation record. Later headings still describe the candidates as they were specified.
+
+Related: [documentation hub](README.md), [Live TV and channels](LIVE-TV-AND-CHANNELS.md), [Third-party clients](THIRD-PARTY-CLIENTS.md), [Jellyfin v2.0](JELLYFIN-V2.md), [Getting started](GETTING-STARTED.md), [Station history](STATION-HISTORY.md), [Filler staging import](FILLER-STAGING.md), [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md).
 
 Effort labels (**small** / **medium** / **large**) are estimates of how many subsystems must change, how invasive the edits are, and which client or data risks apply. They are planning labels for Paul, not calendar time.
 
@@ -12,20 +27,20 @@ Effort labels (**small** / **medium** / **large**) are estimates of how many sub
 | --- | --- | --- |
 | Library playback | Overnight scan writes `WBRB Break` chapters (`BreakMark.DefaultLabel`). Jellyfin publishes those marks as `Commercial` Media Segments via `RightBackMediaSegmentProvider` and `BreakSegmentPlanner`. | No plugin route that plays one movie or episode with filler inserted and seeking blocked. Native Emby / Jellyfin library players stay seekable. |
 | Live TV | `VirtualChannelScheduler` builds a deterministic day schedule. `LiveTvMpegTsStream` concatenates content and filler as MPEG-TS. Native HLS uses 2-second segments (`LiveTvFfmpegArgs.DefaultHlsSegmentSeconds`), list size 8 (`DefaultHlsListSize`), and `-hls_flags ...+omit_endlist+program_date_time`. | The plugin never sets Emby `MediaSourceInfo.IsInfiniteStream`. Live behavior comes from the host treating M3U / HDHomeRun tuner streams as live. |
-| Timeshift | Emby only: `EnableLiveTvTimeshift` (default false) keeps a rewind window. Playlist stays live (`#EXT-X-ENDLIST` omitted). | Jellyfin `LiveTvHlsSession` never passes `retainSegments`. Timeshift is absent on that host. |
+| Timeshift | Emby and Jellyfin: opt-in `EnableLiveTvTimeshift` (default false) keeps a rewind window. Playlist stays live (`#EXT-X-ENDLIST` omitted). On-demand sessions ignore timeshift. | Timeshift stays off until an admin turns it on. |
 | Lineups | `ZipToDmaTable.CreateStarter()` holds sample ZIPs. `ZipDmaTablePath` loads a user-supplied 3-column TSV/CSV. `LineupResolver` maps DMA → current call signs (NY 501: WCBS, WNBC, WNYW, WABC, WWOR, WPIX, WNET). | No bundled full ZIP table. No historical call-sign or affiliation timeline. |
 | Filler ingest | Recursive index of every video in the Filler library (`EmbyFillerIndexService.FindClips` / `JellyfinFillerIndexService`). Audit / convert / quarantine on Emby. `FillerQuery.MaxDurationSeconds` is a `/Filler/Clips` filter only. | No `MaxClipSeconds` setting. No `_review/` folder. No `FileSystemWatcher`. `FillerPathParser` treats `_shared` as generic and would treat `_review` as an ordinary folder. |
 | Clients | `/Filler/Clips`, `/Filler/Break` (commented as the Nostalgex #364 contract), `/RightBack/Client/Lineup`, `/RightBack/LiveTv/*`. | No Argosy-specific code. Nostalgex issue [#364](https://github.com/chadMueller/Nostalgex/issues/364) is still open; Nostalgex `main` has no `/Filler/Break` caller. |
 
 Host split that every candidate must respect:
 
-- Emby 1.13.0 ships one `RightBack.Emby.dll`. Filler convert, Library Optimizer, baked-in bars, HDHomeRun, Xtream, timeshift, and GPU overlays live here.
-- Jellyfin 2.0.0 ships `RightBack.Jellyfin.dll` + `RightBack.Core.dll`. Convert / optimizer / baked-in bars are reported off (`CapabilitiesService` sets `FillerFormatAudit` and `FillerFormatConvert` false). Jellyfin 12 wants `?ApiKey=`.
+- Emby 1.13.0 ships one `RightBack.Emby.dll`. Filler convert, Library Optimizer, baked-in bars, HDHomeRun, Xtream, and GPU overlays live here. Timeshift is available on both hosts.
+- Jellyfin 2.0.0 ships `RightBack.Jellyfin.dll` + `RightBack.Core.dll`. Convert / optimizer / baked-in bars are reported off (`CapabilitiesService` sets `FillerFormatAudit` and `FillerFormatConvert` false). Jellyfin 12 wants `?ApiKey=`. Opt-in HLS timeshift uses the same Core helpers as Emby.
 - Shared logic belongs in `RightBack.Core` (`netstandard2.0`).
 
 ## Recommended sequence
 
-Implement in this order. Later items reuse earlier safety work.
+Phases 1–4 shipped in the order below. Later items reused earlier safety work.
 
 | Phase | Candidate | Effort (estimate) | Why this order |
 | --- | --- | --- | --- |
@@ -580,3 +595,4 @@ Each implementation PR stays host-safe: Core tests first, then Emby, then Jellyf
 
 - 2026-12-24: First design specification against `main` `1ea2bd2101e9f68a314ba0dd8e68bedf44e8b08d`.
 - 2026-12-24: Paul locked **no commercial skip**. Clients keep Commercial skip set to None so 180 s Media Segment spans never skip show footage. Skip-commercial stays out of WBRB docs and integrations.
+- 2026-12-24: Status updated against `main` `245b3146faf823e3fe4a3df66915e794c4d0c83f` (`v1.13.0` / `jellyfin-v2.0.0`). Phases 1–4 are shipped (`PR #55`, `PR #54`, `PR #56`, `PR #57`). Remaining optional follow-ups: Jellyfin HLS timeshift, historical call signs for the other 11 built-in markets, and deferred near-zero-length Media Segment marker hardening with skip always None.

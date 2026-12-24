@@ -11,7 +11,8 @@ The Emby plugin is unchanged. Emby keeps plugin id `b7d484d4-4e2a-45b2-af81-be83
 - Overnight break scanner and chapter marks stored in Jellyfin's database. Media files are not modified.
 - **Media Segments.** Saved `WBRB Break` chapters are published as `Commercial` segments. A break mark is a point in the file. The segment runs for the configured break length, and stops at the next break or the end of the item. The source file still holds show footage for that span; the segment marks where Live TV inserts filler. The provider reads chapters that are already saved. It does not run ffmpeg during a library scan. Keep Jellyfin **Commercial skip = None** so a 180 s span never skips program content. Treat the chapters as bookmarks during library play. Client notes: [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md).
 - Virtual Live TV: M3U playlist, XMLTV guide, MPEG-TS stream, and HLS.
-- Opt-in on-demand live-style broadcast playback (`EnableOnDemandBroadcast`, default false): `/RightBack/OnDemand/*`.
+- Opt-in Live TV HLS timeshift / live rewind (`EnableLiveTvTimeshift`, default **false**). `LiveTvTimeshiftWindowMinutes` defaults to 30 (clamped 5–120). `LiveTvTimeshiftMaxDiskMb` defaults to 512 (clamped 32–4096 per HLS session). When off, native HLS keeps the short live playlist. When on, older `.ts` segments stay so a viewer can pause and rewind; the playlist stays live and omits `#EXT-X-ENDLIST`. `GET /RightBack/Capabilities` reports `Features.LiveTvTimeshift` and `Features.LiveTvTimeshiftWindowMinutes` (0 when off).
+- Opt-in on-demand live-style broadcast playback (`EnableOnDemandBroadcast`, default false): `/RightBack/OnDemand/*`. On-demand sessions ignore timeshift, keep a short live window while the queue is running, and write `#EXT-X-ENDLIST` when the item ends.
 - `GET /RightBack/Capabilities`, `GET /RightBack/Lineup` (optional `Year`), `POST /RightBack/Lineup/ApplyYear`, `GET /RightBack/Logos/{key}`, `GET /Filler/Break`, `GET /Filler/Clips`, `GET /RightBack/Client/Lineup`, and `GET /RightBack/Client/TopShelf`.
 - Settings page, overnight filler checks (Periscope card tags, show-promo tags, loudness measurement), and the stream health check.
 - Filler staging scan and apply (`/RightBack/Filler/Staging/*`). Dry-run by default. See [Filler staging import](FILLER-STAGING.md).
@@ -57,6 +58,7 @@ Copy `RightBack.Jellyfin.dll` and `RightBack.Core.dll` into a folder under the J
 3. Add an XMLTV guide provider with `/RightBack/LiveTv/guide.xmltv`.
 4. Enable the **We'll Be Right Back** Media Segment provider for the libraries you scan, under the library's segment provider settings, if Jellyfin does not enable new providers automatically.
 5. Keep Commercial skip = **None** for those libraries. The Commercial spans mark Live TV break points. They still contain the show.
+6. Leave **Enable Live TV timeshift / live rewind** off unless viewers need pause and rewind on a virtual channel. On-demand broadcast playback never uses that rewind window.
 
 ## Building and testing
 

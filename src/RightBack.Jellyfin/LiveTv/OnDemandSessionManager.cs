@@ -187,7 +187,8 @@ namespace RightBack.Jellyfin.LiveTv
                     session.Profile,
                     hdCrt,
                     loudness,
-                    tracks);
+                    tracks,
+                    OnDemandBroadcast.TimeshiftSettings());
                 hls.Start();
                 session.Hls = hls;
                 if (!session.StartedUtc.HasValue)

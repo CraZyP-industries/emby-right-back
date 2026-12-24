@@ -22,7 +22,7 @@ Start with [Getting started](GETTING-STARTED.md). The top-level [README](../READ
 | [HD CRT setup](HD-CRT-SETUP.md) | HD CRT over analog component with `?profile=hd-crt` |
 | [Jellyfin v2.0](JELLYFIN-V2.md) | Jellyfin 12 host, Media Segments, repository install, and `ApiKey` authentication |
 | [Emby Plugin Catalog](EMBY-CATALOG.md) | Catalog submission data sheet and self-hosted Emby installs |
-| [Next roadmap](ROADMAP-NEXT.md) | Design specification for the remaining roadmap candidates |
+| [Next roadmap](ROADMAP-NEXT.md) | Status of shipped phases 1–4 and remaining optional follow-ups |
 
 Keep Jellyfin **Commercial skip = None** on libraries this plugin scans. The 180 s Commercial spans still hold show footage. Client setup: [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md).
 
@@ -44,4 +44,4 @@ Catalog data sheet: [`meta/emby-catalog-entry.json`](../meta/emby-catalog-entry.
 
 ## Features that differ by host
 
-The Jellyfin 2.0 host includes the overnight break scanner, Media Segments, virtual Live TV, filler breaks, logos, weather, TV Guide, cable presets, Channel Packs, FieldStation42 export, and the self test. It does **not** include the filler converter, Library Optimizer, or baked-in bars jobs. HDHomeRun emulation, the Xtream Codes API, opt-in diagnostics reporting, HLS timeshift, the M3U `format` toggle, and GPU overlay compositing are implemented on the Emby 1.13.0 host.
+The Jellyfin 2.0 host includes the overnight break scanner, Media Segments, virtual Live TV, filler breaks, logos, weather, TV Guide, cable presets, Channel Packs, FieldStation42 export, the self test, and opt-in HLS timeshift (`EnableLiveTvTimeshift`, default false). It does **not** include the filler converter, Library Optimizer, or baked-in bars jobs. HDHomeRun emulation, the Xtream Codes API, opt-in diagnostics reporting, the M3U `format` toggle, and GPU overlay compositing are implemented on the Emby 1.13.0 host.
