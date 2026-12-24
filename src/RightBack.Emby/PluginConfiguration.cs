@@ -207,6 +207,12 @@ namespace RightBack.Emby
             set { _liveTvMaxConcurrentStreams = Math.Max(1, Math.Min(16, value)); }
         }
 
+        /// <summary>
+        /// Answers as an HDHomeRun network tuner, so Plex, Channels DVR and Jellyfin can add these channels. Those clients cannot log in, so
+        /// while this is on, anyone on the local network can list and watch the channels. Default false (opt-in).
+        /// </summary>
+        public bool EnableHdHomeRunEmulation { get; set; } = false;
+
         private int _liveTvContentCacheSeconds = ChannelContentCacheDefault;
         private const int ChannelContentCacheDefault = 60;
 

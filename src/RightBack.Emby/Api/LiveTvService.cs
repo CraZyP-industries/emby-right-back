@@ -446,7 +446,13 @@ namespace RightBack.Emby.Api
             {
                 return new StreamingHttpResult("{\"error\":\"Unknown channel.\"}", "application/json", 404);
             }
+            return OpenStream(channel, LiveTvFfmpegArgs.ParseProfile(request.Profile));
+        }
 
+        /// <summary>Starts the live MPEG-TS stream of a channel. The caller has already checked access and that Live TV is on.</summary>
+        internal StreamingHttpResult OpenStream(VirtualChannelDefinition channel, LiveTvStreamProfile profile)
+        {
+            var config = Config;
             int max = Math.Max(1, config.LiveTvMaxConcurrentStreams);
             Action release;
             if (!LiveTvStreamLimiter.TryAcquire(max, out release, () => LiveTvHlsSessionManager.Instance.TryEvict(true, Plugin.Instance?.DebugLog)))
@@ -458,7 +464,6 @@ namespace RightBack.Emby.Api
             try
             {
                 var source = new LiveTvScheduleSource(_libraryManager, _itemRepository);
-                var profile = LiveTvFfmpegArgs.ParseProfile(request.Profile);
                 var plan = LiveTvScheduleSource.IsSyntheticChannel(channel.Id)
                     ? source.BuildSyntheticPlaybackPlan(channel, config, profile, DateTime.UtcNow)
                     : source.CreateScheduler().GetCurrentPlaybackPlan(channel, source.LoadContent(channel, config), DateTime.UtcNow, 6 * 3600);
