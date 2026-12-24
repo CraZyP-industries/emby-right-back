@@ -36,7 +36,9 @@ namespace RightBack.Core.Filler
             "signoff", "signoffs", "sign_off", "sign-off", "off_air", "offair", "off-air", "station_id", "stationid", "station-id",
             "station_ids", "station-ids", "stationids", "idents", "ident", "promos", "promo",
             "in", "out", "brb", "back", "bumper_in", "bumper-in", "bumperin", "bumper_out", "bumper-out", "bumperout",
-            "catalog", "filler", "markets", "market"
+            "catalog", "filler", "markets", "market",
+            "_review", "review", "_inbox", "inbox", "_inbox-accepted", "inbox-accepted",
+            "too-long", "too_long", "silent", "noncompliant", "reels"
         };
 
         private static readonly HashSet<string> KnownMarkets = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -57,6 +59,10 @@ namespace RightBack.Core.Filler
         {
             var info = new FillerPathInfo();
             if (string.IsNullOrWhiteSpace(path))
+            {
+                return info;
+            }
+            if (FillerStagingPaths.IsExcludedFromIndex(path))
             {
                 return info;
             }

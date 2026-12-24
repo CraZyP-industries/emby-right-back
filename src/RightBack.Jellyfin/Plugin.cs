@@ -95,6 +95,9 @@ namespace RightBack.Jellyfin
         /// <summary>Held by the overnight filler checks (cards, promos, loudness), so only one of them runs at a time.</summary>
         public static readonly SemaphoreSlim FillerJobsLock = new SemaphoreSlim(1, 1);
 
+        /// <summary>Held by filler staging scan/apply so two movers never touch one file.</summary>
+        public static readonly SemaphoreSlim StagingLock = new SemaphoreSlim(1, 1);
+
         private readonly object _fillerLoudnessSync = new object();
         private FillerJobLedger _fillerLoudness;
 

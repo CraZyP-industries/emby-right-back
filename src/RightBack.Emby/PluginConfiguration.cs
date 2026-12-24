@@ -211,6 +211,70 @@ namespace RightBack.Emby
 
         /// <summary>Optional full path to ffprobe. Blank means auto-detect next to ffmpeg, then /bin/ffprobe, then ffprobe on PATH.</summary>
         public string FfprobePath { get; set; } = string.Empty;
+
+        // ---- Filler staging import (phase 1) ----
+
+        private int _maxClipSeconds = RightBack.Core.Filler.FillerStagingSettings.DefaultMaxClipSeconds;
+
+        /// <summary>Clips longer than this many seconds stay out of break rotation. Default 120. Files on read-only mounts are excluded without being moved.</summary>
+        public int MaxClipSeconds
+        {
+            get { return _maxClipSeconds; }
+            set { _maxClipSeconds = RightBack.Core.Filler.FillerStagingSettings.ClampMaxClipSeconds(value); }
+        }
+
+        /// <summary>Run the overnight filler staging scan. Default false (opt-in).</summary>
+        public bool EnableFillerStagingScan { get; set; } = false;
+
+        /// <summary>When true (default), staging scan and apply only write a preview report.</summary>
+        public bool FillerStagingDryRun { get; set; } = true;
+
+        /// <summary>Drop folder for new clips. Blank uses a sibling _inbox outside /fieldstation42.</summary>
+        public string FillerStagingInboxPath { get; set; } = string.Empty;
+
+        private int _fillerStagingSettleSeconds = RightBack.Core.Filler.FillerStagingSettings.DefaultSettleSeconds;
+
+        /// <summary>Skip inbox files written more recently than this many seconds. Default 15.</summary>
+        public int FillerStagingSettleSeconds
+        {
+            get { return _fillerStagingSettleSeconds; }
+            set { _fillerStagingSettleSeconds = Math.Max(0, Math.Min(3600, value)); }
+        }
+
+        /// <summary>
+        /// Default false: read-only /fieldstation42 mounts stay report-only.
+        /// When true, copy clips from the read-only mount into the writable sibling inbox. Never write, move, or delete on the read-only mount.
+        /// </summary>
+        public bool FillerStagingAllowCopyFromReadOnly { get; set; } = false;
+
+        /// <summary>Comma-separated read-only roots. Default /fieldstation42. Blank clears the list.</summary>
+        public string FillerStagingReadOnlyRoots { get; set; } = RightBack.Core.Filler.FillerStagingSettings.DefaultReadOnlyRoots;
+
+        private int _fillerStagingHour = 5;
+
+        /// <summary>Hour (0-23) for the overnight filler staging scan. Default 5.</summary>
+        public int FillerStagingHour
+        {
+            get { return _fillerStagingHour; }
+            set { _fillerStagingHour = Math.Max(0, Math.Min(23, value)); }
+        }
+
+        public RightBack.Core.Filler.FillerStagingSettings GetFillerStagingSettings(string fillerLibraryRoot, string reportDirectory)
+        {
+            return new RightBack.Core.Filler.FillerStagingSettings
+            {
+                MaxClipSeconds = MaxClipSeconds,
+                SilenceNoiseDb = SilenceNoiseDb,
+                SettleSeconds = FillerStagingSettleSeconds,
+                DryRun = FillerStagingDryRun,
+                AllowCopyFromReadOnly = FillerStagingAllowCopyFromReadOnly,
+                InboxPath = FillerStagingInboxPath ?? string.Empty,
+                FillerLibraryRoot = fillerLibraryRoot ?? string.Empty,
+                ReadOnlyRoots = FillerStagingReadOnlyRoots,
+                ConvertProfile = FillerConvertProfile,
+                ReportDirectory = reportDirectory ?? string.Empty
+            };
+        }
     
         // ---- Virtual Live TV channels (v1.2) ----
 

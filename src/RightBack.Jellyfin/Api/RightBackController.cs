@@ -66,6 +66,30 @@ namespace RightBack.Jellyfin.Api
             return Write(svc.Get(await HostBinder.BindAsync<GetFillerBreak>(HttpContext).ConfigureAwait(false)), call);
         }
 
+        [Authorize(Policy = Policies.RequiresElevation)]
+        [HttpGet("/RightBack/Filler/Staging/Preview")]
+        public IActionResult FillerStagingPreview()
+        {
+            var svc = new FillerStagingService(_libraryManager, _mediaEncoder);
+            return Write(svc.Get(new GetRightBackFillerStagingPreview()), null);
+        }
+
+        [Authorize(Policy = Policies.RequiresElevation)]
+        [HttpPost("/RightBack/Filler/Staging/Scan")]
+        public async Task<IActionResult> FillerStagingScan()
+        {
+            var svc = new FillerStagingService(_libraryManager, _mediaEncoder);
+            return Write(svc.Post(await HostBinder.BindAsync<PostRightBackFillerStagingScan>(HttpContext).ConfigureAwait(false)), null);
+        }
+
+        [Authorize(Policy = Policies.RequiresElevation)]
+        [HttpPost("/RightBack/Filler/Staging/Apply")]
+        public async Task<IActionResult> FillerStagingApply()
+        {
+            var svc = new FillerStagingService(_libraryManager, _mediaEncoder);
+            return Write(svc.Post(await HostBinder.BindAsync<PostRightBackFillerStagingApply>(HttpContext).ConfigureAwait(false)), null);
+        }
+
         [HttpGet("/RightBack/Client/Lineup")]
         public async Task<IActionResult> ClientLineup()
         {

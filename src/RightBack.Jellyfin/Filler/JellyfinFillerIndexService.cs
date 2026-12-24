@@ -219,7 +219,8 @@ namespace RightBack.Jellyfin.Filler
                 IsVirtualItem = false
             }))
             {
-                if (item != null && !item.IsFolder && !string.IsNullOrEmpty(item.Path))
+                if (item != null && !item.IsFolder && !string.IsNullOrEmpty(item.Path)
+                    && FillerStagingPaths.ShouldIndexClip(item.Path, Math.Round((item.RunTimeTicks ?? 0) / (double)ChapterEntry.TicksPerSecond, 3), (Plugin.Instance?.Configuration ?? new PluginConfiguration()).MaxClipSeconds))
                 {
                     clips.Add(item);
                 }

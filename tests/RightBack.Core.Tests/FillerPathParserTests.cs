@@ -29,6 +29,8 @@ public class FillerPathParserTests
     {
         Assert.Null(FillerPathParser.Parse("/media/Filler/catalog/_shared/commercials/spot.mp4").Channel);
         Assert.Null(FillerPathParser.Parse("/media/Filler/commercials/spot.mp4").Channel);
+        Assert.Null(FillerPathParser.Parse("/media/Filler/_review/commercials/nbc/spot.mp4").Channel);
+        Assert.Null(FillerPathParser.Parse("/media/Filler/_inbox/commercials/nbc/spot.mp4").Channel);
         Assert.Null(FillerPathParser.Parse("/media/Filler/bumps/pre/x.mp4").Channel);
         Assert.Equal(FillerClipType.PreBump, FillerPathParser.Parse("/media/Filler/bumps/pre/x.mp4").Type);
     }

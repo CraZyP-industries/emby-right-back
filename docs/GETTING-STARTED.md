@@ -98,6 +98,8 @@ Channel alias matching maps network or call-sign names onto the folders that exi
 
 `GET /Filler/Clips` lists clips (`Channel`, `Type`, `Decade`, `Market`, `MaxDuration`, `Refresh`). `GET /Filler/Break` builds a filled break (`Seconds`, `Channel`, `Decade`, `Bumps` default true, `Market`, `Refresh`). Both need a login.
 
+New clips go through the staging inbox. `MaxClipSeconds` defaults to 120. `_review` and `_inbox` are excluded from indexing. Dry-run stays on until you apply. Read-only `/fieldstation42` mounts stay report-only unless `FillerStagingAllowCopyFromReadOnly` is turned on, and even then the mount is copy-only. Details: [Filler staging import](FILLER-STAGING.md).
+
 A channel can limit commercials, bumpers, and idents to Emby / Jellyfin tags or collections with `fillerPools` in the Channels JSON. An empty pool falls back to the normal filler so a break is never silent. Details are on the settings page.
 
 ## Overnight break scanner

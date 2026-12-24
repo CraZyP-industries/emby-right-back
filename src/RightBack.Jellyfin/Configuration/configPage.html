@@ -98,6 +98,42 @@
                     <input is="emby-input" type="text" id="txtFillerLibraryName" label="Filler library name" />
                 </div>
 
+                <h3>Filler staging import</h3>
+                <div class="fieldDescription">Drop new clips in the sibling _inbox folder. Dry-run is on by default. Accepted clips land in _inbox-accepted for a human to file. _review and _inbox stay out of rotation. Clips longer than MaxClipSeconds are excluded without moving files on a read-only mount. The filler converter stays Emby-only.</div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtMaxClipSeconds" label="Max clip length (seconds, default 120)" min="1" max="3600" />
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableFillerStagingScan" />
+                        <span>Enable overnight filler staging scan</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. The scan is preview-only until dry run is turned off.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkFillerStagingDryRun" />
+                        <span>Filler staging dry run (preview only)</span>
+                    </label>
+                    <div class="fieldDescription">On by default. Apply moves or copies files only when this is off.</div>
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtFillerStagingInboxPath" label="Staging inbox folder (blank = sibling _inbox outside /fieldstation42)" />
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtFillerStagingSettleSeconds" label="Inbox settle time (seconds, default 15)" min="0" max="3600" />
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkFillerStagingAllowCopyFromReadOnly" />
+                        <span>Allow copy-only staging from a read-only mount</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. When off, /fieldstation42 stays report-only. When on, clips are copied into the writable sibling inbox. Nothing is written, moved, or deleted on the read-only mount.</div>
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtFillerStagingReadOnlyRoots" label="Read-only roots (comma-separated, default /fieldstation42)" />
+                </div>
+
                 <div class="inputContainer">
                     <input is="emby-input" type="text" id="txtSnapshotDirectory" label="Snapshot folder (blank = plugin data folder)" />
                     <div class="fieldDescription">Changing this folder does not move existing snapshots. Copy them to the new folder yourself if you want Undo and Repair to keep working for items that were already written.</div>

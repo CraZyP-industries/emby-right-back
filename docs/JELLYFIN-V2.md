@@ -13,8 +13,9 @@ The Emby plugin is unchanged. Emby keeps plugin id `b7d484d4-4e2a-45b2-af81-be83
 - Virtual Live TV: M3U playlist, XMLTV guide, MPEG-TS stream, and HLS.
 - `GET /RightBack/Capabilities`, `GET /RightBack/Lineup` (optional `Year`), `POST /RightBack/Lineup/ApplyYear`, `GET /RightBack/Logos/{key}`, `GET /Filler/Break`, `GET /Filler/Clips`, `GET /RightBack/Client/Lineup`, and `GET /RightBack/Client/TopShelf`.
 - Settings page, overnight filler checks (Periscope card tags, show-promo tags, loudness measurement), and the stream health check.
+- Filler staging scan and apply (`/RightBack/Filler/Staging/*`). Dry-run by default. See [Filler staging import](FILLER-STAGING.md).
 
-The filler converter, Library Optimizer, and baked-in bars jobs rewrite media files. They are not part of this Jellyfin host. `GET /RightBack/Capabilities` reports those features as off.
+The filler converter, Library Optimizer, and baked-in bars jobs rewrite media files. They are not part of this Jellyfin host. `GET /RightBack/Capabilities` reports those features as off. Staging can still copy or move files on a writable volume.
 
 ## Requirements
 
