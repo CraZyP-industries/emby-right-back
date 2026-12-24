@@ -80,6 +80,11 @@ namespace RightBack.Emby.Tasks
                 _isRunning = true;
                 await ExecuteCore(cancellationToken, progress).ConfigureAwait(false);
             }
+            catch (Exception ex) when (!(ex is OperationCanceledException))
+            {
+                DiagnosticsHost.Record("overnight-scan", ex, "OvernightBreakScanTask");
+                throw;
+            }
             finally
             {
                 _isRunning = false;
@@ -292,6 +297,7 @@ namespace RightBack.Emby.Tasks
                 }
                 catch (Exception ex)
                 {
+                    DiagnosticsHost.Record("overnight-scan", ex, "OvernightBreakScanTask");
                     entry.Action = "Failed";
                     entry.Error = ex.Message;
                     _logger.ErrorException("We'll Be Right Back: scan failed for " + item.Name, ex);

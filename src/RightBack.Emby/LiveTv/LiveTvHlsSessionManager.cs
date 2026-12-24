@@ -140,6 +140,7 @@ namespace RightBack.Emby.LiveTv
                 }
                 catch (Exception ex)
                 {
+                    DiagnosticsHost.Record("livetv-hls", ex, "/RightBack/LiveTv/hls/{channelId}/live.m3u8");
                     log?.Warn("livetv-hls", "Could not start HLS session on " + channelId + ": " + ex.Message);
                     if (created != null)
                     {

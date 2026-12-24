@@ -518,28 +518,36 @@ namespace RightBack.Emby.Api
 
         public object Get(GetRightBackCombinedM3u request)
         {
-            var config = Config;
-            Dictionary<string, XmltvChannelNowNext> virtualNowNext;
-            List<M3uProxySource> includedSources;
-            var lineup = BuildCombinedLineup(
-                config,
-                request.Sources,
-                request.Dedupe,
-                request.HideOffline,
-                request.MaxChannels,
-                out virtualNowNext,
-                out includedSources);
-
-            string token = null;
-            if (request.IncludeToken == true)
+            try
             {
-                token = IncomingApiKey();
+                var config = Config;
+                Dictionary<string, XmltvChannelNowNext> virtualNowNext;
+                List<M3uProxySource> includedSources;
+                var lineup = BuildCombinedLineup(
+                    config,
+                    request.Sources,
+                    request.Dedupe,
+                    request.HideOffline,
+                    request.MaxChannels,
+                    out virtualNowNext,
+                    out includedSources);
+
+                string token = null;
+                if (request.IncludeToken == true)
+                {
+                    token = IncomingApiKey();
+                }
+                var format = M3uStreamFormats.Resolve(request.Format, config.LiveTvM3uStreamFormat);
+                M3uStreamFormats.ApplyToCombinedChannels(lineup.Channels, BaseUrl(), format, request.Profile, token, request.IncludeToken == true);
+                string m3u = CombinedLineupBuilder.BuildM3u(lineup.Channels);
+                m3u = ChannelLogoUrlAuth.AppendApiKeyToPluginLogoUrls(m3u, IncomingApiKey(), BaseUrl());
+                return new StreamingHttpResult(m3u, "audio/x-mpegurl; charset=utf-8");
             }
-            var format = M3uStreamFormats.Resolve(request.Format, config.LiveTvM3uStreamFormat);
-            M3uStreamFormats.ApplyToCombinedChannels(lineup.Channels, BaseUrl(), format, request.Profile, token, request.IncludeToken == true);
-            string m3u = CombinedLineupBuilder.BuildM3u(lineup.Channels);
-            m3u = ChannelLogoUrlAuth.AppendApiKeyToPluginLogoUrls(m3u, IncomingApiKey(), BaseUrl());
-            return new StreamingHttpResult(m3u, "audio/x-mpegurl; charset=utf-8");
+            catch (Exception ex)
+            {
+                DiagnosticsHost.Record("guide-m3u", ex, "/RightBack/LiveTv/Combined/channels.m3u");
+                throw;
+            }
         }
 
         public object Get(GetRightBackCombinedGuide request)
@@ -575,6 +583,7 @@ namespace RightBack.Emby.Api
                 }
                 catch (Exception ex)
                 {
+                    DiagnosticsHost.Record("guide-m3u", ex, "/RightBack/LiveTv/Combined/guide.xmltv");
                     Plugin.Instance?.DebugLog.Warn("combined-xmltv", "WBRB guide build failed: " + ex.Message);
                 }
             }

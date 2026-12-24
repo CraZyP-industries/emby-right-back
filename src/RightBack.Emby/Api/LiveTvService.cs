@@ -390,10 +390,18 @@ namespace RightBack.Emby.Api
             {
                 token = Request?.QueryString?["api_key"];
             }
-            var format = M3uStreamFormats.Resolve(request.Format, config.LiveTvM3uStreamFormat);
-            var m3u = M3uPlaylistBuilder.Build(LiveTvScheduleSource.ChannelsWithSynthetic(config), BaseUrl(), token, request.IncludeToken == true, format, request.Profile);
-            m3u = ChannelLogoUrlAuth.AppendApiKeyToPluginLogoUrls(m3u, IncomingApiKey(), BaseUrl());
-            return new StreamingHttpResult(m3u, "audio/x-mpegurl");
+            try
+            {
+                var format = M3uStreamFormats.Resolve(request.Format, config.LiveTvM3uStreamFormat);
+                var m3u = M3uPlaylistBuilder.Build(LiveTvScheduleSource.ChannelsWithSynthetic(config), BaseUrl(), token, request.IncludeToken == true, format, request.Profile);
+                m3u = ChannelLogoUrlAuth.AppendApiKeyToPluginLogoUrls(m3u, IncomingApiKey(), BaseUrl());
+                return new StreamingHttpResult(m3u, "audio/x-mpegurl");
+            }
+            catch (Exception ex)
+            {
+                DiagnosticsHost.Record("guide-m3u", ex, "/RightBack/LiveTv/channels.m3u");
+                throw;
+            }
         }
 
         public object Get(GetRightBackLiveTvGuide request)
@@ -403,13 +411,21 @@ namespace RightBack.Emby.Api
             {
                 return Disabled();
             }
-            ClientCacheStatus cacheStatus;
-            var schedules = new LiveTvScheduleSource(_libraryManager, _itemRepository).GuideSchedules(out cacheStatus);
-            EmbyGuideSync.NoteGuideServed(schedules.Channels, schedules.Programs, schedules.FromUtc, schedules.UntilUtc);
-            var xmlBytes = GuideXmlForCaller(schedules.GuideXml(BaseUrl()));
-            var result = new StreamingHttpResult(new MemoryStream(xmlBytes, writable: false), "application/xml; charset=utf-8");
-            result.Headers[ClientCacheResult.HeaderName] = ClientCacheResult.HeaderValueOf(cacheStatus);
-            return result;
+            try
+            {
+                ClientCacheStatus cacheStatus;
+                var schedules = new LiveTvScheduleSource(_libraryManager, _itemRepository).GuideSchedules(out cacheStatus);
+                EmbyGuideSync.NoteGuideServed(schedules.Channels, schedules.Programs, schedules.FromUtc, schedules.UntilUtc);
+                var xmlBytes = GuideXmlForCaller(schedules.GuideXml(BaseUrl()));
+                var result = new StreamingHttpResult(new MemoryStream(xmlBytes, writable: false), "application/xml; charset=utf-8");
+                result.Headers[ClientCacheResult.HeaderName] = ClientCacheResult.HeaderValueOf(cacheStatus);
+                return result;
+            }
+            catch (Exception ex)
+            {
+                DiagnosticsHost.Record("guide-m3u", ex, "/RightBack/LiveTv/guide.xmltv");
+                throw;
+            }
         }
 
         /// <summary>
@@ -505,6 +521,7 @@ namespace RightBack.Emby.Api
             catch (Exception ex)
             {
                 release();
+                DiagnosticsHost.Record("livetv", ex, "/RightBack/LiveTv/stream/{channelId}");
                 Plugin.Instance?.DebugLog.Error("livetv", ex);
                 throw;
             }

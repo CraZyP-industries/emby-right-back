@@ -94,6 +94,36 @@
                     <div class="fieldDescription">Off by default. Turn on only for remote troubleshooting.</div>
                 </div>
 
+                <h3>Debug &amp; Crash Reports (Opt-In)</h3>
+                <div class="fieldDescription">We'll Be Right Back never sends diagnostics, crash reports, or usage data on its own. Nothing leaves this server unless you preview a redacted report and choose to download it or open a GitHub issue. API keys, tokens, passwords, local file paths, IP addresses, emails, media titles, and IPTV/M3U URLs are scrubbed. The ZIP / region is left out unless you opt in below.</div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableDiagnosticsReporting" />
+                        <span>Enable debug diagnostics and crash reports</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. When on, recent plugin errors are kept in memory on this server only. Save settings before using Preview, Download, or Clear. Turning this off clears the captured crashes and the endpoints return HTTP 403.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkDiagnosticsIncludeZipRegion" />
+                        <span>Include ZIP / region in the diagnostics bundle</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Leave this off unless a bug depends on the local TV market.</div>
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtDiagnosticsMaxCrashEntries" label="Recent crash entries to keep (5-100)" min="5" max="100" />
+                </div>
+                <div style="display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0;">
+                    <button is="emby-button" type="button" class="raised" id="btnDiagnosticsPreview"><span>Preview Redacted Report</span></button>
+                    <button is="emby-button" type="button" class="raised" id="btnDiagnosticsDownload"><span>Download Diagnostics JSON</span></button>
+                    <button is="emby-button" type="button" class="raised" id="btnDiagnosticsGitHub"><span>Open Pre-Filled GitHub Bug Report</span></button>
+                    <button is="emby-button" type="button" class="raised" id="btnDiagnosticsClear"><span>Clear Captured Crashes</span></button>
+                </div>
+                <div id="diagnosticsStatus" class="fieldDescription" style="margin: 6px 0;"></div>
+                <div class="inputContainer">
+                    <textarea is="emby-textarea" id="txtDiagnosticsPreview" label="Redacted diagnostics JSON" rows="12" readonly></textarea>
+                </div>
+
                 <div class="inputContainer">
                     <input is="emby-input" type="text" id="txtFillerLibraryName" label="Filler library name" />
                 </div>

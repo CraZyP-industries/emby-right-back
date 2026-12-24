@@ -210,6 +210,7 @@ namespace RightBack.Emby.LiveTv
                 }
                 catch (Exception ex)
                 {
+                    DiagnosticsHost.Record("guide-sync", ex, "EmbyGuideSync");
                     Plugin.Instance?.DebugLog.Warn("guide-sync", "Guide check failed: " + ex.Message);
                 }
                 finally

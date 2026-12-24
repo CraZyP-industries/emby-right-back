@@ -19,6 +19,7 @@ namespace RightBack.Emby
             : base(applicationPaths, xmlSerializer)
         {
             Instance = this;
+            ApplyDiagnosticsSettings();
         }
 
         public static Plugin Instance { get; private set; }
@@ -48,6 +49,25 @@ namespace RightBack.Emby
             base.UpdateConfiguration(configuration);
             Api.CombinedLiveTvService.ClientCache.InvalidateAll();
             LiveTv.EmbyGuideSync.SettingsChanged();
+            ApplyDiagnosticsSettings();
+        }
+
+        /// <summary>Applies opt-in diagnostics settings to the shared crash ring buffer. Turning reporting off clears captured crashes.</summary>
+        public void ApplyDiagnosticsSettings()
+        {
+            try
+            {
+                var config = Configuration ?? new PluginConfiguration();
+                RightBack.Core.Diagnostics.DiagnosticsCollector.Shared.Configure(
+                    config.EnableDiagnosticsReporting,
+                    config.DiagnosticsMaxCrashEntries,
+                    config.DiagnosticsIncludeZipRegion,
+                    config.DefaultZipCode);
+            }
+            catch (Exception ex)
+            {
+                DiagnosticsHost.Record("config", ex, "UpdateConfiguration");
+            }
         }
 
         public override string Name => "We'll Be Right Back";

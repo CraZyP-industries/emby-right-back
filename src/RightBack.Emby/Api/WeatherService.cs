@@ -1,3 +1,4 @@
+using System;
 using MediaBrowser.Controller.Net;
 using MediaBrowser.Model.Services;
 using RightBack.Core.Weather;
@@ -22,17 +23,25 @@ namespace RightBack.Emby.Api
 
         public object Get(GetRightBackWeatherCurrent request)
         {
-            var config = Config;
-            var zip = !string.IsNullOrWhiteSpace(request.Zip) ? request.Zip.Trim() : config.DefaultZipCode;
-            int ttl = LocalWeatherService.ClampRefreshMinutes(config.WeatherRefreshMinutes);
-            var snapshot = LocalWeatherService.Shared.GetForecastAsync(zip, ttl, request.Refresh == true)
-                .GetAwaiter()
-                .GetResult();
-            if (snapshot != null)
+            try
             {
-                snapshot.WeatherTheme = config.GetResolvedWeatherTheme(request.Theme, request.OsdTheme);
+                var config = Config;
+                var zip = !string.IsNullOrWhiteSpace(request.Zip) ? request.Zip.Trim() : config.DefaultZipCode;
+                int ttl = LocalWeatherService.ClampRefreshMinutes(config.WeatherRefreshMinutes);
+                var snapshot = LocalWeatherService.Shared.GetForecastAsync(zip, ttl, request.Refresh == true)
+                    .GetAwaiter()
+                    .GetResult();
+                if (snapshot != null)
+                {
+                    snapshot.WeatherTheme = config.GetResolvedWeatherTheme(request.Theme, request.OsdTheme);
+                }
+                return snapshot;
             }
-            return snapshot;
+            catch (Exception ex)
+            {
+                DiagnosticsHost.Record("weather", ex, "/RightBack/Weather/Current");
+                throw;
+            }
         }
     }
 }
