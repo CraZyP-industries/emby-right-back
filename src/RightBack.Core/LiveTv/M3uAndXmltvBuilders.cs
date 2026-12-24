@@ -9,9 +9,18 @@ namespace RightBack.Core.LiveTv
     {
         /// <summary>
         /// Builds an #EXTM3U playlist. The token is added to stream URLs only when includeToken is true
-        /// and a token was supplied.
+        /// and a token was supplied. Stream URLs stay MPEG-TS unless <paramref name="format"/> is HLS.
         /// </summary>
         public static string Build(IEnumerable<VirtualChannelDefinition> channels, string baseUrl, string token = null, bool includeToken = false)
+        {
+            return Build(channels, baseUrl, token, includeToken, M3uStreamFormat.MpegTs, null);
+        }
+
+        /// <summary>
+        /// Builds an #EXTM3U playlist whose WBRB stream URLs use <paramref name="format"/>. Optional
+        /// <paramref name="profile"/> (crt, hd-crt) is copied onto every stream URL.
+        /// </summary>
+        public static string Build(IEnumerable<VirtualChannelDefinition> channels, string baseUrl, string token, bool includeToken, M3uStreamFormat format, string profile = null)
         {
             var sb = new StringBuilder();
             sb.Append("#EXTM3U\n");
@@ -24,6 +33,7 @@ namespace RightBack.Core.LiveTv
                     {
                         continue;
                     }
+
                     sb.Append("#EXTINF:-1 tvg-id=\"").Append(Attr(c.TvgId)).Append("\" tvg-name=\"").Append(Attr(c.Name))
                       .Append("\" tvg-chno=\"").Append(Attr(c.Number)).Append("\"");
                     var logo = new XmltvGuideOptions { BaseUrl = root }.ResolveUrl(ChannelLogoResolver.EffectiveLogoUrl(c));
@@ -31,21 +41,26 @@ namespace RightBack.Core.LiveTv
                     {
                         sb.Append(" tvg-logo=\"").Append(Attr(logo)).Append("\"");
                     }
-                    sb.Append(" group-title=\"We'll Be Right Back\",").Append(Text(c.Name)).Append('\n');
-                    sb.Append(root).Append("/RightBack/LiveTv/stream/").Append(Uri.EscapeDataString(c.Id ?? string.Empty));
-                    if (includeToken && !string.IsNullOrEmpty(token))
-                    {
-                        sb.Append("?api_key=").Append(Uri.EscapeDataString(token));
-                    }
+                    sb.Append(" group-title=\"").Append(Attr(ChannelGroupResolver.Resolve(c))).Append("\",").Append(Text(c.Name)).Append('\n');
+                    sb.Append(M3uStreamFormats.BuildStreamUrl(root, c.Id, format, profile, token, includeToken));
                     sb.Append('\n');
                 }
             }
             return sb.ToString();
         }
 
-        private static string Attr(string s) => Text(s).Replace("\"", "'");
+        /// <summary>
+        /// Like <see cref="Build(IEnumerable{VirtualChannelDefinition}, string, string, bool)"/>, and also adds
+        /// <c>?profile=</c> to every stream URL when <paramref name="profile"/> is not the default.
+        /// </summary>
+        public static string Build(IEnumerable<VirtualChannelDefinition> channels, string baseUrl, string token, bool includeToken, LiveTvStreamProfile profile)
+        {
+            return Build(channels, baseUrl, token, includeToken, M3uStreamFormat.MpegTs, LiveTvFfmpegArgs.ProfileQueryValue(profile));
+        }
 
-        private static string Text(string s) => (s ?? string.Empty).Replace('\r', ' ').Replace('\n', ' ');
+        internal static string Attr(string s) => Text(s).Replace("\"", "'");
+
+        internal static string Text(string s) => (s ?? string.Empty).Replace('\r', ' ').Replace('\n', ' ');
     }
 
     /// <summary>v1.6: settings for the XMLTV guide. BaseUrl turns Emby-relative image paths (starting with /) into absolute icon URLs.</summary>
@@ -212,10 +227,12 @@ namespace RightBack.Core.LiveTv
                     }
                     if (p.IsMarathon) categories.Add("Marathon");
                     if (p.IsMultiPart) categories.Add("Multi-Part Episode");
+                    if (p.Genres != null) categories.AddRange(p.Genres);
                     var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    foreach (var cat in categories)
+                    foreach (var raw in categories)
                     {
-                        if (seen.Add(cat))
+                        var cat = raw?.Trim();
+                        if (!string.IsNullOrEmpty(cat) && seen.Add(cat))
                         {
                             sb.Append("    <category lang=\"en\">").Append(Esc(cat)).Append("</category>\n");
                         }

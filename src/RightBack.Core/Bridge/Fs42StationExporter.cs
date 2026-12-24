@@ -42,7 +42,7 @@ namespace RightBack.Core.Bridge
         /// <summary>v1.8.0: Base URL of this Emby server (e.g. "http://emby:8096") used when building FS42 streaming station HLS URLs.</summary>
         public string EmbyBaseUrl { get; set; } = "http://localhost:8096";
 
-        /// <summary>v1.8.0: Optional Live TV stream profile query value for FS42 streaming stations (e.g. "crt", "hd-crt", or blank).</summary>
+        /// <summary>v1.8.0: Optional Live TV stream profile query value for FS42 streaming stations (e.g. "crt", "hd-crt", "low-power", or blank).</summary>
         public string StreamProfile { get; set; } = "crt";
 
         /// <summary>v1.8.0: Stream duration hint (minutes) written into FS42 streaming station config (default 30).</summary>
@@ -798,6 +798,11 @@ namespace RightBack.Core.Bridge
             if (value is int)
             {
                 sb.Append(((int)value).ToString(CultureInfo.InvariantCulture));
+                return;
+            }
+            if (value is long)
+            {
+                sb.Append(((long)value).ToString(CultureInfo.InvariantCulture));
                 return;
             }
             if (value is double)

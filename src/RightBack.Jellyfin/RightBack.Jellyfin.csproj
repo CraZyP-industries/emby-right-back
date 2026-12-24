@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>RightBack.Jellyfin</RootNamespace>
+    <AssemblyName>RightBack.Jellyfin</AssemblyName>
+    <Version>2.0.0</Version>
+    <AssemblyVersion>2.0.0.0</AssemblyVersion>
+    <FileVersion>2.0.0.0</FileVersion>
+    <Product>We'll Be Right Back</Product>
+    <Authors>CraZyP Productions</Authors>
+    <Company>CraZyP Productions</Company>
+    <Copyright>Copyright (c) CraZyP Productions. MIT License.</Copyright>
+    <Description>TV-style live channels for Jellyfin 12: commercial break marks, Media Segments, era-matched bumpers and idents, dayparts, marathons, holiday schedules, and feeds for FieldStation42, Nostalgex and RightBack TV.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/crazyp83/emby-right-back</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/crazyp83/emby-right-back</PackageProjectUrl>
+    <!-- Jellyfin 12 plugins compile against the 12.0 ABI. The server supplies those assemblies at runtime. -->
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Jellyfin.Controller" Version="12.0.0">
+      <ExcludeAssets>runtime</ExcludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Jellyfin.Model" Version="12.0.0">
+      <ExcludeAssets>runtime</ExcludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Shared host-free logic. Ship RightBack.Core.dll next to RightBack.Jellyfin.dll. -->
+    <ProjectReference Include="..\RightBack.Core\RightBack.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Configuration\configPage.html" />
+    <EmbeddedResource Include="Configuration\configPage.js" />
+  </ItemGroup>
+
+</Project>

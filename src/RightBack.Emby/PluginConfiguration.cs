@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Xml.Serialization;
 using MediaBrowser.Model.Plugins;
 
 namespace RightBack.Emby
@@ -216,6 +217,33 @@ namespace RightBack.Emby
         /// <summary>Enables the virtual Live TV endpoints (channels, M3U, XMLTV guide, streams). Default true.</summary>
         public bool EnableLiveTvChannels { get; set; } = true;
 
+        // ---- Xtream Codes API for IPTV apps ----
+
+        /// <summary>Enables the Xtream Codes API. Off by default. It also needs a username and password, and the virtual Live TV channels turned on.</summary>
+        public bool EnableXtreamApi { get; set; } = false;
+
+        /// <summary>Username for IPTV apps. Not an Emby user.</summary>
+        public string XtreamUsername { get; set; } = string.Empty;
+
+        /// <summary>Salted hash of the password for IPTV apps. The password itself is never stored.</summary>
+        public string XtreamPasswordHash { get; set; } = string.Empty;
+
+        /// <summary>Write-only: a new password from the settings page. It is turned into <see cref="XtreamPasswordHash"/> and cleared before the settings are saved.</summary>
+        [XmlIgnore]
+        public string XtreamNewPassword { get; set; }
+
+        private string _liveTvM3uStreamFormat = RightBack.Core.LiveTv.M3uStreamFormats.DefaultConfigValue;
+
+        /// <summary>
+        /// Default stream format written into /RightBack/LiveTv/channels.m3u and Combined/channels.m3u:
+        /// "ts" (MPEG-TS, default, backward compatible) or "hls". A request ?format= value overrides this.
+        /// </summary>
+        public string LiveTvM3uStreamFormat
+        {
+            get { return _liveTvM3uStreamFormat; }
+            set { _liveTvM3uStreamFormat = RightBack.Core.LiveTv.M3uStreamFormats.ToConfigValue(value); }
+        }
+
         private int _liveTvMaxConcurrentStreams = 2;
 
         /// <summary>Maximum simultaneous Live TV streams. Clamped to 1-16.</summary>
@@ -223,6 +251,45 @@ namespace RightBack.Emby
         {
             get { return _liveTvMaxConcurrentStreams; }
             set { _liveTvMaxConcurrentStreams = Math.Max(1, Math.Min(16, value)); }
+        }
+
+        /// <summary>
+        /// Answers as an HDHomeRun network tuner, so Plex, Channels DVR and Jellyfin can add these channels. Those clients cannot log in, so
+        /// while this is on, anyone on the local network can list and watch the channels. Default false (opt-in).
+        /// </summary>
+        public bool EnableHdHomeRunEmulation { get; set; } = false;
+
+        /// <summary>
+        /// Opt-in rolling timeshift / live rewind on native HLS channels. Off by default.
+        /// When on, older .ts segments are kept up to the window and disk cap so a viewer can pause and rewind.
+        /// </summary>
+        public bool EnableLiveTvTimeshift { get; set; } = false;
+
+        private int _liveTvTimeshiftWindowMinutes = RightBack.Core.LiveTv.LiveTvTimeshift.DefaultWindowMinutes;
+
+        /// <summary>How far back a timeshift HLS playlist can rewind, in minutes. Clamped to 5-120. Default 30.</summary>
+        public int LiveTvTimeshiftWindowMinutes
+        {
+            get { return _liveTvTimeshiftWindowMinutes; }
+            set { _liveTvTimeshiftWindowMinutes = RightBack.Core.LiveTv.LiveTvTimeshift.ClampWindowMinutes(value); }
+        }
+
+        private int _liveTvTimeshiftMaxDiskMb = RightBack.Core.LiveTv.LiveTvTimeshift.DefaultMaxDiskMb;
+
+        /// <summary>
+        /// Disk cap for retained timeshift segments on one HLS session, in megabytes. Clamped to 32-4096. Default 512.
+        /// Oldest segments are dropped first so a runaway channel cannot fill the disk.
+        /// </summary>
+        public int LiveTvTimeshiftMaxDiskMb
+        {
+            get { return _liveTvTimeshiftMaxDiskMb; }
+            set { _liveTvTimeshiftMaxDiskMb = RightBack.Core.LiveTv.LiveTvTimeshift.ClampMaxDiskMb(value); }
+        }
+
+        /// <summary>Timeshift settings with clamps applied. Disabled settings keep the short live playlist.</summary>
+        public RightBack.Core.LiveTv.LiveTvTimeshiftSettings GetLiveTvTimeshiftSettings()
+        {
+            return RightBack.Core.LiveTv.LiveTvTimeshift.Resolve(EnableLiveTvTimeshift, LiveTvTimeshiftWindowMinutes, LiveTvTimeshiftMaxDiskMb);
         }
 
         private int _liveTvContentCacheSeconds = ChannelContentCacheDefault;
@@ -649,6 +716,62 @@ namespace RightBack.Emby
         {
             get { return _weatherThemeMode; }
             set { _weatherThemeMode = RightBack.Core.Weather.WeatherChannelThemeResolver.NormalizeWeatherThemeMode(value); }
+        }
+
+        // ---- v1.13.0: opt-in broadcast overlays and GPU overlay compositing ----
+
+        /// <summary>v1.13.0: master switch for Now/Next banners, the weather ticker, and GPU overlay compositing. Default false.</summary>
+        public bool EnableLiveTvBroadcastOverlays { get; set; } = false;
+
+        /// <summary>v1.13.0: Now/Next lower-third at show start and when returning from a break. Default false.</summary>
+        public bool EnableNowNextLowerThird { get; set; } = false;
+
+        private int _nowNextOverlaySeconds = RightBack.Core.LiveTv.LiveTvOverlaySettings.DefaultNowNextSeconds;
+
+        /// <summary>v1.13.0: Now/Next banner duration in seconds (3-20, default 8).</summary>
+        public int NowNextOverlaySeconds
+        {
+            get { return _nowNextOverlaySeconds; }
+            set { _nowNextOverlaySeconds = Math.Max(RightBack.Core.LiveTv.LiveTvOverlaySettings.MinNowNextSeconds, Math.Min(RightBack.Core.LiveTv.LiveTvOverlaySettings.MaxNowNextSeconds, value <= 0 ? RightBack.Core.LiveTv.LiveTvOverlaySettings.DefaultNowNextSeconds : value)); }
+        }
+
+        /// <summary>v1.13.0: weather / alert ticker. Needs EnableLocalWeather. Default false.</summary>
+        public bool EnableWeatherTickerOverlay { get; set; } = false;
+
+        private int _weatherTickerOverlaySeconds = RightBack.Core.LiveTv.LiveTvOverlaySettings.DefaultWeatherTickerSeconds;
+
+        /// <summary>v1.13.0: weather ticker duration in seconds (4-30, default 12).</summary>
+        public int WeatherTickerOverlaySeconds
+        {
+            get { return _weatherTickerOverlaySeconds; }
+            set { _weatherTickerOverlaySeconds = Math.Max(RightBack.Core.LiveTv.LiveTvOverlaySettings.MinWeatherTickerSeconds, Math.Min(RightBack.Core.LiveTv.LiveTvOverlaySettings.MaxWeatherTickerSeconds, value <= 0 ? RightBack.Core.LiveTv.LiveTvOverlaySettings.DefaultWeatherTickerSeconds : value)); }
+        }
+
+        /// <summary>v1.13.0: composite overlays with overlay_vaapi / overlay_cuda / overlay_qsv / overlay_vulkan when available. Default false. CPU overlay is used when this is off or a GPU filter fails.</summary>
+        public bool EnableGpuOverlayCompositing { get; set; } = false;
+
+        private string _liveTvOverlayGpuBackend = RightBack.Core.LiveTv.LiveTvOverlaySettings.BackendAuto;
+
+        /// <summary>v1.13.0: Auto, Software, Vaapi, Cuda, Qsv or Vulkan. Default Auto.</summary>
+        public string LiveTvOverlayGpuBackend
+        {
+            get { return _liveTvOverlayGpuBackend; }
+            set { _liveTvOverlayGpuBackend = RightBack.Core.LiveTv.LiveTvOverlaySettings.NormalizeBackend(value); }
+        }
+
+        /// <summary>The v1.13.0 overlay settings as the Core type. Weather ticker stays off unless local weather is enabled.</summary>
+        public RightBack.Core.LiveTv.LiveTvOverlaySettings GetLiveTvOverlaySettings()
+        {
+            return new RightBack.Core.LiveTv.LiveTvOverlaySettings
+            {
+                Enabled = EnableLiveTvBroadcastOverlays,
+                EnableNowNextLowerThird = EnableNowNextLowerThird,
+                NowNextSeconds = NowNextOverlaySeconds,
+                EnableWeatherTicker = EnableWeatherTickerOverlay && EnableLocalWeather,
+                WeatherTickerSeconds = WeatherTickerOverlaySeconds,
+                EnableGpuOverlayCompositing = EnableGpuOverlayCompositing,
+                GpuBackend = LiveTvOverlayGpuBackend
+            };
         }
 
         /// <summary>v1.9.1: resolves the active Weather Channel era theme from WeatherThemeMode + OsdTheme (with optional request overrides).</summary>

@@ -112,11 +112,12 @@ namespace RightBack.Core.LiveTv
                 }
                 sb.Append("[vout]");
             }
-            else if (profile == LiveTvStreamProfile.CrtNtsc)
+            else if (profile == LiveTvStreamProfile.CrtNtsc || profile == LiveTvStreamProfile.LowPower)
             {
-                // CRT frame is always 720x480 with SAR 8:9 (4:3 DAR). Scale bug to even pixel width preserving aspect ratio.
+                // CRT and low-power frames are always 720x480 with SAR 8:9 (4:3 DAR). Scale bug to even pixel width preserving aspect ratio.
+                var frameFilter = profile == LiveTvStreamProfile.LowPower ? LowPowerProfile.VideoFilter : LiveTvFfmpegArgs.CrtVideoFilter;
                 int bugWidthPx = Math.Max(16, ((LiveTvFfmpegArgs.CrtWidth * bug.WidthPercent / 100) / 2) * 2);
-                sb.Append("[0:v]").Append(LiveTvFfmpegArgs.CrtVideoFilter).Append("[base];");
+                sb.Append("[0:v]").Append(frameFilter).Append("[base];");
                 sb.Append("[1:v]format=rgba,colorchannelmixer=aa=").Append(opacity)
                   .Append(",scale=w=").Append(bugWidthPx.ToString(ci)).Append(":h=-2[bug];");
                 sb.Append("[base][bug]overlay=").Append(coords)

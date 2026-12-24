@@ -370,6 +370,7 @@ namespace RightBack.Core.LiveTv
                 SeriesName = item.SeriesName,
                 EpisodeTitle = item.EpisodeTitle,
                 Overview = item.Overview,
+                Genres = MergeGenres(item.Genres, item.SeriesGenres, item.GuideSeriesGenres),
                 SeasonNumber = item.SeasonNumber,
                 EpisodeNumber = item.EpisodeNumber,
                 EpisodeNumberEnd = item.EpisodeNumberEnd,
@@ -504,6 +505,22 @@ namespace RightBack.Core.LiveTv
             p.TotalDurationSeconds = offset;
             p.EndUtc = start.AddSeconds(offset);
             return p;
+        }
+
+        private static List<string> MergeGenres(params List<string>[] lists)
+        {
+            var merged = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var list in lists)
+            {
+                if (list == null) continue;
+                foreach (var genre in list)
+                {
+                    var name = genre?.Trim();
+                    if (!string.IsNullOrEmpty(name) && seen.Add(name)) merged.Add(name);
+                }
+            }
+            return merged;
         }
 
         /// <summary>The first minute after the sign-off window that contains fromUtc (minute precision, the window edges are whole local hours).</summary>
