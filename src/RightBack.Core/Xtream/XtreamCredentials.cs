@@ -3,7 +3,6 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
-using System.Threading;
 
 namespace RightBack.Core.Xtream
 {
@@ -143,8 +142,6 @@ namespace RightBack.Core.Xtream
     public sealed class XtreamAuthenticator
     {
         // Logins that are not remembered are checked one at a time, so guessing cannot use more than one CPU core.
-        private static readonly TimeSpan MaxWait = TimeSpan.FromMilliseconds(500);
-
         private readonly object _slowCheck = new object();
         private readonly byte[] _key = new byte[32];
         private volatile byte[] _verified;
@@ -167,17 +164,19 @@ namespace RightBack.Core.Xtream
             {
                 return XtreamAccess.Denied;
             }
-            var fingerprint = Fingerprint(passwordHash, givenUsername, givenPassword);
+            // The configured username is part of the remembered login, so renaming the account drops the old one at once.
+            var fingerprint = Fingerprint(passwordHash, username, givenUsername, givenPassword);
             if (XtreamCredentials.FixedTimeEquals(fingerprint, _verified))
             {
                 return XtreamAccess.Allowed;
             }
-            if (!Monitor.TryEnter(_slowCheck, MaxWait))
+            // Wait for the one slow check. A correct login must not be refused just because another check is running.
+            lock (_slowCheck)
             {
-                return XtreamAccess.Denied;
-            }
-            try
-            {
+                if (XtreamCredentials.FixedTimeEquals(fingerprint, _verified))
+                {
+                    return XtreamAccess.Allowed;
+                }
                 // Both parts are always checked, so the time taken does not tell which one was wrong.
                 bool userOk = XtreamCredentials.FixedTimeEquals(Fingerprint(username), Fingerprint(givenUsername));
                 bool passwordOk = XtreamCredentials.Verify(givenPassword, passwordHash);
@@ -185,12 +184,8 @@ namespace RightBack.Core.Xtream
                 {
                     return XtreamAccess.Denied;
                 }
-                _verified = Fingerprint(passwordHash, username, givenPassword);
+                _verified = fingerprint;
                 return XtreamAccess.Allowed;
-            }
-            finally
-            {
-                Monitor.Exit(_slowCheck);
             }
         }
 

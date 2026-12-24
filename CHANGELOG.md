@@ -7,6 +7,7 @@
 
 ### Fixed
 - **Plugin settings page stopped loading.** The page asked Emby for a URL with an empty name, and Emby 4.8, 4.9 and 4.10 throw "Url name cannot be empty". The page now builds the server address from a real plugin route, so the saved settings and the Live TV and Xtream addresses fill in.
+- **Xtream login cache and HLS channel ids.** Changing the Xtream username now drops the previous login immediately. A correct login that arrives while another password check is running waits and is accepted. HLS accepts the same channel ids as the MPEG-TS streams, including Unicode letters and long ids. A long id is shortened only in the temporary HLS folder name.
 - **Native HLS on Emby 4.9 and 4.10 Linux packages.** The HLS packager no longer starts ffmpeg with a working directory outside Emby's install folder. Those packages ship an ffmpeg whose loader path is relative to that folder, so the process failed with "No such file or directory".
 
 ## 1.12.0

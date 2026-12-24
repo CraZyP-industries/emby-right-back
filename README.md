@@ -431,7 +431,7 @@ dotnet build -c Release
 dotnet test
 ```
 
-The test suite has 1635 xUnit tests in `tests/RightBack.Core.Tests`.
+The test suite has 1636 xUnit tests in `tests/RightBack.Core.Tests`.
 
 ## Roadmap
 

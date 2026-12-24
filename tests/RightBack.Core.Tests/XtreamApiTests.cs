@@ -36,6 +36,20 @@ public class XtreamApiTests
         Assert.Equal(XtreamAccess.Denied, auth.Check(true, User, hash, User, "short"));
         Assert.Equal(XtreamAccess.Denied, auth.Check(true, User, hash, null, null));
         Assert.Equal(XtreamAccess.Denied, auth.Check(true, User, hash, User, Password + "x"));
+
+        Assert.Equal(XtreamAccess.Allowed, auth.Check(true, User, hash, User, Password));
+        Assert.Equal(XtreamAccess.Denied, auth.Check(true, "bedroom", hash, User, Password));
+        Assert.Equal(XtreamAccess.Allowed, auth.Check(true, "bedroom", hash, "bedroom", Password));
+    }
+
+    [Fact]
+    public void ConcurrentCorrectLogins_AreAccepted()
+    {
+        var hash = XtreamCredentials.Hash(Password, 20000);
+        var auth = new XtreamAuthenticator();
+        var results = new XtreamAccess[8];
+        Parallel.For(0, results.Length, i => results[i] = auth.Check(true, User, hash, User, Password));
+        Assert.All(results, access => Assert.Equal(XtreamAccess.Allowed, access));
     }
 
     [Fact]
