@@ -1779,7 +1779,7 @@ define(['loading'], function (loading) {
                     cb.type = 'checkbox';
                     cb.className = 'wizHolidayCheck';
                     cb.setAttribute('data-holiday-id', id);
-                    cb.checked = selected;
+                    cb.checked = selected && meets;
                     cb.disabled = !meets;
                     row.appendChild(cb);
                     var span = document.createElement('span');
@@ -1797,7 +1797,7 @@ define(['loading'], function (loading) {
             var ids = [];
             var boxes = pageEl.querySelectorAll('.wizHolidayCheck');
             for (var i = 0; i < boxes.length; i++) {
-                if (boxes[i].checked) ids.push(boxes[i].getAttribute('data-holiday-id'));
+                if (boxes[i].checked && !boxes[i].disabled) ids.push(boxes[i].getAttribute('data-holiday-id'));
             }
             return ids;
         }
