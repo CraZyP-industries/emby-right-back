@@ -105,7 +105,7 @@ namespace RightBack.Emby.Api
 
         public object Get(GetHdHomeRunLineup request)
         {
-            return Refuse() ?? Json(HdHomeRunLineup.Build(LiveTvScheduleSource.ChannelsWithSynthetic(Config), BaseUrl(), HdLookup()));
+            return Refuse() ?? Json(HdHomeRunLineup.Build(new LiveTvScheduleSource(_libraryManager, _itemRepository).LiveChannelsWithSynthetic(Config), BaseUrl(), HdLookup()));
         }
 
         public object Post(PostHdHomeRunScan request)
@@ -125,7 +125,7 @@ namespace RightBack.Emby.Api
             {
                 return refused;
             }
-            var channel = HdHomeRunLineup.Find(LiveTvScheduleSource.ChannelsWithSynthetic(Config), request.Channel);
+            var channel = HdHomeRunLineup.Find(new LiveTvScheduleSource(_libraryManager, _itemRepository).LiveChannelsWithSynthetic(Config), request.Channel);
             if (channel == null)
             {
                 var unknown = Error("Unknown channel.", 404);

@@ -29,7 +29,7 @@ namespace RightBack.Core.LiveTv
             {
                 foreach (var c in channels)
                 {
-                    if (c == null || !c.Enabled)
+                    if (c == null || !ChannelMediaGate.IsLive(c))
                     {
                         continue;
                     }
@@ -149,7 +149,7 @@ namespace RightBack.Core.LiveTv
             {
                 foreach (var c in channels)
                 {
-                    if (c != null && c.Enabled)
+                    if (c != null && ChannelMediaGate.IsLive(c))
                     {
                         enabled.Add(c);
                     }

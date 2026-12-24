@@ -33,6 +33,63 @@ namespace RightBack.Jellyfin.LiveTv
         }
 
         /// <summary>v1.9.0: returns configured virtual channels plus any enabled synthetic channels (TV Guide, Local Weather).</summary>
+        /// <summary>Configured + synthetic channels with media-threshold gates applied from the current library.</summary>
+        public List<VirtualChannelDefinition> LiveChannelsWithSynthetic(PluginConfiguration config)
+        {
+            var list = ChannelsWithSynthetic(config);
+            ApplyMediaGates(list, config);
+            return list;
+        }
+
+        /// <summary>Loads movies and episodes once so the setup wizard can count holiday matches.</summary>
+        public List<LiveTvContentItem> LoadHolidayLibraryItems(PluginConfiguration config)
+        {
+            var scan = new VirtualChannelDefinition
+            {
+                Id = "holiday-scan",
+                Name = "Holiday scan",
+                ContentType = "Mixed",
+                IncludeKeywords = new List<string> { "holiday-scan" }
+            };
+            return LoadContentUncached(scan, config ?? new PluginConfiguration(), new LibraryRead());
+        }
+
+        /// <summary>Evaluates optional media thresholds against the current library. Manual enabled:false still wins.</summary>
+        public void ApplyMediaGates(IList<VirtualChannelDefinition> channels, PluginConfiguration config)
+        {
+            if (channels == null)
+            {
+                return;
+            }
+            foreach (var c in channels)
+            {
+                if (c == null)
+                {
+                    continue;
+                }
+                if (!ChannelMediaGate.HasThreshold(c))
+                {
+                    c.MediaGateEvaluated = true;
+                    c.MediaThresholdSatisfied = c.Enabled;
+                    c.AvailabilityReason = c.Enabled ? null : ChannelMediaGate.ReasonManuallyDisabled;
+                    continue;
+                }
+                if (!c.Enabled)
+                {
+                    ChannelMediaGate.Apply(c, new ChannelMediaStats());
+                    continue;
+                }
+                try
+                {
+                    ChannelMediaGate.Apply(c, ChannelMediaGate.Measure(LoadContent(c, config)));
+                }
+                catch (Exception)
+                {
+                    ChannelMediaGate.Apply(c, new ChannelMediaStats());
+                }
+            }
+        }
+
         public static List<VirtualChannelDefinition> ChannelsWithSynthetic(PluginConfiguration config)
         {
             var list = Channels(config);
@@ -115,6 +172,26 @@ namespace RightBack.Jellyfin.LiveTv
             foreach (var c in channels)
             {
                 if (!c.Enabled) continue;
+                if (ChannelMediaGate.HasThreshold(c) && !IsSyntheticChannel(c.Id))
+                {
+                    try
+                    {
+                        var gatedItems = LoadContentFiltered(c, config, library);
+                        ChannelMediaGate.Apply(c, ChannelMediaGate.Measure(gatedItems));
+                        if (!ChannelMediaGate.IsLive(c))
+                        {
+                            schedules.Set(c.Id, new List<BroadcastProgram>(), gatedItems.Count);
+                            continue;
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        ChannelMediaGate.Apply(c, new ChannelMediaStats());
+                        Plugin.Instance?.DebugLog.Warn("livetv", "Media threshold failed for " + c.Id + ": " + ex.Message);
+                        schedules.Set(c.Id, new List<BroadcastProgram>(), 0);
+                        continue;
+                    }
+                }
                 try
                 {
                     if (IsSyntheticChannel(c.Id))
@@ -246,9 +323,11 @@ namespace RightBack.Jellyfin.LiveTv
         {
             var rows = new List<TvGuideListingRow>();
             var scheduler = CreateScheduler();
-            foreach (var c in Channels(config))
+            var guideChannels = Channels(config);
+            ApplyMediaGates(guideChannels, config);
+            foreach (var c in guideChannels)
             {
-                if (!c.Enabled) continue;
+                if (!ChannelMediaGate.IsLive(c)) continue;
                 string nowTitle = "On Air";
                 string nextTitle = "Up Next";
                 try

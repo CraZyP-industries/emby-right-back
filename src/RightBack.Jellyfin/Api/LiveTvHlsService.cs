@@ -133,9 +133,9 @@ namespace RightBack.Jellyfin.Api
         private object GetPlaylist(string channelId, PluginConfiguration config, LiveTvStreamProfile profile, HlsViewerMark mark)
         {
             VirtualChannelDefinition channel = null;
-            foreach (var c in LiveTvScheduleSource.ChannelsWithSynthetic(config))
+            foreach (var c in new LiveTvScheduleSource(_libraryManager, _itemRepository).LiveChannelsWithSynthetic(config))
             {
-                if (c.Enabled && string.Equals(c.Id, channelId, StringComparison.OrdinalIgnoreCase))
+                if (ChannelMediaGate.IsLive(c) && string.Equals(c.Id, channelId, StringComparison.OrdinalIgnoreCase))
                 {
                     channel = c;
                     break;

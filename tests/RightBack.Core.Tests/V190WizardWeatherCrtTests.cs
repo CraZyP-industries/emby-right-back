@@ -44,7 +44,8 @@ namespace RightBack.Core.Tests
             Assert.True(rec.EnableTvGuideChannel);
             Assert.True(rec.LocalStationCount > 0);
             Assert.True(rec.CableChannelCount > 0);
-            Assert.Equal(rec.LocalStationCount + rec.CableChannelCount, rec.RecommendedChannelCount);
+            Assert.Equal(rec.LocalStationCount + rec.CableChannelCount + rec.HolidayChannelCount, rec.RecommendedChannelCount);
+            Assert.True(rec.HolidayChannelCount > 0);
             Assert.Empty(rec.Warnings);
 
             // Ensure no duplicate channel IDs or channel numbers

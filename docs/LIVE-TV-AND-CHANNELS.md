@@ -104,6 +104,10 @@ A channel can set `decade` (for example `1980s`) and `minYear` / `maxYear` (for 
 
 Holiday rules live in `HolidayOverridesJson` or per channel (`holidayOverrides`, `useHolidayOverrides`). `EnableHolidayOverrides` defaults to true; nothing changes until rules exist. `GET /RightBack/LiveTv/Holidays` lists rules, presets, and the active holiday. `POST /RightBack/LiveTv/Holidays/ApplyDefaults` (admin, optional `Overwrite`) adds Halloween, Thanksgiving, Christmas, New Year's, and Fourth of July. Year-wrapping ranges such as Dec 24 to Jan 2 work. If nothing matches, the normal library plays.
 
+The setup wizard can also add dedicated holiday channels (`christmas`, `halloween`, `thanksgiving`, `valentines-day`, `new-years`, `easter`, and optional cultural entries). `defaultSelected` is the wizard checkbox default only. Wizard-created holiday channels set `includeKeywords`, `minimumItemCount` `8`, and `minimumRuntimeMinutes` `240`.
+
+Optional channel fields `minimumItemCount` and `minimumRuntimeMinutes` default to null. When either is greater than 0, a library/guide rebuild counts unique matching items and runtime. Below either set threshold, the channel is hidden from `channels.m3u`, `guide.xmltv`, `/RightBack/Client/Lineup`, schedules, and stream lookups, the same way `enabled: false` hides a channel. When enough media arrives and the cache rebuilds, the channel becomes eligible again. Manual `enabled: false` still wins. `GET /RightBack/LiveTv/Channels` reports `EffectivelyEnabled`, `AvailabilityReason` (`needs more media` or `manually disabled`), and the observed counts.
+
 Dayparts use `LiveTvTimeZoneId`. `POST /RightBack/LiveTv/Dayparts/ApplyDefaults` (admin, optional `Overwrite`) adds classic blocks.
 
 ## Local Weather Channel and weather bumpers

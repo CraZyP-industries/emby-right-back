@@ -32,7 +32,7 @@ namespace RightBack.Core.HdHomeRun
             var taken = new HashSet<string>(StringComparer.Ordinal);
             foreach (var c in channels ?? new VirtualChannelDefinition[0])
             {
-                if (c == null || !c.Enabled)
+                if (c == null || !ChannelMediaGate.IsLive(c))
                 {
                     continue;
                 }

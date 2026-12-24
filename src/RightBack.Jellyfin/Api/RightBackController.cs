@@ -269,14 +269,14 @@ namespace RightBack.Jellyfin.Api
         [HttpGet("/RightBack/SetupWizard/Status")]
         public async Task<IActionResult> SetupWizardStatus()
         {
-            var svc = new SetupWizardService(_libraryManager);
+            var svc = new SetupWizardService(_libraryManager, _chapters);
             return Write(svc.Get(await HostBinder.BindAsync<GetRightBackSetupWizardStatus>(HttpContext).ConfigureAwait(false)), null);
         }
 
         [HttpPost("/RightBack/SetupWizard/Apply")]
         public async Task<IActionResult> SetupWizardApply()
         {
-            var svc = new SetupWizardService(_libraryManager);
+            var svc = new SetupWizardService(_libraryManager, _chapters);
             return Write(svc.Post(await HostBinder.BindAsync<PostRightBackSetupWizardApply>(HttpContext).ConfigureAwait(false)), null);
         }
 

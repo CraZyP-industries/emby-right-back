@@ -221,6 +221,50 @@ namespace RightBack.Core.LiveTv
         [DataMember(Name = "groupTitle", Order = 37, EmitDefaultValue = false)]
         public string GroupTitle { get; set; }
 
+        /// <summary>
+        /// Optional substring keywords matched against title, series, episode, tags, and genres (case-insensitive).
+        /// Empty or missing = no keyword filter. Used by wizard-created holiday channels.
+        /// </summary>
+        [DataMember(Name = "includeKeywords", Order = 38, EmitDefaultValue = false)]
+        public List<string> IncludeKeywords { get; set; }
+
+        /// <summary>
+        /// Optional minimum unique matching items. Null or &lt;= 0 keeps current behavior.
+        /// Wizard-created holiday channels use 8.
+        /// </summary>
+        [DataMember(Name = "minimumItemCount", Order = 39, EmitDefaultValue = false)]
+        public int? MinimumItemCount { get; set; }
+
+        /// <summary>
+        /// Optional minimum total runtime of matching items, in minutes. Null or &lt;= 0 keeps current behavior.
+        /// Wizard-created holiday channels use 240 (4 hours).
+        /// </summary>
+        [DataMember(Name = "minimumRuntimeMinutes", Order = 40, EmitDefaultValue = false)]
+        public int? MinimumRuntimeMinutes { get; set; }
+
+        /// <summary>Runtime-only: true after a library/guide rebuild evaluated media thresholds.</summary>
+        [IgnoreDataMember]
+        public bool MediaGateEvaluated { get; set; }
+
+        /// <summary>Runtime-only: false when a set media threshold is not met. Ignored when thresholds are unset.</summary>
+        [IgnoreDataMember]
+        public bool MediaThresholdSatisfied { get; set; } = true;
+
+        /// <summary>Runtime-only observed unique matching item count from the last rebuild.</summary>
+        [IgnoreDataMember]
+        public int ObservedItemCount { get; set; }
+
+        /// <summary>Runtime-only observed matching runtime in minutes from the last rebuild.</summary>
+        [IgnoreDataMember]
+        public double ObservedRuntimeMinutes { get; set; }
+
+        /// <summary>Runtime-only reason the channel is hidden, or null when it is live.</summary>
+        [IgnoreDataMember]
+        public string AvailabilityReason { get; set; }
+
+        /// <summary>True when the channel is manually enabled and any set media thresholds are met.</summary>
+        public bool IsLive => ChannelMediaGate.IsLive(this);
+
         /// <summary>v1.9.0: true when MinYear or MaxYear is configured.</summary>
         public bool HasDateRangeFilter => MinYear.HasValue || MaxYear.HasValue;
 
