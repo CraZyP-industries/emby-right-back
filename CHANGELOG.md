@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Optional Xtream Codes API.** Off by default. IPTV apps such as TiviMate, UHF and Televizo can connect with a server URL, a dedicated username and a password. Settings store only a salted hash of that password. Endpoints: `player_api.php`, `get.php`, `xmltv.php`, and `/live/{username}/{password}/{stream_id}.ts` / `.m3u8`, at the server root and under `/RightBack/xtream`. While the API is off the calls return HTTP 403; a wrong login returns HTTP 401. See "IPTV apps: Xtream Codes API" in the README.
+
+### Fixed
+- **Plugin settings page stopped loading.** The page asked Emby for a URL with an empty name, and Emby 4.8, 4.9 and 4.10 throw "Url name cannot be empty". The page now builds the server address from a real plugin route, so the saved settings and the Live TV and Xtream addresses fill in.
+- **Native HLS on Emby 4.9 and 4.10 Linux packages.** The HLS packager no longer starts ffmpeg with a working directory outside Emby's install folder. Those packages ship an ffmpeg whose loader path is relative to that folder, so the process failed with "No such file or directory".
+
 ## 1.12.0
 
 ### Added
