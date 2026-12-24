@@ -58,7 +58,7 @@ Emby strips a `.xml` ending before matching routes. Use `/RightBack/LiveTv/guide
 
 `GET /RightBack/LiveTv/Channels` includes `CrtStreamPath` / `CrtStreamUrl`, `HdCrtStreamPath` / `HdCrtStreamUrl`, and on Emby `LowPowerStreamPath` / `LowPowerStreamUrl` / `LowPowerHlsPath` / `HlsPath`. Stream URLs in that JSON do not include an API key.
 
-`GET /RightBack/Capabilities` lists `StreamProfiles`: `default`, `crt`, `hd-crt`, `low-power`. On Emby it also reports `Features.LiveTvTimeshift` and `Features.LiveTvTimeshiftWindowMinutes` (0 when timeshift is off). `Features.OnDemandBroadcast` is true only when that setting is on. Endpoint paths for the on-demand routes are always listed. It is available to any logged-in user and contains no server paths or secrets.
+`GET /RightBack/Capabilities` lists `StreamProfiles`: `default`, `crt`, `hd-crt`, `low-power`. Emby and Jellyfin both report `Features.LiveTvTimeshift` and `Features.LiveTvTimeshiftWindowMinutes` (0 when timeshift is off). `Features.OnDemandBroadcast` is true only when that setting is on. Endpoint paths for the on-demand routes are always listed. It is available to any logged-in user and contains no server paths or secrets.
 
 ## Opt-in on-demand live-style broadcast
 
@@ -66,7 +66,7 @@ Off by default (`EnableOnDemandBroadcast = false`). When off, `/RightBack/OnDema
 
 The queue starts at the beginning, inserts era-matched filler at saved `WBRB Break` marks, and stops after the last content slice. It does not wrap to another title. Movies with no marks use the 900-second movie grid. Unscanned episodes use mid-roll fallback (`UnscannedFallbackBreakIntervalMinutes`, or 10 minutes when that Live TV setting is 0). Uniform 5-minute auto-chapters are ignored. `EnableOnDemandClosingBumper` is off by default.
 
-Fast-forward and rewind stay unavailable on this route. Pause is allowed. Timeshift requests are ignored, including when Emby `EnableLiveTvTimeshift` is on. Keep Commercial skip set to **None**. Library play of the original file stays seekable.
+Fast-forward and rewind stay unavailable on this route. Pause is allowed. Timeshift requests are ignored, including when `EnableLiveTvTimeshift` is on. Keep Commercial skip set to **None**. Library play of the original file stays seekable.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
@@ -190,7 +190,7 @@ The Jellyfin host accepts `Profile` on the MPEG-TS and HLS routes and parses it 
 
 ## Opt-in Live TV HLS timeshift rewind
 
-Emby only. Off by default.
+Emby and Jellyfin. Off by default.
 
 | Setting | Default | Clamp |
 | --- | --- | --- |

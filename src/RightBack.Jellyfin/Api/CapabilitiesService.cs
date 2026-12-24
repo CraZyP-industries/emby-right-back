@@ -34,7 +34,8 @@ namespace RightBack.Jellyfin.Api
                 count = 0;
             }
             var prefix = string.IsNullOrWhiteSpace(config.BreakChapterLabel) ? null : config.BreakChapterLabel;
-            var info = CapabilitiesBuilder.Build(version, config.EnableDebugEndpoints, count, prefix, false, 0, false, config.EnableOnDemandBroadcast);
+            var timeshift = config.GetLiveTvTimeshiftSettings();
+            var info = CapabilitiesBuilder.Build(version, config.EnableDebugEndpoints, count, prefix, timeshift.Enabled, timeshift.WindowMinutes, false, config.EnableOnDemandBroadcast);
             info.PluginId = Plugin.PluginId;
             info.Features.FillerFormatAudit = false;
             info.Features.FillerFormatConvert = false;

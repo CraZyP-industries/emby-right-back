@@ -324,6 +324,7 @@ namespace RightBack.Jellyfin.Api
                 var text = TryReadPlaylist(session.PlaylistPath);
                 if (text != null)
                 {
+                    text = session.ReadServedPlaylist(text);
                     last = text;
                 }
                 switch (HlsPlaylistReadiness.Decide(text, DateTime.UtcNow - started, session.IsAlive))

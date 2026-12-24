@@ -492,6 +492,22 @@
                     <input is="emby-input" type="number" id="txtLiveTvMaxConcurrentStreams" label="Maximum simultaneous Live TV streams (1-16)" min="1" max="16" />
                 </div>
 
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableLiveTvTimeshift" />
+                        <span>Enable Live TV timeshift / live rewind</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Keeps a rolling window of HLS segments so viewers can pause and rewind a virtual channel. Live playback still starts near the live edge. Each channel session is capped so retained segments cannot fill the disk. On-demand broadcast sessions ignore this setting.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtLiveTvTimeshiftWindowMinutes" label="Timeshift window (5-120 minutes)" min="5" max="120" />
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtLiveTvTimeshiftMaxDiskMb" label="Timeshift disk cap per channel (32-4096 MB)" min="32" max="4096" />
+                </div>
+
                 <div class="inputContainer">
                     <input is="emby-input" type="number" id="txtLiveTvDefaultBreakSeconds" label="Default Live TV break length (15-300 seconds)" min="15" max="300" />
                 </div>

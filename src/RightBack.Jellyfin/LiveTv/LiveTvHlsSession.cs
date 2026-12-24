@@ -1,8 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
-using System.Text;
 using System.Threading;
 using RightBack.Core.Diagnostics;
 using RightBack.Core.LiveTv;
@@ -28,8 +28,12 @@ namespace RightBack.Jellyfin.LiveTv
         private readonly HdCrtSettings _hdCrt;
         private readonly FillerLoudnessSettings _fillerLoudness;
         private readonly LiveTvTrackOptions _trackOptions;
+        private readonly LiveTvTimeshiftSettings _timeshift;
         private readonly CancellationTokenSource _cts = new CancellationTokenSource();
         private readonly object _disposeSync = new object();
+        private readonly object _playlistSync = new object();
+        private readonly Dictionary<int, HlsTimeshiftSegment> _segmentMeta = new Dictionary<int, HlsTimeshiftSegment>();
+        private int _highestPublished = -1;
 
         private Process _process;
         private LiveTvMpegTsStream _source;
@@ -38,13 +42,14 @@ namespace RightBack.Jellyfin.LiveTv
         private bool _disposed;
         private volatile bool _sourceEnded;
 
-        public LiveTvHlsSession(string channelId, string workDirectory, string ffmpegPath, LivePlaybackPlan plan, int startNumber, bool discontinuityAtStart, Action onDisposed, RollingDebugLog log, HardwareAccelResolution hwAccel = null, ChannelBugConfig bug = null, LiveTvStreamProfile profile = LiveTvStreamProfile.Default, HdCrtSettings hdCrt = null, FillerLoudnessSettings fillerLoudness = null, LiveTvTrackOptions trackOptions = null)
+        public LiveTvHlsSession(string channelId, string workDirectory, string ffmpegPath, LivePlaybackPlan plan, int startNumber, bool discontinuityAtStart, Action onDisposed, RollingDebugLog log, HardwareAccelResolution hwAccel = null, ChannelBugConfig bug = null, LiveTvStreamProfile profile = LiveTvStreamProfile.Default, HdCrtSettings hdCrt = null, FillerLoudnessSettings fillerLoudness = null, LiveTvTrackOptions trackOptions = null, LiveTvTimeshiftSettings timeshift = null)
         {
             ChannelId = channelId;
             _profile = profile;
             _hdCrt = hdCrt;
             _fillerLoudness = fillerLoudness;
             _trackOptions = trackOptions;
+            _timeshift = timeshift ?? LiveTvTimeshiftSettings.Disabled();
             WorkDirectory = workDirectory;
             _ffmpeg = ffmpegPath;
             _plan = plan;
@@ -72,6 +77,12 @@ namespace RightBack.Jellyfin.LiveTv
 
         public DateTime LastAccessUtc => new DateTime(Interlocked.Read(ref _lastAccessTicks), DateTimeKind.Utc);
 
+        public LiveTvTimeshiftSettings Timeshift => _timeshift;
+
+        public bool TimeshiftEnabled => _timeshift != null && _timeshift.Enabled;
+
+        public TimeSpan IdleTimeout => LiveTvTimeshift.IdleTimeout(_timeshift, LiveTvHlsSessionManager.IdleTimeout);
+
         public void Touch()
         {
             Interlocked.Exchange(ref _lastAccessTicks, DateTime.UtcNow.Ticks);
@@ -97,11 +108,27 @@ namespace RightBack.Jellyfin.LiveTv
             }
         }
 
+        /// <summary>
+        /// HLS muxer arguments for this session. Timeshift off keeps ffmpeg delete_segments and the short live list.
+        /// Timeshift on sets retainSegments so older .ts files stay until the session prunes them.
+        /// </summary>
+        public string BuildMuxerArguments()
+        {
+            var pattern = Path.Combine(WorkDirectory, "seg_%05d.ts");
+            return LiveTvFfmpegArgs.BuildHlsMuxerArguments(
+                PlaylistPath,
+                pattern,
+                LiveTvFfmpegArgs.DefaultHlsSegmentSeconds,
+                LiveTvTimeshift.PlaylistListSize(_timeshift),
+                _startNumber,
+                _discontinuityAtStart,
+                TimeshiftEnabled);
+        }
+
         public void Start()
         {
             Directory.CreateDirectory(WorkDirectory);
-            var pattern = Path.Combine(WorkDirectory, "seg_%05d.ts");
-            var args = LiveTvFfmpegArgs.BuildHlsMuxerArguments(PlaylistPath, pattern, LiveTvFfmpegArgs.DefaultHlsSegmentSeconds, LiveTvFfmpegArgs.DefaultHlsListSize, _startNumber, _discontinuityAtStart);
+            var args = BuildMuxerArguments();
             var psi = new ProcessStartInfo
             {
                 FileName = _ffmpeg,
@@ -156,6 +183,107 @@ namespace RightBack.Jellyfin.LiveTv
             }
         }
 
+        /// <summary>
+        /// Playlist text for a viewer. With timeshift off this is ffmpeg's live.m3u8.
+        /// With timeshift on, older segments are pruned to the window and disk cap and a seekable sliding playlist is built.
+        /// </summary>
+        public string ReadServedPlaylist(string ffmpegPlaylist)
+        {
+            if (!TimeshiftEnabled)
+            {
+                return ffmpegPlaylist;
+            }
+            lock (_playlistSync)
+            {
+                RememberPlaylistMetadata(ffmpegPlaylist);
+                var published = LiveTvTimeshift.PublishedOnDisk(LiveTvTimeshift.ListSegmentFiles(WorkDirectory), _highestPublished);
+                var known = new List<HlsTimeshiftSegment>(_segmentMeta.Values);
+                var merged = LiveTvTimeshift.MergePlaylistMetadata(published, known);
+                var retained = LiveTvTimeshift.SelectRetained(merged, _timeshift);
+                var doomed = LiveTvTimeshift.FilesToDelete(LiveTvTimeshift.ListSegmentFiles(WorkDirectory), retained, _highestPublished);
+                for (int i = 0; i < doomed.Count; i++)
+                {
+                    try
+                    {
+                        var path = Path.Combine(WorkDirectory, doomed[i]);
+                        if (File.Exists(path))
+                        {
+                            File.Delete(path);
+                        }
+                    }
+                    catch (Exception)
+                    {
+                    }
+                    int number;
+                    if (LiveTvTimeshift.TryParseSegmentNumber(doomed[i], out number))
+                    {
+                        _segmentMeta.Remove(number);
+                    }
+                }
+                return LiveTvTimeshift.BuildPlaylist(retained, _discontinuityAtStart, _startNumber);
+            }
+        }
+
+        /// <summary>Drops retained segments that fell out of the window or disk cap. Safe to call from the idle sweep.</summary>
+        public void PruneTimeshift()
+        {
+            if (!TimeshiftEnabled || _disposed)
+            {
+                return;
+            }
+            try
+            {
+                ReadServedPlaylist(TryReadPlaylistFile());
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        private void RememberPlaylistMetadata(string playlist)
+        {
+            var parsed = LiveTvTimeshift.ParsePlaylistSegments(playlist);
+            int published = LiveTvTimeshift.HighestPublishedNumber(parsed);
+            if (published > _highestPublished)
+            {
+                _highestPublished = published;
+            }
+            for (int i = 0; i < parsed.Count; i++)
+            {
+                var item = parsed[i];
+                HlsTimeshiftSegment previous;
+                if (_segmentMeta.TryGetValue(item.Number, out previous) && previous != null && previous.DiscontinuityBefore)
+                {
+                    item.DiscontinuityBefore = true;
+                }
+                if (_discontinuityAtStart && item.Number == _startNumber)
+                {
+                    item.DiscontinuityBefore = true;
+                }
+                _segmentMeta[item.Number] = item;
+            }
+        }
+
+        private string TryReadPlaylistFile()
+        {
+            try
+            {
+                if (!File.Exists(PlaylistPath))
+                {
+                    return null;
+                }
+                using (var fs = new FileStream(PlaylistPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (var reader = new StreamReader(fs))
+                {
+                    return reader.ReadToEnd();
+                }
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
         /// <summary>Highest segment number written so far, or startNumber - 1 when none.</summary>
         public int HighestSegmentNumber()
         {
@@ -205,16 +333,13 @@ namespace RightBack.Jellyfin.LiveTv
                 try { p.Dispose(); } catch (Exception) { }
             }
             try { _pump?.Join(3000); } catch (Exception) { }
-            try
+            if (!LiveTvTimeshift.DeleteWorkDirectory(WorkDirectory))
             {
-                if (Directory.Exists(WorkDirectory))
-                {
-                    Directory.Delete(WorkDirectory, true);
-                }
+                _log?.Warn("livetv-hls", "Could not delete HLS temp folder " + WorkDirectory);
             }
-            catch (Exception ex)
+            lock (_playlistSync)
             {
-                _log?.Warn("livetv-hls", "Could not delete HLS temp folder " + WorkDirectory + ": " + ex.Message);
+                _segmentMeta.Clear();
             }
             try { _onDisposed?.Invoke(); } catch (Exception) { }
             try { _cts.Dispose(); } catch (Exception) { }
