@@ -23,7 +23,7 @@ namespace RightBack.Emby.Api
         /// <summary>v1.8.0: "standard" (default) or "streaming" (network_type: streaming pointing at WBRB HLS playlist URLs).</summary>
         public string Mode { get; set; }
 
-        /// <summary>v1.8.0: optional Live TV stream profile for streaming mode ("crt", "hd-crt", or "default"). Defaults to "crt".</summary>
+        /// <summary>v1.8.0: optional Live TV stream profile for streaming mode ("crt", "hd-crt", "low-power", or "default"). Defaults to "crt".</summary>
         public string Profile { get; set; }
 
         /// <summary>v1.8.0: optional Emby server base URL for streaming mode (defaults to this request's origin).</summary>
@@ -56,7 +56,7 @@ namespace RightBack.Emby.Api
         /// <summary>Optional single channel id (blank = all enabled channels).</summary>
         public string ChannelId { get; set; }
 
-        /// <summary>Optional stream profile for streaming stations ("crt", "hd-crt", or "default"). Defaults to "crt".</summary>
+        /// <summary>Optional stream profile for streaming stations ("crt", "hd-crt", "low-power", or "default"). Defaults to "crt".</summary>
         public string Profile { get; set; }
 
         /// <summary>Optional Emby server base URL override for streaming HLS links.</summary>

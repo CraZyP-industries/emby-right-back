@@ -1,5 +1,40 @@
 # Changelog
 
+## 1.13.0
+
+### Added
+- **Opt-in broadcast overlays.** `EnableLiveTvBroadcastOverlays` (default false) can burn a Now/Next lower-third and a weather / alert ticker into Live TV streams. Both overlays are off until you enable them. The existing per-channel corner bug is unchanged.
+- **GPU overlay compositing.** `EnableGpuOverlayCompositing` (default false) composites those overlays, and the corner bug when it is also on, with `overlay_vaapi`, `overlay_cuda`, `overlay_qsv` or `overlay_vulkan`. `LiveTvOverlayGpuBackend` defaults to `Auto`. A missing filter or device, an unread source size, or a GPU overlay that produces no output, falls back to the CPU `overlay` filter.
+- Emby 4.10 ffmpeg 5.1 cannot hide a timed VAAPI or Vulkan overlay, so those backends split the segment at the banner end. A transparent channel bug stays on the CPU overlay when the VAAPI backend is selected, because `overlay_vaapi` blends with global alpha only.
+- CRT scanlines and other display effects stay client-side in RightBack TV and are never baked into the stream.
+- **Low-power Live TV stream profile.** `?profile=low-power` (aliases `lowpower`, `low_power`, `lp`) on the MPEG-TS stream (`/RightBack/LiveTv/stream/{channelId}`), the native HLS playlist (`/RightBack/LiveTv/hls/{channelId}/live.m3u8`), and the M3U tuner playlists (`/RightBack/LiveTv/channels.m3u?profile=low-power` and `/RightBack/LiveTv/Combined/channels.m3u?profile=low-power`). Aimed at Raspberry Pi Zero 2 W, older sticks, and lightweight analog broadcast players.
+  - 720x480 4:3 canvas, 29.97 fps, SAR 8:9. 16:9 is letterboxed and narrower pictures are pillarboxed. Nothing is cropped.
+  - Sources smaller than the 640x480 square-pixel box are never upscaled; they sit centered with black borders.
+  - H.264 Constrained Baseline Level 3.1, no B-frames, one reference frame, CAVLC, `ultrafast` + `fastdecode`, about 1.5 Mbps (max 1.5 Mbps).
+  - AAC stereo 48 kHz 128 kbps.
+  - Each profile keeps its own HLS session. Playlist segment lines carry `profile=low-power`.
+  - `GET /RightBack/LiveTv/Channels` adds `LowPowerStreamPath`, `LowPowerStreamUrl` and `LowPowerHlsPath`. `GET /RightBack/Client/Lineup` adds `LowPowerStreamPath` / `LowPowerStreamUrl` on WBRB virtual channels.
+  - `GET /RightBack/Capabilities` lists `StreamProfiles`: `default`, `crt`, `hd-crt`, `low-power`.
+  - The settings page documents the profile. FieldStation42 streaming export accepts `Profile=low-power`. TV Guide and Local Weather synthetic channels honour it too.
+  - `?profile=crt`, `?profile=hd-crt` and the default stream are unchanged.
+- **Channel groups and program genres for IPTV apps.** The XMLTV guides now write each program's Emby genres (and, for episodes, the series genres) as `<category>` tags next to the daypart, holiday and marathon ones. Virtual channels get a `group-title` such as `Locals`, `Kids`, `Comedy`, `Movies`, `Drama`, `Sci-Fi`, `Classic TV`, `Weather` or `Guide` in both M3U playlists, and the same value in `Client/Lineup` `Group`. Before, every channel was in `We'll Be Right Back`, which stays the fallback. A new optional `groupTitle` channel setting (also on the settings page and in Channel Packs) overrides the choice. See "Categories and genres in IPTV apps" in the README.
+- **HLS or MPEG-TS in M3U playlists.** `/RightBack/LiveTv/channels.m3u` and `/RightBack/LiveTv/Combined/channels.m3u` accept `?format=hls` or `?format=ts` / `mpegts` (case-insensitive). The plugin setting `LiveTvM3uStreamFormat` is the default and stays `ts` so existing tuners keep MPEG-TS URLs. HLS points each WBRB channel at `/RightBack/LiveTv/hls/{channelId}/live.m3u8`. `profile` and, when `IncludeToken=true`, `api_key` are copied onto those URLs. Combined playlists leave upstream FAST/IPTV channels unchanged. The setting is on the Live TV section of the plugin page.
+- CRT hardware setup guides: [docs/CRT-HARDWARE-GUIDES.md](docs/CRT-HARDWARE-GUIDES.md), [docs/SD-CRT-SETUP.md](docs/SD-CRT-SETUP.md), and [docs/HD-CRT-SETUP.md](docs/HD-CRT-SETUP.md), linked from the README.
+- **Optional Live TV timeshift / live rewind.** `EnableLiveTvTimeshift` (default `false`) keeps a rolling window of native HLS `.ts` segments so a viewer can pause and rewind a virtual channel. `LiveTvTimeshiftWindowMinutes` defaults to 30 and is clamped to 5–120. `LiveTvTimeshiftMaxDiskMb` defaults to 512 and is clamped to 32–4096 per HLS session, dropping the oldest segments first so a runaway channel cannot fill the disk. The served playlist stays a live sliding window with no `#EXT-X-ENDLIST`; `#EXT-X-START` keeps new viewers near the live edge. Idle timeout, eviction and session teardown delete every retained segment. `/RightBack/Capabilities` reports `LiveTvTimeshift` and `LiveTvTimeshiftWindowMinutes`.
+
+## Jellyfin host 2.0.0
+
+### Added
+- **Jellyfin 12 host.** `RightBack.Jellyfin` targets Jellyfin 12.x on .NET 10 and references `RightBack.Core` directly. The plugin id is `7c2e9b14-6a58-4d3f-9e71-2b8c0f4a6d15`. The Emby plugin id is unchanged.
+- **Media Segments.** Saved break chapters are published as Jellyfin `Commercial` segments. The provider reads chapters already stored by the break scanner.
+- **Jellyfin HTTP endpoints** for M3U, XMLTV, MPEG-TS, HLS, capabilities, lineup, logos, filler breaks, and the Apple TV client lineup and Top Shelf payloads. Logos are anonymous. Other routes use Jellyfin authentication. Admin routes require elevation.
+- **Settings page and scheduled tasks** for the overnight break scan, the overnight filler checks, and stream health.
+- **Packaging.** `build.yaml` and `meta/jellyfin-manifest.json` (`targetAbi` `12.0.0.0`). Install notes are in `docs/JELLYFIN-V2.md`.
+
+### Notes
+- Jellyfin 12 accepts `?ApiKey=` and rejects legacy `?api_key=` once legacy authorization is off. The Jellyfin host rewrites playlist and guide URLs to `ApiKey`.
+- The filler converter, Library Optimizer, and baked-in bars jobs are not included in the Jellyfin host.
+
 ## 1.12.0
 
 ### Added
