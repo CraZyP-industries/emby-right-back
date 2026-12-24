@@ -8,6 +8,14 @@
     "category": "Live TV",
     "versions": [
       {
+        "version": "2.0.2.0",
+        "changelog": "Jellyfin host 2.0.2: setup wizard holiday channel selection, optional media-threshold auto-hide, wizard checkboxes that stay unchecked below threshold, Periscope title-card hashes, and optional FAST/IPTV catalog sources that stay off by default. Commercial skip stays None.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/CraZyP-industries/emby-right-back/releases/download/jellyfin-v2.0.2/rightback-jellyfin_2.0.2.zip",
+        "checksum": "847a7b6270b26be40313998b19e40471",
+        "timestamp": "2026-12-24T23:17:37Z"
+      },
+      {
         "version": "2.0.1.0",
         "changelog": "Jellyfin host 2.0.1: opt-in HLS timeshift, remaining-market station history, and near-zero-length Commercial Media Segment markers. Commercial skip stays None.",
         "targetAbi": "12.0.0.0",

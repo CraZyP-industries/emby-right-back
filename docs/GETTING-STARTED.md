@@ -10,8 +10,8 @@ Related: [documentation hub](README.md), [Live TV and channels](LIVE-TV-AND-CHAN
 
 | Host | Version | Plugin |
 | --- | --- | --- |
-| Emby Server | 4.8, 4.9, or 4.10 (catalog minimum `4.8.0.0`) | Emby plugin 1.13.1, one file: `RightBack.Emby.dll` |
-| Jellyfin | 12.0 or later in the 12.x line (`targetAbi` `12.0.0.0`) | Jellyfin plugin 2.0.1: `RightBack.Jellyfin.dll` and `RightBack.Core.dll` |
+| Emby Server | 4.8, 4.9, or 4.10 (catalog minimum `4.8.0.0`) | Emby plugin 1.13.2, one file: `RightBack.Emby.dll` |
+| Jellyfin | 12.0 or later in the 12.x line (`targetAbi` `12.0.0.0`) | Jellyfin plugin 2.0.2: `RightBack.Jellyfin.dll` and `RightBack.Core.dll` |
 
 Both hosts need `ffmpeg` (and `ffprobe` for filler audit / convert on Emby). Blank `FfmpegPath` uses the server's configured ffmpeg. Blank `FfprobePath` looks next to ffmpeg, then `/bin/ffprobe`, then `ffprobe` on `PATH`.
 
@@ -31,8 +31,8 @@ Plugin id: `b7d484d4-4e2a-45b2-af81-be8376a07cee`. Catalog notes: [EMBY-CATALOG.
 
 Follow [JELLYFIN-V2.md](JELLYFIN-V2.md). Short path:
 
-1. Build or download `rightback-jellyfin_2.0.1.zip` (`RightBack.Jellyfin.dll` and `RightBack.Core.dll`).
-2. Host [`meta/jellyfin-manifest.json`](../meta/jellyfin-manifest.json) after you fill in the zip MD5 and download URL, or copy both DLLs into a plugin folder such as `plugins/We'll Be Right Back_2.0.1.0/`.
+1. Build or download `rightback-jellyfin_2.0.2.zip` (`RightBack.Jellyfin.dll` and `RightBack.Core.dll`).
+2. Host [`meta/jellyfin-manifest.json`](../meta/jellyfin-manifest.json) after you fill in the zip MD5 and download URL, or copy both DLLs into a plugin folder such as `plugins/We'll Be Right Back_2.0.2.0/`.
 3. Restart Jellyfin and open **Dashboard → Plugins → We'll Be Right Back**.
 
 Jellyfin 12 uses `?ApiKey=`, not `?api_key=`. Plugin routes are at the server root (`/RightBack/...`). There is no `/emby` prefix.
@@ -45,7 +45,7 @@ The filler converter, Library Optimizer, and baked-in bars jobs are not part of 
 
 ## First configuration
 
-Open the plugin settings page. The First-Run Setup Wizard can set a ZIP / market lineup, check the Filler library, pick a display profile (`modern-hd`, `sd-crt`, `hd-crt`, or `mixed`), choose holiday channels, and merge starter channels. Christian and American holidays start checked; other traditions start unchecked. A holiday below 8 matching items or 240 minutes is greyed out as `Needs more media`. Wizard endpoints: `GET /RightBack/SetupWizard/Status` and `POST /RightBack/SetupWizard/Apply` (`SelectedHolidayIds`).
+Open the plugin settings page. The First-Run Setup Wizard can set a ZIP / market lineup, check the Filler library, pick a display profile (`modern-hd`, `sd-crt`, `hd-crt`, or `mixed`), choose holiday channels, and merge starter channels. Christian and American holidays start checked; other traditions start unchecked. A holiday below 8 matching items or 240 minutes is greyed out as `Needs more media` and stays unchecked. Wizard endpoints: `GET /RightBack/SetupWizard/Status` and `POST /RightBack/SetupWizard/Apply` (`SelectedHolidayIds`).
 
 Useful defaults on a fresh install:
 
@@ -164,7 +164,7 @@ Three Emby scheduled tasks for the Filler library. All are off by default. None 
 
 | Task | Switch | What it does |
 | --- | --- | --- |
-| Periscope Film card check | `EnableFillerCardCheck` | Tags clips that begin or end with a still Periscope Film card `PeriscopeFilmCard`. The clip stays in rotation |
+| Periscope Film card check | `EnableFillerCardCheck` | Tags clips that begin or end with a still Periscope Film card `PeriscopeFilmCard`. Matching uses 256-bit dHash/aHash fingerprints; no title-card image is bundled. The clip stays in rotation |
 | Show promo tagging | `EnableFillerPromoTagging` | Adds `promo-for:<title>` so a promo plays only before that program |
 | Filler loudness measurement | `EnableFillerLoudnessScan` | Stores loudness and peak in `filler-loudness.json` for `FillerLevelingMode = cap` |
 

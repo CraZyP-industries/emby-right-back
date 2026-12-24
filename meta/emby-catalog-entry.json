@@ -3,7 +3,7 @@
   "_comment": "Data sheet for the Emby Plugin Catalog admin form (plugins.emby.tv/admin/packages.html). Emby has no self-hosted manifest.json; see docs/EMBY-CATALOG.md. Keep version and guid in sync with RightBack.Emby.csproj and Plugin.cs (a test checks this).",
   "name": "We'll Be Right Back",
   "guid": "b7d484d4-4e2a-45b2-af81-be8376a07cee",
-  "version": "1.13.1.0",
+  "version": "1.13.2.0",
   "releaseClass": "Release",
   "targetSystem": "Server",
   "packageType": "Userinstalled",
@@ -20,7 +20,7 @@
   "testedServerVersions": [
     "4.10.3.0"
   ],
-  "changelog": "v1.13.1: Public-record historical call signs for the remaining 11 built-in markets (PR #60). Cross-platform Core catalog update shared with the Jellyfin host. See CHANGELOG.md.",
+  "changelog": "v1.13.2: Setup wizard holiday channel selection (Christian and American checked by default) and optional minimumItemCount / minimumRuntimeMinutes media-threshold auto-hide. Below-threshold holiday checkboxes stay unchecked. Periscope Film title-card PGM images replaced with 256-bit dHash/aHash fingerprints. The 12 built-in FAST/IPTV catalog sources stay off by default and are optional third-party playlists. See CHANGELOG.md.",
   "assets": {
     "thumbnail16x9": "https://raw.githubusercontent.com/CraZyP-industries/emby-right-back/main/meta/assets/thumbnail-16x9.png",
     "previewImages": [
@@ -30,7 +30,7 @@
     "_note": "The 16:9 thumbnail and preview screenshots live in meta/assets/ and are ready to upload to plugins.emby.tv."
   },
   "download": {
-    "url": "https://github.com/CraZyP-industries/emby-right-back/releases/download/v1.13.1/RightBack.Emby.dll",
-    "_note": "Published when the v1.13.1 GitHub Release is created. The catalog hosts the uploaded DLL itself; this URL is for manual installs."
+    "url": "https://github.com/CraZyP-industries/emby-right-back/releases/download/v1.13.2/RightBack.Emby.dll",
+    "_note": "Published when the v1.13.2 GitHub Release is created. The catalog hosts the uploaded DLL itself; this URL is for manual installs."
   }
 }
