@@ -1,11 +1,12 @@
 # We'll Be Right Back
 
-**We'll Be Right Back** is a pure managed C# plugin for Emby (MIT license). It finds natural commercial-break points in classic TV episodes and movies and saves them as chapter marks in Emby's database. It never writes into media files. It also serves channel- and decade-aware filler breaks, and connects Emby with [FieldStation42](https://github.com/shane-mason/FieldStation42) (CRT / analog broadcast), Nostalgex (HDTV), and direct Emby playback.
+**We'll Be Right Back** is a pure managed C# plugin for Emby and Jellyfin (MIT license). It finds natural commercial-break points in classic TV episodes and movies and saves them as chapter marks in the server database. It never writes into media files. It also serves channel- and decade-aware filler breaks, and connects the library with [FieldStation42](https://github.com/shane-mason/FieldStation42) (CRT / analog broadcast), Nostalgex (HDTV), and direct playback.
 
 ## Architecture
 
 - **Emby v1:** one self-contained `RightBack.Emby.dll`. The `RightBack.Core` sources are compiled straight into it, because Emby 4.10+ did not load a separate companion `RightBack.Core.dll` from the plugins folder.
-- **`RightBack.Core`:** host-free `netstandard2.0` logic with no Emby references. It is kept as its own project for unit tests and a future Jellyfin v2. There are no plans for Plex.
+- **Jellyfin v2:** `RightBack.Jellyfin.dll` on .NET 10 for Jellyfin 12.x, plus `RightBack.Core.dll` in the same plugin folder. See [docs/JELLYFIN-V2.md](docs/JELLYFIN-V2.md).
+- **`RightBack.Core`:** host-free `netstandard2.0` logic with no Emby or Jellyfin references. Both hosts share channel scheduling, break scanning, filler selection, local lineups, logo generation, and the M3U and XMLTV builders. There are no plans for Plex.
 
 ## Features
 
@@ -305,9 +306,15 @@ The debug endpoints (`/RightBack/Debug/...`) require an Emby admin user. `Enable
 
 ## Installation
 
+### Emby
+
 1. Stop Emby Server.
 2. Copy **only** `RightBack.Emby.dll` into Emby's `plugins/` folder. If an older `RightBack.Core.dll` is there, delete it.
 3. Start Emby Server and open Dashboard > Plugins. "We'll Be Right Back" has a settings page.
+
+### Jellyfin 12
+
+Install from **Dashboard → Plugins → Repositories**, or copy `RightBack.Jellyfin.dll` and `RightBack.Core.dll` into the plugin folder. The repository manifest, Jellyfin 12 upgrade notes, and `ApiKey` authentication are in [docs/JELLYFIN-V2.md](docs/JELLYFIN-V2.md).
 
 See `release-pkg/INSTALL.txt` for details. `release-pkg/` is a local build folder and is not stored in git.
 
@@ -411,14 +418,14 @@ We'll Be Right Back encodes every live channel stream itself, so the hardware yo
 
 ## Building and testing from source
 
-Requires the .NET 8 SDK.
+Requires the .NET 10 SDK to build the Jellyfin host. The same SDK builds the Emby plugin, `RightBack.Core`, and the tests.
 
 ```bash
-dotnet build -c Release
-dotnet test
+dotnet build RightBack.sln -c Release
+dotnet test RightBack.sln -c Release
 ```
 
-The test suite has 1385 xUnit tests in `tests/RightBack.Core.Tests`.
+The test suite covers `RightBack.Core`, the Emby host, and the Jellyfin host.
 
 ## Roadmap
 
@@ -431,7 +438,7 @@ The test suite has 1385 xUnit tests in `tests/RightBack.Core.Tests`.
 - **Collections, richer guide, live client state, sign-off sequences, FieldStation42 export and sync, and Emby catalog prep (done in v1.6.0).**
 - **Remote self test and live smoke test script (done in v1.6.1).**
 - **HD CRT profile, GPU decode for Live TV and a GPU Filler converter (done in v1.7.0).**
-- **Jellyfin v2.0 (next major milestone):** Add a thin Jellyfin plugin host on top of the existing host-free `RightBack.Core`.
+- **Jellyfin v2.0:** Jellyfin 12 host on .NET 10 over `RightBack.Core`, with Media Segments, JPRM packaging, and repository install notes in [docs/JELLYFIN-V2.md](docs/JELLYFIN-V2.md).
 
 ## License
 

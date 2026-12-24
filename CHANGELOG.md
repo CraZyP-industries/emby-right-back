@@ -1,5 +1,18 @@
 # Changelog
 
+## Jellyfin host 2.0.0
+
+### Added
+- **Jellyfin 12 host.** `RightBack.Jellyfin` targets Jellyfin 12.x on .NET 10 and references `RightBack.Core` directly. The plugin id is `7c2e9b14-6a58-4d3f-9e71-2b8c0f4a6d15`. The Emby plugin id is unchanged.
+- **Media Segments.** Saved break chapters are published as Jellyfin `Commercial` segments. The provider reads chapters already stored by the break scanner.
+- **Jellyfin HTTP endpoints** for M3U, XMLTV, MPEG-TS, HLS, capabilities, lineup, logos, filler breaks, and the Apple TV client lineup and Top Shelf payloads. Logos are anonymous. Other routes use Jellyfin authentication. Admin routes require elevation.
+- **Settings page and scheduled tasks** for the overnight break scan, the overnight filler checks, and stream health.
+- **Packaging.** `build.yaml` and `meta/jellyfin-manifest.json` (`targetAbi` `12.0.0.0`). Install notes are in `docs/JELLYFIN-V2.md`.
+
+### Notes
+- Jellyfin 12 accepts `?ApiKey=` and rejects legacy `?api_key=` once legacy authorization is off. The Jellyfin host rewrites playlist and guide URLs to `ApiKey`.
+- The filler converter, Library Optimizer, and baked-in bars jobs are not included in the Jellyfin host.
+
 ## 1.12.0
 
 ### Added
