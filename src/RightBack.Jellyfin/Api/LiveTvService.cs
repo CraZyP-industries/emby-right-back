@@ -408,9 +408,12 @@ namespace RightBack.Jellyfin.Api
                 return Disabled();
             }
             ClientCacheStatus cacheStatus;
+            var guideStarted = DateTime.UtcNow;
             var schedules = new LiveTvScheduleSource(_libraryManager, _itemRepository).GuideSchedules(out cacheStatus);
             JellyfinGuideSync.NoteGuideServed(schedules.Channels, schedules.Programs, schedules.FromUtc, schedules.UntilUtc);
+            var xmlStarted = DateTime.UtcNow;
             var xmlBytes = GuideXmlForCaller(schedules.GuideXml(BaseUrl()));
+            Plugin.Instance?.DebugLog.Info("livetv", "guide.xml cache=" + cacheStatus.ToString().ToLowerInvariant() + " xml_ms=" + (int)(DateTime.UtcNow - xmlStarted).TotalMilliseconds + " total_ms=" + (int)(DateTime.UtcNow - guideStarted).TotalMilliseconds);
             var result = new StreamingHttpResult(new MemoryStream(xmlBytes, writable: false), "application/xml; charset=utf-8");
             result.Headers[ClientCacheResult.HeaderName] = ClientCacheResult.HeaderValueOf(cacheStatus);
             return result;
@@ -476,7 +479,7 @@ namespace RightBack.Jellyfin.Api
                 var planStarted = DateTime.UtcNow;
                 var plan = LiveTvScheduleSource.IsSyntheticChannel(channel.Id)
                     ? source.BuildSyntheticPlaybackPlan(channel, config, profile, DateTime.UtcNow)
-                    : source.CreateScheduler().GetCurrentPlaybackPlan(channel, source.LoadContent(channel, config), DateTime.UtcNow, 6 * 3600);
+                    : source.GetLivePlaybackPlan(channel, config, DateTime.UtcNow, 6 * 3600);
                 Plugin.Instance?.DebugLog.Info("livetv", "Live stream plan ready for " + channel.Id + " in " + (int)(DateTime.UtcNow - planStarted).TotalMilliseconds + " ms");
                 if (plan.CurrentSegment == null || plan.Queue.Count == 0)
                 {

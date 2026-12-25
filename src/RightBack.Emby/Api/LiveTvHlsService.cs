@@ -161,15 +161,15 @@ namespace RightBack.Emby.Api
             {
                 if (cold && !LiveTvScheduleSource.IsSyntheticChannel(channel.Id))
                 {
-                    // Fill the content cache here: the session manager builds the plan under the lock every other player's requests need.
-                    source.LoadContent(channel, config);
+                    // Fill the schedule cache here: the session manager builds the plan under the lock every other player's requests need.
+                    source.GetLivePlaybackPlan(channel, config, DateTime.UtcNow, 6 * 3600);
                     contentMs = timer.ElapsedMilliseconds;
                 }
                 status = LiveTvHlsSessionManager.Instance.GetOrStart(
                     channel.Id,
                     () => LiveTvScheduleSource.IsSyntheticChannel(channel.Id)
                         ? source.BuildSyntheticPlaybackPlan(channel, config, profile, DateTime.UtcNow)
-                        : source.CreateScheduler().GetCurrentPlaybackPlan(channel, source.LoadContent(channel, config), DateTime.UtcNow, 6 * 3600),
+                        : source.GetLivePlaybackPlan(channel, config, DateTime.UtcNow, 6 * 3600),
                     ffmpeg,
                     config.LiveTvMaxConcurrentStreams,
                     log,

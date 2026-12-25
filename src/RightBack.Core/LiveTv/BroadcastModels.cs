@@ -68,6 +68,9 @@ namespace RightBack.Core.LiveTv
         /// <summary>Saved WBRB Break chapter timestamps, in seconds from the start of the file.</summary>
         public List<double> BreakSeconds { get; set; } = new List<double>();
 
+        /// <summary>Host date-modified stamp used to cache chapter reads. Default when the host did not supply one.</summary>
+        public DateTime DateModifiedUtc { get; set; }
+
         // ---- v1.6 ----
 
         /// <summary>v1.6: names of the Emby Collections (BoxSets) that contain this item or its series. Used by the channel collection source.</summary>
@@ -116,6 +119,7 @@ namespace RightBack.Core.LiveTv
                 EpisodeNumber = EpisodeNumber,
                 EpisodeNumberEnd = EpisodeNumberEnd,
                 BreakSeconds = BreakSeconds == null ? new List<double>() : new List<double>(BreakSeconds),
+                DateModifiedUtc = DateModifiedUtc,
                 CollectionNames = Copy(CollectionNames),
                 CollectionIds = Copy(CollectionIds),
                 PlaylistNames = Copy(PlaylistNames),

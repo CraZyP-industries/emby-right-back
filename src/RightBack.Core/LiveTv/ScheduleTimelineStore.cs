@@ -13,7 +13,7 @@ namespace RightBack.Core.LiveTv
     /// </summary>
     internal static class ScheduleTimelineStore
     {
-        private const int MaxChannels = 48;
+        private const int MaxChannels = 128;
         private readonly static object Sync = new object();
         private readonly static Dictionary<string, ChannelTimeline> Timelines = new Dictionary<string, ChannelTimeline>(StringComparer.Ordinal);
         private readonly static LinkedList<string> Lru = new LinkedList<string>();
@@ -89,6 +89,56 @@ namespace RightBack.Core.LiveTv
                 }
             }
             return sb.ToString();
+        }
+
+        public static bool TryGetWindow(string key, DateTime fromUtc, DateTime toUtc, out List<BroadcastProgram> programs)
+        {
+            programs = null;
+            if (string.IsNullOrEmpty(key))
+            {
+                return false;
+            }
+            lock (Sync)
+            {
+                ChannelTimeline timeline;
+                if (!Timelines.TryGetValue(key, out timeline) || timeline.Window == null)
+                {
+                    return false;
+                }
+                if (timeline.WindowFrom != fromUtc || timeline.WindowTo != toUtc)
+                {
+                    return false;
+                }
+                Touch(key);
+                programs = new List<BroadcastProgram>(timeline.Window);
+                return true;
+            }
+        }
+
+        public static void StoreWindow(string key, DateTime fromUtc, DateTime toUtc, List<BroadcastProgram> programs)
+        {
+            if (string.IsNullOrEmpty(key) || programs == null)
+            {
+                return;
+            }
+            lock (Sync)
+            {
+                ChannelTimeline timeline;
+                if (!Timelines.TryGetValue(key, out timeline))
+                {
+                    EvictIfNeeded();
+                    timeline = new ChannelTimeline();
+                    Timelines[key] = timeline;
+                    Lru.AddLast(key);
+                }
+                else
+                {
+                    Touch(key);
+                }
+                timeline.WindowFrom = fromUtc;
+                timeline.WindowTo = toUtc;
+                timeline.Window = new List<BroadcastProgram>(programs);
+            }
         }
 
         public static bool TryRestore(string key, DateTime day, out ScheduleCheckpoint checkpoint)
@@ -217,6 +267,9 @@ namespace RightBack.Core.LiveTv
         private sealed class ChannelTimeline
         {
             public readonly Dictionary<DateTime, ScheduleCheckpoint> ByDay = new Dictionary<DateTime, ScheduleCheckpoint>();
+            public DateTime WindowFrom;
+            public DateTime WindowTo;
+            public List<BroadcastProgram> Window;
         }
     }
 

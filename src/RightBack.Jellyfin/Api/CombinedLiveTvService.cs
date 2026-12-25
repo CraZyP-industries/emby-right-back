@@ -357,7 +357,10 @@ namespace RightBack.Jellyfin.Api
             var now = DateTime.UtcNow;
 
             var gatedChannels = scheduleSource.LiveChannelsWithSynthetic(config);
-            var schedules = scheduleSource.TryNowSchedules(TimeSpan.FromSeconds(2));
+            // Client Lineup and TopShelf need live state on every WBRB channel. Waiting for the now-window
+            // keeps PlaybackSegmentKind populated; GetChannels still uses the 2-second cap.
+            ClientCacheStatus nowStatus;
+            var schedules = scheduleSource.NowSchedules(out nowStatus);
             foreach (var c in gatedChannels)
             {
                 if (!ChannelMediaGate.IsLive(c) || LiveTvScheduleSource.IsSyntheticChannel(c.Id)) continue;
@@ -781,7 +784,7 @@ namespace RightBack.Jellyfin.Api
                 }
                 if (live != null)
                 {
-                    item.PlaybackSegmentKind = live.SegmentKindName;
+                    item.PlaybackSegmentKind = string.IsNullOrEmpty(live.SegmentKindName) ? live.SegmentKind.ToString() : live.SegmentKindName;
                     item.IsInCommercialBreak = live.IsInCommercialBreak;
                     item.SecondsUntilNextBreak = live.SecondsUntilNextBreak;
                     item.BreakSecondsRemaining = live.BreakSecondsRemaining;
@@ -912,7 +915,7 @@ namespace RightBack.Jellyfin.Api
                 }
                 return;
             }
-            dto.PlaybackSegmentKind = live.SegmentKindName;
+            dto.PlaybackSegmentKind = string.IsNullOrEmpty(live.SegmentKindName) ? live.SegmentKind.ToString() : live.SegmentKindName;
             dto.IsInCommercialBreak = live.IsInCommercialBreak;
             dto.SecondsUntilNextBreak = live.SecondsUntilNextBreak;
             dto.BreakSecondsRemaining = live.BreakSecondsRemaining;
@@ -922,7 +925,7 @@ namespace RightBack.Jellyfin.Api
             dto.UpNextStartUtc = live.UpNextStartUtc;
             dto.Live = new ClientLiveStateDto
             {
-                PlaybackSegmentKind = live.SegmentKindName,
+                PlaybackSegmentKind = string.IsNullOrEmpty(live.SegmentKindName) ? live.SegmentKind.ToString() : live.SegmentKindName,
                 IsInCommercialBreak = live.IsInCommercialBreak,
                 SecondsUntilNextBreak = live.SecondsUntilNextBreak,
                 BreakSecondsRemaining = live.BreakSecondsRemaining,

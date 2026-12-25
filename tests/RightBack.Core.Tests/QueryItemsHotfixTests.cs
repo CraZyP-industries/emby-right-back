@@ -78,8 +78,8 @@ public class QueryItemsHotfixTests
         var jellyfinChannels = File.ReadAllText(Path.Combine(root, "src", "RightBack.Jellyfin", "Api", "LiveTvService.cs"));
         Assert.Contains("TryNowSchedules(TimeSpan.FromSeconds(2))", embyChannels);
         Assert.Contains("TryNowSchedules(TimeSpan.FromSeconds(2))", jellyfinChannels);
-        Assert.Contains("TryNowSchedules(TimeSpan.FromSeconds(2))", File.ReadAllText(Path.Combine(root, "src", "RightBack.Emby", "Api", "CombinedLiveTvService.cs")));
-        Assert.Contains("TryNowSchedules(TimeSpan.FromSeconds(2))", File.ReadAllText(Path.Combine(root, "src", "RightBack.Jellyfin", "Api", "CombinedLiveTvService.cs")));
+        Assert.Contains("scheduleSource.NowSchedules(out nowStatus)", File.ReadAllText(Path.Combine(root, "src", "RightBack.Emby", "Api", "CombinedLiveTvService.cs")));
+        Assert.Contains("scheduleSource.NowSchedules(out nowStatus)", File.ReadAllText(Path.Combine(root, "src", "RightBack.Jellyfin", "Api", "CombinedLiveTvService.cs")));
     }
 
     [Fact]
@@ -121,10 +121,10 @@ public class QueryItemsHotfixTests
         var jellyfin = File.ReadAllText(Path.Combine(root, "src", "RightBack.Jellyfin", "Api", "CombinedLiveTvService.cs"));
         var smoke = File.ReadAllText(Path.Combine(root, "scripts", "live-emby-smoke.py"));
 
-        Assert.Contains("item.PlaybackSegmentKind = live.SegmentKindName;", emby);
-        Assert.Contains("item.PlaybackSegmentKind = live.SegmentKindName;", jellyfin);
-        Assert.Contains("dto.PlaybackSegmentKind = live.SegmentKindName;", emby);
-        Assert.Contains("dto.PlaybackSegmentKind = live.SegmentKindName;", jellyfin);
+        Assert.Contains("item.PlaybackSegmentKind = string.IsNullOrEmpty(live.SegmentKindName) ? live.SegmentKind.ToString() : live.SegmentKindName;", emby);
+        Assert.Contains("item.PlaybackSegmentKind = string.IsNullOrEmpty(live.SegmentKindName) ? live.SegmentKind.ToString() : live.SegmentKindName;", jellyfin);
+        Assert.Contains("dto.PlaybackSegmentKind = string.IsNullOrEmpty(live.SegmentKindName) ? live.SegmentKind.ToString() : live.SegmentKindName;", emby);
+        Assert.Contains("dto.PlaybackSegmentKind = string.IsNullOrEmpty(live.SegmentKindName) ? live.SegmentKind.ToString() : live.SegmentKindName;", jellyfin);
         Assert.Contains("\"PlaybackSegmentKind\"", smoke);
         Assert.Contains("TopShelf missing live-state fields", smoke);
     }
