@@ -2,15 +2,39 @@
 
 ## Unreleased
 
-### Changed
-- **Movie commercial-break spacing.** Movies now keep a longer first act (`MovieFirstActSeconds` default `1080`, 18 minutes), then break about every 11 minutes (`MovieBreakIntervalSeconds` default `660`, was `900`). The last 30 minutes use tighter 9-minute spacing (`MovieLateActIntervalSeconds` default `540`, `MovieLateActWindowSeconds` default `1800`). Snaps still prefer nearby fades and scene cuts, and cannot pull the first break back into the opening act or into the credits tail. TV episode spacing is unchanged. Jellyfin Commercial skip stays **None**.
-
 ### Added
 - **MIT-clean historical call-sign station DB.** `RightBack.Core` loads an embedded public-record catalog for the 12 built-in markets, including authored New York history (WABD → WNEW-TV → WNYW, WOR-TV → WWOR, WPIX affiliation spans). `GET /RightBack/Lineup` accepts optional `Year`. Omitting `Year` keeps present-day call signs. `POST /RightBack/Lineup/ApplyYear` (admin, dry run by default) renames decade or era local channels only when an admin applies a year.
 - **Bundled public-domain ZIP-to-market map.** Generated from the US Census 2020 ZCTA-to-county file and a project-authored county map. `ZipDmaTablePath` remains an admin override. Sources, the generator (`tools/generate-zip-market-map.py`), and licensing are in `docs/DATA-LICENSE.md`.
 - Client policy docs for Argosy / AYN Thor Max and Nostalgex: [docs/ARGOSY-AND-NOSTALGEX.md](docs/ARGOSY-AND-NOSTALGEX.md). Argosy on Thor Max is a best-effort handheld path behind Jellyfin Android TV and the stock Jellyfin app. Handheld Live TV starts with default HLS; `?profile=low-power` is documented when the default stream is too heavy. Nostalgex integration stays API-based in this repository, with stable JSON examples under `docs/examples/`.
 - Locked **no commercial skip** rule in the user-facing docs: keep Jellyfin **Commercial skip = None**. Commercial breaks are never skippable.
 - **Opt-in on-demand live-style broadcast playback.** `EnableOnDemandBroadcast` (default `false`) plays one movie or episode as a finite live stream with era-matched filler at `WBRB Break` marks. Unscanned episodes get mid-roll fallback. Closing bumper is off by default. MPEG-TS, native HLS, and a one-item M3U are available to any logged-in user or API key. Sessions count toward `LiveTvMaxConcurrentStreams`. Pause is allowed. Commercial skip stays None.
+
+## 1.13.3
+
+### Added
+- **Optional themed holiday sub-channel presets and a 6-step seamless setup flow** ([PR #68](https://github.com/CraZyP-industries/emby-right-back/pull/68)). `docs/ROADMAP-NEXT.md` records future-work presets (Holiday Movies & Specials, Alternative / Cult Holiday Classics, Classic Sitcom Holidays, Creepmas / Sci-Fi Holiday, Puppet & Stop-Motion Holiday Marathons, Original Broadcast / Time-Capsule Holiday, and Halloween Split), all disabled by default and gated by `minimumItemCount` / `minimumRuntimeMinutes`. The same note covers one-click wizard presets, library matching, collection / tag curation, conflict-free numbering and logo generation, dry-run preview with guide / playback sync, and optional seasonal ad-pool pairing.
+
+### Changed
+- **Movie commercial-break spacing** ([PR #71](https://github.com/CraZyP-industries/emby-right-back/pull/71)). Movies now keep a longer first act (`MovieFirstActSeconds` default `1080`, 18 minutes), then break about every 11 minutes (`MovieBreakIntervalSeconds` default `660`, was `900`). The last 30 minutes use tighter 9-minute spacing (`MovieLateActIntervalSeconds` default `540`, `MovieLateActWindowSeconds` default `1800`). Snaps still prefer nearby fades and scene cuts, and cannot pull the first break back into the opening act or into the credits tail. TV episode spacing is unchanged. Jellyfin Commercial skip stays **None**.
+- **Restricted opt-in macOS self-hosted runner routing** ([PR #70](https://github.com/CraZyP-industries/emby-right-back/pull/70)). Trusted CI jobs can run on `imac-wbrb-restricted` when `USE_SELF_HOSTED_MACOS=true`. Ubuntu and Windows stay on GitHub-hosted runners. Fork and other untrusted pull requests stay on `macos-latest`. macOS jobs reuse an existing `ffmpeg` when present.
+
+### Fixed
+- **Holiday logo clipping** ([PR #69](https://github.com/CraZyP-industries/emby-right-back/pull/69)). Holiday `holiday-*` logo keys drop the `holiday-` prefix (`CHRISTMAS`, `HALLOWEEN`, …). `DrawFittedTitle` shrinks or wraps cable titles so glyphs stay inside the pill on the unchanged `320x180` canvas. The previous 12-character truncation is gone. After upgrading, clear the plugin `logos` disk cache so holiday badges redraw.
+- **Midnight-UTC guide carry-over** ([PR #69](https://github.com/CraZyP-industries/emby-right-back/pull/69)). Virtual-channel guides and live playback share one continuous timeline across `00:00 UTC`. A program that starts before midnight finishes naturally, then the next day's order begins with no gap or overlap.
+- **Stream-start / skip logging and schedule-mismatch guide refresh** ([PR #69](https://github.com/CraZyP-industries/emby-right-back/pull/69)). Stream start logs channel ID, program title, item ID, and start offset. Missing files log a skip warning. `EmbyGuideSync` / `JellyfinGuideSync` log a live-schedule mismatch and still queue a single, rate-limited Refresh Guide on startup or when the imported listings drift.
+
+## Jellyfin host 2.0.3
+
+### Added
+- **Optional themed holiday sub-channel presets and a 6-step seamless setup flow** ([PR #68](https://github.com/CraZyP-industries/emby-right-back/pull/68)). Same roadmap note as Emby 1.13.3. Commercial skip stays **None**.
+
+### Changed
+- **Movie commercial-break spacing** ([PR #71](https://github.com/CraZyP-industries/emby-right-back/pull/71)). Same Core defaults as Emby 1.13.3: 18-minute first act, then 11-minute spacing, with 9-minute spacing in the last 30 minutes. TV episode spacing is unchanged. Commercial skip stays **None**.
+
+### Fixed
+- **Holiday logo clipping** ([PR #69](https://github.com/CraZyP-industries/emby-right-back/pull/69)). Same Core renderer as Emby 1.13.3. After upgrading, clear the plugin `logos` disk cache so holiday badges redraw.
+- **Midnight-UTC guide carry-over** ([PR #69](https://github.com/CraZyP-industries/emby-right-back/pull/69)). Same Core timeline as Emby 1.13.3.
+- **Stream-start / skip logging and schedule-mismatch guide refresh** ([PR #69](https://github.com/CraZyP-industries/emby-right-back/pull/69)). `JellyfinGuideSync` logs a live-schedule mismatch and still queues a single, rate-limited Refresh Guide on startup or when the imported listings drift.
 
 ## 1.13.2
 
