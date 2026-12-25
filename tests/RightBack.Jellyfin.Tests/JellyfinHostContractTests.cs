@@ -101,6 +101,30 @@ public class JellyfinHostContractTests
         Assert.DoesNotContain("getUrl('')", js);
         Assert.Contains("function jellyfinBaseUrl()", js);
         Assert.Contains("ApiClient.getUrl('RightBack')", js);
+        Assert.Contains("id=\"chkProxyLanguageEnglishOnly\"", html);
+        Assert.Contains("id=\"chkProxyLanguageIncludeUnknown\"", html);
+        Assert.Contains("Commercial skip = None", html);
+    }
+
+    [Fact]
+    public void PluginConfiguration_LanguageFilterDefaults_KeepUnknownChannelsEnabled()
+    {
+        var config = new PluginConfiguration();
+        Assert.False(config.ProxyLanguageEnglishOnly);
+        Assert.Equal(string.Empty, config.ProxyLanguageAllowedLanguages);
+        Assert.True(config.ProxyLanguageIncludeUnknown);
+        Assert.Equal(string.Empty, config.ProxyChannelOverridesJson);
+        Assert.Equal(string.Empty, config.ProxyChannelLanguageTagsJson);
+        Assert.True(config.ProxyLanguageAutoTagUntagged);
+
+        config.ProxyLanguageEnglishOnly = true;
+        config.ProxyLanguageAllowedLanguages = "en, es";
+        config.ProxyLanguageIncludeUnknown = false;
+        config.ProxyChannelOverridesJson = "[{\"sourceId\":\"pluto\",\"key\":\"pluto|uni\",\"enabled\":true}]";
+        Assert.True(config.ProxyLanguageEnglishOnly);
+        Assert.Equal("en, es", config.ProxyLanguageAllowedLanguages);
+        Assert.False(config.ProxyLanguageIncludeUnknown);
+        Assert.Contains("pluto|uni", config.ProxyChannelOverridesJson);
     }
 
     [Fact]

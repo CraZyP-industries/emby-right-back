@@ -33,6 +33,8 @@ namespace RightBack.Core.LiveTv
         public string TvgLogo { get; set; }
         public string GroupTitle { get; set; }
         public string StreamUrl { get; set; }
+        public string Language { get; set; }
+        public string ChannelId { get; set; }
     }
 
     /// <summary>
@@ -102,7 +104,9 @@ namespace RightBack.Core.LiveTv
                     else if (string.Equals(k, "tvg-name", StringComparison.OrdinalIgnoreCase)) entry.TvgName = v;
                     else if (string.Equals(k, "tvg-logo", StringComparison.OrdinalIgnoreCase)) entry.TvgLogo = v;
                     else if (string.Equals(k, "group-title", StringComparison.OrdinalIgnoreCase)) entry.GroupTitle = v;
+                    else if (string.Equals(k, "channel-id", StringComparison.OrdinalIgnoreCase)) entry.ChannelId = v;
                 }
+                entry.Language = ChannelLanguageDetector.ReadPlaylistLanguage(head);
                 list.Add(entry);
                 i = urlIdx;
             }
@@ -123,7 +127,11 @@ namespace RightBack.Core.LiveTv
                 string v = m.Groups["v"].Value.Trim();
                 if (string.Equals(k, "tvg-id", StringComparison.OrdinalIgnoreCase)) entry.TvgId = v;
                 else if (string.Equals(k, "tvg-name", StringComparison.OrdinalIgnoreCase)) entry.TvgName = v;
+                else if (string.Equals(k, "tvg-logo", StringComparison.OrdinalIgnoreCase)) entry.TvgLogo = v;
+                else if (string.Equals(k, "group-title", StringComparison.OrdinalIgnoreCase)) entry.GroupTitle = v;
+                else if (string.Equals(k, "channel-id", StringComparison.OrdinalIgnoreCase)) entry.ChannelId = v;
             }
+            entry.Language = ChannelLanguageDetector.ReadPlaylistLanguage(head);
             return entry;
         }
 

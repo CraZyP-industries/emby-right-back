@@ -166,6 +166,12 @@ namespace RightBack.Jellyfin.Api
         public bool? IsInterlaced { get; set; }
         /// <summary>Decade set on the WBRB channel, always in the form "1980s". Null when none is set and for proxy channels.</summary>
         public string Decade { get; set; }
+        /// <summary>Detected ISO 639-1 language for a proxy channel, or "unknown". Null for WBRB virtual channels.</summary>
+        public string Language { get; set; }
+        public string LanguageLabel { get; set; }
+        /// <summary>playlist, epg, name_heuristic, or unknown.</summary>
+        public string LanguageSource { get; set; }
+        public int LanguageConfidence { get; set; }
     }
 
     public sealed class ClientLineupResponse
@@ -176,6 +182,8 @@ namespace RightBack.Jellyfin.Api
         public int ProxyChannels { get; set; }
         public int DuplicatesRemoved { get; set; }
         public int OfflineExcluded { get; set; }
+        public int LanguageExcluded { get; set; }
+        public ChannelLanguageCountSummary LanguageCounts { get; set; }
         public bool TruncatedByMaxChannels { get; set; }
         public List<ClientChannelDto> Channels { get; set; } = new List<ClientChannelDto>();
     }
@@ -489,7 +497,9 @@ namespace RightBack.Jellyfin.Api
                 proxyInputs.Add(new CombinedSourceInput
                 {
                     Source = src,
-                    RewrittenM3u = rewritten.RewrittenM3u
+                    RewrittenM3u = rewritten.RewrittenM3u,
+                    EpgLanguages = M3uProxyService.LoadEpgLanguages(src, true),
+                    EpgText = M3uProxyService.LoadEpgText(src, true)
                 });
                 includedProxySources.Add(src);
             }
@@ -500,10 +510,48 @@ namespace RightBack.Jellyfin.Api
                 HideOffline = hideOfflineOverride.HasValue ? hideOfflineOverride.Value : config.AutoHideOfflineStreams,
                 MaxChannels = maxChannelsOverride.HasValue && maxChannelsOverride.Value > 0 ? maxChannelsOverride.Value : 0,
                 SourceFilter = filter,
-                IncludeWbrbVirtual = true
+                IncludeWbrbVirtual = true,
+                LanguageFilter = M3uProxyService.LanguageSettings(config),
+                LanguageOverrides = M3uProxyService.LanguageOverrides(config),
+                LanguageTags = M3uProxyService.LanguageTags(config)
             };
 
             return CombinedLineupBuilder.Build(virtualChannels, proxyInputs, tracker, options);
+        }
+
+        private static string FilterGuideXmlForLanguage(PluginConfiguration config, M3uProxySource src, string xml)
+        {
+            var excluded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var languages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            string epgUrl = src != null && src.HasSafeEpgUrl ? src.EpgUrl.Trim() : null;
+            foreach (var eff in FastIptvCatalog.ResolveEffectiveSources(config.M3uProxySourcesJson, config.EnabledCatalogSourceIds))
+            {
+                var other = eff.Source;
+                if (other == null || !other.Enabled) continue;
+                if (epgUrl != null && other.HasSafeEpgUrl && !string.Equals(other.EpgUrl.Trim(), epgUrl, StringComparison.OrdinalIgnoreCase) && !string.Equals(other.Id, src.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+                if (epgUrl == null && (src == null || !string.Equals(other.Id, src.Id, StringComparison.OrdinalIgnoreCase)))
+                {
+                    continue;
+                }
+                bool cached;
+                string error;
+                string rawM3u = M3uProxyService.FetchUpstreamCached(other, out cached, out error);
+                if (rawM3u == null) continue;
+                var rewritten = M3uProxyRewriter.Rewrite(rawM3u, other, M3uProxyService.ActiveNumbers(config));
+                var language = M3uProxyService.ApplyLanguageFilter(rewritten.RewrittenM3u, other, config, true);
+                foreach (var id in language.ExcludedTvgIds)
+                {
+                    excluded.Add(id);
+                }
+                foreach (var pair in ChannelLanguageTags.LanguageMap(language.Channels))
+                {
+                    languages[pair.Key] = pair.Value;
+                }
+            }
+            return ChannelLanguageTags.StampXmltv(ChannelLanguageFilter.FilterXmltv(xml, excluded), languages);
         }
 
         public object Get(GetRightBackCombinedM3u request)
@@ -576,6 +624,7 @@ namespace RightBack.Jellyfin.Api
                 string xml = M3uProxyService.FetchXmltvCached(src.EpgUrl, out cached, out error);
                 if (!string.IsNullOrWhiteSpace(xml))
                 {
+                    xml = FilterGuideXmlForLanguage(config, src, xml);
                     xmlSources.Add(new XmltvSourceInput
                     {
                         SourceId = src.Id,
@@ -685,6 +734,8 @@ namespace RightBack.Jellyfin.Api
                 ProxyChannels = lineup.TotalProxyChannels,
                 DuplicatesRemoved = lineup.DuplicatesRemoved,
                 OfflineExcluded = lineup.OfflineExcluded,
+                LanguageExcluded = lineup.LanguageExcluded,
+                LanguageCounts = lineup.LanguageCounts,
                 TruncatedByMaxChannels = lineup.TruncatedByMaxChannels
             };
 
@@ -724,6 +775,10 @@ namespace RightBack.Jellyfin.Api
                     AspectRatioValue = nn?.OnAirPicture?.AspectRatioValue,
                     IsInterlaced = nn?.OnAirPicture?.IsInterlaced,
                     Decade = ch.Decade,
+                    Language = ch.Language,
+                    LanguageLabel = ch.LanguageLabel,
+                    LanguageSource = ch.LanguageSource,
+                    LanguageConfidence = ch.LanguageConfidence,
                     CurrentProgram = ToProgramDto(nn?.Current),
                     NextProgram = ToProgramDto(nn?.Next)
                 });

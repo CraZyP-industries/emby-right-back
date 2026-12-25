@@ -177,6 +177,9 @@ The 12 built-in FAST/IPTV catalog entries (`pluto`, `plex`, `xumo`, `tubi`, `tcl
 
 - `GET /RightBack/LiveTv/Proxy/Catalog` — catalog with enabled / override status
 - `GET /RightBack/LiveTv/Proxy/Sources` — effective proxy sources
+- `GET /RightBack/LiveTv/Proxy/Channels` — proxy channels with detected language, detection source, and language-filter counts (admin)
+
+Proxy channel language filtering is off by default (`ProxyLanguageEnglishOnly=false`, blank `ProxyLanguageAllowedLanguages`, `ProxyLanguageIncludeUnknown=true`). Language is detected in this order: user override, playlist tags (`tvg-language`, `tvg-lang`, `lang`, `language`, `group-language`), XMLTV/EPG, Unicode script plus conservative stopword scoring on channel names and recent EPG titles/descriptions, then conservative channel-name hints, otherwise Unknown. Live Roku-style playlists often omit language tags and use genre `group-title` values, so detection does not rely on `tvg-language` alone. Detected tags are stored in `ProxyChannelLanguageTagsJson` and never overwrite a user override or an upstream playlist tag. Generated proxy M3U emits `tvg-language` when the language is known. XMLTV channel entries cannot legally contain a `<language>` child, so RightBack sets `display-name lang` and inserts programme `<language>` in DTD order. Use **Detect & tag untagged channels** or the per-channel tag editor on the settings page. The setup wizard saves the same language settings and, by default, auto-tags channels missing language metadata. Unknown-language channels stay enabled unless you turn that option off. Per-channel enable/disable overrides always win. Commercial skip = None.
 
 The stream health check (default every 6 hours) probes enabled proxy streams, tracks consecutive failures (`StreamHealthFailureThreshold`, default 2), and can hide offline streams when `AutoHideOfflineStreams` is on. Combined playlists leave upstream FAST / IPTV URLs unchanged.
 

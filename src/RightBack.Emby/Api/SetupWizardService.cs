@@ -28,6 +28,10 @@ namespace RightBack.Emby.Api
         public string DuplicateCutPolicy { get; set; }
         public string SeasonalAdPool { get; set; }
         public int? StartingChannelNumber { get; set; }
+        public bool? EnglishOnly { get; set; }
+        public string AllowedLanguages { get; set; }
+        public bool? IncludeUnknown { get; set; }
+        public bool? AutoTagLanguages { get; set; }
     }
 
     [Route("/RightBack/SetupWizard/Apply", "POST", Summary = "Apply First-Run Setup Wizard selections and mark setup complete")]
@@ -55,6 +59,10 @@ namespace RightBack.Emby.Api
         public string DuplicateCutPolicy { get; set; }
         public string SeasonalAdPool { get; set; }
         public int? StartingChannelNumber { get; set; }
+        public bool? EnglishOnly { get; set; }
+        public string AllowedLanguages { get; set; }
+        public bool? IncludeUnknown { get; set; }
+        public bool? AutoTagLanguages { get; set; }
     }
 
     public sealed class SetupWizardStatusDto
@@ -139,7 +147,15 @@ namespace RightBack.Emby.Api
                 SeasonalAdPool = request.SeasonalAdPool,
                 StartingChannelNumber = request.StartingChannelNumber,
                 LibraryItems = libraryItems,
-                ExistingChannels = existingChannels
+                ExistingChannels = existingChannels,
+                EnglishOnly = request.EnglishOnly,
+                AllowedLanguages = request.AllowedLanguages,
+                IncludeUnknown = request.IncludeUnknown,
+                AutoTagLanguages = request.AutoTagLanguages,
+                ExistingLanguageFilter = ChannelLanguageFilterSettings.From(
+                    config.ProxyLanguageEnglishOnly,
+                    config.ProxyLanguageAllowedLanguages,
+                    config.ProxyLanguageIncludeUnknown)
             }, table);
 
             return new SetupWizardStatusDto
@@ -199,7 +215,15 @@ namespace RightBack.Emby.Api
                 SeasonalAdPool = request.SeasonalAdPool,
                 StartingChannelNumber = request.StartingChannelNumber,
                 LibraryItems = libraryItems,
-                ExistingChannels = existingChannels
+                ExistingChannels = existingChannels,
+                EnglishOnly = request.EnglishOnly,
+                AllowedLanguages = request.AllowedLanguages,
+                IncludeUnknown = request.IncludeUnknown,
+                AutoTagLanguages = request.AutoTagLanguages,
+                ExistingLanguageFilter = ChannelLanguageFilterSettings.From(
+                    config.ProxyLanguageEnglishOnly,
+                    config.ProxyLanguageAllowedLanguages,
+                    config.ProxyLanguageIncludeUnknown)
             }, table);
 
             if (!string.IsNullOrWhiteSpace(rec.ZipCode))
@@ -246,6 +270,11 @@ namespace RightBack.Emby.Api
                 config.EnableTvGuideChannel = request.EnableTvGuideChannel.Value;
             }
 
+            config.ProxyLanguageEnglishOnly = rec.EnglishOnly;
+            config.ProxyLanguageAllowedLanguages = rec.AllowedLanguages ?? string.Empty;
+            config.ProxyLanguageIncludeUnknown = rec.IncludeUnknown;
+            config.ProxyLanguageAutoTagUntagged = rec.AutoTagLanguages;
+
             int addedCount;
             var merged = SetupWizardPlanner.MergeChannels(
                 existingChannels,
@@ -256,7 +285,11 @@ namespace RightBack.Emby.Api
             config.LiveTvChannelsJson = VirtualChannelStore.ToJson(merged);
             config.HasCompletedSetupWizard = request.MarkCompleted ?? true;
             plugin?.SaveConfiguration();
-                CombinedLiveTvService.ClientCache.InvalidateAll();
+            if (rec.AutoTagLanguages)
+            {
+                M3uProxyService.DetectAndTagAll(null);
+            }
+            CombinedLiveTvService.ClientCache.InvalidateAll();
             RightBack.Emby.LiveTv.EmbyGuideSync.SettingsChanged();
             Plugin.Instance?.DebugLog.Info("wizard", "Setup wizard applied: profile=" + rec.DisplayProfile + ", zip=" + (rec.ZipCode ?? "") + ", added=" + addedCount + ", total=" + merged.Count);
 
