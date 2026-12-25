@@ -43,17 +43,17 @@ public class V160CatalogTests
     [Fact]
     public void Versions_AllMatchTheRelease()
     {
-        Assert.Equal("1.14.2.0", Entry().GetProperty("version").GetString());
+        Assert.Equal("1.14.3.0", Entry().GetProperty("version").GetString());
         foreach (var proj in new[] { new[] { "src", "RightBack.Emby", "RightBack.Emby.csproj" }, new[] { "src", "RightBack.Core", "RightBack.Core.csproj" } })
         {
             var text = Read(proj);
-            Assert.Contains("<Version>1.14.2</Version>", text);
-            Assert.Contains("<AssemblyVersion>1.14.2.0</AssemblyVersion>", text);
-            Assert.Contains("<FileVersion>1.14.2.0</FileVersion>", text);
+            Assert.Contains("<Version>1.14.3</Version>", text);
+            Assert.Contains("<AssemblyVersion>1.14.3.0</AssemblyVersion>", text);
+            Assert.Contains("<FileVersion>1.14.3.0</FileVersion>", text);
         }
         var typed = typeof(RightBack.Core.LiveTv.VirtualChannelDefinition).Assembly.GetName().Version!;
-        Assert.Equal(new Version(1, 14, 2, 0), typed);
-        Assert.StartsWith("## 1.14.2", Regex.Match(Read("CHANGELOG.md"), @"^## \d.*$", RegexOptions.Multiline).Value);
+        Assert.Equal(new Version(1, 14, 3, 0), typed);
+        Assert.StartsWith("## 1.14.3", Regex.Match(Read("CHANGELOG.md"), @"^## \d.*$", RegexOptions.Multiline).Value);
     }
 
     [Fact]
@@ -81,6 +81,6 @@ public class V160CatalogTests
     public void CatalogEntry_DownloadUrlPointsAtTheMatchingTag()
     {
         var url = Entry().GetProperty("download").GetProperty("url").GetString()!;
-        Assert.Contains("/releases/download/v1.14.2/RightBack.Emby.dll", url);
+        Assert.Contains("/releases/download/v1.14.3/RightBack.Emby.dll", url);
     }
 }
