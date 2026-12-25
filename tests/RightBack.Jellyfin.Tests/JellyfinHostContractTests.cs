@@ -114,6 +114,8 @@ public class JellyfinHostContractTests
         Assert.Equal(string.Empty, config.ProxyLanguageAllowedLanguages);
         Assert.True(config.ProxyLanguageIncludeUnknown);
         Assert.Equal(string.Empty, config.ProxyChannelOverridesJson);
+        Assert.Equal(string.Empty, config.ProxyChannelLanguageTagsJson);
+        Assert.True(config.ProxyLanguageAutoTagUntagged);
 
         config.ProxyLanguageEnglishOnly = true;
         config.ProxyLanguageAllowedLanguages = "en, es";

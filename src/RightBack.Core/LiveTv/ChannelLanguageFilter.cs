@@ -340,6 +340,22 @@ namespace RightBack.Core.LiveTv
             string key = ChannelKey(sourceId, entry);
             string userOverride = tags != null ? tags.UserOverrideLanguage(sourceId, key) : null;
             var detection = ChannelLanguageDetector.Detect(entry, epgLanguages, epgText, userOverride);
+            if (detection.IsUnknown && tags != null)
+            {
+                ChannelLanguageTag stored;
+                if (tags.TryGet(sourceId, key, out stored) && stored != null)
+                {
+                    string storedCode = ChannelLanguageDetector.NormalizeLanguage(stored.Language);
+                    if (!string.IsNullOrEmpty(storedCode))
+                    {
+                        detection = ChannelLanguageDetector.Known(storedCode, stored.Source);
+                        if (stored.Confidence > 0)
+                        {
+                            detection.Confidence = stored.Confidence;
+                        }
+                    }
+                }
+            }
             bool allowedByLanguage = LanguageAllowed(detection, settings);
             bool included = allowedByLanguage;
             bool hasOverride = false;

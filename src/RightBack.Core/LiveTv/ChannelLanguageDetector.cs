@@ -582,6 +582,7 @@ namespace RightBack.Core.LiveTv
             }
             if (hiraKata >= 1) return "ja";
             if (hangul >= 1) return "ko";
+            if (text.IndexOf("日本語", StringComparison.Ordinal) >= 0) return "ja";
             if (cjk >= 1) return "zh";
             if (arabic >= 2) return "ar";
             if (devanagari >= 2) return "hi";

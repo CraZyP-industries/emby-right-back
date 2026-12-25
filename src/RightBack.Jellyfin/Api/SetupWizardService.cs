@@ -287,7 +287,7 @@ namespace RightBack.Jellyfin.Api
             {
                 M3uProxyService.DetectAndTagAll(null);
             }
-                CombinedLiveTvService.ClientCache.InvalidateAll();
+            CombinedLiveTvService.ClientCache.InvalidateAll();
             RightBack.Jellyfin.LiveTv.JellyfinGuideSync.SettingsChanged();
             Plugin.Instance?.DebugLog.Info("wizard", "Setup wizard applied: profile=" + rec.DisplayProfile + ", zip=" + (rec.ZipCode ?? "") + ", added=" + addedCount + ", total=" + merged.Count);
 

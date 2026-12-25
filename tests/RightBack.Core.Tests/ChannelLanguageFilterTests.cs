@@ -77,10 +77,6 @@ public class ChannelLanguageFilterTests
     [InlineData("Das Erste Deutsch", "de")]
     [InlineData("RAI Italiano", "it")]
     [InlineData("Record Português", "pt")]
-    [InlineData("CCTV 中文", "zh")]
-    [InlineData("NHK 日本語", "ja")]
-    [InlineData("KBS 한국어", "ko")]
-    [InlineData("Al Jazeera العربية", "ar")]
     [InlineData("Star Plus Hindi", "hi")]
     [InlineData("PTC Punjabi", "pa")]
     [InlineData("ABS-CBN Tagalog", "tl")]
@@ -96,6 +92,19 @@ public class ChannelLanguageFilterTests
         var detected = DetectName(name);
         Assert.Equal(code, detected.Code);
         Assert.Equal(ChannelLanguageSource.NameHeuristic, detected.Source);
+    }
+
+    [Theory]
+    [InlineData("CCTV 中文", "zh")]
+    [InlineData("NHK 日本語", "ja")]
+    [InlineData("KBS 한국어", "ko")]
+    [InlineData("Al Jazeera العربية", "ar")]
+    public void ScriptText_DetectsChannelNameScripts(string name, string code)
+    {
+        var detected = DetectName(name);
+        Assert.Equal(code, detected.Code);
+        Assert.Equal(ChannelLanguageSource.ScriptText, detected.Source);
+        Assert.Equal(75, detected.Confidence);
     }
 
     [Theory]
@@ -276,6 +285,8 @@ public class ChannelLanguageFilterTests
             Assert.Contains("public string ProxyLanguageAllowedLanguages { get; set; } = string.Empty;", cfg);
             Assert.Contains("return _proxyLanguageIncludeUnknownSet ? _proxyLanguageIncludeUnknown : true;", cfg);
             Assert.Contains("public string ProxyChannelOverridesJson { get; set; } = string.Empty;", cfg);
+            Assert.Contains("public string ProxyChannelLanguageTagsJson { get; set; } = string.Empty;", cfg);
+            Assert.Contains("return _proxyLanguageAutoTagUntaggedSet ? _proxyLanguageAutoTagUntagged : true;", cfg);
         }
     }
 
@@ -290,12 +301,18 @@ public class ChannelLanguageFilterTests
             Assert.Contains("id=\"txtProxyLanguageAllowedLanguages\"", html);
             Assert.Contains("id=\"chkProxyLanguageIncludeUnknown\"", html);
             Assert.Contains("Keep unknown-language channels enabled", html);
-            Assert.Contains("playlist tag, EPG, name hint, then Unknown", html);
+            Assert.Contains("user override, playlist tag, EPG, script/text, name hint, then Unknown", html);
+            Assert.Contains("id=\"btnProxyLanguageDetectTag\"", html);
+            Assert.Contains("id=\"wizAutoTagLanguages\"", html);
+            Assert.Contains("Detect &amp; tag untagged channels", html);
             Assert.Contains("config.ProxyLanguageEnglishOnly", js);
             Assert.Contains("config.ProxyLanguageAllowedLanguages", js);
             Assert.Contains("config.ProxyLanguageIncludeUnknown", js);
             Assert.Contains("config.ProxyChannelOverridesJson", js);
             Assert.Contains("RightBack/LiveTv/Proxy/Channels", js);
+            Assert.Contains("RightBack/LiveTv/Proxy/Channels/DetectLanguage", js);
+            Assert.Contains("RightBack/LiveTv/Proxy/Channels/Language", js);
+            Assert.Contains("AutoTagLanguages", js);
             Assert.Contains("Commercial skip = None", html);
             Assert.Contains("id=\"wizEnglishOnly\"", html);
             Assert.Contains("id=\"wizAllowedLanguages\"", html);
@@ -314,6 +331,7 @@ public class ChannelLanguageFilterTests
         Assert.False(rec.EnglishOnly);
         Assert.Equal(string.Empty, rec.AllowedLanguages);
         Assert.True(rec.IncludeUnknown);
+        Assert.True(rec.AutoTagLanguages);
         Assert.Contains("Unknown", rec.LanguageFilterSummary);
         Assert.Contains(rec.SummarySteps, step => step.IndexOf("language filter", StringComparison.OrdinalIgnoreCase) >= 0);
     }
@@ -351,9 +369,173 @@ public class ChannelLanguageFilterTests
             Assert.Contains("public bool? EnglishOnly { get; set; }", wizard);
             Assert.Contains("public string AllowedLanguages { get; set; }", wizard);
             Assert.Contains("public bool? IncludeUnknown { get; set; }", wizard);
+            Assert.Contains("public bool? AutoTagLanguages { get; set; }", wizard);
             Assert.Contains("config.ProxyLanguageEnglishOnly = rec.EnglishOnly;", wizard);
             Assert.Contains("config.ProxyLanguageAllowedLanguages = rec.AllowedLanguages ?? string.Empty;", wizard);
             Assert.Contains("config.ProxyLanguageIncludeUnknown = rec.IncludeUnknown;", wizard);
+            Assert.Contains("config.ProxyLanguageAutoTagUntagged = rec.AutoTagLanguages;", wizard);
+            Assert.Contains("M3uProxyService.DetectAndTagAll(null);", wizard);
         }
+    }
+
+    [Fact]
+    public void ScriptAndStopwords_DetectEpgText_WithoutMisclassifyingEnglish()
+    {
+        var spanish = ChannelLanguageDetector.Detect(null, "uni", "Canal", null, null,
+            "Hoy en las noticias el presidente habla con los periodistas para una entrevista especial sobre la economia.",
+            null);
+        Assert.Equal("es", spanish.Code);
+        Assert.Equal(ChannelLanguageSource.ScriptText, spanish.Source);
+
+        var french = ChannelLanguageDetector.Detect(null, "fr", "Journal", null, null,
+            "Le president parle avec les journalistes dans une interview pour les informations de ce soir.",
+            null);
+        Assert.Equal("fr", french.Code);
+        Assert.Equal(ChannelLanguageSource.ScriptText, french.Source);
+
+        var russian = ChannelLanguageDetector.Detect(null, "ru", "Новости дня", null, null, null, null);
+        Assert.Equal("ru", russian.Code);
+        Assert.Equal(ChannelLanguageSource.ScriptText, russian.Source);
+
+        var english = ChannelLanguageDetector.Detect(null, "cnn", "CNN", null, null,
+            "The evening news is live with the latest from the city and the weather tonight after the show.",
+            null);
+        Assert.Equal(ChannelLanguageDetector.UnknownCode, english.Code);
+        Assert.Equal(ChannelLanguageSource.Unknown, english.Source);
+
+        var englishChef = ChannelLanguageDetector.Detect(null, "chef", "The French Chef", null, null,
+            "The chef prepares a classic dish and talks with the guests about the recipe tonight.",
+            null);
+        Assert.Equal(ChannelLanguageDetector.UnknownCode, englishChef.Code);
+    }
+
+    [Fact]
+    public void DetectionOrder_PrefersUserOverrideThenPlaylistThenEpgThenScriptThenName()
+    {
+        var epg = new Dictionary<string, string> { ["uni"] = "spa" };
+        var text = new Dictionary<string, string> { ["uni"] = "Hoy en las noticias el presidente habla con los periodistas para una entrevista especial." };
+
+        var user = ChannelLanguageDetector.Detect("eng", "uni", "Univision", null, epg, text["uni"], "fr");
+        Assert.Equal("fr", user.Code);
+        Assert.Equal(ChannelLanguageSource.UserOverride, user.Source);
+        Assert.Equal(100, user.Confidence);
+
+        var playlist = ChannelLanguageDetector.Detect("eng", "uni", "Univision", null, epg, text["uni"], null);
+        Assert.Equal("en", playlist.Code);
+        Assert.Equal(ChannelLanguageSource.Playlist, playlist.Source);
+
+        var epgHit = ChannelLanguageDetector.Detect(null, "uni", "Local Weather", null, epg, text["uni"], null);
+        Assert.Equal("es", epgHit.Code);
+        Assert.Equal(ChannelLanguageSource.Epg, epgHit.Source);
+
+        var script = ChannelLanguageDetector.Detect(null, "uni", "Local Weather", null, null, text["uni"], null);
+        Assert.Equal("es", script.Code);
+        Assert.Equal(ChannelLanguageSource.ScriptText, script.Source);
+
+        var name = ChannelLanguageDetector.Detect(null, "uni", "Univision", null, null, null, null);
+        Assert.Equal("es", name.Code);
+        Assert.Equal(ChannelLanguageSource.NameHeuristic, name.Source);
+
+        var unknown = ChannelLanguageDetector.Detect(null, "wx", "Local Weather", "News", null, null, null);
+        Assert.Equal(ChannelLanguageSource.Unknown, unknown.Source);
+    }
+
+    [Fact]
+    public void StampM3u_AndXmltv_EmitKnownLanguageTags_InDtdOrder()
+    {
+        var m3u = "#EXTM3U\n#EXTINF:-1 tvg-id=\"uni\",Univision\nhttp://uni\n#EXTINF:-1 tvg-id=\"cnn\" tvg-language=\"en\",CNN\nhttp://cnn\n";
+        var filtered = ChannelLanguageFilter.ApplyToPlaylist(m3u, "pluto", null, ChannelLanguageFilterSettings.Defaults(), new ChannelLanguageOverrideMap());
+        Assert.Contains("tvg-id=\"uni\"", filtered.FilteredM3u);
+        Assert.Contains("tvg-language=\"es\"", filtered.FilteredM3u);
+        Assert.Contains("tvg-language=\"en\"", filtered.FilteredM3u);
+
+        var lineup = CombinedLineupBuilder.BuildM3u(new[]
+        {
+            new CombinedChannel { Name = "Univision", TvgId = "uni", StreamUrl = "http://uni", Language = "es", IsWbrbVirtual = false }
+        });
+        Assert.Contains("tvg-language=\"es\"", lineup);
+
+        const string xml = """
+            <tv>
+              <channel id="uni"><display-name>Univision</display-name></channel>
+              <programme channel="uni" start="20260101000000 +0000" stop="20260101010000 +0000">
+                <title>Noticias</title>
+                <desc>Hoy</desc>
+                <category>News</category>
+                <icon src="http://example.com/i.png" />
+              </programme>
+            </tv>
+            """;
+        var stamped = ChannelLanguageTags.StampXmltv(xml, new Dictionary<string, string> { ["uni"] = "es" });
+        Assert.Contains("display-name lang=\"es\"", stamped);
+        Assert.Contains("<language>es</language>", stamped);
+        Assert.DoesNotContain("<channel id=\"uni\"><display-name>Univision</display-name><language>", stamped);
+        int category = stamped.IndexOf("<category>", StringComparison.Ordinal);
+        int language = stamped.IndexOf("<language>es</language>", StringComparison.Ordinal);
+        int icon = stamped.IndexOf("<icon", StringComparison.Ordinal);
+        Assert.True(category >= 0 && language > category && icon > language);
+    }
+
+    [Fact]
+    public void DetectAndTag_PersistsWithoutOverwritingUserOverrideOrPlaylist()
+    {
+        var store = new ChannelLanguageTagStore();
+        store.SetUserOverride("pluto", "pluto|locked", "de", new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        var entries = new[]
+        {
+            new M3uParsedEntry { TvgId = "locked", Name = "Univision" },
+            new M3uParsedEntry { TvgId = "cnn", Name = "CNN", Language = "en" },
+            new M3uParsedEntry { TvgId = "uni", Name = "Canal", },
+            new M3uParsedEntry { TvgId = "wx", Name = "Local Weather" }
+        };
+        var text = new Dictionary<string, string>
+        {
+            ["uni"] = "Hoy en las noticias el presidente habla con los periodistas para una entrevista especial sobre la economia."
+        };
+        var result = ChannelLanguageTags.DetectAndTag("pluto", entries, null, text, store, new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc));
+        Assert.Equal(1, result.SkippedUserOverride);
+        Assert.Equal(1, result.SkippedPlaylist);
+        Assert.True(result.Tagged >= 1);
+        Assert.Equal(1, result.Unknown);
+
+        ChannelLanguageTag locked;
+        Assert.True(store.TryGet("pluto", "pluto|locked", out locked));
+        Assert.Equal("de", locked.Language);
+        Assert.Equal(ChannelLanguageSource.UserOverride, locked.Source);
+
+        ChannelLanguageTag playlist;
+        Assert.True(store.TryGet("pluto", "pluto|cnn", out playlist));
+        Assert.Equal("en", playlist.Language);
+        Assert.Equal(ChannelLanguageSource.Playlist, playlist.Source);
+
+        ChannelLanguageTag detected;
+        Assert.True(store.TryGet("pluto", "pluto|uni", out detected));
+        Assert.Equal("es", detected.Language);
+        Assert.Equal(ChannelLanguageSource.ScriptText, detected.Source);
+
+        store.UpsertDetected("pluto", "pluto|locked", ChannelLanguageDetector.Known("es", ChannelLanguageSource.NameHeuristic), DateTime.UtcNow);
+        Assert.True(store.TryGet("pluto", "pluto|locked", out locked));
+        Assert.Equal("de", locked.Language);
+
+        var json = ChannelLanguageTagStore.Serialize(store);
+        var restored = ChannelLanguageTagStore.Parse(json);
+        Assert.Equal("de", restored.UserOverrideLanguage("pluto", "pluto|locked"));
+
+        var fallback = new ChannelLanguageTagStore();
+        fallback.UpsertDetected(
+            "pluto",
+            "pluto|wx",
+            ChannelLanguageDetector.Known("es", ChannelLanguageSource.Epg),
+            new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc));
+        var inspected = ChannelLanguageFilter.Inspect(
+            "pluto",
+            new M3uParsedEntry { TvgId = "wx", Name = "Local Weather" },
+            null,
+            null,
+            fallback,
+            ChannelLanguageFilterSettings.Defaults(),
+            new ChannelLanguageOverrideMap());
+        Assert.Equal("es", inspected.Language);
+        Assert.Equal(ChannelLanguageSource.Epg, inspected.LanguageSource);
     }
 }
