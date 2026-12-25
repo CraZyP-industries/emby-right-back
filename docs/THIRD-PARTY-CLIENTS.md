@@ -2,9 +2,9 @@
 
 We'll Be Right Back can feed Emby Live TV, Jellyfin Live TV, RightBack TV, FieldStation42, Nostalgex, and several IPTV / DVR apps. This guide covers the optional tuners and APIs. HDHomeRun emulation and the Xtream Codes API are **Emby 1.13.0** features. FieldStation42 export and the Nostalgex filler contract exist on both hosts.
 
-Keep Jellyfin **Commercial skip = None** on libraries this plugin scans. Commercial breaks are never skippable. Handheld and Nostalgex client policy: [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md).
+Keep Jellyfin **Commercial skip = None** on libraries this plugin scans. Commercial breaks are never skippable. Handheld and Nostalgex client policy: [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md). Moonfin and Steam Deck notes: [Moonfin and Steam Deck](MOONFIN-AND-STEAM-DECK.md).
 
-Related: [Live TV and channels](LIVE-TV-AND-CHANNELS.md), [Jellyfin v2.0](JELLYFIN-V2.md), [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md).
+Related: [Live TV and channels](LIVE-TV-AND-CHANNELS.md), [Jellyfin v2.0](JELLYFIN-V2.md), [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md), [Moonfin and Steam Deck](MOONFIN-AND-STEAM-DECK.md).
 
 ## HDHomeRun tuner emulation (Emby)
 
@@ -119,6 +119,12 @@ Nostalgex can also play the native HLS playlists at `/RightBack/LiveTv/hls/{chan
 ## Argosy and AYN Thor Max
 
 Argosy on AYN Thor Max is a **best-effort** handheld path behind Jellyfin Android TV and the stock Jellyfin app. Argosy plays Jellyfin library items in its own player. `WBRB Break` chapters appear as bookmarks. Keep Commercial skip = **None**. Start Live TV with default HLS. If the handheld struggles, add `?profile=low-power`. Details: [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md).
+
+## Moonfin and Steam Deck
+
+Moonfin 3.2.0 plays Emby and Jellyfin, including Live TV. Closing the app frees the channel. `moonfin://` links can open the Live TV guide. Game controllers can move around the menus on Android TV. Moonfin is a good immediate stopgap on Fire OS Fire Sticks alongside stock Emby. Playback follows RightBack's channel pacing. Commercial skip remains **None**.
+
+On a Steam Deck, install the Jellyfin desktop Flatpak from Flathub (Jellyfin Media Player / Jellyfin Desktop), add the Jellyfin server, and launch it from Game Mode with a controller layout. Details: [Moonfin and Steam Deck](MOONFIN-AND-STEAM-DECK.md).
 
 ## On-demand live-style broadcast
 

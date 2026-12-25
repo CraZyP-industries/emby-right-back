@@ -15,6 +15,7 @@ Start with [Getting started](GETTING-STARTED.md). The top-level [README](../READ
 | [Station data license](DATA-LICENSE.md) | Census / FCC sources, generator script, and public-domain licensing |
 | [Third-party clients](THIRD-PARTY-CLIENTS.md) | HDHomeRun tuner emulation, Xtream Codes API, FieldStation42 export / sync, and Nostalgex filler endpoints |
 | [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md) | Best-effort Argosy / Thor Max handheld path, default HLS and `?profile=low-power`, API-based Nostalgex contract, and Commercial skip = None |
+| [Moonfin and Steam Deck](MOONFIN-AND-STEAM-DECK.md) | Moonfin 3.2.0 for Emby and Jellyfin, Fire Stick stopgap, Live TV close, `moonfin://` links, Android TV controllers, and Steam Deck Flatpak setup |
 | [Diagnostics and troubleshooting](DIAGNOSTICS-AND-TROUBLESHOOTING.md) | Opt-in redacted diagnostics, crash-report workflow, FFmpeg, GPU fallback, Emby 4.9 / 4.10 Linux HLS, and reverse proxies |
 | [Emby library jobs](EMBY-LIBRARY-JOBS.md) | Optional Library Optimizer and baked-in bars jobs (Emby only) |
 | [CRT hardware guides](CRT-HARDWARE-GUIDES.md) | Which stream profile to use on a real CRT, shared settings, and a troubleshooting checklist |

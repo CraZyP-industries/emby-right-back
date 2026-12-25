@@ -13,6 +13,7 @@ Emby plugin **1.15.0**. Jellyfin plugin **2.2.0**. Source: [CraZyP-industries/em
 | [docs/LIVE-TV-AND-CHANNELS.md](docs/LIVE-TV-AND-CHANNELS.md) | Virtual channels, ZIP / DMA lineups, decade and holiday channels, Local Weather, TV Guide, M3U groups, XMLTV genres, HLS vs MPEG-TS, `?profile=low-power` / `?profile=crt` / `?profile=hd-crt`, timeshift, GPU overlays, opt-in on-demand broadcast |
 | [docs/THIRD-PARTY-CLIENTS.md](docs/THIRD-PARTY-CLIENTS.md) | HDHomeRun tuner emulation, Xtream Codes API, FieldStation42, Nostalgex |
 | [docs/ARGOSY-AND-NOSTALGEX.md](docs/ARGOSY-AND-NOSTALGEX.md) | Argosy / AYN Thor Max best-effort handheld path, Nostalgex API contract, Commercial skip = None |
+| [docs/MOONFIN-AND-STEAM-DECK.md](docs/MOONFIN-AND-STEAM-DECK.md) | Moonfin 3.2.0 client notes, Fire Stick stopgap, and Steam Deck Flatpak setup |
 | [docs/DIAGNOSTICS-AND-TROUBLESHOOTING.md](docs/DIAGNOSTICS-AND-TROUBLESHOOTING.md) | Opt-in redacted diagnostics, FFmpeg, GPU fallback, Emby 4.9 / 4.10 Linux, reverse proxies |
 | [docs/EMBY-LIBRARY-JOBS.md](docs/EMBY-LIBRARY-JOBS.md) | Optional Emby Library Optimizer and baked-in bars jobs |
 | [docs/CRT-HARDWARE-GUIDES.md](docs/CRT-HARDWARE-GUIDES.md) | CRT profile choice, shared settings, troubleshooting checklist |
