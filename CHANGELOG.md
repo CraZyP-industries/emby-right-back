@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Changed
+- Themed holiday presets `xmas-alt` and `henson-xmas` use `minimumItemCount` `4` while the global recommended minimum stays `8` and the `240`-minute runtime floor stays in place. `xmas-tv` is `Mixed` so it can include broadcast-era holiday TV episodes and specials with seasonal ad-pool pairing, distinct from movie-only `xmas-movies`. `henson-xmas` title matching includes `the christmas toy`.
+
 ### Added
 - **Proxy channel language filter.** FAST/IPTV proxy channels can be limited with an English-only toggle, a custom allowed-language list, and per-channel enable/disable overrides. Language is detected from a user override, then playlist tags, then XMLTV/EPG, then script/text, then conservative name hints, otherwise Unknown. Untagged channels can be auto-detected and persisted; generated proxy M3U emits `tvg-language` and XMLTV emits DTD-valid `display-name lang` plus programme `<language>`. Unknown-language channels stay enabled by default. The setup wizard can auto-tag channels missing language metadata. Defaults leave existing lineups unchanged. Commercial skip = None.
 - **MIT-clean historical call-sign station DB.** `RightBack.Core` loads an embedded public-record catalog for the 12 built-in markets, including authored New York history (WABD → WNEW-TV → WNYW, WOR-TV → WWOR, WPIX affiliation spans). `GET /RightBack/Lineup` accepts optional `Year`. Omitting `Year` keeps present-day call signs. `POST /RightBack/Lineup/ApplyYear` (admin, dry run by default) renames decade or era local channels only when an admin applies a year.
