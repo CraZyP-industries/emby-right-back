@@ -186,7 +186,23 @@
                 </div>
 
                 <div class="inputContainer">
-                    <input is="emby-input" type="number" id="txtMovieBreakIntervalSeconds" label="Movie break spacing (seconds)" min="60" />
+                    <input is="emby-input" type="number" id="txtMovieFirstActSeconds" label="Movie first act (seconds)" min="60" />
+                    <div class="fieldDescription">Seconds of movie before the first commercial break. Default 1080 (18 minutes). Breaks stay out of this opening act and out of the credits tail.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtMovieBreakIntervalSeconds" label="Movie break spacing after first act (seconds)" min="60" />
+                    <div class="fieldDescription">Spacing between later movie breaks. Default 660 (11 minutes). TV episode spacing is unchanged.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtMovieLateActIntervalSeconds" label="Movie late-act spacing (seconds)" min="0" />
+                    <div class="fieldDescription">Tighter spacing near the end of a movie. Default 540 (9 minutes). 0 keeps the main movie interval.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="txtMovieLateActWindowSeconds" label="Movie late-act window (seconds)" min="0" />
+                    <div class="fieldDescription">Seconds from the end of a movie that use late-act spacing. Default 1800 (30 minutes). 0 turns late-act tightening off.</div>
                 </div>
 
                 <div class="inputContainer">

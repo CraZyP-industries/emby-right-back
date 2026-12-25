@@ -60,7 +60,10 @@ Useful defaults on a fresh install:
 | `FillerIndexCacheMinutes` | `15` | How long the filler index is cached |
 | `DefaultBreakSeconds` | `180` | `/Filler/Break` length when `Seconds` is omitted |
 | `CommercialCooldownMinutes` | `60` | Same commercial is not served again within this many minutes (`0` disables) |
-| `MovieBreakIntervalSeconds` | `900` | Movie break spacing (15 minutes) |
+| `MovieFirstActSeconds` | `1080` | Movie opening act before the first break (18 minutes) |
+| `MovieBreakIntervalSeconds` | `660` | Movie break spacing after the first act (11 minutes) |
+| `MovieLateActIntervalSeconds` | `540` | Tighter movie spacing in the late-act window (9 minutes). `0` keeps the main interval |
+| `MovieLateActWindowSeconds` | `1800` | Seconds from the end of a movie that use late-act spacing (30 minutes). `0` disables late-act tightening |
 | `MovieSnapWindowSeconds` | `120` | ±2-minute snap window around each movie target |
 | `BreakChapterLabel` | `WBRB Break` | Chapter prefix (`WBRB Break 1`, …) |
 | `AutoChapterIntervalSeconds` | `300` | Uniform auto-chapter interval to ignore |
@@ -112,11 +115,13 @@ The scheduled task **We'll Be Right Back: overnight break scan** runs daily at `
 
 **TV episodes:** black frames, silence, and `scdet` scene cuts are scored together. Defaults: `BlackMinDurationSeconds` 0.35, `SilenceNoiseDb` -50, `SilenceMinDurationSeconds` 0.40, `SceneChangeThreshold` 10, `MinSpacingSeconds` 180, `IntroGuardSeconds` 120, `OutroGuardSeconds` 90, `OverlapWindowSeconds` 1.5, `MinConfidenceScore` 0.45.
 
-**Movies:** breaks sit on `MovieBreakIntervalSeconds` targets (default 900). Each target uses a ±`MovieSnapWindowSeconds` window (default 120):
+**Movies:** the first break sits at `MovieFirstActSeconds` (default 1080). Later targets use `MovieBreakIntervalSeconds` (default 660). Once a placed target is inside the last `MovieLateActWindowSeconds` (default 1800), later steps use `MovieLateActIntervalSeconds` (default 540). Each target uses a ±`MovieSnapWindowSeconds` window (default 120):
 
 1. the best scored black/silence cue in the window;
 2. otherwise the nearest `scdet` scene cut;
 3. otherwise the exact target time.
+
+The first snap cannot move a break back into the opening act. The outro guard still keeps breaks out of the credits tail. TV episode detection is unchanged. Dry-run preview uses the same movie planner and does not write chapters while `DryRunPreviewOnly` is true.
 
 Preview mode (`DryRunPreviewOnly = true`) writes a report and does not change chapters. Before the first write, original chapters are saved to a JSON snapshot (`SnapshotDirectory`, blank = `<plugin data>/snapshots`). Undo restores the snapshot. Repair re-applies saved break marks after a metadata refresh.
 

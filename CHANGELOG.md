@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Changed
+- **Movie commercial-break spacing.** Movies now keep a longer first act (`MovieFirstActSeconds` default `1080`, 18 minutes), then break about every 11 minutes (`MovieBreakIntervalSeconds` default `660`, was `900`). The last 30 minutes use tighter 9-minute spacing (`MovieLateActIntervalSeconds` default `540`, `MovieLateActWindowSeconds` default `1800`). Snaps still prefer nearby fades and scene cuts, and cannot pull the first break back into the opening act or into the credits tail. TV episode spacing is unchanged. Jellyfin Commercial skip stays **None**.
+
 ### Added
 - **MIT-clean historical call-sign station DB.** `RightBack.Core` loads an embedded public-record catalog for the 12 built-in markets, including authored New York history (WABD → WNEW-TV → WNYW, WOR-TV → WWOR, WPIX affiliation spans). `GET /RightBack/Lineup` accepts optional `Year`. Omitting `Year` keeps present-day call signs. `POST /RightBack/Lineup/ApplyYear` (admin, dry run by default) renames decade or era local channels only when an admin applies a year.
 - **Bundled public-domain ZIP-to-market map.** Generated from the US Census 2020 ZCTA-to-county file and a project-authored county map. `ZipDmaTablePath` remains an admin override. Sources, the generator (`tools/generate-zip-market-map.py`), and licensing are in `docs/DATA-LICENSE.md`.

@@ -115,8 +115,17 @@ namespace RightBack.Emby
             set { _commercialCooldownMinutes = Math.Max(0, value); }
         }
 
-        /// <summary>Target spacing between movie breaks, in seconds.</summary>
-        public int MovieBreakIntervalSeconds { get; set; } = 900;
+        /// <summary>Seconds of movie before the first break. Default 1080 (18 minutes).</summary>
+        public int MovieFirstActSeconds { get; set; } = 1080;
+
+        /// <summary>Target spacing between movie breaks after the first act, in seconds. Default 660 (11 minutes).</summary>
+        public int MovieBreakIntervalSeconds { get; set; } = 660;
+
+        /// <summary>Tighter movie break spacing in the late-act window, in seconds. Default 540 (9 minutes). 0 keeps the main interval.</summary>
+        public int MovieLateActIntervalSeconds { get; set; } = 540;
+
+        /// <summary>Seconds from the end of a movie that use late-act spacing. Default 1800 (30 minutes). 0 disables late-act tightening.</summary>
+        public int MovieLateActWindowSeconds { get; set; } = 1800;
 
         // ---- Local TV lineup ----
 

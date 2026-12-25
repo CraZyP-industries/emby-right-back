@@ -82,7 +82,7 @@ Library play of the original file cannot do this. Emby and Jellyfin library play
 | Piece | Location | Role in the new route |
 | --- | --- | --- |
 | Break marks | Chapters named with `BreakChapterLabel` (default `WBRB Break`) | Cut points inside the item |
-| Movie spacing | `MovieBreakIntervalSeconds` (900), `MovieSnapWindowSeconds` (120) | Fallback when a movie has no marks, matching the scanner |
+| Movie spacing | `MovieFirstActSeconds` (1080), `MovieBreakIntervalSeconds` (660), `MovieLateActIntervalSeconds` (540), `MovieLateActWindowSeconds` (1800), `MovieSnapWindowSeconds` (120) | Fallback when a movie has no marks, matching the scanner |
 | Filler | `BreakPlanner`, `BumperSelector`, `ChannelAliasMatcher`, `FillerEraWeight` | Same pools Live TV already uses |
 | Encode | `LiveTvFfmpegArgs`, `LiveTvMpegTsStream`, profiles `default` / `crt` / `hd-crt` / `low-power` | Same never-upscale ladder |
 | HLS | `LiveTvHls`, `HlsPlaylistReadiness` (3 segments, 12 s cold-start timeout), `LiveTvHlsSession` | Apple TV AVPlayer cold start |
@@ -183,7 +183,7 @@ Reuse Live TV track rules. Do not invent a second subtitle stack.
 Core unit tests (no host):
 
 - Planner emits content / filler / content for an item with two `WBRB Break` marks.
-- Movie with no marks uses the 900 s grid.
+- Movie with no marks uses the first-act / 660 s / late-act grid.
 - Uniform 5-minute chapters are ignored.
 - Queue is finite; last segment is content or a closing bumper, never a wrap.
 - `BreakSeconds` clamps to 15–300.

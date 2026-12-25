@@ -4,6 +4,7 @@ using System.Threading;
 using MediaBrowser.Controller.Chapters;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.MediaEncoding;
+using RightBack.Core.Detection;
 using RightBack.Core.LiveTv;
 using RightBack.Jellyfin.Detection;
 using RightBack.Jellyfin.Filler;
@@ -379,8 +380,11 @@ namespace RightBack.Jellyfin.Api
                 IncludeClosingBumper = config.EnableOnDemandClosingBumper,
                 UnscannedFallbackIntervalMinutes = config.UnscannedFallbackBreakIntervalMinutes,
                 UnscannedFallbackMinDurationMinutes = config.UnscannedFallbackMinDurationMinutes,
-                MovieBreakIntervalSeconds = config.MovieBreakIntervalSeconds > 0 ? config.MovieBreakIntervalSeconds : 900,
+                MovieFirstActSeconds = config.MovieFirstActSeconds > 0 ? config.MovieFirstActSeconds : MovieBreakOptions.DefaultFirstActSeconds,
+                MovieBreakIntervalSeconds = config.MovieBreakIntervalSeconds > 0 ? config.MovieBreakIntervalSeconds : MovieBreakOptions.DefaultIntervalSeconds,
                 MovieSnapWindowSeconds = config.MovieSnapWindowSeconds > 0 ? config.MovieSnapWindowSeconds : 120,
+                MovieLateActIntervalSeconds = config.MovieLateActIntervalSeconds,
+                MovieLateActWindowSeconds = config.MovieLateActWindowSeconds,
                 EraWeight = config.FillerEraWeight,
                 BreakChapterLabel = config.BreakChapterLabel
             };
