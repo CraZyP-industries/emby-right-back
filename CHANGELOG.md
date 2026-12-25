@@ -9,6 +9,22 @@
 - Locked **no commercial skip** rule in the user-facing docs: keep Jellyfin **Commercial skip = None**. Commercial breaks are never skippable.
 - **Opt-in on-demand live-style broadcast playback.** `EnableOnDemandBroadcast` (default `false`) plays one movie or episode as a finite live stream with era-matched filler at `WBRB Break` marks. Unscanned episodes get mid-roll fallback. Closing bumper is off by default. MPEG-TS, native HLS, and a one-item M3U are available to any logged-in user or API key. Sessions count toward `LiveTvMaxConcurrentStreams`. Pause is allowed. Commercial skip stays None.
 
+## 1.14.1
+
+### Fixed
+- **Library snapshot stampede** ([PR #78](https://github.com/CraZyP-industries/emby-right-back/pull/78)). Shared `LibrarySnapshotCache<T>` coalesces concurrent hydrates, uses a 20-minute TTL and a 30-minute stale-while-revalidate window, and stamps `LoadedUtc` when hydration completes. That replaces the 60-second expiry and start-timestamp stamp that caused overlapping Live TV requests to re-hydrate a large library several times. Hydration prefetches movies, episodes, and series in three queries, removes per-item `HasImage` and series database lookups, evaluates media gates without chapter reads, and logs `query_ms` / `copy_ms` / `collections_ms` / `total_ms` plus `hit` / `stale` / `coalesced`. `GetChannels` and `Client/Lineup` gate the lineup from the snapshot first and cap now/next wait at 2 seconds. Commercial skip stays **None**.
+
+### Changed
+- **Holiday preset numbering and matching** ([PR #78](https://github.com/CraZyP-industries/emby-right-back/pull/78)). Optional `startingChannelNumber` (default `401`; for example `124` yields `124–130` when those slots are free). Family presets `xmas-movies` and `xmas-tv` exclude cult, horror, and Henson titles. `xmas-alt`, `henson-xmas` (`muppet` / `henson` / `emmet otter` / `fraggle` / `sesame` / `john denver`), and `rankin-bass` matching is improved.
+
+## Jellyfin host 2.1.1
+
+### Fixed
+- **Library snapshot stampede** ([PR #78](https://github.com/CraZyP-industries/emby-right-back/pull/78)). Same Core snapshot cache, hydration prefetch, media-gate evaluation, timing logs, and 2-second now/next cap as Emby 1.14.1. Commercial skip stays **None**.
+
+### Changed
+- **Holiday preset numbering and matching** ([PR #78](https://github.com/CraZyP-industries/emby-right-back/pull/78)). Same Core `startingChannelNumber`, family exclusions, and improved `xmas-alt` / `henson-xmas` / `rankin-bass` matching as Emby 1.14.1.
+
 ## 1.14.0
 
 ### Added

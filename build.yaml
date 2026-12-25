@@ -1,7 +1,7 @@
 ---
 name: "We'll Be Right Back"
 guid: "7c2e9b14-6a58-4d3f-9e71-2b8c0f4a6d15"
-version: "2.1.0"
+version: "2.1.1"
 targetAbi: "12.0.0.0"
 framework: "net10.0"
 overview: "Live TV-style channels for Jellyfin, with commercial break marks and Media Segments."
@@ -18,4 +18,4 @@ dotnet:
   configuration: "Release"
   project: "src/RightBack.Jellyfin/RightBack.Jellyfin.csproj"
 changelog: |
-  Jellyfin host 2.1.0: optional themed holiday sub-channel presets, all unselected by default, plus a Live TV timeout hotfix that reuses one library snapshot and day-boundary schedule checkpoints. Commercial skip stays None.
+  Jellyfin host 2.1.1: shared library snapshot cache with single-flight coalescing, faster hydration, channel and lineup snapshot gating, and holiday preset starting numbers plus family exclusions. Commercial skip stays None.
