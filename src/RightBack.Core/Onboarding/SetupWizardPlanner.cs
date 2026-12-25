@@ -64,6 +64,24 @@ namespace RightBack.Core.Onboarding
 
         /// <summary>Library items used to count holiday media. Hosts fill this; tests may pass a stub list.</summary>
         public List<LiveTvContentItem> LibraryItems { get; set; }
+
+        /// <summary>
+        /// Themed holiday sub-channel preset ids to add. Null or empty adds none.
+        /// Every themed preset is <c>defaultSelected</c> false.
+        /// </summary>
+        [DataMember(Name = "selectedHolidayPresetIds")]
+        public List<string> SelectedHolidayPresetIds { get; set; }
+
+        /// <summary>Optional duplicate-cut policy override for themed presets.</summary>
+        [DataMember(Name = "duplicateCutPolicy")]
+        public string DuplicateCutPolicy { get; set; }
+
+        /// <summary>Optional seasonal commercial / bumper pool tag, for example "christmas".</summary>
+        [DataMember(Name = "seasonalAdPool")]
+        public string SeasonalAdPool { get; set; }
+
+        /// <summary>Existing saved channels, used so themed presets get conflict-free numbers.</summary>
+        public List<VirtualChannelDefinition> ExistingChannels { get; set; }
     }
 
     /// <summary>Ready-to-apply plan produced by <see cref="SetupWizardPlanner"/>.</summary>
@@ -135,6 +153,18 @@ namespace RightBack.Core.Onboarding
 
         [DataMember(Name = "holidayChannelCount")]
         public int HolidayChannelCount { get; set; }
+
+        [DataMember(Name = "holidayPresets")]
+        public List<HolidaySubChannelStatus> HolidayPresets { get; set; } = new List<HolidaySubChannelStatus>();
+
+        [DataMember(Name = "selectedHolidayPresetIds")]
+        public List<string> SelectedHolidayPresetIds { get; set; } = new List<string>();
+
+        [DataMember(Name = "holidayPresetChannelCount")]
+        public int HolidayPresetChannelCount { get; set; }
+
+        [DataMember(Name = "holidayPresetPreview")]
+        public HolidayPresetSetupPreview HolidayPresetPreview { get; set; }
 
         [DataMember(Name = "warnings")]
         public List<string> Warnings { get; set; } = new List<string>();
@@ -335,6 +365,28 @@ namespace RightBack.Core.Onboarding
                 rec.HolidayChannelCount++;
             }
 
+            rec.HolidayPresets = HolidaySubChannelCatalog.Measure(input.LibraryItems, input.DuplicateCutPolicy);
+            var selectedPresets = input.SelectedHolidayPresetIds ?? new List<string>();
+            rec.SelectedHolidayPresetIds = new List<string>(selectedPresets);
+            var numberingBase = new List<VirtualChannelDefinition>(rec.RecommendedChannels);
+            if (input.ExistingChannels != null)
+            {
+                numberingBase.AddRange(input.ExistingChannels);
+            }
+            rec.HolidayPresetPreview = HolidayPresetSetupPlanner.Preview(new HolidayPresetSetupRequest
+            {
+                SelectedPresetIds = selectedPresets,
+                DuplicateCutPolicy = input.DuplicateCutPolicy,
+                SeasonalAdPool = input.SeasonalAdPool,
+                LibraryItems = input.LibraryItems,
+                ExistingChannels = numberingBase
+            });
+            foreach (var presetChannel in rec.HolidayPresetPreview.ProposedChannels)
+            {
+                rec.RecommendedChannels.Add(presetChannel);
+                rec.HolidayPresetChannelCount++;
+            }
+
             rec.RecommendedChannelCount = rec.RecommendedChannels.Count;
 
             if (input.FillerClipCount <= 0)
@@ -350,6 +402,7 @@ namespace RightBack.Core.Onboarding
             rec.SummarySteps.Add("Lineup: " + (string.IsNullOrEmpty(rec.MarketName) ? "No local market selected" : rec.MarketName + " (ZIP " + rec.ZipCode + ")")
                 + " -> " + rec.LocalStationCount + " local + " + rec.CableChannelCount + " classic cable + " + rec.HolidayChannelCount + " holiday channels.");
             rec.SummarySteps.Add("Holiday channels stay hidden until matching media reaches 8 items and 240 minutes. defaultSelected only sets the wizard checkbox.");
+            rec.SummarySteps.Add("Themed holiday sub-channel presets stay off by default. Selected presets use conflict-free channel numbers and the same 8-item / 240-minute auto-hide gate.");
             rec.SummarySteps.Add("Display profile: " + rec.DisplayProfile
                 + " (recommended stream query: ?profile=" + rec.RecommendedStreamProfile + ", filler loudness normalization enabled).");
             rec.SummarySteps.Add("Overnight schedule: Break scanner at 3:00 AM, Filler converter at 4:00 AM.");

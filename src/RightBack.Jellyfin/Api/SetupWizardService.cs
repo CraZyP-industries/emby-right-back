@@ -22,6 +22,9 @@ namespace RightBack.Jellyfin.Api
         public bool? IncludeLocalWeather { get; set; }
         public bool? IncludeTvGuideChannel { get; set; }
         public string SelectedHolidayIds { get; set; }
+        public string SelectedHolidayPresetIds { get; set; }
+        public string DuplicateCutPolicy { get; set; }
+        public string SeasonalAdPool { get; set; }
     }
 
     [Route("/RightBack/SetupWizard/Apply", "POST", Summary = "Apply First-Run Setup Wizard selections and mark setup complete")]
@@ -45,6 +48,9 @@ namespace RightBack.Jellyfin.Api
         public bool? ReplaceExistingChannels { get; set; }
         public bool? MarkCompleted { get; set; }
         public List<string> SelectedHolidayIds { get; set; }
+        public List<string> SelectedHolidayPresetIds { get; set; }
+        public string DuplicateCutPolicy { get; set; }
+        public string SeasonalAdPool { get; set; }
     }
 
     public sealed class SetupWizardStatusDto
@@ -59,6 +65,8 @@ namespace RightBack.Jellyfin.Api
         public List<string> DetectedLibraries { get; set; } = new List<string>();
         public SetupWizardRecommendation Recommendation { get; set; }
         public List<HolidayChannelStatus> HolidayChannels { get; set; } = new List<HolidayChannelStatus>();
+        public List<HolidaySubChannelStatus> HolidayPresets { get; set; } = new List<HolidaySubChannelStatus>();
+        public HolidayPresetSetupPreview HolidayPresetPreview { get; set; }
     }
 
     public sealed class SetupWizardApplyResultDto
@@ -122,7 +130,11 @@ namespace RightBack.Jellyfin.Api
                 IncludeTvGuideChannel = request.IncludeTvGuideChannel ?? config.EnableTvGuideChannel,
                 HasCompletedSetupWizard = config.HasCompletedSetupWizard,
                 SelectedHolidayIds = ParseHolidayIds(request.SelectedHolidayIds),
-                LibraryItems = libraryItems
+                SelectedHolidayPresetIds = ParseHolidayIds(request.SelectedHolidayPresetIds) ?? new List<string>(),
+                DuplicateCutPolicy = request.DuplicateCutPolicy,
+                SeasonalAdPool = request.SeasonalAdPool,
+                LibraryItems = libraryItems,
+                ExistingChannels = existingChannels
             }, table);
 
             return new SetupWizardStatusDto
@@ -136,7 +148,9 @@ namespace RightBack.Jellyfin.Api
                 ExistingChannelCount = existingChannels.Count,
                 DetectedLibraries = libs,
                 Recommendation = rec,
-                HolidayChannels = rec.HolidayChannels
+                HolidayChannels = rec.HolidayChannels,
+                HolidayPresets = rec.HolidayPresets,
+                HolidayPresetPreview = rec.HolidayPresetPreview
             };
         }
 
@@ -175,7 +189,11 @@ namespace RightBack.Jellyfin.Api
                 IncludeTvGuideChannel = request.EnableTvGuideChannel ?? false,
                 HasCompletedSetupWizard = true,
                 SelectedHolidayIds = request.SelectedHolidayIds,
-                LibraryItems = libraryItems
+                SelectedHolidayPresetIds = request.SelectedHolidayPresetIds ?? new List<string>(),
+                DuplicateCutPolicy = request.DuplicateCutPolicy,
+                SeasonalAdPool = request.SeasonalAdPool,
+                LibraryItems = libraryItems,
+                ExistingChannels = existingChannels
             }, table);
 
             if (!string.IsNullOrWhiteSpace(rec.ZipCode))

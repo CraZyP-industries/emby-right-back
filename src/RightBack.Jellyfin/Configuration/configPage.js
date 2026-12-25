@@ -1597,6 +1597,103 @@ define(['loading'], function (loading) {
             return ids;
         }
 
+        function renderHolidayPresets(pageEl, presets) {
+            var host = pageEl.querySelector('#wizHolidayPresetList');
+            if (!host) return;
+            var previouslyChecked = collectSelectedHolidayPresetIds(pageEl);
+            host.innerHTML = '';
+            var list = presets || [];
+            if (!list.length) {
+                host.textContent = 'No themed holiday presets are available.';
+                return;
+            }
+            list.forEach(function (h) {
+                var id = holidayField(h, 'id', 'Id') || '';
+                var name = holidayField(h, 'name', 'Name') || id;
+                var staged = !!holidayField(h, 'staged', 'Staged');
+                var meets = holidayField(h, 'meetsMediaThreshold', 'MeetsMediaThreshold') === true && !staged;
+                var selectable = holidayField(h, 'selectable', 'Selectable') === true;
+                var labelText = holidayField(h, 'statusLabel', 'StatusLabel') || '';
+                var note = holidayField(h, 'note', 'Note');
+                var count = holidayField(h, 'matchingItemCount', 'MatchingItemCount') || 0;
+                var runtime = Math.floor(holidayField(h, 'matchingRuntimeMinutes', 'MatchingRuntimeMinutes') || 0);
+                var minItems = holidayField(h, 'minimumItemCount', 'MinimumItemCount') || 8;
+                var minMins = holidayField(h, 'minimumRuntimeMinutes', 'MinimumRuntimeMinutes') || 240;
+                var contentType = holidayField(h, 'contentType', 'ContentType') || 'Mixed';
+                var row = document.createElement('label');
+                row.style.display = 'block';
+                row.style.margin = '2px 0';
+                if (!selectable) row.style.opacity = '0.55';
+                var cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.className = 'wizHolidayPresetCheck';
+                cb.setAttribute('data-holiday-preset-id', id);
+                cb.checked = selectable && previouslyChecked.indexOf(id) >= 0;
+                cb.disabled = !selectable;
+                row.appendChild(cb);
+                var span = document.createElement('span');
+                var extra = staged
+                    ? ' — Staged (disabled)'
+                    : (meets
+                        ? (' — ' + contentType + ', ' + count + '/' + minItems + ' items, ' + runtime + '/' + minMins + ' min')
+                        : (' — ' + (labelText || ('Needs more media (' + count + '/' + minItems + ' items, ' + runtime + '/' + minMins + ' min)')) + ', auto-hidden'));
+                span.textContent = ' ' + name + extra + (note ? ' (' + note + ')' : '');
+                row.appendChild(span);
+                host.appendChild(row);
+            });
+        }
+
+        function collectSelectedHolidayPresetIds(pageEl) {
+            var ids = [];
+            var boxes = pageEl.querySelectorAll('.wizHolidayPresetCheck');
+            for (var i = 0; i < boxes.length; i++) {
+                if (boxes[i].checked && !boxes[i].disabled) ids.push(boxes[i].getAttribute('data-holiday-preset-id'));
+            }
+            return ids;
+        }
+
+        function holidayPresetQuery(pageEl) {
+            var policyEl = pageEl.querySelector('#wizDuplicateCutPolicy');
+            var poolEl = pageEl.querySelector('#wizSeasonalAdPool');
+            var q = '';
+            if (policyEl && policyEl.value) q += '&DuplicateCutPolicy=' + encodeURIComponent(policyEl.value);
+            if (poolEl && poolEl.value) q += '&SeasonalAdPool=' + encodeURIComponent(poolEl.value);
+            var ids = collectSelectedHolidayPresetIds(pageEl);
+            if (ids.length) q += '&SelectedPresetIds=' + encodeURIComponent(ids.join(','));
+            return q;
+        }
+
+        function renderHolidayPresetPreview(pageEl, preview) {
+            var el = pageEl.querySelector('#wizHolidayPresetPreview');
+            if (!el) return;
+            if (!preview) {
+                el.textContent = '';
+                return;
+            }
+            var lines = [];
+            var assignments = preview.assignments || preview.Assignments || [];
+            assignments.forEach(function (a) {
+                var skipped = a.skippedCuts || a.SkippedCuts || [];
+                lines.push((a.number || a.Number) + '  ' + (a.name || a.Name) + '  ' + (a.matchingItemCount || a.MatchingItemCount || 0) + ' items, ' + Math.floor(a.matchingRuntimeMinutes || a.MatchingRuntimeMinutes || 0) + ' min' + (skipped.length ? (', skipped cuts: ' + skipped.join('; ')) : ''));
+            });
+            var notes = preview.notes || preview.Notes || [];
+            if (notes.length) lines.push(notes.join(' '));
+            el.textContent = lines.join('\n') || 'No themed channels selected.';
+        }
+
+        function previewHolidayPresets(pageEl) {
+            var q = holidayPresetQuery(pageEl);
+            ApiClient.getJSON(ApiClient.getUrl('RightBack/HolidayPresets/Preview?' + q.replace(/^&/, ''))).then(function (preview) {
+                renderHolidayPresetPreview(pageEl, preview);
+                if (preview && (preview.presets || preview.Presets)) {
+                    renderHolidayPresets(pageEl, preview.presets || preview.Presets);
+                }
+            }).catch(function () {
+                var el = pageEl.querySelector('#wizHolidayPresetPreview');
+                if (el) el.textContent = 'Could not preview themed holiday channels.';
+            });
+        }
+
         function loadSetupWizardPreview(pageEl) {
             var zip = (pageEl.querySelector('#wizZipCode').value || '').trim();
             var prof = pageEl.querySelector('#wizDisplayProfile').value || 'modern-hd';
@@ -1604,11 +1701,14 @@ define(['loading'], function (loading) {
             var incG = pageEl.querySelector('#wizEnableTvGuide').checked;
             var q = 'DisplayProfile=' + encodeURIComponent(prof) + '&IncludeLocalWeather=' + (incW ? 'true' : 'false') + '&IncludeTvGuideChannel=' + (incG ? 'true' : 'false');
             if (zip) q += '&ZipCode=' + encodeURIComponent(zip);
+            q += holidayPresetQuery(pageEl);
             ApiClient.getJSON(ApiClient.getUrl('RightBack/SetupWizard/Status?' + q)).then(function (data) {
                 if (!data) return;
                 pageEl.querySelector('#wizHealthBadge').textContent = 'Detected libraries: ' + (data.VideoLibraryCount || 0) + ' · Filler clips: ' + (data.FillerClipCount || 0) + ' · Existing channels: ' + (data.ExistingChannelCount || 0);
                 var rec = data.Recommendation || {};
                 renderHolidayChannels(pageEl, data.HolidayChannels || data.holidayChannels || rec.holidayChannels || rec.HolidayChannels || []);
+                renderHolidayPresets(pageEl, data.HolidayPresets || data.holidayPresets || rec.holidayPresets || rec.HolidayPresets || []);
+                renderHolidayPresetPreview(pageEl, data.HolidayPresetPreview || data.holidayPresetPreview || rec.holidayPresetPreview || rec.HolidayPresetPreview);
                 var lines = (rec.summarySteps || rec.SummarySteps || []).slice();
                 var warns = rec.warnings || rec.Warnings || [];
                 if (warns.length) {
@@ -1646,6 +1746,13 @@ define(['loading'], function (loading) {
             loadSetupWizardPreview(view);
         });
 
+        var previewHolidayBtn = view.querySelector('#btnPreviewHolidayPresets');
+        if (previewHolidayBtn) {
+            previewHolidayBtn.addEventListener('click', function () {
+                previewHolidayPresets(view);
+            });
+        }
+
         view.querySelector('#btnApplySetupWizard').addEventListener('click', function () {
             var statusEl = view.querySelector('#wizApplyStatus');
             statusEl.textContent = 'Applying setup wizard settings...';
@@ -1660,6 +1767,9 @@ define(['loading'], function (loading) {
                 EnableLocalWeather: view.querySelector('#wizEnableLocalWeather').checked,
                 EnableWeatherChannel: view.querySelector('#wizEnableLocalWeather').checked,
                 SelectedHolidayIds: collectSelectedHolidayIds(view),
+                SelectedHolidayPresetIds: collectSelectedHolidayPresetIds(view),
+                DuplicateCutPolicy: (view.querySelector('#wizDuplicateCutPolicy') && view.querySelector('#wizDuplicateCutPolicy').value) || '',
+                SeasonalAdPool: (view.querySelector('#wizSeasonalAdPool') && view.querySelector('#wizSeasonalAdPool').value) || '',
                 MarkCompleted: true
             };
             ApiClient.ajax({

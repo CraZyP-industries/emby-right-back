@@ -49,7 +49,7 @@ The filler converter, Library Optimizer, and baked-in bars jobs are not part of 
 
 ## First configuration
 
-Open the plugin settings page. The First-Run Setup Wizard can set a ZIP / market lineup, check the Filler library, pick a display profile (`modern-hd`, `sd-crt`, `hd-crt`, or `mixed`), choose holiday channels, and merge starter channels. Christian and American holidays start checked; other traditions start unchecked. A holiday below 8 matching items or 240 minutes is greyed out as `Needs more media` and stays unchecked. Wizard endpoints: `GET /RightBack/SetupWizard/Status` and `POST /RightBack/SetupWizard/Apply` (`SelectedHolidayIds`).
+Open the plugin settings page. The First-Run Setup Wizard can set a ZIP / market lineup, check the Filler library, pick a display profile (`modern-hd`, `sd-crt`, `hd-crt`, or `mixed`), choose holiday channels, and merge starter channels. Christian and American holidays start checked; other traditions start unchecked. A holiday below 8 matching items or 240 minutes is greyed out as `Needs more media` and stays unchecked. Optional themed holiday sub-channel presets stay unchecked until you turn them on. Wizard endpoints: `GET /RightBack/SetupWizard/Status` and `POST /RightBack/SetupWizard/Apply` (`SelectedHolidayIds`, `SelectedHolidayPresetIds`). Preview themed numbering and duplicate cuts with `GET /RightBack/HolidayPresets/Preview`.
 
 Useful defaults on a fresh install:
 

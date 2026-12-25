@@ -69,6 +69,35 @@
                             <strong>Step 4 of 5: Holiday Channels</strong>
                             <div class="fieldDescription" style="margin: 4px 0;">Christian and American holidays start checked when they meet the media threshold. Other traditions stay unchecked. A holiday below 8 matching items or 240 minutes is greyed out, left unchecked, and stays hidden until the library has enough media. Checking a box does not force a thin channel on the air.</div>
                             <div id="wizHolidayList" style="margin-top: 8px;"></div>
+                            <div style="margin-top: 12px;">
+                                <strong>Themed holiday sub-channels</strong>
+                                <div class="fieldDescription" style="margin: 4px 0;">Optional presets, all off by default. A preset below 8 matching items or 240 minutes stays unchecked and hidden. Commercial breaks stay non-skippable. On Jellyfin, keep Commercial skip = None.</div>
+                                <div style="display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px;">
+                                    <div class="selectContainer" style="flex: 1 1 220px;">
+                                        <label class="selectLabel" for="wizDuplicateCutPolicy">Duplicate-cut policy</label>
+                                        <select is="emby-select" id="wizDuplicateCutPolicy">
+                                            <option value="">Preset default</option>
+                                            <option value="PreferLongest">Prefer longest cut</option>
+                                            <option value="PreferOriginalBroadcast">Prefer original broadcast edit</option>
+                                            <option value="KeepAll">Keep all cuts</option>
+                                        </select>
+                                    </div>
+                                    <div class="selectContainer" style="flex: 1 1 220px;">
+                                        <label class="selectLabel" for="wizSeasonalAdPool">Seasonal ad pool (optional)</label>
+                                        <select is="emby-select" id="wizSeasonalAdPool">
+                                            <option value="">None</option>
+                                            <option value="christmas">Christmas / holiday</option>
+                                            <option value="halloween">Halloween</option>
+                                            <option value="thanksgiving">Thanksgiving</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div id="wizHolidayPresetList" style="margin-top: 8px;"></div>
+                                <div style="margin-top: 8px;">
+                                    <button is="emby-button" type="button" class="raised" id="btnPreviewHolidayPresets"><span>Preview themed channels</span></button>
+                                </div>
+                                <div id="wizHolidayPresetPreview" class="fieldDescription" style="margin-top: 6px; white-space: pre-wrap;"></div>
+                            </div>
                         </div>
 
                         <div>
