@@ -104,6 +104,7 @@ public class ChannelLanguageFilterTests
     [InlineData("CNN")]
     [InlineData("BBC America")]
     [InlineData("The French Chef")]
+    [InlineData("France 24 English")]
     [InlineData("English Premier League")]
     [InlineData("Comedy Central")]
     public void NameHeuristic_DoesNotMisclassifyEnglishChannels(string name)

@@ -669,7 +669,7 @@ namespace RightBack.Core.LiveTv
             // are omitted so English titles stay unclassified.
             var list = new List<NameMarker>();
             AddMarker(list, "es", "univision", "telemundo", "estrella", "en espanol", "noticias", "deportes", "novelas", "televisa");
-            AddMarker(list, "fr", "francais", "en francais", "tv5monde", "france 24");
+            AddMarker(list, "fr", "francais", "en francais", "tv5monde");
             AddMarker(list, "de", "deutsch", "auf deutsch");
             AddMarker(list, "it", "italiano", "in italiano");
             AddMarker(list, "pt", "portugues", "em portugues");
