@@ -345,6 +345,16 @@ namespace RightBack.Core.LiveTv
             d[WeatherSlideRenderer.WeatherChannelId] = Badge(WeatherSlideRenderer.WeatherChannelId, "LOCAL", "WEATHER", "WX", 8, 56, 120, 255, 255, 255, 80, 180, 255);
             d["weather-channel"] = Badge("weather-channel", "WEATHER", "CHANNEL", "WX", 8, 56, 120, 255, 255, 255, 80, 180, 255);
 
+            d["xmas-movies"] = Badge("xmas-movies", "MOVIES", "HOLIDAY", "XM", 18, 72, 36, 255, 236, 180, 220, 40, 40);
+            d["xmas-alt"] = Badge("xmas-alt", "CULT", "HOLIDAY", "XA", 48, 18, 28, 255, 210, 160, 180, 40, 80);
+            d["xmas-sitcoms"] = Badge("xmas-sitcoms", "SITCOM", "HOLIDAY", "XS", 28, 48, 88, 255, 230, 160, 80, 180, 220);
+            d["creepmas"] = Badge("creepmas", "CREEP", "MAS", "CR", 18, 28, 22, 210, 255, 180, 80, 180, 70);
+            d["henson-xmas"] = Badge("henson-xmas", "PUPPET", "HOLIDAY", "PP", 72, 28, 48, 255, 230, 200, 240, 160, 60);
+            d["rankin-bass"] = Badge("rankin-bass", "STOP", "MOTION", "SM", 36, 28, 64, 255, 220, 140, 200, 80, 60);
+            d["xmas-tv"] = Badge("xmas-tv", "TIME", "CAPSULE", "TV", 24, 36, 72, 255, 236, 180, 80, 160, 220);
+            d["halloween-family"] = Badge("halloween-family", "FAMILY", "HALLOWEEN", "HF", 72, 36, 12, 255, 220, 140, 240, 140, 40);
+            d["halloween-after-dark"] = Badge("halloween-after-dark", "AFTER", "DARK", "HD", 16, 12, 20, 255, 180, 80, 180, 40, 40);
+
             // Extra cable brands named in filler aliases / user-facing packs, even when they are not catalog presets.
             AddCable(d, "hbo", "HBO", "HOME BOX", 20, 20, 20, 255, 255, 255, 180, 180, 180);
             AddCable(d, "showtime", "SHO", "SHOWTIME", 180, 20, 30, 255, 255, 255, 255, 210, 80);

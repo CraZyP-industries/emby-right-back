@@ -229,6 +229,24 @@ namespace RightBack.Core.LiveTv
         public List<string> IncludeKeywords { get; set; }
 
         /// <summary>
+        /// Optional theme keywords. When set, an item must also match at least one of these
+        /// (title, series, episode, tags, or genres) in addition to <see cref="IncludeKeywords"/>.
+        /// </summary>
+        [DataMember(Name = "themeKeywords", Order = 41, EmitDefaultValue = false)]
+        public List<string> ThemeKeywords { get; set; }
+
+        /// <summary>Optional keywords that exclude an item even when other filters match.</summary>
+        [DataMember(Name = "excludeKeywords", Order = 42, EmitDefaultValue = false)]
+        public List<string> ExcludeKeywords { get; set; }
+
+        /// <summary>
+        /// Optional duplicate-cut policy: PreferLongest, PreferOriginalBroadcast, or KeepAll.
+        /// Blank keeps every matching item.
+        /// </summary>
+        [DataMember(Name = "duplicateCutPolicy", Order = 43, EmitDefaultValue = false)]
+        public string DuplicateCutPolicy { get; set; }
+
+        /// <summary>
         /// Optional minimum unique matching items. Null or &lt;= 0 keeps current behavior.
         /// Wizard-created holiday channels use 8.
         /// </summary>

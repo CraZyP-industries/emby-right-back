@@ -280,6 +280,27 @@ namespace RightBack.Jellyfin.Api
             return Write(svc.Post(await HostBinder.BindAsync<PostRightBackSetupWizardApply>(HttpContext).ConfigureAwait(false)), null);
         }
 
+        [HttpGet("/RightBack/HolidayPresets/Preview")]
+        public async Task<IActionResult> HolidayPresetsPreview()
+        {
+            var svc = new HolidayPresetService(_libraryManager, _chapters);
+            return Write(svc.Get(await HostBinder.BindAsync<GetRightBackHolidayPresetsPreview>(HttpContext).ConfigureAwait(false)), null);
+        }
+
+        [HttpPost("/RightBack/HolidayPresets/Preview")]
+        public async Task<IActionResult> HolidayPresetsPreviewPost()
+        {
+            var svc = new HolidayPresetService(_libraryManager, _chapters);
+            return Write(svc.Post(await HostBinder.BindAsync<GetRightBackHolidayPresetsPreview>(HttpContext).ConfigureAwait(false)), null);
+        }
+
+        [HttpPost("/RightBack/HolidayPresets/Apply")]
+        public async Task<IActionResult> HolidayPresetsApply()
+        {
+            var svc = new HolidayPresetService(_libraryManager, _chapters);
+            return Write(svc.Post(await HostBinder.BindAsync<PostRightBackHolidayPresetsApply>(HttpContext).ConfigureAwait(false)), null);
+        }
+
         [HttpGet("/RightBack/ChannelPack/Export")]
         public IActionResult ChannelPackExport()
         {
