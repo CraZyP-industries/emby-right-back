@@ -32,7 +32,7 @@ Based on Emby's developer guide (<https://dev.emby.media/doc/plugins/dev/Getting
    - A 16:9 thumbnail and one or more preview images (ready in `meta/assets/`)
    - Target System: `Server`. Package Type: `Userinstalled`. Category: `Live TV`
    - Target File Name: `RightBack.Emby.dll`
-5. **Add a version.** Use the exact assembly version (`1.14.3.0`), the release class (Dev, Beta or Release), the changelog text, the required server version (`4.8.0.0`) and upload the DLL.
+5. **Add a version.** Use the exact assembly version (`1.14.4.0`), the release class (Dev, Beta or Release), the changelog text, the required server version (`4.8.0.0`) and upload the DLL.
 
 ### Before you submit
 

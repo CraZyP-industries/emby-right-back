@@ -9,6 +9,16 @@
 - Locked **no commercial skip** rule in the user-facing docs: keep Jellyfin **Commercial skip = None**. Commercial breaks are never skippable.
 - **Opt-in on-demand live-style broadcast playback.** `EnableOnDemandBroadcast` (default `false`) plays one movie or episode as a finite live stream with era-matched filler at `WBRB Break` marks. Unscanned episodes get mid-roll fallback. Closing bumper is off by default. MPEG-TS, native HLS, and a one-item M3U are available to any logged-in user or API key. Sessions count toward `LiveTvMaxConcurrentStreams`. Pause is allowed. Commercial skip stays None.
 
+## 1.14.4
+
+### Fixed
+- **Faster schedule_ms and coalesced guide rebuilds** ([PR #87](https://github.com/CraZyP-industries/emby-right-back/pull/87)). Filler, bumper, promo, and commercial queries are cached inside the epoch walk. Multi-part grouping is cached across UTC days. Day-boundary checkpoints salt on `ContentStamp`, so an unchanged filler refresh keeps the checkpoint. Covering windows reuse a 5-minute grid. Cold HLS tunes reuse a single playback plan. Concurrent guide rebuilds share one in-flight build. Commercial skip = None.
+
+## Jellyfin host 2.1.4
+
+### Fixed
+- **Faster schedule_ms and coalesced guide rebuilds** ([PR #87](https://github.com/CraZyP-industries/emby-right-back/pull/87)). Same Core cached filler, bumper, promo, and commercial queries, cached multi-part grouping across UTC days, `ContentStamp` checkpoint salt, 5-minute grid covering-window reuse, single-plan cold HLS tune reuse, and single-flight coalesced guide rebuilds as Emby 1.14.4. Commercial skip = None.
+
 ## 1.14.3
 
 ### Fixed

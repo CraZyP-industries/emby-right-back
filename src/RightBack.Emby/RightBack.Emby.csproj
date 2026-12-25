@@ -5,9 +5,9 @@
     <LangVersion>latest</LangVersion>
     <RootNamespace>RightBack.Emby</RootNamespace>
     <AssemblyName>RightBack.Emby</AssemblyName>
-    <Version>1.14.3</Version>
-    <AssemblyVersion>1.14.3.0</AssemblyVersion>
-    <FileVersion>1.14.3.0</FileVersion>
+    <Version>1.14.4</Version>
+    <AssemblyVersion>1.14.4.0</AssemblyVersion>
+    <FileVersion>1.14.4.0</FileVersion>
     <Product>We'll Be Right Back</Product>
     <Authors>CraZyP Productions</Authors>
     <Company>CraZyP Productions</Company>
