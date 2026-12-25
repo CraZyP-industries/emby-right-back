@@ -1885,6 +1885,10 @@ define(['loading'], function (loading) {
                 el.textContent = '';
                 return;
             }
+            if (preview.error || preview.Error) {
+                el.textContent = preview.error || preview.Error;
+                return;
+            }
             var lines = [];
             var assignments = preview.assignments || preview.Assignments || [];
             assignments.forEach(function (a) {

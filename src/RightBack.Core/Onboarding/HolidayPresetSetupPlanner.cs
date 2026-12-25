@@ -106,11 +106,25 @@ namespace RightBack.Core.Onboarding
 
         [DataMember(Name = "notes")]
         public List<string> Notes { get; set; } = new List<string>();
+
+        /// <summary>Set when the host could not load the library. Empty assignments then mean a load failure, not zero matches.</summary>
+        [DataMember(Name = "error")]
+        public string Error { get; set; }
     }
 
     /// <summary>Host-free dry-run builder and apply helper for themed holiday sub-channel presets.</summary>
     public static class HolidayPresetSetupPlanner
     {
+        public static HolidayPresetSetupPreview LibraryLoadFailed(string message)
+        {
+            var preview = Preview(new HolidayPresetSetupRequest());
+            preview.Error = string.IsNullOrWhiteSpace(message)
+                ? "Holiday preset preview could not load the library."
+                : message.Trim();
+            preview.Notes.Insert(0, preview.Error);
+            return preview;
+        }
+
         public static HolidayPresetSetupPreview Preview(HolidayPresetSetupRequest request)
         {
             request = request ?? new HolidayPresetSetupRequest();

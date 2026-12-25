@@ -277,9 +277,11 @@ namespace RightBack.Jellyfin.Api
             {
                 return new LiveTvScheduleSource(_libraryManager, _itemRepository).LoadHolidayLibraryItems(config);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                return new List<LiveTvContentItem>();
+                Plugin.Instance?.DebugLog.Error("wizard", "Holiday library load failed");
+                Plugin.Instance?.DebugLog.Error("wizard", ex);
+                throw;
             }
         }
 

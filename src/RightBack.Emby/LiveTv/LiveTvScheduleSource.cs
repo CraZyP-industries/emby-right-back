@@ -5,11 +5,9 @@ using System.Threading.Tasks;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
-using MediaBrowser.Controller.Dto;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Persistence;
 using MediaBrowser.Model.Entities;
-using MediaBrowser.Model.Querying;
 using RightBack.Core.Chapters;
 using RightBack.Core.LiveTv;
 using RightBack.Core.Models;
@@ -621,21 +619,34 @@ namespace RightBack.Emby.LiveTv
                 Prefix = string.IsNullOrWhiteSpace(config?.BreakChapterLabel) ? BreakMark.DefaultLabel : config.BreakChapterLabel
             };
             var started = DateTime.UtcNow;
-            var queryStarted = DateTime.UtcNow;
-            PrefetchLibrary(library);
-            int queryMs = (int)(DateTime.UtcNow - queryStarted).TotalMilliseconds;
-            var copyStarted = DateTime.UtcNow;
-            HydrateType("Episode", snapshot.Episodes, snapshot, library);
-            HydrateType("Movie", snapshot.Movies, snapshot, library);
-            int copyMs = (int)(DateTime.UtcNow - copyStarted).TotalMilliseconds;
-            var collectionsStarted = DateTime.UtcNow;
-            snapshot.Mixed.AddRange(snapshot.Episodes);
-            snapshot.Mixed.AddRange(snapshot.Movies);
-            int collectionsMs = (int)(DateTime.UtcNow - collectionsStarted).TotalMilliseconds;
-            snapshot.LoadedUtc = DateTime.UtcNow;
-            int totalMs = (int)(DateTime.UtcNow - started).TotalMilliseconds;
-            Plugin.Instance?.DebugLog.Info("livetv", "Library snapshot hydrated " + snapshot.Mixed.Count + " items query_ms=" + queryMs + " copy_ms=" + copyMs + " collections_ms=" + collectionsMs + " total_ms=" + totalMs);
-            return snapshot;
+            int queryMs = 0;
+            int copyMs = 0;
+            int collectionsMs = 0;
+            try
+            {
+                var queryStarted = DateTime.UtcNow;
+                PrefetchLibrary(library);
+                queryMs = (int)(DateTime.UtcNow - queryStarted).TotalMilliseconds;
+                var copyStarted = DateTime.UtcNow;
+                HydrateType("Episode", snapshot.Episodes, snapshot, library);
+                HydrateType("Movie", snapshot.Movies, snapshot, library);
+                copyMs = (int)(DateTime.UtcNow - copyStarted).TotalMilliseconds;
+                var collectionsStarted = DateTime.UtcNow;
+                snapshot.Mixed.AddRange(snapshot.Episodes);
+                snapshot.Mixed.AddRange(snapshot.Movies);
+                collectionsMs = (int)(DateTime.UtcNow - collectionsStarted).TotalMilliseconds;
+                snapshot.LoadedUtc = DateTime.UtcNow;
+                int totalMs = (int)(DateTime.UtcNow - started).TotalMilliseconds;
+                Plugin.Instance?.DebugLog.Info("livetv", "Library snapshot hydrated " + snapshot.Mixed.Count + " items query_ms=" + queryMs + " copy_ms=" + copyMs + " collections_ms=" + collectionsMs + " total_ms=" + totalMs);
+                return snapshot;
+            }
+            catch (Exception ex)
+            {
+                int totalMs = (int)(DateTime.UtcNow - started).TotalMilliseconds;
+                Plugin.Instance?.DebugLog.Error("livetv", "Library snapshot hydrate failed query_ms=" + queryMs + " copy_ms=" + copyMs + " collections_ms=" + collectionsMs + " total_ms=" + totalMs);
+                Plugin.Instance?.DebugLog.Error("livetv", ex);
+                throw;
+            }
         }
 
         private void PrefetchLibrary(LibraryRead library)
@@ -668,17 +679,24 @@ namespace RightBack.Emby.LiveTv
 
         private BaseItem[] QueryItems(string type)
         {
-            return _libraryManager.GetItemList(new InternalItemsQuery
+            try
             {
-                Recursive = true,
-                IncludeItemTypes = new[] { type },
-                IsVirtualItem = false,
-                MediaTypes = type == "Series" ? null : new[] { MediaType.Video },
-                DtoOptions = new DtoOptions
+                // Series are folders. Leave MediaTypes as an empty array so RecursiveTaggedItems
+                // never reads a null array. Movies and episodes stay video-only.
+                return _libraryManager.GetItemList(new InternalItemsQuery
                 {
-                    Fields = new[] { ItemFields.Overview, ItemFields.Genres, ItemFields.Tags, ItemFields.Studios }
-                }
-            }) ?? new BaseItem[0];
+                    Recursive = true,
+                    IncludeItemTypes = new[] { type },
+                    IsVirtualItem = false,
+                    MediaTypes = type == "Series" ? new string[0] : new[] { MediaType.Video }
+                }) ?? new BaseItem[0];
+            }
+            catch (Exception ex)
+            {
+                Plugin.Instance?.DebugLog.Error("livetv", "Library query failed for " + type);
+                Plugin.Instance?.DebugLog.Error("livetv", ex);
+                throw;
+            }
         }
 
         private void HydrateType(string type, List<LiveTvContentItem> target, LibrarySnapshot snapshot, LibraryRead library)
