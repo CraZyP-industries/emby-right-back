@@ -13,6 +13,22 @@
 - Locked **no commercial skip** rule in the user-facing docs: keep Jellyfin **Commercial skip = None**. Commercial breaks are never skippable.
 - **Opt-in on-demand live-style broadcast playback.** `EnableOnDemandBroadcast` (default `false`) plays one movie or episode as a finite live stream with era-matched filler at `WBRB Break` marks. Unscanned episodes get mid-roll fallback. Closing bumper is off by default. MPEG-TS, native HLS, and a one-item M3U are available to any logged-in user or API key. Sessions count toward `LiveTvMaxConcurrentStreams`. Pause is allowed. Commercial skip stays None.
 
+## 1.15.0
+
+### Added
+- **Proxy channel language filtering** ([PR #90](https://github.com/CraZyP-industries/emby-right-back/pull/90)). FAST/IPTV proxy channels can be limited with an English-only toggle, a custom allowed-language list, and per-channel enable/disable overrides. Unknown-language channels stay enabled by default. Language is detected in layers: user override, then playlist tags, then XMLTV/EPG, then script and text, then conservative name hints, otherwise Unknown. Untagged channels can be auto-detected and persisted in `ProxyChannelLanguageTagsJson`. Generated proxy M3U emits `tvg-language` when known. XMLTV emits DTD-valid `display-name lang` plus programme `<language>`. New endpoints: `GET /RightBack/LiveTv/Proxy/Channels`, `POST /RightBack/LiveTv/Proxy/Channels/DetectLanguage`, and `POST /RightBack/LiveTv/Proxy/Channels/Language`. The Emby and Jellyfin setup wizards include a language step. Existing installs keep passthrough defaults. Commercial skip = None.
+
+### Changed
+- **Holiday preset floors and mixed holiday TV** ([PR #91](https://github.com/CraZyP-industries/emby-right-back/pull/91)). The global recommended holiday minimum stays 8 items and 240 minutes. `xmas-alt` and `henson-xmas` override the item floor to 4 while keeping the 240-minute runtime floor. `xmas-tv` is `Mixed` so it can include broadcast-era holiday TV episodes, specials, and seasonal ads, distinct from movie-only `xmas-movies`. `henson-xmas` title matching includes `the christmas toy`. Commercial skip = None.
+
+## Jellyfin host 2.2.0
+
+### Added
+- **Proxy channel language filtering** ([PR #90](https://github.com/CraZyP-industries/emby-right-back/pull/90)). Same English-only toggle, custom allowlist, Unknown-enabled default, per-channel overrides, layered detection, persistent `ProxyChannelLanguageTagsJson` tagging, M3U `tvg-language`, DTD-valid XMLTV `display-name lang` and programme `<language>`, proxy channel language endpoints, and setup wizard language step as Emby 1.15.0. Commercial skip = None.
+
+### Changed
+- **Holiday preset floors and mixed holiday TV** ([PR #91](https://github.com/CraZyP-industries/emby-right-back/pull/91)). Same global 8-item / 240-minute holiday minimum, `xmas-alt` and `henson-xmas` 4-item override with the 240-minute floor intact, mixed `xmas-tv` matching, and `the christmas toy` title keyword as Emby 1.15.0. Commercial skip = None.
+
 ## 1.14.4
 
 ### Fixed
