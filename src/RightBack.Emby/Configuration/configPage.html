@@ -8,7 +8,7 @@
                     <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;">
                         <div>
                             <strong>First-Run Setup Wizard (v1.9.0)</strong>
-                            <div id="setupWizardBannerText" class="fieldDescription" style="margin: 4px 0 0 0;">Configure your ZIP/market lineup, Filler library check, CRT/HD CRT profile, holiday channels, Local Weather, and TV Guide channel in 5 quick steps.</div>
+                            <div id="setupWizardBannerText" class="fieldDescription" style="margin: 4px 0 0 0;">Configure your ZIP/market lineup, Filler library check, CRT/HD CRT profile, holiday channels, proxy channel language, Local Weather, and TV Guide channel in 6 quick steps.</div>
                         </div>
                         <div style="display: flex; gap: 8px;">
                             <button is="emby-button" type="button" class="raised" id="btnOpenSetupWizard"><span>Launch Setup Wizard</span></button>
@@ -18,7 +18,7 @@
 
                     <div id="setupWizardPanel" style="display: none; margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(128,128,128,0.25);">
                         <div style="margin-bottom: 10px;">
-                            <strong>Step 1 of 5: ZIP Code &amp; Market Lineup</strong>
+                            <strong>Step 1 of 6: ZIP Code &amp; Market Lineup</strong>
                             <div style="display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px;">
                                 <div class="inputContainer" style="flex: 1 1 180px;">
                                     <input is="emby-input" type="text" id="wizZipCode" label="5-digit US ZIP code" />
@@ -33,7 +33,7 @@
                         </div>
 
                         <div style="margin-bottom: 10px;">
-                            <strong>Step 2 of 5: Filler Library &amp; Overnight Defaults</strong>
+                            <strong>Step 2 of 6: Filler Library &amp; Overnight Defaults</strong>
                             <div id="wizHealthBadge" class="fieldDescription" style="margin: 4px 0;">Checking libraries and Filler pool...</div>
                             <div style="display: flex; flex-wrap: wrap; gap: 12px;">
                                 <div class="inputContainer" style="flex: 1 1 220px;">
@@ -46,7 +46,7 @@
                         </div>
 
                         <div style="margin-bottom: 10px;">
-                            <strong>Step 3 of 5: Display Profile &amp; Synthetic Channels</strong>
+                            <strong>Step 3 of 6: Display Profile &amp; Synthetic Channels</strong>
                             <div style="display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px;">
                                 <div class="selectContainer" style="flex: 1 1 220px;">
                                     <select is="emby-select" id="wizDisplayProfile" label="Target display setup">
@@ -66,7 +66,7 @@
                         </div>
 
                         <div style="margin-bottom: 10px;">
-                            <strong>Step 4 of 5: Holiday Channels</strong>
+                            <strong>Step 4 of 6: Holiday Channels</strong>
                             <div class="fieldDescription" style="margin: 4px 0;">Christian and American holidays start checked when they meet the media threshold. Other traditions stay unchecked. A holiday below 8 matching items or 240 minutes is greyed out, left unchecked, and stays hidden until the library has enough media. Checking a box does not force a thin channel on the air.</div>
                             <div id="wizHolidayList" style="margin-top: 8px;"></div>
                             <div style="margin-top: 12px;">
@@ -104,8 +104,23 @@
                             </div>
                         </div>
 
+                        <div style="margin-bottom: 10px;">
+                            <strong>Step 5 of 6: Proxy Channel Language</strong>
+                            <div class="fieldDescription" style="margin: 4px 0;">Sets the same language filter used on the settings page. Unknown-language channels stay enabled by default so channels without detectable metadata never silently disappear. Language is detected from a playlist tag, then EPG, then a conservative name hint, otherwise Unknown. Per-channel enable/disable overrides still win. We'll Be Right Back virtual channels are unchanged.</div>
+                            <div class="checkboxContainer" style="margin-top: 6px;">
+                                <label><input type="checkbox" is="emby-checkbox" id="wizEnglishOnly" /><span>English-only proxy channels</span></label>
+                            </div>
+                            <div class="inputContainer" style="margin-top: 6px;">
+                                <input is="emby-input" type="text" id="wizAllowedLanguages" label="Custom allowed languages" placeholder="en, es, fr, de, pt, it, zh, ja, ko" />
+                            </div>
+                            <div class="checkboxContainer" style="margin-top: 6px;">
+                                <label><input type="checkbox" is="emby-checkbox" id="wizIncludeUnknown" checked /><span>Keep unknown-language channels enabled</span></label>
+                            </div>
+                            <div id="wizLanguageSummary" class="fieldDescription" style="margin-top: 6px;"></div>
+                        </div>
+
                         <div>
-                            <strong>Step 5 of 5: Review &amp; Apply</strong>
+                            <strong>Step 6 of 6: Review &amp; Apply</strong>
                             <div id="wizPreviewText" class="fieldDescription" style="margin: 6px 0; white-space: pre-wrap;"></div>
                             <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px;">
                                 <button is="emby-button" type="button" class="raised" id="btnPreviewSetupWizard"><span>Preview Plan</span></button>
@@ -971,6 +986,33 @@
                 <h3>Curated FAST / IPTV Catalog (opt-in)</h3>
                 <div class="fieldDescription">Pick any free legal US FAST/IPTV sources to serve through the renumbering proxy (channels 1-99 stay reserved for locals). Nothing is enabled on fresh installs, and custom JSON entries above always take precedence for the same ID.</div>
                 <div id="catalogSourceList" style="margin: 12px 0;"></div>
+
+                <h3>Language Filter</h3>
+                <div class="fieldDescription">Filters FAST/IPTV proxy channels only. We'll Be Right Back virtual channels are unchanged. Language is detected in this order: playlist tag, EPG, name hint, then Unknown. Per-channel enable/disable overrides always win.</div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkProxyLanguageEnglishOnly" />
+                        <span>English-only proxy channels</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. When on, keeps English channels. Unknown-language channels stay unless you uncheck the option below.</div>
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtProxyLanguageAllowedLanguages" label="Custom allowed languages" placeholder="en, es, fr, de, pt, it, zh, ja, ko" />
+                    <div class="fieldDescription">ISO 639-1/2 codes or names, for example <code>en, es, fr</code>. Blank allows every language unless English-only is on. Combined with English-only, English is added to this list.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkProxyLanguageIncludeUnknown" checked />
+                        <span>Keep unknown-language channels enabled</span>
+                    </label>
+                    <div class="fieldDescription">On by default so channels without detectable language metadata never silently disappear. Uncheck only for strict allowlist mode.</div>
+                </div>
+                <div id="lblProxyLanguageCounts" class="fieldDescription" style="margin: 8px 0;"></div>
+                <div style="display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0;">
+                    <button is="emby-button" type="button" class="raised" id="btnProxyLanguageLoadChannels"><span>Load proxy channels</span></button>
+                </div>
+                <div id="proxyLanguageChannelList" style="margin: 8px 0; max-height: 280px; overflow: auto;"></div>
+                <input type="hidden" id="txtProxyChannelOverridesJson" />
 
                 <h3>Periodic Stream Health Verification</h3>
                 <div class="checkboxContainer checkboxContainer-withDescription">

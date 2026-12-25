@@ -90,6 +90,101 @@ define(['loading'], function (loading) {
         return ids.join(',');
     }
 
+    function parseOverrideList(raw) {
+        if (!raw) return [];
+        try {
+            var arr = JSON.parse(raw);
+            return Array.isArray(arr) ? arr : [];
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function writeOverrideList(page, list) {
+        var el = page.querySelector('#txtProxyChannelOverridesJson');
+        if (el) el.value = JSON.stringify(list || []);
+    }
+
+    function upsertOverride(page, sourceId, key, enabled) {
+        var list = parseOverrideList(page.querySelector('#txtProxyChannelOverridesJson').value);
+        var next = [];
+        var found = false;
+        for (var i = 0; i < list.length; i++) {
+            var item = list[i] || {};
+            var itemKey = item.key || item.Key || '';
+            if (itemKey === key) {
+                found = true;
+                next.push({ sourceId: sourceId, key: key, enabled: enabled });
+            } else if (itemKey) {
+                next.push(item);
+            }
+        }
+        if (!found) {
+            next.push({ sourceId: sourceId, key: key, enabled: enabled });
+        }
+        writeOverrideList(page, next);
+    }
+
+    function renderLanguageCounts(page, counts) {
+        var el = page.querySelector('#lblProxyLanguageCounts');
+        if (!el) return;
+        if (!counts) {
+            el.textContent = '';
+            return;
+        }
+        var byLang = counts.ByLanguage || counts.byLanguage || {};
+        var bySrc = counts.BySource || counts.bySource || {};
+        var langParts = [];
+        Object.keys(byLang).sort().forEach(function (k) { langParts.push(k + ': ' + byLang[k]); });
+        var srcParts = [];
+        Object.keys(bySrc).sort().forEach(function (k) { srcParts.push(k + ': ' + bySrc[k]); });
+        el.textContent = 'Detected languages: ' + (langParts.join(', ') || 'none')
+            + '. Sources: ' + (srcParts.join(', ') || 'none')
+            + '. Included ' + (counts.Included || counts.included || 0)
+            + ' of ' + (counts.Total || counts.total || 0) + '.';
+    }
+
+    function renderProxyLanguageChannels(page, channels) {
+        var container = page.querySelector('#proxyLanguageChannelList');
+        if (!container) return;
+        container.innerHTML = '';
+        (channels || []).forEach(function (ch) {
+            var key = ch.Key || ch.key || '';
+            var sourceId = ch.SourceId || ch.sourceId || '';
+            var included = !!(ch.Included || ch.included);
+            var row = document.createElement('div');
+            row.style.cssText = 'display:flex;align-items:center;gap:8px;margin:4px 0;flex-wrap:wrap;';
+            var cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.checked = included;
+            cb.addEventListener('change', function () {
+                upsertOverride(page, sourceId, key, cb.checked);
+            });
+            var name = document.createElement('span');
+            name.textContent = (ch.Number || ch.number || '') + ' ' + (ch.Name || ch.name || key);
+            var pill = document.createElement('span');
+            pill.textContent = (ch.LanguageLabel || ch.languageLabel || ch.Language || ch.language || 'Unknown')
+                + ' · ' + (ch.LanguageSource || ch.languageSource || 'unknown');
+            pill.style.cssText = 'font-size:12px;padding:1px 8px;border-radius:10px;background:rgba(127,127,127,.2);';
+            row.appendChild(cb);
+            row.appendChild(name);
+            row.appendChild(pill);
+            container.appendChild(row);
+        });
+    }
+
+    function loadProxyLanguageChannels(page) {
+        var status = page.querySelector('#lblProxyLanguageCounts');
+        if (status) status.textContent = 'Loading proxy channels...';
+        if (!ApiClient.getJSON || !ApiClient.getUrl) return;
+        ApiClient.getJSON(ApiClient.getUrl('RightBack/LiveTv/Proxy/Channels')).then(function (resp) {
+            renderLanguageCounts(page, resp && (resp.LanguageCounts || resp.languageCounts));
+            renderProxyLanguageChannels(page, (resp && (resp.Channels || resp.channels)) || []);
+        }).catch(function () {
+            if (status) status.textContent = 'Could not load proxy channels. Enable a FAST/IPTV source first.';
+        });
+    }
+
     var cableState = { presets: [], providerId: '' };
 
     // The Channels JSON exactly as the server has it saved. The Apply buttons below work on the SAVED channel list
@@ -1184,6 +1279,9 @@ define(['loading'], function (loading) {
         page.querySelector('#wizDisplayProfile').value = config.SetupWizardDisplayProfile || 'modern-hd';
         page.querySelector('#wizEnableTvGuide').checked = config.EnableTvGuideChannel !== false;
         page.querySelector('#wizEnableLocalWeather').checked = !!config.EnableLocalWeather;
+        if (page.querySelector('#wizEnglishOnly')) page.querySelector('#wizEnglishOnly').checked = !!config.ProxyLanguageEnglishOnly;
+        if (page.querySelector('#wizAllowedLanguages')) page.querySelector('#wizAllowedLanguages').value = config.ProxyLanguageAllowedLanguages || '';
+        if (page.querySelector('#wizIncludeUnknown')) page.querySelector('#wizIncludeUnknown').checked = config.ProxyLanguageIncludeUnknown !== false;
         if (config.HasCompletedSetupWizard) {
             page.querySelector('#setupWizardBannerText').textContent = 'Setup wizard completed. You can re-run it anytime to update your lineup or display profile.';
             page.querySelector('#btnOpenSetupWizard span').textContent = 'Re-run Setup Wizard';
@@ -1237,6 +1335,10 @@ define(['loading'], function (loading) {
         page.querySelector('#txtStreamHealthFailureThreshold').value = config.StreamHealthFailureThreshold || 2;
         page.querySelector('#txtStreamHealthMaxConcurrency').value = config.StreamHealthMaxConcurrency || 4;
         page.querySelector('#chkEnableCombinedChannelDeduplication').checked = !!config.EnableCombinedChannelDeduplication;
+        page.querySelector('#chkProxyLanguageEnglishOnly').checked = !!config.ProxyLanguageEnglishOnly;
+        page.querySelector('#txtProxyLanguageAllowedLanguages').value = config.ProxyLanguageAllowedLanguages || '';
+        page.querySelector('#chkProxyLanguageIncludeUnknown').checked = config.ProxyLanguageIncludeUnknown !== false;
+        page.querySelector('#txtProxyChannelOverridesJson').value = config.ProxyChannelOverridesJson || '';
 
         var base = jellyfinBaseUrl();
         page.querySelector('#lblLiveTvM3u').textContent = base + '/RightBack/LiveTv/channels.m3u';
@@ -1346,6 +1448,9 @@ define(['loading'], function (loading) {
         });
         view.querySelector('#btnChannelPackApply').addEventListener('click', function () {
             importChannelPack(view, false);
+        });
+        view.querySelector('#btnProxyLanguageLoadChannels').addEventListener('click', function () {
+            loadProxyLanguageChannels(view);
         });
         view.querySelector('#btnBreakAuditRun').addEventListener('click', function () {
             runBreakAudit(view);
@@ -1505,6 +1610,10 @@ define(['loading'], function (loading) {
                 config.StreamHealthFailureThreshold = Math.max(1, Math.min(10, Math.round(num(page, '#txtStreamHealthFailureThreshold', config.StreamHealthFailureThreshold || 2))));
                 config.StreamHealthMaxConcurrency = Math.max(1, Math.min(16, Math.round(num(page, '#txtStreamHealthMaxConcurrency', config.StreamHealthMaxConcurrency || 4))));
                 config.EnableCombinedChannelDeduplication = page.querySelector('#chkEnableCombinedChannelDeduplication').checked;
+                config.ProxyLanguageEnglishOnly = page.querySelector('#chkProxyLanguageEnglishOnly').checked;
+                config.ProxyLanguageAllowedLanguages = (page.querySelector('#txtProxyLanguageAllowedLanguages').value || '').trim();
+                config.ProxyLanguageIncludeUnknown = page.querySelector('#chkProxyLanguageIncludeUnknown').checked;
+                config.ProxyChannelOverridesJson = page.querySelector('#txtProxyChannelOverridesJson').value || '';
 
                 return ApiClient.updatePluginConfiguration(pluginId, config);
             }).then(function () {
@@ -1710,6 +1819,12 @@ define(['loading'], function (loading) {
             var q = 'DisplayProfile=' + encodeURIComponent(prof) + '&IncludeLocalWeather=' + (incW ? 'true' : 'false') + '&IncludeTvGuideChannel=' + (incG ? 'true' : 'false');
             if (zip) q += '&ZipCode=' + encodeURIComponent(zip);
             q += holidayPresetQuery(pageEl);
+            var wizEn = pageEl.querySelector('#wizEnglishOnly');
+            var wizLang = pageEl.querySelector('#wizAllowedLanguages');
+            var wizUnk = pageEl.querySelector('#wizIncludeUnknown');
+            if (wizEn) q += '&EnglishOnly=' + (wizEn.checked ? 'true' : 'false');
+            if (wizLang) q += '&AllowedLanguages=' + encodeURIComponent((wizLang.value || '').trim());
+            if (wizUnk) q += '&IncludeUnknown=' + (wizUnk.checked ? 'true' : 'false');
             ApiClient.getJSON(ApiClient.getUrl('RightBack/SetupWizard/Status?' + q)).then(function (data) {
                 if (!data) return;
                 pageEl.querySelector('#wizHealthBadge').textContent = 'Detected libraries: ' + (data.VideoLibraryCount || 0) + ' · Filler clips: ' + (data.FillerClipCount || 0) + ' · Existing channels: ' + (data.ExistingChannelCount || 0);
@@ -1717,6 +1832,8 @@ define(['loading'], function (loading) {
                 renderHolidayChannels(pageEl, data.HolidayChannels || data.holidayChannels || rec.holidayChannels || rec.HolidayChannels || []);
                 renderHolidayPresets(pageEl, data.HolidayPresets || data.holidayPresets || rec.holidayPresets || rec.HolidayPresets || []);
                 renderHolidayPresetPreview(pageEl, data.HolidayPresetPreview || data.holidayPresetPreview || rec.holidayPresetPreview || rec.HolidayPresetPreview);
+                var langSummary = pageEl.querySelector('#wizLanguageSummary');
+                if (langSummary) langSummary.textContent = rec.languageFilterSummary || rec.LanguageFilterSummary || '';
                 var lines = (rec.summarySteps || rec.SummarySteps || []).slice();
                 var warns = rec.warnings || rec.Warnings || [];
                 if (warns.length) {
@@ -1783,6 +1900,9 @@ define(['loading'], function (loading) {
                     var n = el && el.value ? parseInt(el.value, 10) : 401;
                     return (!n || n < 1 || n > 9999) ? 401 : n;
                 })(),
+                EnglishOnly: !!(view.querySelector('#wizEnglishOnly') && view.querySelector('#wizEnglishOnly').checked),
+                AllowedLanguages: (view.querySelector('#wizAllowedLanguages') && view.querySelector('#wizAllowedLanguages').value || '').trim(),
+                IncludeUnknown: !(view.querySelector('#wizIncludeUnknown')) || view.querySelector('#wizIncludeUnknown').checked,
                 MarkCompleted: true
             };
             ApiClient.ajax({
@@ -1803,6 +1923,9 @@ define(['loading'], function (loading) {
                     view.querySelector('#chkEnableLocalWeather').checked = !!cfg.EnableLocalWeather;
                     view.querySelector('#chkEnableWeatherChannel').checked = !!cfg.EnableWeatherChannel;
                     view.querySelector('#chkEnableClosedCaptions608').checked = !!cfg.EnableClosedCaptions608;
+                    if (view.querySelector('#chkProxyLanguageEnglishOnly')) view.querySelector('#chkProxyLanguageEnglishOnly').checked = !!cfg.ProxyLanguageEnglishOnly;
+                    if (view.querySelector('#txtProxyLanguageAllowedLanguages')) view.querySelector('#txtProxyLanguageAllowedLanguages').value = cfg.ProxyLanguageAllowedLanguages || '';
+                    if (view.querySelector('#chkProxyLanguageIncludeUnknown')) view.querySelector('#chkProxyLanguageIncludeUnknown').checked = cfg.ProxyLanguageIncludeUnknown !== false;
                 }
             }).catch(function () {
                 statusEl.textContent = 'Could not apply setup wizard settings.';

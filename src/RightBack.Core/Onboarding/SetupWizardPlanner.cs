@@ -86,6 +86,21 @@ namespace RightBack.Core.Onboarding
 
         /// <summary>Existing saved channels, used so themed presets get conflict-free numbers.</summary>
         public List<VirtualChannelDefinition> ExistingChannels { get; set; }
+
+        /// <summary>English-only quick toggle for proxy channels. Null keeps the saved / default value.</summary>
+        [DataMember(Name = "englishOnly")]
+        public bool? EnglishOnly { get; set; }
+
+        /// <summary>Custom allowed proxy languages (ISO 639-1/2 or display names). Null keeps the saved / default value.</summary>
+        [DataMember(Name = "allowedLanguages")]
+        public string AllowedLanguages { get; set; }
+
+        /// <summary>Keep Unknown-language proxy channels enabled. Null keeps the default true.</summary>
+        [DataMember(Name = "includeUnknown")]
+        public bool? IncludeUnknown { get; set; }
+
+        /// <summary>Currently saved language filter, used when the wizard skips the language step.</summary>
+        public ChannelLanguageFilterSettings ExistingLanguageFilter { get; set; }
     }
 
     /// <summary>Ready-to-apply plan produced by <see cref="SetupWizardPlanner"/>.</summary>
@@ -175,6 +190,18 @@ namespace RightBack.Core.Onboarding
 
         [DataMember(Name = "summarySteps")]
         public List<string> SummarySteps { get; set; } = new List<string>();
+
+        [DataMember(Name = "englishOnly")]
+        public bool EnglishOnly { get; set; }
+
+        [DataMember(Name = "allowedLanguages")]
+        public string AllowedLanguages { get; set; } = string.Empty;
+
+        [DataMember(Name = "includeUnknown")]
+        public bool IncludeUnknown { get; set; } = true;
+
+        [DataMember(Name = "languageFilterSummary")]
+        public string LanguageFilterSummary { get; set; }
     }
 
     /// <summary>
@@ -394,6 +421,16 @@ namespace RightBack.Core.Onboarding
 
             rec.RecommendedChannelCount = rec.RecommendedChannels.Count;
 
+            var language = ChannelLanguageFilter.ResolveWizardSettings(
+                input.EnglishOnly,
+                input.AllowedLanguages,
+                input.IncludeUnknown,
+                input.ExistingLanguageFilter);
+            rec.EnglishOnly = language.EnglishOnly;
+            rec.AllowedLanguages = language.AllowedLanguages ?? string.Empty;
+            rec.IncludeUnknown = language.IncludeUnknown;
+            rec.LanguageFilterSummary = language.Describe();
+
             if (input.FillerClipCount <= 0)
             {
                 var libName = string.IsNullOrWhiteSpace(input.FillerLibraryName) ? "Filler" : input.FillerLibraryName.Trim();
@@ -411,6 +448,8 @@ namespace RightBack.Core.Onboarding
             rec.SummarySteps.Add("Display profile: " + rec.DisplayProfile
                 + " (recommended stream query: ?profile=" + rec.RecommendedStreamProfile + ", filler loudness normalization enabled).");
             rec.SummarySteps.Add("Overnight schedule: Break scanner at 3:00 AM, Filler converter at 4:00 AM.");
+            rec.SummarySteps.Add("Proxy channel language filter: " + rec.LanguageFilterSummary
+                + " Detection order: playlist tag, then EPG, then a conservative name hint, otherwise Unknown. Per-channel enable/disable still wins.");
             if (rec.EnableTvGuideChannel)
             {
                 rec.SummarySteps.Add("Rolling TV Guide channel enabled (default slot 99, auto-shifted if taken).");

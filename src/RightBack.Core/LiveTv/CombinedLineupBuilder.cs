@@ -57,6 +57,15 @@ namespace RightBack.Core.LiveTv
 
         /// <summary>Decade set on the WBRB virtual channel ("1980s"), or null.</summary>
         public string Decade { get; set; }
+
+        /// <summary>Detected ISO 639-1 language for a proxy channel, or "unknown". Null for WBRB virtual channels.</summary>
+        public string Language { get; set; }
+
+        /// <summary>Display label for <see cref="Language"/>.</summary>
+        public string LanguageLabel { get; set; }
+
+        /// <summary>playlist, epg, name_heuristic, or unknown.</summary>
+        public string LanguageSource { get; set; }
     }
 
     public sealed class CombinedSourceInput
@@ -64,6 +73,7 @@ namespace RightBack.Core.LiveTv
         public M3uProxySource Source { get; set; }
         public string RewrittenM3u { get; set; }
         public ISet<string> KnownEpgChannelIds { get; set; }
+        public IDictionary<string, string> EpgLanguages { get; set; }
     }
 
     public sealed class CombinedLineupOptions
@@ -73,6 +83,8 @@ namespace RightBack.Core.LiveTv
         public int MaxChannels { get; set; }
         public ISet<string> SourceFilter { get; set; }
         public bool IncludeWbrbVirtual { get; set; } = true;
+        public ChannelLanguageFilterSettings LanguageFilter { get; set; }
+        public ChannelLanguageOverrideMap LanguageOverrides { get; set; }
     }
 
     public sealed class CombinedLineupResult
@@ -82,7 +94,9 @@ namespace RightBack.Core.LiveTv
         public int TotalProxyChannels { get; set; }
         public int DuplicatesRemoved { get; set; }
         public int OfflineExcluded { get; set; }
+        public int LanguageExcluded { get; set; }
         public bool TruncatedByMaxChannels { get; set; }
+        public ChannelLanguageCountSummary LanguageCounts { get; set; } = new ChannelLanguageCountSummary();
     }
 
     /// <summary>
@@ -234,6 +248,19 @@ namespace RightBack.Core.LiveTv
                             continue;
                         }
 
+                        var inspected = ChannelLanguageFilter.Inspect(
+                            input.Source.Id,
+                            e,
+                            input.EpgLanguages,
+                            options.LanguageFilter,
+                            options.LanguageOverrides);
+                        BumpLanguageCount(result.LanguageCounts, inspected);
+                        if (!inspected.Included)
+                        {
+                            result.LanguageExcluded++;
+                            continue;
+                        }
+
                         bool hasEpg = !string.IsNullOrWhiteSpace(e.TvgId)
                             && (input.KnownEpgChannelIds == null || input.KnownEpgChannelIds.Count == 0 || input.KnownEpgChannelIds.Contains(e.TvgId));
 
@@ -251,7 +278,10 @@ namespace RightBack.Core.LiveTv
                             Health = status.ToString(),
                             IsLocal = false,
                             IsWbrbVirtual = false,
-                            HasEpg = hasEpg
+                            HasEpg = hasEpg,
+                            Language = inspected.Language,
+                            LanguageLabel = inspected.LanguageLabel,
+                            LanguageSource = inspected.LanguageSource
                         };
 
                         proxyCandidates.Add(new ProxyCandidate
@@ -470,8 +500,29 @@ namespace RightBack.Core.LiveTv
                 ActiveHoliday = c.ActiveHoliday,
                 MarathonBlockSize = c.MarathonBlockSize,
                 ClockAlignMinutes = c.ClockAlignMinutes,
-                Decade = c.Decade
+                Decade = c.Decade,
+                Language = c.Language,
+                LanguageLabel = c.LanguageLabel,
+                LanguageSource = c.LanguageSource
             };
+        }
+
+        private static void BumpLanguageCount(ChannelLanguageCountSummary summary, ChannelLanguageInspected inspected)
+        {
+            if (summary == null || inspected == null)
+            {
+                return;
+            }
+            summary.Total++;
+            if (inspected.Included) summary.Included++;
+            else summary.Excluded++;
+            int n;
+            string lang = string.IsNullOrWhiteSpace(inspected.Language) ? ChannelLanguageDetector.UnknownCode : inspected.Language;
+            summary.ByLanguage.TryGetValue(lang, out n);
+            summary.ByLanguage[lang] = n + 1;
+            string src = string.IsNullOrWhiteSpace(inspected.LanguageSource) ? ChannelLanguageSource.Unknown : inspected.LanguageSource;
+            summary.BySource.TryGetValue(src, out n);
+            summary.BySource[src] = n + 1;
         }
 
         private static string ChannelIdFromTvgId(string tvgId)

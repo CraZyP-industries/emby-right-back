@@ -36,6 +36,13 @@ namespace RightBack.Jellyfin.Api
         public bool? HideOffline { get; set; }
     }
 
+    [Route("/RightBack/LiveTv/Proxy/Channels", "GET", Summary = "List proxy channels with detected language, source, and language-filter counts (admin)")]
+    [Authenticated(Roles = "Admin")]
+    public class GetRightBackM3uProxyChannels
+    {
+        public string Source { get; set; }
+    }
+
     public sealed class M3uProxySourceDto
     {
         public string Id { get; set; }
@@ -94,6 +101,31 @@ namespace RightBack.Jellyfin.Api
         public int OfflineExcludedCount { get; set; }
         public bool ServedFromCache { get; set; }
         public List<M3uRenumberedEntry> Mappings { get; set; } = new List<M3uRenumberedEntry>();
+        public int LanguageExcludedCount { get; set; }
+        public ChannelLanguageCountSummary LanguageCounts { get; set; }
+        public string Error { get; set; }
+    }
+
+    public sealed class M3uProxyChannelDto
+    {
+        public string SourceId { get; set; }
+        public string Key { get; set; }
+        public string Name { get; set; }
+        public string TvgId { get; set; }
+        public string Number { get; set; }
+        public string Group { get; set; }
+        public string Language { get; set; }
+        public string LanguageLabel { get; set; }
+        public string LanguageSource { get; set; }
+        public bool Included { get; set; }
+        public bool HasOverride { get; set; }
+        public bool OverrideEnabled { get; set; }
+    }
+
+    public sealed class M3uProxyChannelsResponse
+    {
+        public List<M3uProxyChannelDto> Channels { get; set; } = new List<M3uProxyChannelDto>();
+        public ChannelLanguageCountSummary LanguageCounts { get; set; } = new ChannelLanguageCountSummary();
         public string Error { get; set; }
     }
 
@@ -221,6 +253,100 @@ namespace RightBack.Jellyfin.Api
             return response;
         }
 
+        public object Get(GetRightBackM3uProxyChannels request)
+        {
+            return ListChannels(request != null ? request.Source : null);
+        }
+
+        internal static ChannelLanguageFilterSettings LanguageSettings(PluginConfiguration config)
+        {
+            config = config ?? new PluginConfiguration();
+            return new ChannelLanguageFilterSettings
+            {
+                EnglishOnly = config.ProxyLanguageEnglishOnly,
+                AllowedLanguages = config.ProxyLanguageAllowedLanguages ?? string.Empty,
+                IncludeUnknown = config.ProxyLanguageIncludeUnknown
+            };
+        }
+
+        internal static ChannelLanguageOverrideMap LanguageOverrides(PluginConfiguration config)
+        {
+            return ChannelLanguageOverrideMap.Parse(config != null ? config.ProxyChannelOverridesJson : null);
+        }
+
+        internal static Dictionary<string, string> LoadEpgLanguages(M3uProxySource source, bool fetchIfMissing)
+        {
+            if (source == null || !source.HasSafeEpgUrl)
+            {
+                return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            }
+            string xml;
+            if (fetchIfMissing)
+            {
+                bool cached;
+                string error;
+                xml = FetchXmltvCached(source.EpgUrl, out cached, out error);
+            }
+            else
+            {
+                xml = GetCachedXmltvIfPresent(source.EpgUrl);
+            }
+            return ChannelLanguageDetector.ParseXmltvLanguages(xml);
+        }
+
+        internal static ChannelLanguagePlaylistResult ApplyLanguageFilter(string m3u, M3uProxySource source, PluginConfiguration config, bool fetchEpg)
+        {
+            var settings = LanguageSettings(config);
+            var overrides = LanguageOverrides(config);
+            bool needEpg = fetchEpg || settings.IsActive || overrides.Count > 0;
+            var epg = LoadEpgLanguages(source, needEpg);
+            return ChannelLanguageFilter.ApplyToPlaylist(m3u, source != null ? source.Id : null, epg, settings, overrides);
+        }
+
+        internal static M3uProxyChannelsResponse ListChannels(string sourceId)
+        {
+            var config = Config;
+            var response = new M3uProxyChannelsResponse();
+            var inspected = new List<ChannelLanguageInspected>();
+            foreach (var eff in FastIptvCatalog.ResolveEffectiveSources(config.M3uProxySourcesJson, config.EnabledCatalogSourceIds))
+            {
+                var src = eff.Source;
+                if (src == null || !src.Enabled) continue;
+                if (!string.IsNullOrWhiteSpace(sourceId) && !string.Equals(src.Id, sourceId.Trim(), StringComparison.OrdinalIgnoreCase)) continue;
+                bool cached;
+                string error;
+                string raw = FetchUpstreamCached(src, out cached, out error);
+                if (raw == null)
+                {
+                    if (response.Error == null) response.Error = error;
+                    continue;
+                }
+                var rewritten = M3uProxyRewriter.Rewrite(raw, src, ActiveNumbers(config));
+                var filtered = ApplyLanguageFilter(rewritten.RewrittenM3u, src, config, true);
+                inspected.AddRange(filtered.Channels);
+                foreach (var ch in filtered.Channels)
+                {
+                    response.Channels.Add(new M3uProxyChannelDto
+                    {
+                        SourceId = ch.SourceId,
+                        Key = ch.Key,
+                        Name = ch.Name,
+                        TvgId = ch.TvgId,
+                        Number = ch.Number,
+                        Group = ch.Group,
+                        Language = ch.Language,
+                        LanguageLabel = ch.LanguageLabel,
+                        LanguageSource = ch.LanguageSource,
+                        Included = ch.Included,
+                        HasOverride = ch.HasOverride,
+                        OverrideEnabled = ch.OverrideEnabled
+                    });
+                }
+            }
+            response.LanguageCounts = ChannelLanguageFilter.Summarize(inspected);
+            return response;
+        }
+
         private static bool TryGetRewritten(
             string id,
             bool? hideOfflineOverride,
@@ -274,7 +400,8 @@ namespace RightBack.Jellyfin.Api
             }
 
             var result = M3uProxyRewriter.Rewrite(upstream, source, active, offlineFilter);
-            rewritten = result.RewrittenM3u;
+            var language = ApplyLanguageFilter(result.RewrittenM3u, source, config, true);
+            rewritten = language.FilteredM3u;
             if (preview != null)
             {
                 preview.TotalChannels = result.TotalChannels;
@@ -282,6 +409,8 @@ namespace RightBack.Jellyfin.Api
                 preview.UnnumberedAssigned = result.UnnumberedAssigned;
                 preview.ReservedCount = result.ReservedCount;
                 preview.OfflineExcludedCount = result.OfflineExcludedCount;
+                preview.LanguageExcludedCount = language.ExcludedCount;
+                preview.LanguageCounts = language.Summary;
                 preview.ServedFromCache = cached;
                 for (int i = 0; i < result.RenumberedEntries.Count && i < 25; i++)
                 {

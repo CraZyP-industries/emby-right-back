@@ -727,6 +727,25 @@ namespace RightBack.Emby
         /// <summary>When enabled, streams marked Offline are automatically excluded from /Proxy/m3u and /Combined/channels.m3u.</summary>
         public bool AutoHideOfflineStreams { get; set; }
 
+        /// <summary>When true, proxy channels are limited to English unless a custom allowlist is also set. Default false.</summary>
+        public bool ProxyLanguageEnglishOnly { get; set; }
+
+        /// <summary>Comma-separated allowed proxy channel languages (ISO 639-1/2 or display names). Blank allows every language unless English-only is on.</summary>
+        public string ProxyLanguageAllowedLanguages { get; set; } = string.Empty;
+
+        private bool _proxyLanguageIncludeUnknown = true;
+        private bool _proxyLanguageIncludeUnknownSet;
+
+        /// <summary>When true (default), proxy channels with unknown language stay enabled. Missing values stay true so upgrades do not hide channels.</summary>
+        public bool ProxyLanguageIncludeUnknown
+        {
+            get { return _proxyLanguageIncludeUnknownSet ? _proxyLanguageIncludeUnknown : true; }
+            set { _proxyLanguageIncludeUnknown = value; _proxyLanguageIncludeUnknownSet = true; }
+        }
+
+        /// <summary>JSON array of per-channel proxy overrides: [{"sourceId":"pluto","key":"pluto|tvg-id","enabled":false}]. Explicit overrides win over the language filter.</summary>
+        public string ProxyChannelOverridesJson { get; set; } = string.Empty;
+
         private int _streamHealthMaxConcurrency = 4;
 
         /// <summary>Maximum concurrent HTTP probes during stream health checks. Default 4, clamped to 1-16.</summary>
