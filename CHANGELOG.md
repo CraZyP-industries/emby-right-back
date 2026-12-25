@@ -2,15 +2,22 @@
 
 ## Unreleased
 
-### Fixed
-- **Live stream plan, guide.xml, and PlaybackSegmentKind.** Chapter reads are cached by item id, date modified, and runtime, and concurrent callers share one host read. Live tunes reuse a cached guide or now-window instead of re-reading chapters for the whole channel. Guide and live-plan logs include `content_ms`, `chapters_ms`, `schedule_ms`, `filler_ms`, and `total_ms`. `Client/Lineup` and `Client/TopShelf` wait for the now-window so `PlaybackSegmentKind` is the PascalCase segment name whenever live state exists. Commercial skip stays **None**.
-
 ### Added
 - **MIT-clean historical call-sign station DB.** `RightBack.Core` loads an embedded public-record catalog for the 12 built-in markets, including authored New York history (WABD → WNEW-TV → WNYW, WOR-TV → WWOR, WPIX affiliation spans). `GET /RightBack/Lineup` accepts optional `Year`. Omitting `Year` keeps present-day call signs. `POST /RightBack/Lineup/ApplyYear` (admin, dry run by default) renames decade or era local channels only when an admin applies a year.
 - **Bundled public-domain ZIP-to-market map.** Generated from the US Census 2020 ZCTA-to-county file and a project-authored county map. `ZipDmaTablePath` remains an admin override. Sources, the generator (`tools/generate-zip-market-map.py`), and licensing are in `docs/DATA-LICENSE.md`.
 - Client policy docs for Argosy / AYN Thor Max and Nostalgex: [docs/ARGOSY-AND-NOSTALGEX.md](docs/ARGOSY-AND-NOSTALGEX.md). Argosy on Thor Max is a best-effort handheld path behind Jellyfin Android TV and the stock Jellyfin app. Handheld Live TV starts with default HLS; `?profile=low-power` is documented when the default stream is too heavy. Nostalgex integration stays API-based in this repository, with stable JSON examples under `docs/examples/`.
 - Locked **no commercial skip** rule in the user-facing docs: keep Jellyfin **Commercial skip = None**. Commercial breaks are never skippable.
 - **Opt-in on-demand live-style broadcast playback.** `EnableOnDemandBroadcast` (default `false`) plays one movie or episode as a finite live stream with era-matched filler at `WBRB Break` marks. Unscanned episodes get mid-roll fallback. Closing bumper is off by default. MPEG-TS, native HLS, and a one-item M3U are available to any logged-in user or API key. Sessions count toward `LiveTvMaxConcurrentStreams`. Pause is allowed. Commercial skip stays None.
+
+## 1.14.3
+
+### Fixed
+- **Live stream plan, guide.xml, and PlaybackSegmentKind** ([PR #84](https://github.com/CraZyP-industries/emby-right-back/pull/84)). Break-chapter reads are cached by item id, date modified, and runtime, with single-flight coalescing and no host I/O under the cache lock. Live stream, HLS, and CRT tunes reuse a cached guide or now-window instead of re-reading chapters for the whole channel. Unit timings on 28 channels and 560 items: movie-channel live plan 17 ms cold / 0 ms warm, TV-channel live plan 168 ms cold / 0 ms warm, 28-channel guide 492 ms cold / 0 ms warm. Guide and live-plan logs include `content_ms`, `chapters_ms`, `schedule_ms`, `filler_ms`, and `total_ms`. `Client/Lineup` and `Client/TopShelf` wait for the now-window so `PlaybackSegmentKind` populates whenever live state exists. `GetChannels` retains the 2-second cap. Commercial skip stays **None**.
+
+## Jellyfin host 2.1.3
+
+### Fixed
+- **Live stream plan, guide.xml, and PlaybackSegmentKind** ([PR #84](https://github.com/CraZyP-industries/emby-right-back/pull/84)). Same Core chapter cache, cached guide or now-window reuse, guide and live-plan timing logs, and Lineup / TopShelf now-window wait as Emby 1.14.3. Commercial skip stays **None**.
 
 ## 1.14.2
 

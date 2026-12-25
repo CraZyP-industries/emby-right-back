@@ -1,7 +1,7 @@
 ---
 name: "We'll Be Right Back"
 guid: "7c2e9b14-6a58-4d3f-9e71-2b8c0f4a6d15"
-version: "2.1.2"
+version: "2.1.3"
 targetAbi: "12.0.0.0"
 framework: "net10.0"
 overview: "Live TV-style channels for Jellyfin, with commercial break marks and Media Segments."
@@ -18,4 +18,4 @@ dotnet:
   configuration: "Release"
   project: "src/RightBack.Jellyfin/RightBack.Jellyfin.csproj"
 changelog: |
-  Jellyfin host 2.1.2: series library queries pass an empty MediaTypes array so snapshot hydration no longer throws NullReferenceException, failed queries log the item type with hydrate timing fields, and holiday preset preview returns HTTP 500 on library load errors. Commercial skip stays None.
+  Jellyfin host 2.1.3: break-chapter reads are cached by item id, date modified, and runtime with single-flight coalescing; live stream, HLS, and CRT tunes reuse a cached guide or now-window; guide and live-plan logs include content_ms, chapters_ms, schedule_ms, filler_ms, and total_ms; Client Lineup and TopShelf wait for the now-window so PlaybackSegmentKind populates whenever live state exists. Commercial skip stays None.

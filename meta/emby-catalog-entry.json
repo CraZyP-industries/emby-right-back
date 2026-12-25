@@ -3,7 +3,7 @@
   "_comment": "Data sheet for the Emby Plugin Catalog admin form (plugins.emby.tv/admin/packages.html). Emby has no self-hosted manifest.json; see docs/EMBY-CATALOG.md. Keep version and guid in sync with RightBack.Emby.csproj and Plugin.cs (a test checks this).",
   "name": "We'll Be Right Back",
   "guid": "b7d484d4-4e2a-45b2-af81-be8376a07cee",
-  "version": "1.14.2.0",
+  "version": "1.14.3.0",
   "releaseClass": "Release",
   "targetSystem": "Server",
   "packageType": "Userinstalled",
@@ -20,7 +20,7 @@
   "testedServerVersions": [
     "4.10.3.0"
   ],
-  "changelog": "v1.14.2: Series library queries pass an empty MediaTypes array so snapshot hydration no longer throws NullReferenceException. Movies and episodes stay video-only. Failed queries log the item type and still emit hydrate timing fields. Holiday preset preview logs library load errors and returns HTTP 500 instead of empty results. Commercial skip stays None. See CHANGELOG.md.",
+  "changelog": "v1.14.3: Break-chapter reads are cached by item id, date modified, and runtime with single-flight coalescing. Live stream, HLS, and CRT tunes reuse a cached guide or now-window. Guide and live-plan logs include content_ms, chapters_ms, schedule_ms, filler_ms, and total_ms. Client Lineup and TopShelf wait for the now-window so PlaybackSegmentKind populates whenever live state exists. Commercial skip stays None. See CHANGELOG.md.",
   "assets": {
     "thumbnail16x9": "https://raw.githubusercontent.com/CraZyP-industries/emby-right-back/main/meta/assets/thumbnail-16x9.png",
     "previewImages": [
@@ -30,7 +30,7 @@
     "_note": "The 16:9 thumbnail and preview screenshots live in meta/assets/ and are ready to upload to plugins.emby.tv."
   },
   "download": {
-    "url": "https://github.com/CraZyP-industries/emby-right-back/releases/download/v1.14.2/RightBack.Emby.dll",
-    "_note": "Published when the v1.14.2 GitHub Release is created. The catalog hosts the uploaded DLL itself; this URL is for manual installs."
+    "url": "https://github.com/CraZyP-industries/emby-right-back/releases/download/v1.14.3/RightBack.Emby.dll",
+    "_note": "Published when the v1.14.3 GitHub Release is created. The catalog hosts the uploaded DLL itself; this URL is for manual installs."
   }
 }
