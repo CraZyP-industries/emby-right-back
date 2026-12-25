@@ -215,12 +215,13 @@ public class V150MultiPartTests
         var item1 = Ep("big1", "Saga", 1, 1, "Epic, Part 1", 1320, 660);
         var item2 = Ep("big2", "Saga", 1, 2, "Epic, Part 2", 1320, 660);
         var schedule = scheduler.BuildSchedule(Channel(), new[] { item1, item2 }, DayStartUtc, DayStartUtc.AddHours(3));
-        Assert.Equal("big1", schedule[0].ProgramItemId);
-        Assert.Equal("big2", schedule[1].ProgramItemId);
+        int part1 = schedule.FindIndex(p => p.ProgramItemId == "big1" && p.StartUtc >= DayStartUtc);
+        Assert.True(part1 >= 0 && part1 + 1 < schedule.Count);
+        Assert.Equal("big2", schedule[part1 + 1].ProgramItemId);
         // Part 2 starts the moment part 1 ends, and is not led by filler (no ident) or part 1 trailed by filler (no pad).
-        Assert.Equal(schedule[0].EndUtc, schedule[1].StartUtc);
-        Assert.Equal(Core.LiveTv.SegmentKind.Content, schedule[1].Segments[0].Kind);
-        Assert.Equal(Core.LiveTv.SegmentKind.Content, schedule[0].Segments[^1].Kind);
+        Assert.Equal(schedule[part1].EndUtc, schedule[part1 + 1].StartUtc);
+        Assert.Equal(Core.LiveTv.SegmentKind.Content, schedule[part1 + 1].Segments[0].Kind);
+        Assert.Equal(Core.LiveTv.SegmentKind.Content, schedule[part1].Segments[^1].Kind);
     }
 
     [Fact]

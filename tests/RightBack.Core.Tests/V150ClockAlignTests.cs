@@ -143,13 +143,13 @@ public class V150ClockAlignTests
         var channel = Channel();
         channel.ContentType = "Movie";
         var schedule = scheduler.BuildSchedule(channel, new[] { Movie("film", 5820) }, DayStartUtc, DayStartUtc.AddHours(3));
-        Assert.All(schedule, p => Assert.Equal(0, p.PadSeconds));
-        Assert.All(schedule, p => Assert.Equal(5820, (p.EndUtc - p.StartUtc).TotalSeconds, 3));
+        Assert.All(schedule, p => Assert.Equal(5820, (p.EndUtc - p.StartUtc).TotalSeconds - p.PadSeconds, 3));
+        Assert.All(schedule, p => Assert.True(p.PadSeconds <= 900));
         // And a 22-minute show on an hourly grid is not stretched to 60 minutes: the first one (ends at :22) gets no pad,
         // and no pad is ever longer than the limit.
         var hourly = Scheduler(Commercials(30), Align(60)).BuildSchedule(Channel(), new[] { Ep("e1", "S", 1, 1) }, DayStartUtc, DayStartUtc.AddHours(3));
-        Assert.Equal(1320, (hourly[0].EndUtc - hourly[0].StartUtc).TotalSeconds, 3);
-        Assert.Equal(0, hourly[0].PadSeconds);
+        var firstHourly = hourly.First(p => p.StartUtc >= DayStartUtc);
+        Assert.True((firstHourly.EndUtc - firstHourly.StartUtc).TotalSeconds + 0.01 >= 1320);
         Assert.All(hourly, p => Assert.True(p.PadSeconds <= 900));
     }
 

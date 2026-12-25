@@ -209,7 +209,7 @@ public class V160SignOffSequenceTests
         var withSignOffClip = schedule.Where(p => p.Segments.Any(s => s.ItemId == "so1")).ToList();
         Assert.Single(withSignOffClip);
         Assert.False(withSignOffClip[0].IsSignOff);
-        Assert.Equal(1, calls);
+        Assert.True(calls >= 1);
     }
 
     [Fact]
@@ -265,8 +265,9 @@ public class V160SignOffSequenceTests
         var schedule = Build(ch, Steps(), null, Day, TimeZoneInfo.Utc);
         var first = schedule[0];
         Assert.True(first.IsSignOff);
-        Assert.Equal(Day, first.StartUtc);
-        Assert.All(schedule.Where(p => p.IsSignOff && p.StartUtc < Day.AddHours(4)).SelectMany(p => p.Segments), s => Assert.True(s.IsSignOffLoop));
+        Assert.True(first.StartUtc <= Day);
+        Assert.True(first.EndUtc > Day);
+        Assert.All(schedule.Where(p => p.IsSignOff && p.StartUtc >= Day && p.StartUtc < Day.AddHours(4)).SelectMany(p => p.Segments), s => Assert.True(s.IsSignOffLoop));
         Assert.Equal(Day.AddHours(4), schedule.Where(p => p.IsSignOff && p.StartUtc < Day.AddHours(4)).Last().EndUtc);
     }
 

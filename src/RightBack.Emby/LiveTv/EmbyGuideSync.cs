@@ -63,6 +63,7 @@ namespace RightBack.Emby.LiveTv
             _libraryManager.ItemUpdated += OnLibraryChanged;
             _libraryManager.ItemRemoved += OnLibraryChanged;
             _instance = this;
+            Plugin.Instance?.DebugLog.Info("guide-sync", "Guide sync started; comparing the live schedule with Emby's imported listings after startup.");
         }
 
         public void Dispose()
@@ -266,6 +267,10 @@ namespace RightBack.Emby.LiveTv
                 {
                     SetDue(decision.RetryAtUtc.Value);
                 }
+            }
+            if (!string.IsNullOrEmpty(decision.Reason))
+            {
+                Plugin.Instance?.DebugLog.Info("guide-sync", "Live schedule differs from the last synced guide: " + decision.Reason + ".");
             }
             if (!decision.Refresh)
             {

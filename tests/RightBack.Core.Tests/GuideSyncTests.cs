@@ -27,19 +27,25 @@ public class GuideSyncTests
             Assert.Equal(Text(live), Text(guide.Single(p => p.StartUtc <= at && at < p.EndUtc)));
         }
 
-        // The plain schedule is what drifted: it carries the overrun of the last evening program into the next day.
-        var drifted = S().BuildSchedule(channel, items, midnight.AddHours(-5), midnight.AddHours(19));
-        Assert.NotEqual(Text(guide.First(p => p.StartUtc > midnight)), Text(drifted.First(p => p.StartUtc > midnight)));
+        // Playback and the guide share one continuous timeline, including the evening program that runs past midnight.
+        var schedule = S().BuildSchedule(channel, items, midnight.AddHours(-5), midnight.AddHours(19));
+        Assert.Equal(guide.Select(Text), schedule.Select(Text));
+        var spanning = guide.Single(p => p.StartUtc < midnight && p.EndUtc > midnight);
+        Assert.True(spanning.EndUtc > midnight);
+        var next = guide.First(p => p.StartUtc >= spanning.EndUtc);
+        Assert.Equal(spanning.EndUtc, next.StartUtc);
     }
 
     [Fact]
-    public void Guide_EndsTheLastProgramAtMidnight_WithNoGapOrOverlap()
+    public void Guide_LetsTheLastEveningProgramFinishPastMidnight_WithNoGapOrOverlap()
     {
         var channel = V150TestKit.Channel();
         var guide = V150TestKit.Scheduler(V150TestKit.Commercials(30)).BuildGuide(channel, Library(), Now, Now.AddHours(48));
         var midnight = V150TestKit.DayStartUtc.AddDays(1);
-        Assert.Contains(guide, p => p.EndUtc == midnight);
-        Assert.Contains(guide, p => p.StartUtc == midnight);
+        var spanning = guide.Single(p => p.StartUtc < midnight && p.EndUtc > midnight);
+        var next = guide.First(p => p.StartUtc >= spanning.EndUtc);
+        Assert.Equal(spanning.EndUtc, next.StartUtc);
+        Assert.True(spanning.EndUtc > midnight);
         for (int i = 1; i < guide.Count; i++)
         {
             Assert.True((guide[i].StartUtc - guide[i - 1].EndUtc).Duration() < TimeSpan.FromSeconds(1), Text(guide[i]));
