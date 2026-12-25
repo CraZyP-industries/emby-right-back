@@ -601,7 +601,7 @@ These candidates are unshipped. They stay optional and off until an admin opts i
 
 The setup wizard already offers dedicated holiday channels. Wizard-created holiday channels set `includeKeywords`, `minimumItemCount` `8`, and `minimumRuntimeMinutes` `240`. Below either threshold, the channel stays hidden from `channels.m3u`, `guide.xmltv`, `/RightBack/Client/Lineup`, schedules, and stream lookups.
 
-A later pass can add themed holiday **sub-channel** presets beside those holiday channels. Every preset in this list is **disabled by default** in the setup wizard (`defaultSelected` false). Each preset is gated by the existing optional `minimumItemCount` / `minimumRuntimeMinutes` auto-hide rules, so a preset appears only when the user's own library has matching media. Generated logos use short badge IDs and wrapped title rendering so channel logos stay fully visible. Commercial breaks stay non-skippable; clients keep Commercial skip set to **None**.
+A later pass can add themed holiday **sub-channel** presets beside those holiday channels, plus an end-to-end channel setup flow so a user can turn a matching preset on from the wizard with no manual JSON editing. Every themed sub-channel preset in this list is **disabled by default** in the setup wizard (`defaultSelected` false). Each preset is gated by the existing optional `minimumItemCount` / `minimumRuntimeMinutes` auto-hide rules, so a preset appears only when the user's own library has matching media. Generated logos use short badge IDs and wrapped title rendering so channel logos stay fully visible. Commercial breaks stay non-skippable; clients keep Commercial skip set to **None**.
 
 | Preset | What it plays |
 | --- | --- |
@@ -615,6 +615,17 @@ A later pass can add themed holiday **sub-channel** presets beside those holiday
 
 Staged non-Christmas holiday presets (New Year's, Easter, Día de los Muertos, Hanukkah) remain disabled by default until a user's library has enough matching media.
 
+#### End-to-end seamless channel setup
+
+The same future pass should cover the whole channel-setup experience, so a user can add these channels from the wizard and leave with a working lineup, logos, guide, and playback.
+
+1. **One-click wizard presets.** Ready-made templates the user can toggle on in the setup wizard. Current Christian / American holiday defaults stay as they are today. Extra sub-themes and staged non-Christmas holidays stay off by default. Applying a preset writes the channel definition from the wizard.
+2. **Smart library matching and auto-hide gating.** Match movies, specials, and episodes from the user's own library. Show item count and total runtime in the wizard next to each preset. Gate every preset with `minimumItemCount` / `minimumRuntimeMinutes` so a preset with too little matching media stays off the air.
+3. **Automatic collection / tag curation and duplicate-cut rules.** Create or bind curated collections or tags automatically, with a dry-run preview before apply. Support content-type separation: movies / specials only, TV episodes only, or mixed. Let the user pick a duplicate-cut policy, such as prefer the longest cut or the original broadcast edit.
+4. **Conflict-free numbering and clean logo generation.** Auto-assign contiguous open channel numbers that skip existing channels and tuner blocks. Enforce short badge IDs and wrapped rendering so logos stay fully visible. When renderer rules change, invalidate cached logo PNGs so clients load the new badges.
+5. **Dry-run preview and automatic guide / playback sync.** Preview the exact lineup and a sample schedule before apply. After channel creation, a schedule-hash change, or a server restart, refresh the XMLTV guide so live playback stays aligned with the guide. Log selected and skipped items in a clean troubleshooting report.
+6. **Optional seasonal ad-pool pairing.** Let the user attach a matching seasonal commercial / bumper pool with one pick. Commercial breaks stay non-skippable. On Jellyfin, keep **Commercial skip = None**.
+
 ## Document history
 
 - 2026-12-24: First design specification against `main` `1ea2bd2101e9f68a314ba0dd8e68bedf44e8b08d`.
@@ -623,3 +634,4 @@ Staged non-Christmas holiday presets (New Year's, Easter, Día de los Muertos, H
 - 2026-12-24: Follow-ups shipped for `v1.13.1` / `jellyfin-v2.0.1`: Jellyfin HLS timeshift (`PR #59`), historical call signs for the other 11 built-in markets (`PR #60`), and near-zero-length 1 ms Media Segment markers. Commercial skip stays **None**.
 - 2026-12-24: Patch `v1.13.2` / `jellyfin-v2.0.2`: setup wizard holiday channel selection (`PR #63`), optional `minimumItemCount` / `minimumRuntimeMinutes` media-threshold auto-hide (`PR #63`), wizard checkboxes that stay unchecked below threshold (`PR #64`), Periscope Film title-card hashes in place of bundled `.pgm` images (`PR #66`), and FAST/IPTV catalog sources clarified as off by default optional third-party playlists (`PR #66`). Commercial skip stays **None**.
 - 2026-12-24: Future work: optional themed holiday sub-channel presets, all disabled by default in the setup wizard and gated by `minimumItemCount` / `minimumRuntimeMinutes`. Commercial skip stays **None**.
+- 2026-12-24: Future work expanded with the end-to-end seamless channel setup flow: one-click wizard presets, library matching and auto-hide gating, collection / tag curation with duplicate-cut policy, conflict-free numbering and logo generation, dry-run preview with guide / playback sync, and optional seasonal ad-pool pairing. Commercial skip stays **None**.
