@@ -26,7 +26,11 @@ env:
 jobs:
   build:
     name: Build and test (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    # Ubuntu and Windows always stay on GitHub-hosted runners.
+    # macOS uses the restricted iMac runner only when USE_SELF_HOSTED_MACOS=true
+    # and the event is trusted: push to main, workflow_dispatch, or a same-repo
+    # (non-fork) pull request. Fork and other untrusted PRs stay on macos-latest.
+    runs-on: ${{ fromJSON((matrix.os == 'macos-latest' && vars.USE_SELF_HOSTED_MACOS == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && '["self-hosted","macOS","X64","wbrb-restricted"]') || format('"{0}"', matrix.os)) }}
     strategy:
       fail-fast: false
       matrix:
@@ -63,7 +67,22 @@ jobs:
               sudo apt-get install -y ffmpeg
               ;;
             macOS)
-              brew install ffmpeg
+              # Self-hosted ghrunner cannot write Homebrew prefixes. Reuse an
+              # existing ffmpeg when present; GitHub-hosted images still install
+              # via Homebrew if the binary is missing.
+              if [ -d /usr/local/bin ]; then
+                echo "/usr/local/bin" >> "${GITHUB_PATH}"
+                export PATH="/usr/local/bin:${PATH}"
+              fi
+              if [ -d /opt/homebrew/bin ]; then
+                echo "/opt/homebrew/bin" >> "${GITHUB_PATH}"
+                export PATH="/opt/homebrew/bin:${PATH}"
+              fi
+              if command -v ffmpeg >/dev/null 2>&1; then
+                ffmpeg -version | head -n 1
+              else
+                brew install ffmpeg
+              fi
               ;;
             Windows)
               choco install ffmpeg -y --no-progress
