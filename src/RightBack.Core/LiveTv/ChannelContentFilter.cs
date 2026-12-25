@@ -239,15 +239,9 @@ namespace RightBack.Core.LiveTv
             return MatchesKeywords(item, channel) && MatchesThemeKeywords(item, channel);
         }
 
-        private static bool MatchesTitleKeywords(LiveTvContentItem item, VirtualChannelDefinition channel)
+        public static bool MatchesTitleKeywords(LiveTvContentItem item, VirtualChannelDefinition channel)
         {
-            return HolidayChannelCatalog.ContainsKeyword(channel.TitleKeywords, item.Title, item.SeriesName, item.EpisodeTitle, item.Overview)
-                || ContainsKeywordInList(channel.TitleKeywords, item.Tags)
-                || ContainsKeywordInList(channel.TitleKeywords, item.SeriesTags)
-                || ContainsKeywordInList(channel.TitleKeywords, item.Genres)
-                || ContainsKeywordInList(channel.TitleKeywords, item.SeriesGenres)
-                || ContainsKeywordInList(channel.TitleKeywords, item.Studios)
-                || ContainsKeywordInList(channel.TitleKeywords, item.SeriesStudios);
+            return item != null && channel != null && HolidaySubChannelCatalog.MatchesTitleKeywords(item, channel.TitleKeywords);
         }
 
         private static bool MatchesKeywords(LiveTvContentItem item, VirtualChannelDefinition channel)

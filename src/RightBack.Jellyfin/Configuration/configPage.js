@@ -1793,6 +1793,8 @@ define(['loading'], function (loading) {
                 var minItems = holidayField(h, 'minimumItemCount', 'MinimumItemCount') || 8;
                 var minMins = holidayField(h, 'minimumRuntimeMinutes', 'MinimumRuntimeMinutes') || 240;
                 var contentType = holidayField(h, 'contentType', 'ContentType') || 'Mixed';
+                var titleKeywords = holidayField(h, 'titleKeywords', 'TitleKeywords') || [];
+                var keywords = holidayField(h, 'keywords', 'Keywords') || [];
                 var row = document.createElement('label');
                 row.style.display = 'block';
                 row.style.margin = '2px 0';
@@ -1810,7 +1812,10 @@ define(['loading'], function (loading) {
                     : (meets
                         ? (' — ' + contentType + ', ' + count + '/' + minItems + ' items, ' + runtime + '/' + minMins + ' min')
                         : (' — ' + (labelText || ('Needs more media (' + count + '/' + minItems + ' items, ' + runtime + '/' + minMins + ' min)')) + ', auto-hidden'));
-                span.textContent = ' ' + name + extra + (note ? ' (' + note + ')' : '');
+                var keywordBits = [];
+                if (keywords && keywords.length) keywordBits.push(keywords.join(', '));
+                if (titleKeywords && titleKeywords.length) keywordBits.push('titles: ' + titleKeywords.join(', '));
+                span.textContent = ' ' + name + extra + (note ? ' (' + note + ')' : '') + (keywordBits.length ? ' [' + keywordBits.join('; ') + ']' : '');
                 row.appendChild(span);
                 host.appendChild(row);
             });

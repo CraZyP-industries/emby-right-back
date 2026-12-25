@@ -5,7 +5,6 @@ using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml;
-using System.Xml.Linq;
 
 namespace RightBack.Core.LiveTv
 {
@@ -29,6 +28,23 @@ namespace RightBack.Core.LiveTv
         {
             get { return string.Equals(Code, UnknownCode, StringComparison.OrdinalIgnoreCase); }
         }
+    }
+
+    /// <summary>Single-pass XMLTV language votes and recent programme text.</summary>
+    public sealed class XmltvLanguageParseResult
+    {
+        public static readonly XmltvLanguageParseResult Empty = new XmltvLanguageParseResult(
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
+
+        public XmltvLanguageParseResult(Dictionary<string, string> languages, Dictionary<string, string> text)
+        {
+            Languages = languages ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            Text = text ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        public Dictionary<string, string> Languages { get; private set; }
+        public Dictionary<string, string> Text { get; private set; }
     }
 
     /// <summary>
@@ -60,6 +76,8 @@ namespace RightBack.Core.LiveTv
         };
 
         private static readonly Dictionary<string, string> CodeAliases = BuildCodeAliases();
+        private static readonly HashSet<string> Iso6391 = BuildIso6391();
+        private static readonly HashSet<string> RejectedLanguageTokens = BuildRejectedLanguageTokens();
         private static readonly Dictionary<string, string> Labels = BuildLabels();
         private static readonly List<NameMarker> NameMarkers = BuildNameMarkers();
         private static readonly Dictionary<string, HashSet<string>> Stopwords = BuildStopwords();
@@ -242,73 +260,66 @@ namespace RightBack.Core.LiveTv
         /// </summary>
         public static Dictionary<string, string> ParseXmltvLanguages(string xmltvContent)
         {
-            var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            return ParseXmltv(xmltvContent).Languages;
+        }
+
+        /// <summary>Collects recent programme titles and descriptions keyed by XMLTV channel id.</summary>
+        public static Dictionary<string, string> ParseXmltvText(string xmltvContent)
+        {
+            return ParseXmltv(xmltvContent).Text;
+        }
+
+        /// <summary>
+        /// Single-pass streaming XMLTV parse. Extracts language votes and recent programme text
+        /// without allocating a full XDocument DOM.
+        /// </summary>
+        public static XmltvLanguageParseResult ParseXmltv(string xmltvContent)
+        {
+            var languages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var text = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             if (string.IsNullOrWhiteSpace(xmltvContent))
             {
-                return result;
+                return new XmltvLanguageParseResult(languages, text);
             }
 
             var votes = new Dictionary<string, Dictionary<string, int>>(StringComparer.OrdinalIgnoreCase);
+            var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var builders = new Dictionary<string, StringBuilder>(StringComparer.OrdinalIgnoreCase);
             try
             {
                 var settings = new XmlReaderSettings
                 {
                     DtdProcessing = DtdProcessing.Ignore,
                     XmlResolver = null,
-                    IgnoreComments = true
+                    IgnoreComments = true,
+                    IgnoreWhitespace = false,
+                    CheckCharacters = false
                 };
-                XDocument doc;
                 using (var sr = new StringReader(xmltvContent))
                 using (var xr = XmlReader.Create(sr, settings))
                 {
-                    doc = XDocument.Load(xr);
-                }
-                if (doc.Root == null)
-                {
-                    return result;
-                }
-
-                foreach (var ch in doc.Root.Elements("channel"))
-                {
-                    string id = (string)ch.Attribute("id");
-                    if (string.IsNullOrWhiteSpace(id))
+                    while (xr.Read())
                     {
-                        continue;
-                    }
-                    foreach (var langEl in ch.Elements("language"))
-                    {
-                        AddVote(votes, id.Trim(), (string)langEl);
-                        string attr = (string)langEl.Attribute("lang");
-                        AddVote(votes, id.Trim(), attr);
-                    }
-                    AddVote(votes, id.Trim(), (string)ch.Attribute("lang"));
-                    foreach (var display in ch.Elements("display-name"))
-                    {
-                        AddVote(votes, id.Trim(), (string)display.Attribute("lang"));
-                    }
-                }
-
-                foreach (var prog in doc.Root.Elements("programme"))
-                {
-                    string id = (string)prog.Attribute("channel");
-                    if (string.IsNullOrWhiteSpace(id))
-                    {
-                        continue;
-                    }
-                    id = id.Trim();
-                    AddVote(votes, id, (string)prog.Attribute("lang"));
-                    VoteElementLang(votes, id, prog, "title");
-                    VoteElementLang(votes, id, prog, "desc");
-                    VoteElementLang(votes, id, prog, "category");
-                    foreach (var langEl in prog.Elements("language"))
-                    {
-                        AddVote(votes, id, (string)langEl);
+                        if (xr.NodeType != XmlNodeType.Element)
+                        {
+                            continue;
+                        }
+                        if (xr.LocalName == "channel")
+                        {
+                            ParseChannelElement(xr, votes);
+                        }
+                        else if (xr.LocalName == "programme")
+                        {
+                            ParseProgrammeElement(xr, votes, counts, builders);
+                        }
                     }
                 }
             }
             catch (Exception)
             {
-                return result;
+                return new XmltvLanguageParseResult(
+                    new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
+                    new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
             }
 
             foreach (var pair in votes)
@@ -316,79 +327,18 @@ namespace RightBack.Core.LiveTv
                 string winner = Majority(pair.Value);
                 if (!string.IsNullOrEmpty(winner))
                 {
-                    result[pair.Key] = winner;
+                    languages[pair.Key] = winner;
                 }
             }
-            return result;
-        }
-
-        /// <summary>Collects recent programme titles and descriptions keyed by XMLTV channel id.</summary>
-        public static Dictionary<string, string> ParseXmltvText(string xmltvContent)
-        {
-            var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            if (string.IsNullOrWhiteSpace(xmltvContent))
+            foreach (var pair in builders)
             {
-                return result;
-            }
-            try
-            {
-                var settings = new XmlReaderSettings
+                string value = pair.Value.ToString().Trim();
+                if (value.Length > 0)
                 {
-                    DtdProcessing = DtdProcessing.Ignore,
-                    XmlResolver = null,
-                    IgnoreComments = true
-                };
-                XDocument doc;
-                using (var sr = new StringReader(xmltvContent))
-                using (var xr = XmlReader.Create(sr, settings))
-                {
-                    doc = XDocument.Load(xr);
-                }
-                if (doc.Root == null)
-                {
-                    return result;
-                }
-
-                var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-                var builders = new Dictionary<string, StringBuilder>(StringComparer.OrdinalIgnoreCase);
-                foreach (var prog in doc.Root.Elements("programme"))
-                {
-                    string id = (string)prog.Attribute("channel");
-                    if (string.IsNullOrWhiteSpace(id))
-                    {
-                        continue;
-                    }
-                    id = id.Trim();
-                    int n;
-                    counts.TryGetValue(id, out n);
-                    if (n >= 12)
-                    {
-                        continue;
-                    }
-                    counts[id] = n + 1;
-                    StringBuilder sb;
-                    if (!builders.TryGetValue(id, out sb))
-                    {
-                        sb = new StringBuilder();
-                        builders[id] = sb;
-                    }
-                    AppendElementText(sb, prog, "title");
-                    AppendElementText(sb, prog, "desc");
-                }
-                foreach (var pair in builders)
-                {
-                    string text = pair.Value.ToString().Trim();
-                    if (text.Length > 0)
-                    {
-                        result[pair.Key] = text;
-                    }
+                    text[pair.Key] = value;
                 }
             }
-            catch (Exception)
-            {
-                return result;
-            }
-            return result;
+            return new XmltvLanguageParseResult(languages, text);
         }
 
         public static string NormalizeLanguage(string raw)
@@ -427,12 +377,17 @@ namespace RightBack.Core.LiveTv
                 return null;
             }
 
+            if (RejectedLanguageTokens.Contains(key))
+            {
+                return null;
+            }
+
             string mapped;
             if (CodeAliases.TryGetValue(key, out mapped))
             {
                 return mapped;
             }
-            if (key.Length == 2 && IsAsciiLetters(key))
+            if (key.Length == 2 && IsAsciiLetters(key) && Iso6391.Contains(key))
             {
                 return key;
             }
@@ -709,29 +664,159 @@ namespace RightBack.Core.LiveTv
             return char.IsLetterOrDigit(c);
         }
 
-        private static void VoteElementLang(Dictionary<string, Dictionary<string, int>> votes, string channelId, XElement parent, string localName)
+        private static void ParseChannelElement(XmlReader reader, Dictionary<string, Dictionary<string, int>> votes)
         {
-            foreach (var el in parent.Elements(localName))
+            string id = reader.GetAttribute("id");
+            string channelLang = reader.GetAttribute("lang");
+            if (string.IsNullOrWhiteSpace(id))
             {
-                AddVote(votes, channelId, (string)el.Attribute("lang"));
+                SkipCurrentElement(reader);
+                return;
+            }
+            id = id.Trim();
+            AddVote(votes, id, channelLang);
+            if (reader.IsEmptyElement)
+            {
+                return;
+            }
+            int depth = reader.Depth;
+            if (!reader.Read())
+            {
+                return;
+            }
+            while (!reader.EOF)
+            {
+                if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
+                {
+                    return;
+                }
+                if (reader.NodeType == XmlNodeType.Element && reader.Depth == depth + 1)
+                {
+                    if (reader.LocalName == "language")
+                    {
+                        AddVote(votes, id, reader.GetAttribute("lang"));
+                        if (!reader.IsEmptyElement)
+                        {
+                            AddVote(votes, id, reader.ReadElementContentAsString());
+                            continue;
+                        }
+                    }
+                    else if (reader.LocalName == "display-name")
+                    {
+                        AddVote(votes, id, reader.GetAttribute("lang"));
+                    }
+                }
+                if (!reader.Read())
+                {
+                    return;
+                }
             }
         }
 
-        private static void AppendElementText(StringBuilder sb, XElement parent, string localName)
+        private static void ParseProgrammeElement(
+            XmlReader reader,
+            Dictionary<string, Dictionary<string, int>> votes,
+            Dictionary<string, int> counts,
+            Dictionary<string, StringBuilder> builders)
         {
-            foreach (var el in parent.Elements(localName))
+            string id = reader.GetAttribute("channel");
+            string progLang = reader.GetAttribute("lang");
+            if (string.IsNullOrWhiteSpace(id))
             {
-                string value = (el.Value ?? string.Empty).Trim();
-                if (value.Length == 0)
-                {
-                    continue;
-                }
-                if (sb.Length > 0)
-                {
-                    sb.Append(' ');
-                }
-                sb.Append(value);
+                SkipCurrentElement(reader);
+                return;
             }
+            id = id.Trim();
+            AddVote(votes, id, progLang);
+            int n;
+            counts.TryGetValue(id, out n);
+            bool collectText = n < 12;
+            if (collectText)
+            {
+                counts[id] = n + 1;
+            }
+            if (reader.IsEmptyElement)
+            {
+                return;
+            }
+            int depth = reader.Depth;
+            if (!reader.Read())
+            {
+                return;
+            }
+            while (!reader.EOF)
+            {
+                if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
+                {
+                    return;
+                }
+                if (reader.NodeType == XmlNodeType.Element && reader.Depth == depth + 1)
+                {
+                    string name = reader.LocalName;
+                    if (name == "title" || name == "desc" || name == "category")
+                    {
+                        AddVote(votes, id, reader.GetAttribute("lang"));
+                        if (!reader.IsEmptyElement)
+                        {
+                            string value = reader.ReadElementContentAsString();
+                            if (collectText && (name == "title" || name == "desc"))
+                            {
+                                AppendText(builders, id, value);
+                            }
+                            continue;
+                        }
+                    }
+                    else if (name == "language")
+                    {
+                        AddVote(votes, id, reader.GetAttribute("lang"));
+                        if (!reader.IsEmptyElement)
+                        {
+                            AddVote(votes, id, reader.ReadElementContentAsString());
+                            continue;
+                        }
+                    }
+                }
+                if (!reader.Read())
+                {
+                    return;
+                }
+            }
+        }
+
+        private static void SkipCurrentElement(XmlReader reader)
+        {
+            if (reader.IsEmptyElement)
+            {
+                return;
+            }
+            int depth = reader.Depth;
+            while (reader.Read())
+            {
+                if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
+                {
+                    break;
+                }
+            }
+        }
+
+        private static void AppendText(Dictionary<string, StringBuilder> builders, string channelId, string value)
+        {
+            value = (value ?? string.Empty).Trim();
+            if (value.Length == 0)
+            {
+                return;
+            }
+            StringBuilder sb;
+            if (!builders.TryGetValue(channelId, out sb))
+            {
+                sb = new StringBuilder();
+                builders[channelId] = sb;
+            }
+            if (sb.Length > 0)
+            {
+                sb.Append(' ');
+            }
+            sb.Append(value);
         }
 
         private static void AddVote(Dictionary<string, Dictionary<string, int>> votes, string channelId, string raw)
@@ -834,6 +919,47 @@ namespace RightBack.Core.LiveTv
             return true;
         }
 
+        private static HashSet<string> BuildRejectedLanguageTokens()
+        {
+            return new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "cw", "the cw", "cwtv", "cw network", "thecw"
+            };
+        }
+
+        private static HashSet<string> BuildIso6391()
+        {
+            return new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "aa", "ab", "ae", "af", "ak", "am", "an", "ar", "as", "av", "ay", "az",
+                "ba", "be", "bg", "bh", "bi", "bm", "bn", "bo", "br", "bs",
+                "ca", "ce", "ch", "co", "cr", "cs", "cu", "cv", "cy",
+                "da", "de", "dv", "dz",
+                "ee", "el", "en", "eo", "es", "et", "eu",
+                "fa", "ff", "fi", "fj", "fo", "fr", "fy",
+                "ga", "gd", "gl", "gn", "gu", "gv",
+                "ha", "he", "hi", "ho", "hr", "ht", "hu", "hy", "hz",
+                "ia", "id", "ie", "ig", "ii", "ik", "io", "is", "it", "iu",
+                "ja", "jv",
+                "ka", "kg", "ki", "kj", "kk", "kl", "km", "kn", "ko", "kr", "ks", "ku", "kv", "kw", "ky",
+                "la", "lb", "lg", "li", "ln", "lo", "lt", "lu", "lv",
+                "mg", "mh", "mi", "mk", "ml", "mn", "mr", "ms", "mt", "my",
+                "na", "nb", "nd", "ne", "ng", "nl", "nn", "no", "nr", "nv", "ny",
+                "oc", "oj", "om", "or", "os",
+                "pa", "pi", "pl", "ps", "pt",
+                "qu",
+                "rm", "rn", "ro", "ru", "rw",
+                "sa", "sc", "sd", "se", "sg", "si", "sk", "sl", "sm", "sn", "so", "sq", "sr", "ss", "st", "su", "sv", "sw",
+                "ta", "te", "tg", "th", "ti", "tk", "tl", "tn", "to", "tr", "ts", "tt", "tw", "ty",
+                "ug", "uk", "ur", "uz",
+                "ve", "vi", "vo",
+                "wa", "wo",
+                "xh",
+                "yi", "yo",
+                "za", "zh", "zu"
+            };
+        }
+
         private static Dictionary<string, string> BuildCodeAliases()
         {
             var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -856,10 +982,11 @@ namespace RightBack.Core.LiveTv
             AddAlias(map, "nl", "nl", "nld", "dut", "dutch");
             AddAlias(map, "sv", "sv", "swe", "swedish");
             AddAlias(map, "tr", "tr", "tur", "turkish");
-            AddAlias(map, "he", "he", "heb", "hebrew");
+            AddAlias(map, "he", "he", "heb", "hebrew", "iw");
+            AddAlias(map, "id", "id", "ind", "indonesian", "in");
+            AddAlias(map, "yi", "yi", "yid", "yiddish", "ji");
             AddAlias(map, "th", "th", "tha", "thai");
             AddAlias(map, "el", "el", "ell", "gre", "greek");
-            AddAlias(map, "id", "id", "ind", "indonesian");
             AddAlias(map, "ms", "ms", "msa", "may", "malay");
             return map;
         }

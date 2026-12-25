@@ -538,4 +538,125 @@ public class ChannelLanguageFilterTests
         Assert.Equal("es", inspected.Language);
         Assert.Equal(ChannelLanguageSource.Epg, inspected.LanguageSource);
     }
+
+    [Fact]
+    public void ParseXmltv_SinglePass_MatchesLanguageAndTextOutputs()
+    {
+        const string xml = """
+            <tv>
+              <channel id="uni"><display-name lang="es">Univision</display-name><language>Spanish</language></channel>
+              <channel id="mix"><display-name>Mix</display-name></channel>
+              <programme channel="mix" start="20260101000000 +0000" stop="20260101010000 +0000">
+                <title lang="es">Uno</title>
+                <desc lang="es">Dos noticias de hoy</desc>
+                <category lang="en">News</category>
+              </programme>
+              <programme channel="uni" start="20260101000000 +0000" stop="20260101010000 +0000">
+                <title>Noticias</title>
+                <desc>Hoy en la noche</desc>
+              </programme>
+            </tv>
+            """;
+        var parsed = ChannelLanguageDetector.ParseXmltv(xml);
+        Assert.Equal(ChannelLanguageDetector.ParseXmltvLanguages(xml), parsed.Languages);
+        Assert.Equal(ChannelLanguageDetector.ParseXmltvText(xml), parsed.Text);
+        Assert.Equal("es", parsed.Languages["uni"]);
+        Assert.Equal("es", parsed.Languages["mix"]);
+        Assert.Contains("Noticias", parsed.Text["uni"]);
+        Assert.Contains("Uno", parsed.Text["mix"]);
+        Assert.Contains("Dos noticias de hoy", parsed.Text["mix"]);
+    }
+
+    [Fact]
+    public void ParseXmltv_MalformedXml_ReturnsEmptyWithoutThrowing()
+    {
+        var parsed = ChannelLanguageDetector.ParseXmltv("<tv><channel id=\"x\"><display-name>Broken</channel>");
+        Assert.Empty(parsed.Languages);
+        Assert.Empty(parsed.Text);
+        Assert.Empty(ChannelLanguageDetector.ParseXmltvLanguages("not xml"));
+        Assert.Empty(ChannelLanguageDetector.ParseXmltvText("<tv><programme"));
+    }
+
+    [Fact]
+    public void ParseXmltv_LargeGuide_CompletesWithoutDomAllocationTimeout()
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.Append("<tv>");
+        for (int i = 0; i < 40; i++)
+        {
+            sb.Append("<channel id=\"c").Append(i).Append("\"><display-name lang=\"en\">Channel ").Append(i).Append("</display-name></channel>");
+        }
+        for (int i = 0; i < 800; i++)
+        {
+            sb.Append("<programme channel=\"c").Append(i % 40).Append("\" start=\"20260101000000 +0000\" stop=\"20260101010000 +0000\">");
+            sb.Append("<title>Show ").Append(i).Append("</title><desc>Evening news and weather for the city.</desc></programme>");
+        }
+        sb.Append("</tv>");
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var parsed = ChannelLanguageDetector.ParseXmltv(sb.ToString());
+        sw.Stop();
+        Assert.Equal(40, parsed.Languages.Count);
+        Assert.Equal("en", parsed.Languages["c0"]);
+        Assert.True(parsed.Text.Count > 0);
+        Assert.True(sw.ElapsedMilliseconds < 5000, "streaming parse took " + sw.ElapsedMilliseconds + " ms");
+    }
+
+    [Theory]
+    [InlineData("cw")]
+    [InlineData("CW")]
+    [InlineData("The CW")]
+    [InlineData("cw-US")]
+    public void NormalizeLanguage_RejectsInvalidCwNetworkTokens(string raw)
+    {
+        Assert.Null(ChannelLanguageDetector.NormalizeLanguage(raw));
+        Assert.Equal(ChannelLanguageDetector.UnknownCode, ChannelLanguageDetector.Detect(raw, null, "Local Weather", "News", null).Code);
+    }
+
+    [Fact]
+    public void Detect_DoesNotTagPlutoCwChannelFromInvalidPlaylistOrName()
+    {
+        var playlist = ChannelLanguageDetector.Detect(
+            new M3uParsedEntry { TvgId = "cw", Name = "The CW", Language = "cw" },
+            null);
+        Assert.Equal(ChannelLanguageDetector.UnknownCode, playlist.Code);
+
+        var named = ChannelLanguageDetector.Detect(null, null, "The CW", "TV & Entertainment", null);
+        Assert.Equal(ChannelLanguageDetector.UnknownCode, named.Code);
+
+        var tagged = ChannelLanguageDetector.Detect(null, null, "Drama (CW)", "Entertainment", null);
+        Assert.Equal(ChannelLanguageDetector.UnknownCode, tagged.Code);
+
+        Assert.Equal("en", ChannelLanguageDetector.NormalizeLanguage("en"));
+        Assert.Equal("cy", ChannelLanguageDetector.NormalizeLanguage("cy"));
+        Assert.Null(ChannelLanguageDetector.NormalizeLanguage("zz"));
+    }
+
+    [Fact]
+    public void StampXmltv_KeepsDtdOrder_WithOrigLanguageAndDoctype()
+    {
+        const string xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!DOCTYPE tv SYSTEM "xmltv.dtd">
+            <tv>
+              <channel id="uni"><display-name>Univision</display-name></channel>
+              <programme channel="uni" start="20260101000000 +0000" stop="20260101010000 +0000">
+                <title>Noticias</title>
+                <desc>Hoy</desc>
+                <category>News</category>
+                <orig-language>es</orig-language>
+                <icon src="http://example.com/i.png" />
+              </programme>
+            </tv>
+            """;
+        var stamped = ChannelLanguageTags.StampXmltv(xml, new Dictionary<string, string> { ["uni"] = "es" });
+        Assert.Contains("<!DOCTYPE tv SYSTEM \"xmltv.dtd\">", stamped);
+        Assert.Contains("display-name lang=\"es\"", stamped);
+        Assert.DoesNotContain("<channel id=\"uni\"><display-name lang=\"es\">Univision</display-name><language>", stamped);
+        int category = stamped.IndexOf("<category>", StringComparison.Ordinal);
+        int language = stamped.IndexOf("<language>es</language>", StringComparison.Ordinal);
+        int orig = stamped.IndexOf("<orig-language>", StringComparison.Ordinal);
+        int icon = stamped.IndexOf("<icon", StringComparison.Ordinal);
+        Assert.True(category >= 0 && language > category && orig > language && icon > orig);
+        Assert.DoesNotContain("<language>cw</language>", ChannelLanguageTags.StampXmltv(xml, new Dictionary<string, string> { ["uni"] = "cw" }));
+    }
 }
