@@ -106,7 +106,7 @@
 
                         <div style="margin-bottom: 10px;">
                             <strong>Step 5 of 6: Proxy Channel Language</strong>
-                            <div class="fieldDescription" style="margin: 4px 0;">Sets the same language filter used on the settings page. Unknown-language channels stay enabled by default so channels without detectable metadata never silently disappear. Language is detected from a playlist tag, then EPG, then a conservative name hint, otherwise Unknown. Per-channel enable/disable overrides still win. We'll Be Right Back virtual channels are unchanged.</div>
+                            <div class="fieldDescription" style="margin: 4px 0;">Sets the same language filter used on the settings page. Unknown-language channels stay enabled by default so channels without detectable metadata never silently disappear. Language is detected from a user override, then a playlist tag, then EPG, then script/text, then a conservative name hint, otherwise Unknown. Per-channel enable/disable overrides still win. We'll Be Right Back virtual channels are unchanged.</div>
                             <div class="checkboxContainer" style="margin-top: 6px;">
                                 <label><input type="checkbox" is="emby-checkbox" id="wizEnglishOnly" /><span>English-only proxy channels</span></label>
                             </div>
@@ -115,6 +115,9 @@
                             </div>
                             <div class="checkboxContainer" style="margin-top: 6px;">
                                 <label><input type="checkbox" is="emby-checkbox" id="wizIncludeUnknown" checked /><span>Keep unknown-language channels enabled</span></label>
+                            </div>
+                            <div class="checkboxContainer" style="margin-top: 6px;">
+                                <label><input type="checkbox" is="emby-checkbox" id="wizAutoTagLanguages" checked /><span>Auto-detect and tag channels missing language metadata</span></label>
                             </div>
                             <div id="wizLanguageSummary" class="fieldDescription" style="margin-top: 6px;"></div>
                         </div>
@@ -988,7 +991,7 @@
                 <div id="catalogSourceList" style="margin: 12px 0;"></div>
 
                 <h3>Language Filter</h3>
-                <div class="fieldDescription">Filters FAST/IPTV proxy channels only. We'll Be Right Back virtual channels are unchanged. Language is detected in this order: playlist tag, EPG, name hint, then Unknown. Per-channel enable/disable overrides always win.</div>
+                <div class="fieldDescription">Filters FAST/IPTV proxy channels only. We'll Be Right Back virtual channels are unchanged. Language is detected in this order: user override, playlist tag, EPG, script/text, name hint, then Unknown. Per-channel enable/disable overrides always win. Detected tags are written to proxy M3U as tvg-language and to XMLTV programme language / display-name lang.</div>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label>
                         <input type="checkbox" is="emby-checkbox" id="chkProxyLanguageEnglishOnly" />
@@ -1010,6 +1013,7 @@
                 <div id="lblProxyLanguageCounts" class="fieldDescription" style="margin: 8px 0;"></div>
                 <div style="display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0;">
                     <button is="emby-button" type="button" class="raised" id="btnProxyLanguageLoadChannels"><span>Load proxy channels</span></button>
+                    <button is="emby-button" type="button" class="raised" id="btnProxyLanguageDetectTag"><span>Detect &amp; tag untagged channels</span></button>
                 </div>
                 <div id="proxyLanguageChannelList" style="margin: 8px 0; max-height: 280px; overflow: auto;"></div>
                 <input type="hidden" id="txtProxyChannelOverridesJson" />

@@ -188,6 +188,7 @@ namespace RightBack.Emby.Api
         public string LanguageLabel { get; set; }
         /// <summary>playlist, epg, name_heuristic, or unknown.</summary>
         public string LanguageSource { get; set; }
+        public int LanguageConfidence { get; set; }
     }
 
     public sealed class ClientLineupResponse
@@ -515,7 +516,8 @@ namespace RightBack.Emby.Api
                 {
                     Source = src,
                     RewrittenM3u = rewritten.RewrittenM3u,
-                    EpgLanguages = M3uProxyService.LoadEpgLanguages(src, true)
+                    EpgLanguages = M3uProxyService.LoadEpgLanguages(src, true),
+                    EpgText = M3uProxyService.LoadEpgText(src, true)
                 });
                 includedProxySources.Add(src);
             }
@@ -528,7 +530,8 @@ namespace RightBack.Emby.Api
                 SourceFilter = filter,
                 IncludeWbrbVirtual = true,
                 LanguageFilter = M3uProxyService.LanguageSettings(config),
-                LanguageOverrides = M3uProxyService.LanguageOverrides(config)
+                LanguageOverrides = M3uProxyService.LanguageOverrides(config),
+                LanguageTags = M3uProxyService.LanguageTags(config)
             };
 
             return CombinedLineupBuilder.Build(virtualChannels, proxyInputs, tracker, options);
@@ -537,6 +540,7 @@ namespace RightBack.Emby.Api
         private static string FilterGuideXmlForLanguage(PluginConfiguration config, M3uProxySource src, string xml)
         {
             var excluded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var languages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             string epgUrl = src != null && src.HasSafeEpgUrl ? src.EpgUrl.Trim() : null;
             foreach (var eff in FastIptvCatalog.ResolveEffectiveSources(config.M3uProxySourcesJson, config.EnabledCatalogSourceIds))
             {
@@ -560,8 +564,12 @@ namespace RightBack.Emby.Api
                 {
                     excluded.Add(id);
                 }
+                foreach (var pair in ChannelLanguageTags.LanguageMap(language.Channels))
+                {
+                    languages[pair.Key] = pair.Value;
+                }
             }
-            return ChannelLanguageFilter.FilterXmltv(xml, excluded);
+            return ChannelLanguageTags.StampXmltv(ChannelLanguageFilter.FilterXmltv(xml, excluded), languages);
         }
 
         public object Get(GetRightBackCombinedM3u request)
@@ -806,6 +814,7 @@ namespace RightBack.Emby.Api
                     Language = ch.Language,
                     LanguageLabel = ch.LanguageLabel,
                     LanguageSource = ch.LanguageSource,
+                    LanguageConfidence = ch.LanguageConfidence,
                     CurrentProgram = ToProgramDto(nn?.Current),
                     NextProgram = ToProgramDto(nn?.Next)
                 });

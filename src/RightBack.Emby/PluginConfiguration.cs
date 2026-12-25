@@ -746,6 +746,19 @@ namespace RightBack.Emby
         /// <summary>JSON array of per-channel proxy overrides: [{"sourceId":"pluto","key":"pluto|tvg-id","enabled":false}]. Explicit overrides win over the language filter.</summary>
         public string ProxyChannelOverridesJson { get; set; } = string.Empty;
 
+        /// <summary>JSON array of persisted proxy channel language tags. User overrides are never auto-replaced.</summary>
+        public string ProxyChannelLanguageTagsJson { get; set; } = string.Empty;
+
+        private bool _proxyLanguageAutoTagUntagged = true;
+        private bool _proxyLanguageAutoTagUntaggedSet;
+
+        /// <summary>When true (default), setup and bulk detect persist language tags for channels missing metadata. Missing values stay true.</summary>
+        public bool ProxyLanguageAutoTagUntagged
+        {
+            get { return _proxyLanguageAutoTagUntaggedSet ? _proxyLanguageAutoTagUntagged : true; }
+            set { _proxyLanguageAutoTagUntagged = value; _proxyLanguageAutoTagUntaggedSet = true; }
+        }
+
         private int _streamHealthMaxConcurrency = 4;
 
         /// <summary>Maximum concurrent HTTP probes during stream health checks. Default 4, clamped to 1-16.</summary>

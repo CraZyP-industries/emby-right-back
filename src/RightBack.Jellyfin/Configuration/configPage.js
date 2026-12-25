@@ -163,12 +163,34 @@ define(['loading'], function (loading) {
             var name = document.createElement('span');
             name.textContent = (ch.Number || ch.number || '') + ' ' + (ch.Name || ch.name || key);
             var pill = document.createElement('span');
+            var confidence = ch.LanguageConfidence || ch.languageConfidence || 0;
             pill.textContent = (ch.LanguageLabel || ch.languageLabel || ch.Language || ch.language || 'Unknown')
-                + ' · ' + (ch.LanguageSource || ch.languageSource || 'unknown');
+                + ' · ' + (ch.LanguageSource || ch.languageSource || 'unknown')
+                + (confidence ? ' · ' + confidence : '');
             pill.style.cssText = 'font-size:12px;padding:1px 8px;border-radius:10px;background:rgba(127,127,127,.2);';
+            var langInput = document.createElement('input');
+            langInput.type = 'text';
+            langInput.placeholder = 'en, es, fr';
+            langInput.value = (ch.Language || ch.language || '') === 'unknown' ? '' : (ch.Language || ch.language || '');
+            langInput.style.cssText = 'width:72px;';
+            var saveLang = document.createElement('button');
+            saveLang.type = 'button';
+            saveLang.textContent = 'Save tag';
+            saveLang.addEventListener('click', function () {
+                setProxyChannelLanguage(page, sourceId, key, (langInput.value || '').trim());
+            });
+            var clearLang = document.createElement('button');
+            clearLang.type = 'button';
+            clearLang.textContent = 'Clear tag';
+            clearLang.addEventListener('click', function () {
+                setProxyChannelLanguage(page, sourceId, key, '');
+            });
             row.appendChild(cb);
             row.appendChild(name);
             row.appendChild(pill);
+            row.appendChild(langInput);
+            row.appendChild(saveLang);
+            row.appendChild(clearLang);
             container.appendChild(row);
         });
     }
@@ -182,6 +204,44 @@ define(['loading'], function (loading) {
             renderProxyLanguageChannels(page, (resp && (resp.Channels || resp.channels)) || []);
         }).catch(function () {
             if (status) status.textContent = 'Could not load proxy channels. Enable a FAST/IPTV source first.';
+        });
+    }
+
+    function detectAndTagProxyLanguages(page) {
+        var status = page.querySelector('#lblProxyLanguageCounts');
+        if (status) status.textContent = 'Detecting language tags...';
+        if (!ApiClient.ajax || !ApiClient.getUrl) return;
+        ApiClient.ajax({
+            type: 'POST',
+            url: ApiClient.getUrl('RightBack/LiveTv/Proxy/Channels/DetectLanguage'),
+            data: JSON.stringify({}),
+            contentType: 'application/json',
+            dataType: 'json'
+        }).then(function (resp) {
+            renderLanguageCounts(page, resp && (resp.LanguageCounts || resp.languageCounts));
+            renderProxyLanguageChannels(page, (resp && (resp.Channels || resp.channels)) || []);
+            if (status) {
+                status.textContent = (status.textContent || '') + ' Tagged ' + ((resp && (resp.Tagged || resp.tagged)) || 0) + ' channels.';
+            }
+        }).catch(function () {
+            if (status) status.textContent = 'Could not detect language tags.';
+        });
+    }
+
+    function setProxyChannelLanguage(page, sourceId, key, language) {
+        if (!ApiClient.ajax || !ApiClient.getUrl) return;
+        ApiClient.ajax({
+            type: 'POST',
+            url: ApiClient.getUrl('RightBack/LiveTv/Proxy/Channels/Language'),
+            data: JSON.stringify({ SourceId: sourceId, Key: key, Language: language }),
+            contentType: 'application/json',
+            dataType: 'json'
+        }).then(function (resp) {
+            renderLanguageCounts(page, resp && (resp.LanguageCounts || resp.languageCounts));
+            renderProxyLanguageChannels(page, (resp && (resp.Channels || resp.channels)) || []);
+        }).catch(function () {
+            var status = page.querySelector('#lblProxyLanguageCounts');
+            if (status) status.textContent = 'Could not save the channel language tag.';
         });
     }
 
@@ -1282,6 +1342,7 @@ define(['loading'], function (loading) {
         if (page.querySelector('#wizEnglishOnly')) page.querySelector('#wizEnglishOnly').checked = !!config.ProxyLanguageEnglishOnly;
         if (page.querySelector('#wizAllowedLanguages')) page.querySelector('#wizAllowedLanguages').value = config.ProxyLanguageAllowedLanguages || '';
         if (page.querySelector('#wizIncludeUnknown')) page.querySelector('#wizIncludeUnknown').checked = config.ProxyLanguageIncludeUnknown !== false;
+        if (page.querySelector('#wizAutoTagLanguages')) page.querySelector('#wizAutoTagLanguages').checked = config.ProxyLanguageAutoTagUntagged !== false;
         if (config.HasCompletedSetupWizard) {
             page.querySelector('#setupWizardBannerText').textContent = 'Setup wizard completed. You can re-run it anytime to update your lineup or display profile.';
             page.querySelector('#btnOpenSetupWizard span').textContent = 'Re-run Setup Wizard';
@@ -1451,6 +1512,9 @@ define(['loading'], function (loading) {
         });
         view.querySelector('#btnProxyLanguageLoadChannels').addEventListener('click', function () {
             loadProxyLanguageChannels(view);
+        });
+        view.querySelector('#btnProxyLanguageDetectTag').addEventListener('click', function () {
+            detectAndTagProxyLanguages(view);
         });
         view.querySelector('#btnBreakAuditRun').addEventListener('click', function () {
             runBreakAudit(view);
@@ -1825,6 +1889,8 @@ define(['loading'], function (loading) {
             if (wizEn) q += '&EnglishOnly=' + (wizEn.checked ? 'true' : 'false');
             if (wizLang) q += '&AllowedLanguages=' + encodeURIComponent((wizLang.value || '').trim());
             if (wizUnk) q += '&IncludeUnknown=' + (wizUnk.checked ? 'true' : 'false');
+            var wizAuto = pageEl.querySelector('#wizAutoTagLanguages');
+            if (wizAuto) q += '&AutoTagLanguages=' + (wizAuto.checked ? 'true' : 'false');
             ApiClient.getJSON(ApiClient.getUrl('RightBack/SetupWizard/Status?' + q)).then(function (data) {
                 if (!data) return;
                 pageEl.querySelector('#wizHealthBadge').textContent = 'Detected libraries: ' + (data.VideoLibraryCount || 0) + ' · Filler clips: ' + (data.FillerClipCount || 0) + ' · Existing channels: ' + (data.ExistingChannelCount || 0);
@@ -1903,6 +1969,7 @@ define(['loading'], function (loading) {
                 EnglishOnly: !!(view.querySelector('#wizEnglishOnly') && view.querySelector('#wizEnglishOnly').checked),
                 AllowedLanguages: (view.querySelector('#wizAllowedLanguages') && view.querySelector('#wizAllowedLanguages').value || '').trim(),
                 IncludeUnknown: !(view.querySelector('#wizIncludeUnknown')) || view.querySelector('#wizIncludeUnknown').checked,
+                AutoTagLanguages: !(view.querySelector('#wizAutoTagLanguages')) || view.querySelector('#wizAutoTagLanguages').checked,
                 MarkCompleted: true
             };
             ApiClient.ajax({

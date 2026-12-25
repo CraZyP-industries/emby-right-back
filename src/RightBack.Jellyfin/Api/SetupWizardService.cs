@@ -29,6 +29,7 @@ namespace RightBack.Jellyfin.Api
         public bool? EnglishOnly { get; set; }
         public string AllowedLanguages { get; set; }
         public bool? IncludeUnknown { get; set; }
+        public bool? AutoTagLanguages { get; set; }
     }
 
     [Route("/RightBack/SetupWizard/Apply", "POST", Summary = "Apply First-Run Setup Wizard selections and mark setup complete")]
@@ -59,6 +60,7 @@ namespace RightBack.Jellyfin.Api
         public bool? EnglishOnly { get; set; }
         public string AllowedLanguages { get; set; }
         public bool? IncludeUnknown { get; set; }
+        public bool? AutoTagLanguages { get; set; }
     }
 
     public sealed class SetupWizardStatusDto
@@ -147,6 +149,7 @@ namespace RightBack.Jellyfin.Api
                 EnglishOnly = request.EnglishOnly,
                 AllowedLanguages = request.AllowedLanguages,
                 IncludeUnknown = request.IncludeUnknown,
+                AutoTagLanguages = request.AutoTagLanguages,
                 ExistingLanguageFilter = ChannelLanguageFilterSettings.From(
                     config.ProxyLanguageEnglishOnly,
                     config.ProxyLanguageAllowedLanguages,
@@ -214,6 +217,7 @@ namespace RightBack.Jellyfin.Api
                 EnglishOnly = request.EnglishOnly,
                 AllowedLanguages = request.AllowedLanguages,
                 IncludeUnknown = request.IncludeUnknown,
+                AutoTagLanguages = request.AutoTagLanguages,
                 ExistingLanguageFilter = ChannelLanguageFilterSettings.From(
                     config.ProxyLanguageEnglishOnly,
                     config.ProxyLanguageAllowedLanguages,
@@ -267,6 +271,7 @@ namespace RightBack.Jellyfin.Api
             config.ProxyLanguageEnglishOnly = rec.EnglishOnly;
             config.ProxyLanguageAllowedLanguages = rec.AllowedLanguages ?? string.Empty;
             config.ProxyLanguageIncludeUnknown = rec.IncludeUnknown;
+            config.ProxyLanguageAutoTagUntagged = rec.AutoTagLanguages;
 
             int addedCount;
             var merged = SetupWizardPlanner.MergeChannels(
@@ -278,6 +283,10 @@ namespace RightBack.Jellyfin.Api
             config.LiveTvChannelsJson = VirtualChannelStore.ToJson(merged);
             config.HasCompletedSetupWizard = request.MarkCompleted ?? true;
             plugin?.SaveConfiguration();
+            if (rec.AutoTagLanguages)
+            {
+                M3uProxyService.DetectAndTagAll(null);
+            }
                 CombinedLiveTvService.ClientCache.InvalidateAll();
             RightBack.Jellyfin.LiveTv.JellyfinGuideSync.SettingsChanged();
             Plugin.Instance?.DebugLog.Info("wizard", "Setup wizard applied: profile=" + rec.DisplayProfile + ", zip=" + (rec.ZipCode ?? "") + ", added=" + addedCount + ", total=" + merged.Count);

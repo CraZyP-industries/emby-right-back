@@ -408,6 +408,20 @@ namespace RightBack.Jellyfin.Api
         }
 
         [Authorize(Policy = Policies.RequiresElevation)]
+        [HttpPost("/RightBack/LiveTv/Proxy/Channels/DetectLanguage")]
+        public async Task<IActionResult> ProxyDetectLanguage()
+        {
+            return Write(new M3uProxyService().Post(await HostBinder.BindAsync<PostRightBackM3uProxyDetectLanguage>(HttpContext).ConfigureAwait(false)), null);
+        }
+
+        [Authorize(Policy = Policies.RequiresElevation)]
+        [HttpPost("/RightBack/LiveTv/Proxy/Channels/Language")]
+        public async Task<IActionResult> ProxyChannelLanguage()
+        {
+            return Write(new M3uProxyService().Post(await HostBinder.BindAsync<PostRightBackM3uProxyChannelLanguage>(HttpContext).ConfigureAwait(false)), null);
+        }
+
+        [Authorize(Policy = Policies.RequiresElevation)]
         [HttpPost("/RightBack/Diagnostics/SelfTest")]
         public IActionResult SelfTest()
         {

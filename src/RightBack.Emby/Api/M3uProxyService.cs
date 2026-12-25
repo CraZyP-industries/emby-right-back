@@ -45,6 +45,22 @@ namespace RightBack.Emby.Api
         public string Source { get; set; }
     }
 
+    [Route("/RightBack/LiveTv/Proxy/Channels/DetectLanguage", "POST", Summary = "Detect and persist language tags for untagged proxy channels (admin)")]
+    [Authenticated(Roles = "Admin")]
+    public class PostRightBackM3uProxyDetectLanguage
+    {
+        public string Source { get; set; }
+    }
+
+    [Route("/RightBack/LiveTv/Proxy/Channels/Language", "POST", Summary = "Set or clear a per-channel language tag override (admin)")]
+    [Authenticated(Roles = "Admin")]
+    public class PostRightBackM3uProxyChannelLanguage
+    {
+        public string SourceId { get; set; }
+        public string Key { get; set; }
+        public string Language { get; set; }
+    }
+
     public sealed class M3uProxySourceDto
     {
         public string Id { get; set; }
@@ -119,6 +135,7 @@ namespace RightBack.Emby.Api
         public string Language { get; set; }
         public string LanguageLabel { get; set; }
         public string LanguageSource { get; set; }
+        public int LanguageConfidence { get; set; }
         public bool Included { get; set; }
         public bool HasOverride { get; set; }
         public bool OverrideEnabled { get; set; }
@@ -126,6 +143,17 @@ namespace RightBack.Emby.Api
 
     public sealed class M3uProxyChannelsResponse
     {
+        public List<M3uProxyChannelDto> Channels { get; set; } = new List<M3uProxyChannelDto>();
+        public ChannelLanguageCountSummary LanguageCounts { get; set; } = new ChannelLanguageCountSummary();
+        public string Error { get; set; }
+    }
+
+    public sealed class M3uProxyDetectLanguageResponse
+    {
+        public int Tagged { get; set; }
+        public int SkippedUserOverride { get; set; }
+        public int SkippedPlaylist { get; set; }
+        public int Unknown { get; set; }
         public List<M3uProxyChannelDto> Channels { get; set; } = new List<M3uProxyChannelDto>();
         public ChannelLanguageCountSummary LanguageCounts { get; set; } = new ChannelLanguageCountSummary();
         public string Error { get; set; }
@@ -260,6 +288,29 @@ namespace RightBack.Emby.Api
             return ListChannels(request != null ? request.Source : null);
         }
 
+        public object Post(PostRightBackM3uProxyDetectLanguage request)
+        {
+            return DetectAndTagAll(request != null ? request.Source : null);
+        }
+
+        public object Post(PostRightBackM3uProxyChannelLanguage request)
+        {
+            var response = new M3uProxyChannelsResponse();
+            if (request == null || string.IsNullOrWhiteSpace(request.Key))
+            {
+                response.Error = "Missing channel key.";
+                return response;
+            }
+            var plugin = Plugin.Instance;
+            var config = plugin?.Configuration ?? new PluginConfiguration();
+            var store = LanguageTags(config);
+            store.SetUserOverride(request.SourceId, request.Key, request.Language, DateTime.UtcNow);
+            config.ProxyChannelLanguageTagsJson = ChannelLanguageTagStore.Serialize(store);
+            plugin?.SaveConfiguration();
+            CombinedLiveTvService.ClientCache.InvalidateAll();
+            return ListChannels(request.SourceId);
+        }
+
         internal static ChannelLanguageFilterSettings LanguageSettings(PluginConfiguration config)
         {
             config = config ?? new PluginConfiguration();
@@ -276,33 +327,91 @@ namespace RightBack.Emby.Api
             return ChannelLanguageOverrideMap.Parse(config != null ? config.ProxyChannelOverridesJson : null);
         }
 
-        internal static Dictionary<string, string> LoadEpgLanguages(M3uProxySource source, bool fetchIfMissing)
+        internal static ChannelLanguageTagStore LanguageTags(PluginConfiguration config)
+        {
+            return ChannelLanguageTagStore.Parse(config != null ? config.ProxyChannelLanguageTagsJson : null);
+        }
+
+        internal static string LoadEpgXml(M3uProxySource source, bool fetchIfMissing)
         {
             if (source == null || !source.HasSafeEpgUrl)
             {
-                return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                return null;
             }
-            string xml;
             if (fetchIfMissing)
             {
                 bool cached;
                 string error;
-                xml = FetchXmltvCached(source.EpgUrl, out cached, out error);
+                return FetchXmltvCached(source.EpgUrl, out cached, out error);
             }
-            else
-            {
-                xml = GetCachedXmltvIfPresent(source.EpgUrl);
-            }
-            return ChannelLanguageDetector.ParseXmltvLanguages(xml);
+            return GetCachedXmltvIfPresent(source.EpgUrl);
+        }
+
+        internal static Dictionary<string, string> LoadEpgLanguages(M3uProxySource source, bool fetchIfMissing)
+        {
+            return ChannelLanguageDetector.ParseXmltvLanguages(LoadEpgXml(source, fetchIfMissing));
+        }
+
+        internal static Dictionary<string, string> LoadEpgText(M3uProxySource source, bool fetchIfMissing)
+        {
+            return ChannelLanguageDetector.ParseXmltvText(LoadEpgXml(source, fetchIfMissing));
         }
 
         internal static ChannelLanguagePlaylistResult ApplyLanguageFilter(string m3u, M3uProxySource source, PluginConfiguration config, bool fetchEpg)
         {
             var settings = LanguageSettings(config);
             var overrides = LanguageOverrides(config);
-            bool needEpg = fetchEpg || settings.IsActive || overrides.Count > 0;
-            var epg = LoadEpgLanguages(source, needEpg);
-            return ChannelLanguageFilter.ApplyToPlaylist(m3u, source != null ? source.Id : null, epg, settings, overrides);
+            var tags = LanguageTags(config);
+            bool needEpg = fetchEpg || settings.IsActive || overrides.Count > 0 || tags.Count > 0;
+            string xml = LoadEpgXml(source, needEpg);
+            var epg = ChannelLanguageDetector.ParseXmltvLanguages(xml);
+            var text = ChannelLanguageDetector.ParseXmltvText(xml);
+            return ChannelLanguageFilter.ApplyToPlaylist(m3u, source != null ? source.Id : null, epg, text, tags, settings, overrides);
+        }
+
+        internal static M3uProxyDetectLanguageResponse DetectAndTagAll(string sourceId)
+        {
+            var plugin = Plugin.Instance;
+            var config = plugin?.Configuration ?? new PluginConfiguration();
+            var store = LanguageTags(config);
+            var response = new M3uProxyDetectLanguageResponse();
+            foreach (var eff in FastIptvCatalog.ResolveEffectiveSources(config.M3uProxySourcesJson, config.EnabledCatalogSourceIds))
+            {
+                var src = eff.Source;
+                if (src == null || !src.Enabled) continue;
+                if (!string.IsNullOrWhiteSpace(sourceId) && !string.Equals(src.Id, sourceId.Trim(), StringComparison.OrdinalIgnoreCase)) continue;
+                bool cached;
+                string error;
+                string raw = FetchUpstreamCached(src, out cached, out error);
+                if (raw == null)
+                {
+                    if (response.Error == null) response.Error = error;
+                    continue;
+                }
+                var rewritten = M3uProxyRewriter.Rewrite(raw, src, ActiveNumbers(config));
+                var entries = M3uProxyRewriter.ParseEntries(rewritten.RewrittenM3u);
+                string xml = LoadEpgXml(src, true);
+                var tagged = ChannelLanguageTags.DetectAndTag(
+                    src.Id,
+                    entries,
+                    ChannelLanguageDetector.ParseXmltvLanguages(xml),
+                    ChannelLanguageDetector.ParseXmltvText(xml),
+                    store,
+                    DateTime.UtcNow);
+                store = tagged.Store;
+                response.Tagged += tagged.Tagged;
+                response.SkippedUserOverride += tagged.SkippedUserOverride;
+                response.SkippedPlaylist += tagged.SkippedPlaylist;
+                response.Unknown += tagged.Unknown;
+            }
+            config.ProxyChannelLanguageTagsJson = ChannelLanguageTagStore.Serialize(store);
+            plugin?.SaveConfiguration();
+            CombinedLiveTvService.ClientCache.InvalidateAll();
+            var listed = ListChannels(sourceId);
+            response.Channels = listed.Channels;
+            response.LanguageCounts = listed.LanguageCounts;
+            if (response.Error == null) response.Error = listed.Error;
+            return response;
         }
 
         internal static M3uProxyChannelsResponse ListChannels(string sourceId)
@@ -339,6 +448,7 @@ namespace RightBack.Emby.Api
                         Language = ch.Language,
                         LanguageLabel = ch.LanguageLabel,
                         LanguageSource = ch.LanguageSource,
+                        LanguageConfidence = ch.LanguageConfidence,
                         Included = ch.Included,
                         HasOverride = ch.HasOverride,
                         OverrideEnabled = ch.OverrideEnabled
