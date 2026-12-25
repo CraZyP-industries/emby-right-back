@@ -13,14 +13,17 @@ namespace RightBack.Core.LiveTv
     public sealed class ChannelLanguageDetection
     {
         public const string UnknownCode = "unknown";
+        public const string SourceUserOverride = "user_override";
         public const string SourcePlaylist = "playlist";
         public const string SourceEpg = "epg";
+        public const string SourceScriptText = "script_text";
         public const string SourceNameHeuristic = "name_heuristic";
         public const string SourceUnknown = "unknown";
 
         public string Code { get; set; } = UnknownCode;
         public string Label { get; set; } = "Unknown";
         public string Source { get; set; } = SourceUnknown;
+        public int Confidence { get; set; }
 
         public bool IsUnknown
         {
@@ -31,12 +34,14 @@ namespace RightBack.Core.LiveTv
     /// <summary>
     /// Layered, deterministic language detection for FAST / IPTV proxy channels.
     /// Live Roku-style M3U playlists often omit tvg-language and use genre group-title values,
-    /// so detection walks playlist tags, then XMLTV, then conservative name markers.
+    /// so detection walks user override, playlist tags, XMLTV, script/text, then conservative name markers.
     /// </summary>
     public static class ChannelLanguageSource
     {
+        public const string UserOverride = "user_override";
         public const string Playlist = "playlist";
         public const string Epg = "epg";
+        public const string ScriptText = "script_text";
         public const string NameHeuristic = "name_heuristic";
         public const string Unknown = "unknown";
     }
@@ -57,6 +62,8 @@ namespace RightBack.Core.LiveTv
         private static readonly Dictionary<string, string> CodeAliases = BuildCodeAliases();
         private static readonly Dictionary<string, string> Labels = BuildLabels();
         private static readonly List<NameMarker> NameMarkers = BuildNameMarkers();
+        private static readonly Dictionary<string, HashSet<string>> Stopwords = BuildStopwords();
+        private static readonly HashSet<string> EnglishStopwords = BuildEnglishStopwords();
         private static readonly string[] FalsePositivePhrases =
         {
             "spanish harlem",
@@ -70,12 +77,25 @@ namespace RightBack.Core.LiveTv
 
         public static ChannelLanguageDetection Detect(M3uParsedEntry entry, IDictionary<string, string> epgByChannelId)
         {
+            return Detect(entry, epgByChannelId, null, null);
+        }
+
+        public static ChannelLanguageDetection Detect(
+            M3uParsedEntry entry,
+            IDictionary<string, string> epgByChannelId,
+            IDictionary<string, string> epgTextByChannelId,
+            string userOverride)
+        {
+            string tvgId = entry == null ? null : FirstNonEmpty(entry.TvgId, entry.ChannelId);
+            string epgText = Lookup(epgTextByChannelId, tvgId);
             return Detect(
                 entry == null ? null : entry.Language,
-                entry == null ? null : FirstNonEmpty(entry.TvgId, entry.ChannelId),
+                tvgId,
                 entry == null ? null : FirstNonEmpty(entry.Name, entry.TvgName),
                 entry == null ? null : entry.GroupTitle,
-                epgByChannelId);
+                epgByChannelId,
+                epgText,
+                userOverride);
         }
 
         /// <summary>Playlist language, then a single EPG language value, then name/group heuristics.</summary>
@@ -98,6 +118,24 @@ namespace RightBack.Core.LiveTv
             string groupTitle,
             IDictionary<string, string> epgByChannelId)
         {
+            return Detect(playlistLanguage, tvgId, channelName, groupTitle, epgByChannelId, null, null);
+        }
+
+        public static ChannelLanguageDetection Detect(
+            string playlistLanguage,
+            string tvgId,
+            string channelName,
+            string groupTitle,
+            IDictionary<string, string> epgByChannelId,
+            string epgText,
+            string userOverride)
+        {
+            string overrideCode = NormalizeLanguage(userOverride);
+            if (!string.IsNullOrEmpty(overrideCode))
+            {
+                return Known(overrideCode, ChannelLanguageDetection.SourceUserOverride);
+            }
+
             string playlistCode = NormalizeLanguage(playlistLanguage);
             if (!string.IsNullOrEmpty(playlistCode))
             {
@@ -116,6 +154,12 @@ namespace RightBack.Core.LiveTv
                 }
             }
 
+            string script = DetectFromScriptAndText(channelName, groupTitle, epgText);
+            if (!string.IsNullOrEmpty(script))
+            {
+                return Known(script, ChannelLanguageDetection.SourceScriptText);
+            }
+
             string heuristic = DetectFromName(channelName, groupTitle);
             if (!string.IsNullOrEmpty(heuristic))
             {
@@ -131,7 +175,8 @@ namespace RightBack.Core.LiveTv
             {
                 Code = ChannelLanguageDetection.UnknownCode,
                 Label = "Unknown",
-                Source = ChannelLanguageDetection.SourceUnknown
+                Source = ChannelLanguageDetection.SourceUnknown,
+                Confidence = 0
             };
         }
 
@@ -142,12 +187,24 @@ namespace RightBack.Core.LiveTv
             {
                 return Unknown();
             }
+            string resolved = string.IsNullOrWhiteSpace(source) ? ChannelLanguageDetection.SourceUnknown : source;
             return new ChannelLanguageDetection
             {
                 Code = normalized,
                 Label = LabelFor(normalized),
-                Source = string.IsNullOrWhiteSpace(source) ? ChannelLanguageDetection.SourceUnknown : source
+                Source = resolved,
+                Confidence = ConfidenceFor(resolved)
             };
+        }
+
+        public static int ConfidenceFor(string source)
+        {
+            if (string.Equals(source, ChannelLanguageSource.UserOverride, StringComparison.OrdinalIgnoreCase)) return 100;
+            if (string.Equals(source, ChannelLanguageSource.Playlist, StringComparison.OrdinalIgnoreCase)) return 95;
+            if (string.Equals(source, ChannelLanguageSource.Epg, StringComparison.OrdinalIgnoreCase)) return 85;
+            if (string.Equals(source, ChannelLanguageSource.ScriptText, StringComparison.OrdinalIgnoreCase)) return 75;
+            if (string.Equals(source, ChannelLanguageSource.NameHeuristic, StringComparison.OrdinalIgnoreCase)) return 60;
+            return 0;
         }
 
         /// <summary>Reads a language tag from an #EXTINF attribute block.</summary>
@@ -225,6 +282,10 @@ namespace RightBack.Core.LiveTv
                         AddVote(votes, id.Trim(), attr);
                     }
                     AddVote(votes, id.Trim(), (string)ch.Attribute("lang"));
+                    foreach (var display in ch.Elements("display-name"))
+                    {
+                        AddVote(votes, id.Trim(), (string)display.Attribute("lang"));
+                    }
                 }
 
                 foreach (var prog in doc.Root.Elements("programme"))
@@ -257,6 +318,75 @@ namespace RightBack.Core.LiveTv
                 {
                     result[pair.Key] = winner;
                 }
+            }
+            return result;
+        }
+
+        /// <summary>Collects recent programme titles and descriptions keyed by XMLTV channel id.</summary>
+        public static Dictionary<string, string> ParseXmltvText(string xmltvContent)
+        {
+            var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (string.IsNullOrWhiteSpace(xmltvContent))
+            {
+                return result;
+            }
+            try
+            {
+                var settings = new XmlReaderSettings
+                {
+                    DtdProcessing = DtdProcessing.Ignore,
+                    XmlResolver = null,
+                    IgnoreComments = true
+                };
+                XDocument doc;
+                using (var sr = new StringReader(xmltvContent))
+                using (var xr = XmlReader.Create(sr, settings))
+                {
+                    doc = XDocument.Load(xr);
+                }
+                if (doc.Root == null)
+                {
+                    return result;
+                }
+
+                var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                var builders = new Dictionary<string, StringBuilder>(StringComparer.OrdinalIgnoreCase);
+                foreach (var prog in doc.Root.Elements("programme"))
+                {
+                    string id = (string)prog.Attribute("channel");
+                    if (string.IsNullOrWhiteSpace(id))
+                    {
+                        continue;
+                    }
+                    id = id.Trim();
+                    int n;
+                    counts.TryGetValue(id, out n);
+                    if (n >= 12)
+                    {
+                        continue;
+                    }
+                    counts[id] = n + 1;
+                    StringBuilder sb;
+                    if (!builders.TryGetValue(id, out sb))
+                    {
+                        sb = new StringBuilder();
+                        builders[id] = sb;
+                    }
+                    AppendElementText(sb, prog, "title");
+                    AppendElementText(sb, prog, "desc");
+                }
+                foreach (var pair in builders)
+                {
+                    string text = pair.Value.ToString().Trim();
+                    if (text.Length > 0)
+                    {
+                        result[pair.Key] = text;
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                return result;
             }
             return result;
         }
@@ -363,6 +493,21 @@ namespace RightBack.Core.LiveTv
             return code.Trim().ToLowerInvariant();
         }
 
+        internal static string DetectFromScriptAndText(string channelName, string groupTitle, string epgText)
+        {
+            string haystack = ((channelName ?? string.Empty) + " " + (groupTitle ?? string.Empty) + " " + (epgText ?? string.Empty)).Trim();
+            if (haystack.Length == 0)
+            {
+                return null;
+            }
+            string script = MatchScript(haystack);
+            if (!string.IsNullOrEmpty(script))
+            {
+                return script;
+            }
+            return ScoreStopwords(haystack);
+        }
+
         internal static string DetectFromName(string channelName, string groupTitle)
         {
             string haystack = ((channelName ?? string.Empty) + " " + (groupTitle ?? string.Empty)).Trim();
@@ -372,7 +517,6 @@ namespace RightBack.Core.LiveTv
             }
             if (ContainsFalsePositive(haystack))
             {
-                // Still allow explicit bracket / parenthesis markers on those titles.
                 string tagged = MatchTaggedCode(haystack);
                 return tagged;
             }
@@ -381,29 +525,6 @@ namespace RightBack.Core.LiveTv
             if (!string.IsNullOrEmpty(taggedCode))
             {
                 return taggedCode;
-            }
-
-            if (haystack.IndexOf("日本語", StringComparison.Ordinal) >= 0)
-            {
-                return "ja";
-            }
-            if (haystack.IndexOf("中文", StringComparison.Ordinal) >= 0)
-            {
-                return "zh";
-            }
-            if (haystack.IndexOf("한국어", StringComparison.Ordinal) >= 0)
-            {
-                return "ko";
-            }
-            if (haystack.IndexOf("العربية", StringComparison.Ordinal) >= 0)
-            {
-                return "ar";
-            }
-
-            string script = MatchScript(haystack);
-            if (!string.IsNullOrEmpty(script))
-            {
-                return script;
             }
 
             string folded = Fold(haystack);
@@ -446,23 +567,114 @@ namespace RightBack.Core.LiveTv
 
         private static string MatchScript(string text)
         {
-            bool cjk = false, hiraKata = false, hangul = false, arabic = false, devanagari = false, cyrillic = false;
+            int cjk = 0, hiraKata = 0, hangul = 0, arabic = 0, devanagari = 0, cyrillic = 0, thai = 0, greek = 0, hebrew = 0;
             foreach (char c in text)
             {
-                if (c >= 0x3040 && c <= 0x30FF) hiraKata = true;
-                else if (c >= 0xAC00 && c <= 0xD7AF) hangul = true;
-                else if (c >= 0x4E00 && c <= 0x9FFF) cjk = true;
-                else if (c >= 0x0600 && c <= 0x06FF) arabic = true;
-                else if (c >= 0x0900 && c <= 0x097F) devanagari = true;
-                else if (c >= 0x0400 && c <= 0x04FF) cyrillic = true;
+                if (c >= 0x3040 && c <= 0x30FF) hiraKata++;
+                else if (c >= 0xAC00 && c <= 0xD7AF) hangul++;
+                else if (c >= 0x4E00 && c <= 0x9FFF) cjk++;
+                else if (c >= 0x0600 && c <= 0x06FF) arabic++;
+                else if (c >= 0x0900 && c <= 0x097F) devanagari++;
+                else if (c >= 0x0400 && c <= 0x04FF) cyrillic++;
+                else if (c >= 0x0E00 && c <= 0x0E7F) thai++;
+                else if ((c >= 0x0370 && c <= 0x03FF) || (c >= 0x1F00 && c <= 0x1FFF)) greek++;
+                else if (c >= 0x0590 && c <= 0x05FF) hebrew++;
             }
-            if (hiraKata) return "ja";
-            if (hangul) return "ko";
-            if (cjk) return "zh";
-            if (arabic) return "ar";
-            if (devanagari) return "hi";
-            if (cyrillic) return "ru";
+            if (hiraKata >= 1) return "ja";
+            if (hangul >= 1) return "ko";
+            if (cjk >= 1) return "zh";
+            if (arabic >= 2) return "ar";
+            if (devanagari >= 2) return "hi";
+            if (cyrillic >= 2) return "ru";
+            if (thai >= 2) return "th";
+            if (greek >= 2) return "el";
+            if (hebrew >= 2) return "he";
             return null;
+        }
+
+        private static string ScoreStopwords(string text)
+        {
+            var tokens = Tokenize(text);
+            if (tokens.Count < 8)
+            {
+                return null;
+            }
+            int english = CountHits(tokens, EnglishStopwords);
+            string winner = null;
+            int winnerScore = 0;
+            int second = 0;
+            foreach (var pair in Stopwords)
+            {
+                int score = CountHits(tokens, pair.Value);
+                if (score > winnerScore)
+                {
+                    second = winnerScore;
+                    winnerScore = score;
+                    winner = pair.Key;
+                }
+                else if (score > second)
+                {
+                    second = score;
+                }
+            }
+            if (winner == null || winnerScore < 4)
+            {
+                return null;
+            }
+            if (winnerScore < english + 2)
+            {
+                return null;
+            }
+            if (winnerScore <= second)
+            {
+                return null;
+            }
+            return winner;
+        }
+
+        private static List<string> Tokenize(string text)
+        {
+            var tokens = new List<string>();
+            if (string.IsNullOrEmpty(text))
+            {
+                return tokens;
+            }
+            string folded = Fold(text);
+            var sb = new StringBuilder();
+            for (int i = 0; i < folded.Length; i++)
+            {
+                char c = folded[i];
+                if (char.IsLetter(c))
+                {
+                    sb.Append(c);
+                }
+                else if (sb.Length > 0)
+                {
+                    if (sb.Length >= 2)
+                    {
+                        tokens.Add(sb.ToString());
+                    }
+                    sb.Length = 0;
+                }
+            }
+            if (sb.Length >= 2)
+            {
+                tokens.Add(sb.ToString());
+            }
+            return tokens;
+        }
+
+        private static int CountHits(List<string> tokens, HashSet<string> words)
+        {
+            int n = 0;
+            for (int i = 0; i < tokens.Count; i++)
+            {
+                if (words.Contains(tokens[i]))
+                {
+                    n++;
+                }
+            }
+            return n;
         }
 
         private static bool HasWord(string foldedHaystack, string foldedToken)
@@ -501,6 +713,23 @@ namespace RightBack.Core.LiveTv
             foreach (var el in parent.Elements(localName))
             {
                 AddVote(votes, channelId, (string)el.Attribute("lang"));
+            }
+        }
+
+        private static void AppendElementText(StringBuilder sb, XElement parent, string localName)
+        {
+            foreach (var el in parent.Elements(localName))
+            {
+                string value = (el.Value ?? string.Empty).Trim();
+                if (value.Length == 0)
+                {
+                    continue;
+                }
+                if (sb.Length > 0)
+                {
+                    sb.Append(' ');
+                }
+                sb.Append(value);
             }
         }
 
@@ -550,12 +779,21 @@ namespace RightBack.Core.LiveTv
             {
                 return null;
             }
-            // Require a consistent majority so mixed-language guides stay unknown.
             if (bestCount * 2 <= total && counts.Count > 1)
             {
                 return null;
             }
             return best;
+        }
+
+        private static string Lookup(IDictionary<string, string> map, string key)
+        {
+            if (map == null || string.IsNullOrWhiteSpace(key))
+            {
+                return null;
+            }
+            string value;
+            return map.TryGetValue(key.Trim(), out value) ? value : null;
         }
 
         private static string FirstNonEmpty(string a, string b)
@@ -619,6 +857,7 @@ namespace RightBack.Core.LiveTv
             AddAlias(map, "tr", "tr", "tur", "turkish");
             AddAlias(map, "he", "he", "heb", "hebrew");
             AddAlias(map, "th", "th", "tha", "thai");
+            AddAlias(map, "el", "el", "ell", "gre", "greek");
             AddAlias(map, "id", "id", "ind", "indonesian");
             AddAlias(map, "ms", "ms", "msa", "may", "malay");
             return map;
@@ -657,6 +896,7 @@ namespace RightBack.Core.LiveTv
                 { "tr", "Turkish" },
                 { "he", "Hebrew" },
                 { "th", "Thai" },
+                { "el", "Greek" },
                 { "id", "Indonesian" },
                 { "ms", "Malay" },
                 { "unknown", "Unknown" }
@@ -665,8 +905,6 @@ namespace RightBack.Core.LiveTv
 
         private static List<NameMarker> BuildNameMarkers()
         {
-            // Conservative markers only. Bare language adjectives such as "Spanish" or "French"
-            // are omitted so English titles stay unclassified.
             var list = new List<NameMarker>();
             AddMarker(list, "es", "univision", "telemundo", "estrella", "en espanol", "noticias", "deportes", "novelas", "televisa");
             AddMarker(list, "fr", "francais", "en francais", "tv5monde");
@@ -690,6 +928,38 @@ namespace RightBack.Core.LiveTv
             {
                 list.Add(new NameMarker { Code = code, Token = Fold(token) });
             }
+        }
+
+        private static HashSet<string> BuildEnglishStopwords()
+        {
+            return new HashSet<string>(StringComparer.Ordinal)
+            {
+                "the", "and", "of", "to", "in", "is", "for", "on", "with", "that", "this", "from",
+                "are", "was", "were", "have", "has", "had", "not", "but", "they", "their", "you",
+                "your", "about", "after", "before", "into", "over", "than", "then", "when", "what",
+                "who", "will", "would", "could", "should", "news", "tonight", "live", "show"
+            };
+        }
+
+        private static Dictionary<string, HashSet<string>> BuildStopwords()
+        {
+            var map = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+            map["es"] = Words("el", "la", "los", "las", "del", "una", "unos", "unas", "por", "para", "con", "que", "como", "pero", "sus", "este", "esta", "hoy", "noticias");
+            map["fr"] = Words("le", "la", "les", "des", "une", "pour", "dans", "avec", "est", "sur", "cette", "aux", "du", "au", "qui", "que", "pas", "plus");
+            map["pt"] = Words("os", "as", "um", "uma", "para", "com", "nao", "do", "da", "dos", "das", "pelo", "pela", "seu", "sua", "hoje", "noticias");
+            map["de"] = Words("der", "die", "das", "und", "den", "dem", "ein", "eine", "mit", "auf", "fur", "ist", "nicht", "auch", "sich", "von", "zu", "im");
+            map["it"] = Words("il", "lo", "la", "gli", "le", "di", "che", "per", "con", "una", "del", "della", "dei", "nel", "sono", "come", "anche", "oggi");
+            return map;
+        }
+
+        private static HashSet<string> Words(params string[] words)
+        {
+            var set = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var word in words)
+            {
+                set.Add(Fold(word));
+            }
+            return set;
         }
 
         private sealed class NameMarker

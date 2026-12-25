@@ -101,6 +101,10 @@ namespace RightBack.Core.Onboarding
 
         /// <summary>Currently saved language filter, used when the wizard skips the language step.</summary>
         public ChannelLanguageFilterSettings ExistingLanguageFilter { get; set; }
+
+        /// <summary>Auto-detect and tag proxy channels missing language metadata. Null keeps the default true.</summary>
+        [DataMember(Name = "autoTagLanguages")]
+        public bool? AutoTagLanguages { get; set; }
     }
 
     /// <summary>Ready-to-apply plan produced by <see cref="SetupWizardPlanner"/>.</summary>
@@ -202,6 +206,9 @@ namespace RightBack.Core.Onboarding
 
         [DataMember(Name = "languageFilterSummary")]
         public string LanguageFilterSummary { get; set; }
+
+        [DataMember(Name = "autoTagLanguages")]
+        public bool AutoTagLanguages { get; set; } = true;
     }
 
     /// <summary>
@@ -430,6 +437,7 @@ namespace RightBack.Core.Onboarding
             rec.AllowedLanguages = language.AllowedLanguages ?? string.Empty;
             rec.IncludeUnknown = language.IncludeUnknown;
             rec.LanguageFilterSummary = language.Describe();
+            rec.AutoTagLanguages = input.AutoTagLanguages ?? true;
 
             if (input.FillerClipCount <= 0)
             {
@@ -449,7 +457,10 @@ namespace RightBack.Core.Onboarding
                 + " (recommended stream query: ?profile=" + rec.RecommendedStreamProfile + ", filler loudness normalization enabled).");
             rec.SummarySteps.Add("Overnight schedule: Break scanner at 3:00 AM, Filler converter at 4:00 AM.");
             rec.SummarySteps.Add("Proxy channel language filter: " + rec.LanguageFilterSummary
-                + " Detection order: playlist tag, then EPG, then a conservative name hint, otherwise Unknown. Per-channel enable/disable still wins.");
+                + " Detection order: user override, playlist tag, EPG, script/text, name hint, otherwise Unknown. Per-channel enable/disable still wins.");
+            rec.SummarySteps.Add(rec.AutoTagLanguages
+                ? "Auto-detect and tag proxy channels that lack language metadata."
+                : "Skip auto-tagging proxy channels that lack language metadata.");
             if (rec.EnableTvGuideChannel)
             {
                 rec.SummarySteps.Add("Rolling TV Guide channel enabled (default slot 99, auto-shifted if taken).");

@@ -249,6 +249,7 @@ namespace RightBack.Core.LiveTv
         public string Language { get; set; }
         public string LanguageLabel { get; set; }
         public string LanguageSource { get; set; }
+        public int LanguageConfidence { get; set; }
         public bool Included { get; set; }
         public bool HasOverride { get; set; }
         public bool OverrideEnabled { get; set; }
@@ -323,9 +324,22 @@ namespace RightBack.Core.LiveTv
             ChannelLanguageFilterSettings settings,
             ChannelLanguageOverrideMap overrides)
         {
+            return Inspect(sourceId, entry, epgLanguages, null, null, settings, overrides);
+        }
+
+        public static ChannelLanguageInspected Inspect(
+            string sourceId,
+            M3uParsedEntry entry,
+            IDictionary<string, string> epgLanguages,
+            IDictionary<string, string> epgText,
+            ChannelLanguageTagStore tags,
+            ChannelLanguageFilterSettings settings,
+            ChannelLanguageOverrideMap overrides)
+        {
             settings = settings ?? ChannelLanguageFilterSettings.Defaults();
-            var detection = ChannelLanguageDetector.Detect(entry, epgLanguages);
             string key = ChannelKey(sourceId, entry);
+            string userOverride = tags != null ? tags.UserOverrideLanguage(sourceId, key) : null;
+            var detection = ChannelLanguageDetector.Detect(entry, epgLanguages, epgText, userOverride);
             bool allowedByLanguage = LanguageAllowed(detection, settings);
             bool included = allowedByLanguage;
             bool hasOverride = false;
@@ -346,6 +360,7 @@ namespace RightBack.Core.LiveTv
                 Language = detection.Code,
                 LanguageLabel = detection.Label,
                 LanguageSource = detection.Source,
+                LanguageConfidence = detection.Confidence,
                 Included = included,
                 HasOverride = hasOverride,
                 OverrideEnabled = overrideEnabled,
@@ -387,6 +402,18 @@ namespace RightBack.Core.LiveTv
             ChannelLanguageFilterSettings settings,
             ChannelLanguageOverrideMap overrides)
         {
+            return ApplyToPlaylist(m3uContent, sourceId, epgLanguages, null, null, settings, overrides);
+        }
+
+        public static ChannelLanguagePlaylistResult ApplyToPlaylist(
+            string m3uContent,
+            string sourceId,
+            IDictionary<string, string> epgLanguages,
+            IDictionary<string, string> epgText,
+            ChannelLanguageTagStore tags,
+            ChannelLanguageFilterSettings settings,
+            ChannelLanguageOverrideMap overrides)
+        {
             settings = settings ?? ChannelLanguageFilterSettings.Defaults();
             overrides = overrides ?? new ChannelLanguageOverrideMap();
             var result = new ChannelLanguagePlaylistResult
@@ -402,7 +429,7 @@ namespace RightBack.Core.LiveTv
             var dropKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var entry in entries)
             {
-                var inspected = Inspect(sourceId, entry, epgLanguages, settings, overrides);
+                var inspected = Inspect(sourceId, entry, epgLanguages, epgText, tags, settings, overrides);
                 result.Channels.Add(inspected);
                 if (inspected.Included)
                 {
@@ -422,11 +449,8 @@ namespace RightBack.Core.LiveTv
                 }
             }
             result.Summary = Summarize(result.Channels);
-            if (dropKeys.Count == 0)
-            {
-                return result;
-            }
-            result.FilteredM3u = DropEntries(m3uContent, sourceId, dropKeys);
+            string kept = dropKeys.Count == 0 ? m3uContent : DropEntries(m3uContent, sourceId, dropKeys);
+            result.FilteredM3u = ChannelLanguageTags.StampM3u(kept, result.Channels);
             return result;
         }
 
@@ -451,6 +475,8 @@ namespace RightBack.Core.LiveTv
                 m3uContent,
                 sourceId,
                 ChannelLanguageDetector.ParseXmltvLanguages(xmltvContent),
+                ChannelLanguageDetector.ParseXmltvText(xmltvContent),
+                null,
                 settings,
                 map).FilteredM3u;
         }

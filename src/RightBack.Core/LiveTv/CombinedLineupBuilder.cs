@@ -64,8 +64,11 @@ namespace RightBack.Core.LiveTv
         /// <summary>Display label for <see cref="Language"/>.</summary>
         public string LanguageLabel { get; set; }
 
-        /// <summary>playlist, epg, name_heuristic, or unknown.</summary>
+        /// <summary>user_override, playlist, epg, script_text, name_heuristic, or unknown.</summary>
         public string LanguageSource { get; set; }
+
+        /// <summary>Detection confidence from 0 to 100.</summary>
+        public int LanguageConfidence { get; set; }
     }
 
     public sealed class CombinedSourceInput
@@ -74,6 +77,7 @@ namespace RightBack.Core.LiveTv
         public string RewrittenM3u { get; set; }
         public ISet<string> KnownEpgChannelIds { get; set; }
         public IDictionary<string, string> EpgLanguages { get; set; }
+        public IDictionary<string, string> EpgText { get; set; }
     }
 
     public sealed class CombinedLineupOptions
@@ -85,6 +89,7 @@ namespace RightBack.Core.LiveTv
         public bool IncludeWbrbVirtual { get; set; } = true;
         public ChannelLanguageFilterSettings LanguageFilter { get; set; }
         public ChannelLanguageOverrideMap LanguageOverrides { get; set; }
+        public ChannelLanguageTagStore LanguageTags { get; set; }
     }
 
     public sealed class CombinedLineupResult
@@ -252,6 +257,8 @@ namespace RightBack.Core.LiveTv
                             input.Source.Id,
                             e,
                             input.EpgLanguages,
+                            input.EpgText,
+                            options.LanguageTags,
                             options.LanguageFilter,
                             options.LanguageOverrides);
                         BumpLanguageCount(result.LanguageCounts, inspected);
@@ -281,7 +288,8 @@ namespace RightBack.Core.LiveTv
                             HasEpg = hasEpg,
                             Language = inspected.Language,
                             LanguageLabel = inspected.LanguageLabel,
-                            LanguageSource = inspected.LanguageSource
+                            LanguageSource = inspected.LanguageSource,
+                            LanguageConfidence = inspected.LanguageConfidence
                         };
 
                         proxyCandidates.Add(new ProxyCandidate
@@ -421,6 +429,14 @@ namespace RightBack.Core.LiveTv
                 {
                     sb.Append(" group-title=\"").Append(M3uEsc(c.Group)).Append('"');
                 }
+                if (!c.IsWbrbVirtual)
+                {
+                    string language = ChannelLanguageDetector.NormalizeLanguage(c.Language);
+                    if (!string.IsNullOrEmpty(language))
+                    {
+                        sb.Append(" tvg-language=\"").Append(M3uEsc(language)).Append('"');
+                    }
+                }
                 sb.Append(',').Append((c.Name ?? string.Empty).Replace('\r', ' ').Replace('\n', ' ')).Append('\n');
                 var streamUrl = c.StreamUrl.Trim();
                 if (c.IsWbrbVirtual)
@@ -503,7 +519,8 @@ namespace RightBack.Core.LiveTv
                 Decade = c.Decade,
                 Language = c.Language,
                 LanguageLabel = c.LanguageLabel,
-                LanguageSource = c.LanguageSource
+                LanguageSource = c.LanguageSource,
+                LanguageConfidence = c.LanguageConfidence
             };
         }
 
