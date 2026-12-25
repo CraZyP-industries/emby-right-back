@@ -24,7 +24,7 @@ namespace RightBack.Core.LiveTv
     /// v1.3 dayparts: when a channel has dayparts, the rule that matches the LOCAL start time of each program picks
     /// that program's content pool (each block has its own shuffled order for the day). Live playback and the XMLTV
     /// guide both go through <see cref="BuildSchedule"/>, so they always agree. Channels without dayparts schedule
-    /// exactly as in v1.2.
+    /// exactly as in v1.2. <see cref="BuildGuide"/> uses that same continuous timeline across UTC midnight.
     /// </summary>
     public sealed class VirtualChannelScheduler
     {
@@ -33,6 +33,10 @@ namespace RightBack.Core.LiveTv
         private readonly TimeZoneInfo _zone;
         private readonly SchedulerOptions _options;
         private readonly SignOffStepProvider _signOffSteps;
+
+        /// <summary>Shared UTC start of the continuous schedule timeline. Every window is simulated from this instant so midnight carry-over stays stable.</summary>
+        internal static readonly DateTime ScheduleEpochUtc = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        private bool _recordSegments = true;
 
         /// <summary>Optional filler index. When set, a show-specific promo that matches the program is played right before it.</summary>
         public IFillerIndex ShowPromoIndex { get; set; }
@@ -176,18 +180,25 @@ namespace RightBack.Core.LiveTv
             var pending = new Queue<SequencedProgram>();
             string pendingKey = null;
 
-            var day = fromUtc.Date;
+            // Anchor every build to the same UTC epoch so a window that begins after midnight still sees the
+            // previous day's overrun. A one-day lookback from the query date would restart the chain and drift.
+            var day = ScheduleEpochUtc;
+            if (fromUtc < day)
+            {
+                day = fromUtc.Date;
+            }
             var cursor = day;
             int breakCounter = 0;
             int guard = 0;
+            int guardLimit = 20000 + Math.Max(0, (int)(toUtc.Date - day).TotalDays + 2) * 400;
             bool prevInSignOff = false;
             var signOffDoneUntil = DateTime.MinValue;
             bool signOffSequence = _signOffSteps != null && channel.HasSignOffSequence;
-            while (cursor < toUtc && guard++ < 20000)
+            while (cursor < toUtc && guard++ < guardLimit)
             {
                 var sequencers = new Dictionary<string, ProgramSequencer>(StringComparer.Ordinal);
                 var nextDay = day.AddDays(1);
-                while (cursor < nextDay && cursor < toUtc && guard++ < 20000)
+                while (cursor < nextDay && cursor < toUtc && guard++ < guardLimit)
                 {
                     var local = ToLocal(cursor);
 
@@ -203,7 +214,13 @@ namespace RightBack.Core.LiveTv
                         if (signOffPrograms.Count > 0)
                         {
                             pending.Clear();
-                            result.AddRange(signOffPrograms);
+                            foreach (var signOffProgram in signOffPrograms)
+                            {
+                                if (signOffProgram.EndUtc > fromUtc)
+                                {
+                                    result.Add(signOffProgram);
+                                }
+                            }
                             cursor = signOffPrograms[signOffPrograms.Count - 1].EndUtc;
                             prevInSignOff = true;
                             continue;
@@ -282,12 +299,16 @@ namespace RightBack.Core.LiveTv
                         EraWeight = _options.FillerEraWeight
                     };
 
-                    var program = BuildProgram(channel, breakChannel, sp, cursor, ref breakCounter, rule, slotKind, holiday, allowPad, cooldown);
+                    bool keepSegments = cursor >= fromUtc.AddDays(-1);
+                    var program = BuildProgram(channel, breakChannel, sp, cursor, ref breakCounter, rule, slotKind, holiday, allowPad, cooldown, keepSegments);
                     if (program.TotalDurationSeconds <= 0.5)
                     {
                         break;
                     }
-                    result.Add(program);
+                    if (program.EndUtc > fromUtc)
+                    {
+                        result.Add(program);
+                    }
                     cursor = program.EndUtc;
                 }
                 if (cursor < nextDay)
@@ -303,43 +324,13 @@ namespace RightBack.Core.LiveTv
         }
 
         /// <summary>
-        /// The listings for a window: what a viewer tuning in at each moment gets. <see cref="BuildSchedule"/> starts over at 00:00 UTC of the day
-        /// its window begins in, so a program running past midnight pushes the whole next day later when the window began the day before, but not
-        /// when it begins after midnight. Listings are therefore built one UTC day at a time, and a program still on at midnight ends there.
+        /// The listings for a window: what a viewer tuning in at each moment gets. Uses the same timeline as
+        /// <see cref="BuildSchedule"/>, so a program that started before 00:00 UTC finishes naturally and the next
+        /// day's order begins when it ends. Programs that overlap the requested window are kept in full.
         /// </summary>
         public List<BroadcastProgram> BuildGuide(VirtualChannelDefinition channel, IList<LiveTvContentItem> items, DateTime fromUtc, DateTime toUtc)
         {
-            var result = new List<BroadcastProgram>();
-            fromUtc = AsUtc(fromUtc);
-            toUtc = AsUtc(toUtc);
-            for (var day = fromUtc.Date; day < toUtc; day = day.AddDays(1))
-            {
-                var nextDay = day.AddDays(1);
-                foreach (var p in BuildSchedule(channel, items, fromUtc > day ? fromUtc : day, toUtc < nextDay ? toUtc : nextDay))
-                {
-                    if (p.EndUtc > nextDay)
-                    {
-                        EndAt(p, nextDay);
-                    }
-                    if (p.TotalDurationSeconds >= 1)
-                    {
-                        result.Add(p);
-                    }
-                }
-            }
-            return result;
-        }
-
-        private static void EndAt(BroadcastProgram p, DateTime endUtc)
-        {
-            double length = (endUtc - p.StartUtc).TotalSeconds;
-            p.Segments.RemoveAll(s => s.ChannelStartOffsetSeconds >= length);
-            foreach (var s in p.Segments)
-            {
-                s.DurationSeconds = Math.Min(s.DurationSeconds, length - s.ChannelStartOffsetSeconds);
-            }
-            p.TotalDurationSeconds = length;
-            p.EndUtc = endUtc;
+            return BuildSchedule(channel, items, fromUtc, toUtc);
         }
 
         /// <summary>The holiday / seasonal rule that is on for this channel at a UTC instant (channel rules and global rules), or null.</summary>
@@ -360,8 +351,9 @@ namespace RightBack.Core.LiveTv
             return new DateTime((utc.Ticks / half + 1) * half, DateTimeKind.Utc);
         }
 
-        private BroadcastProgram BuildProgram(VirtualChannelDefinition channel, VirtualChannelDefinition breakChannel, SequencedProgram sp, DateTime start, ref int breakCounter, DaypartRule rule, FillerKind slotKind, HolidayOverrideRule holiday, bool allowPad, ScheduleCooldownTracker cooldown)
+        private BroadcastProgram BuildProgram(VirtualChannelDefinition channel, VirtualChannelDefinition breakChannel, SequencedProgram sp, DateTime start, ref int breakCounter, DaypartRule rule, FillerKind slotKind, HolidayOverrideRule holiday, bool allowPad, ScheduleCooldownTracker cooldown, bool keepSegments = true)
         {
+            _recordSegments = keepSegments;
             var item = sp.Item;
             var p = new BroadcastProgram
             {
@@ -452,16 +444,19 @@ namespace RightBack.Core.LiveTv
                 double len = sliceEnd - sliceStart;
                 if (len > 0.05)
                 {
-                    p.Segments.Add(new BroadcastSegment
+                    if (keepSegments)
                     {
-                        Kind = SegmentKind.Content,
-                        ItemId = item.ItemId,
-                        MediaPath = item.MediaPath,
-                        StartOffsetSeconds = sliceStart,
-                        DurationSeconds = len,
-                        ChannelStartOffsetSeconds = offset,
-                        Title = item.Title
-                    });
+                        p.Segments.Add(new BroadcastSegment
+                        {
+                            Kind = SegmentKind.Content,
+                            ItemId = item.ItemId,
+                            MediaPath = item.MediaPath,
+                            StartOffsetSeconds = sliceStart,
+                            DurationSeconds = len,
+                            ChannelStartOffsetSeconds = offset,
+                            Title = item.Title
+                        });
+                    }
                     offset += len;
                 }
                 sliceStart = sliceEnd;
@@ -504,6 +499,7 @@ namespace RightBack.Core.LiveTv
 
             p.TotalDurationSeconds = offset;
             p.EndUtc = start.AddSeconds(offset);
+            _recordSegments = true;
             return p;
         }
 
@@ -686,19 +682,22 @@ namespace RightBack.Core.LiveTv
             return programs;
         }
 
-        private static void AddFiller(BroadcastProgram p, FillerClip clip, ref double offset, double seconds)
+        private void AddFiller(BroadcastProgram p, FillerClip clip, ref double offset, double seconds)
         {
-            p.Segments.Add(new BroadcastSegment
+            if (_recordSegments)
             {
-                Kind = SegmentKind.Filler,
-                Role = clip.Role,
-                ItemId = clip.ItemId,
-                MediaPath = clip.FilePath,
-                StartOffsetSeconds = 0,
-                DurationSeconds = seconds,
-                ChannelStartOffsetSeconds = offset,
-                Title = clip.Name
-            });
+                p.Segments.Add(new BroadcastSegment
+                {
+                    Kind = SegmentKind.Filler,
+                    Role = clip.Role,
+                    ItemId = clip.ItemId,
+                    MediaPath = clip.FilePath,
+                    StartOffsetSeconds = 0,
+                    DurationSeconds = seconds,
+                    ChannelStartOffsetSeconds = offset,
+                    Title = clip.Name
+                });
+            }
             offset += seconds;
         }
 

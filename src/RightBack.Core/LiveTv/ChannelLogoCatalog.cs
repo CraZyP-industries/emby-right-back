@@ -628,8 +628,12 @@ namespace RightBack.Core.LiveTv
             byte br = (byte)(24 + (hash & 63));
             byte bg = (byte)(28 + ((hash >> 6) & 63));
             byte bb = (byte)(48 + ((hash >> 12) & 63));
-            var title = key.Replace('-', ' ').Replace('_', ' ').ToUpperInvariant();
-            if (title.Length > 12) title = title.Substring(0, 12);
+            var titleKey = key;
+            if (titleKey.StartsWith("holiday-", StringComparison.OrdinalIgnoreCase) && titleKey.Length > "holiday-".Length)
+            {
+                titleKey = titleKey.Substring("holiday-".Length);
+            }
+            var title = titleKey.Replace('-', ' ').Replace('_', ' ').ToUpperInvariant();
             return Badge(key, title, "CHANNEL", "TV", br, bg, bb, 255, 255, 255, 240, 200, 80);
         }
 

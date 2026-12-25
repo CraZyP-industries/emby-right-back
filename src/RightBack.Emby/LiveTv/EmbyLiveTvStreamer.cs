@@ -22,6 +22,7 @@ namespace RightBack.Emby.LiveTv
     public sealed class LiveTvMpegTsStream : Stream
     {
         private readonly List<BroadcastSegment> _queue;
+        private readonly string _channelId;
         private readonly double _firstSeek;
         private readonly double _firstRemaining;
         private readonly string _ffmpeg;
@@ -102,6 +103,7 @@ namespace RightBack.Emby.LiveTv
             _activeOverlayGpu = overlayGpu ?? GpuOverlayResolution.SoftwareDefault;
             _bug = bug;
             _queue = plan.Queue ?? new List<BroadcastSegment>();
+            _channelId = plan.ChannelId ?? "";
             _firstSeek = plan.SeekSeconds;
             _firstRemaining = plan.CurrentSegmentRemainingSeconds;
             _ffmpeg = ffmpegPath;
@@ -244,6 +246,10 @@ namespace RightBack.Emby.LiveTv
                 if (seg == null || (!seg.IsSynthetic && (string.IsNullOrEmpty(seg.MediaPath) || !File.Exists(seg.MediaPath))))
                 {
                     _failedInARow++;
+                    var reason = seg == null ? "segment was missing"
+                        : string.IsNullOrEmpty(seg.MediaPath) ? "media path was empty"
+                        : "file could not be opened";
+                    _log?.Warn("livetv", "Skipping to the next item on channel " + _channelId + ": \"" + (seg?.Title ?? "") + "\" id " + (seg?.ItemId ?? "") + " (" + reason + (seg != null && !string.IsNullOrEmpty(seg.MediaPath) ? ": " + seg.MediaPath : "") + ")");
                     continue;
                 }
                 double seek = i == 0 ? _firstSeek : seg.StartOffsetSeconds;

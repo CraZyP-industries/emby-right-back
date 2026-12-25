@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace RightBack.Core.LiveTv
 {
@@ -48,10 +49,130 @@ namespace RightBack.Core.LiveTv
         private static void DrawCable(LogoCanvas canvas, ChannelLogoStyle style)
         {
             DrawNetworkMark(canvas, style, 78, 90);
-            var title = style.Title ?? string.Empty;
-            int titleScale = title.Length > 8 ? 3 : 4;
-            canvas.DrawText(title, 128, 48, titleScale, style.FgR, style.FgG, style.FgB);
+            DrawFittedTitle(canvas, style.Title ?? string.Empty, style.FgR, style.FgG, style.FgB);
             canvas.DrawText(style.Subtitle ?? string.Empty, 128, 96, 2, style.AccentR, style.AccentG, style.AccentB);
+        }
+
+        /// <summary>
+        /// Draws the cable title so every glyph stays inside x at most 292, clear of the inner pill edge at x=302.
+        /// Shrinks scale, then wraps on spaces (and long tokens) when a single line still will not fit.
+        /// </summary>
+        private static void DrawFittedTitle(LogoCanvas canvas, string title, byte r, byte g, byte b)
+        {
+            const int titleX = 128;
+            const int maxRight = 292;
+            const int subtitleY = 96;
+            int maxWidth = maxRight - titleX + 1;
+            if (string.IsNullOrEmpty(title) || maxWidth <= 0)
+            {
+                return;
+            }
+
+            int preferred = title.Length > 8 ? 3 : 4;
+            for (int scale = preferred; scale >= 1; scale--)
+            {
+                if (canvas.MeasureText(title, scale) <= maxWidth)
+                {
+                    canvas.DrawText(title, titleX, 48, scale, r, g, b);
+                    return;
+                }
+            }
+
+            for (int scale = Math.Min(preferred, 3); scale >= 1; scale--)
+            {
+                var lines = WrapTitle(canvas, title, scale, maxWidth);
+                if (lines.Count == 0)
+                {
+                    return;
+                }
+                int lineHeight = 7 * scale + Math.Max(1, scale);
+                int blockHeight = lines.Count * 7 * scale + (lines.Count - 1) * Math.Max(1, scale);
+                int y = lines.Count == 1 ? 48 : Math.Max(36, 48 - (blockHeight - 7 * scale) / 2);
+                if (y + blockHeight > subtitleY - 2)
+                {
+                    continue;
+                }
+                bool fits = true;
+                foreach (var line in lines)
+                {
+                    if (canvas.MeasureText(line, scale) > maxWidth)
+                    {
+                        fits = false;
+                        break;
+                    }
+                }
+                if (!fits)
+                {
+                    continue;
+                }
+                foreach (var line in lines)
+                {
+                    canvas.DrawText(line, titleX, y, scale, r, g, b);
+                    y += lineHeight;
+                }
+                return;
+            }
+
+            // Last resort: scale 1, width-fitted lines, only as many as fit above the subtitle.
+            var fallback = WrapTitle(canvas, title, 1, maxWidth);
+            int fy = 36;
+            foreach (var line in fallback)
+            {
+                if (fy + 7 > subtitleY - 2)
+                {
+                    break;
+                }
+                canvas.DrawText(line, titleX, fy, 1, r, g, b);
+                fy += 8;
+            }
+        }
+
+        private static List<string> WrapTitle(LogoCanvas canvas, string title, int scale, int maxWidth)
+        {
+            var lines = new List<string>();
+            var words = title.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (words.Length == 0)
+            {
+                lines.Add(title);
+                return lines;
+            }
+
+            string current = string.Empty;
+            foreach (var word in words)
+            {
+                var candidate = current.Length == 0 ? word : current + " " + word;
+                if (canvas.MeasureText(candidate, scale) <= maxWidth)
+                {
+                    current = candidate;
+                    continue;
+                }
+                if (current.Length > 0)
+                {
+                    lines.Add(current);
+                    current = string.Empty;
+                }
+                var piece = word;
+                while (piece.Length > 0 && canvas.MeasureText(piece, scale) > maxWidth)
+                {
+                    int take = piece.Length - 1;
+                    while (take > 1 && canvas.MeasureText(piece.Substring(0, take), scale) > maxWidth)
+                    {
+                        take--;
+                    }
+                    if (take < 1)
+                    {
+                        take = 1;
+                    }
+                    lines.Add(piece.Substring(0, take));
+                    piece = piece.Substring(take);
+                }
+                current = piece;
+            }
+            if (current.Length > 0)
+            {
+                lines.Add(current);
+            }
+            return lines;
         }
 
         private static void DrawNetworkMark(LogoCanvas canvas, ChannelLogoStyle style, int cx, int cy)

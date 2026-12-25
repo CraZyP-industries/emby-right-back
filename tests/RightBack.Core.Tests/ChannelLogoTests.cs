@@ -256,6 +256,38 @@ public class ChannelLogoTests
     }
 
     [Fact]
+    public void HolidayPrefixedKeys_UseTheHolidayNameAndStayInsideThePill()
+    {
+        Assert.Equal("CHRISTMAS", ChannelLogoCatalog.ResolveStyle("christmas").Title);
+        Assert.Equal("CHRISTMAS", ChannelLogoCatalog.ResolveStyle("holiday-christmas").Title);
+        Assert.Equal("HALLOWEEN", ChannelLogoCatalog.ResolveStyle("holiday-halloween").Title);
+        Assert.Equal("THANKSGIVING", ChannelLogoCatalog.ResolveStyle("holiday-thanksgiving").Title);
+        Assert.Equal("VALENTINES", ChannelLogoCatalog.ResolveStyle("holiday-valentines").Title);
+        Assert.Equal("HANUKKAH", ChannelLogoCatalog.ResolveStyle("holiday-hanukkah").Title);
+
+        var keys = new[]
+        {
+            "holiday-christmas",
+            "holiday-halloween",
+            "holiday-thanksgiving",
+            "holiday-valentines",
+            "holiday-new-years",
+            "holiday-easter",
+            "holiday-dia-de-los-muertos",
+            "holiday-hanukkah",
+            "holiday-independence-day",
+            "holiday-mardi-gras",
+            "holiday-mothers-day",
+            "holiday-lunar-new-year",
+            "custom-super-long-holiday-channel-slug-that-must-wrap-or-shrink"
+        };
+        foreach (var key in keys)
+        {
+            AssertLogoTitleFitsPill(key);
+        }
+    }
+
+    [Fact]
     public void CachedLogo_IsReturnedQuicklyOnTheSecondHit()
     {
         ChannelLogoCache.Clear();
@@ -278,6 +310,40 @@ public class ChannelLogoTests
             Tier = "local",
             Enabled = true
         };
+    }
+
+    private static void AssertLogoTitleFitsPill(string key)
+    {
+        var png = ChannelLogoRenderer.RenderPng(key);
+        AssertValidLogo(png, key);
+        var rgba = PngCodec.TryDecodeRgba(png, out var w, out var h);
+        Assert.NotNull(rgba);
+        Assert.Equal(320, w);
+        Assert.Equal(180, h);
+        var style = ChannelLogoCatalog.ResolveStyle(key);
+
+        for (int y = 0; y < h; y++)
+        {
+            Assert.False(IsForegroundText(rgba, w, 319, y, style), key + " text pixel at x=319 y=" + y);
+            for (int x = 293; x < w; x++)
+            {
+                Assert.False(IsForegroundText(rgba, w, x, y, style), key + " title overflow at x=" + x + " y=" + y);
+            }
+        }
+
+        // Outer pill right edge sits at x=309; title overflow used to cut through this border.
+        Assert.False(IsForegroundText(rgba, w, 309, 90, style), key + " right pill border overwritten at x=309");
+        int border = ((90 * w) + 309) * 4;
+        Assert.Equal(style.BgR, rgba[border]);
+        Assert.Equal(style.BgG, rgba[border + 1]);
+        Assert.Equal(style.BgB, rgba[border + 2]);
+        Assert.Equal(255, rgba[border + 3]);
+    }
+
+    private static bool IsForegroundText(byte[] rgba, int width, int x, int y, ChannelLogoStyle style)
+    {
+        int o = (y * width + x) * 4;
+        return rgba[o] == style.FgR && rgba[o + 1] == style.FgG && rgba[o + 2] == style.FgB && rgba[o + 3] == 255;
     }
 
     private static void AssertValidLogo(byte[] png, string label)

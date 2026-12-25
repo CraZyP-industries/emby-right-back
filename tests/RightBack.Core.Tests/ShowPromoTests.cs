@@ -124,16 +124,21 @@ public class ShowPromoTests
         Assert.Equal(tzPrograms, promosSeen);
 
         // Programs without a matching promo keep exactly the same segments as before.
-        for (int p = 0; p < b.Count; p++)
+        // Pair by order among non-promo programs: promo inserts change later start times, and a leftover
+        // that began before the window can shift indexes.
+        var beforePlain = a.Where(p => p.SeriesName != "The Twilight Zone").ToList();
+        var afterPlain = b.Where(p => p.SeriesName != "The Twilight Zone").ToList();
+        Assert.True(afterPlain.Count > 3);
+        foreach (var after in afterPlain)
         {
-            if (b[p].SeriesName == "The Twilight Zone")
+            Assert.DoesNotContain(after.Segments, s => s.ItemId == "tzpromo" || s.ItemId == "tzpromo2" || s.ItemId == "cheerspromo");
+            var before = beforePlain.FirstOrDefault(p => p.ProgramItemId == after.ProgramItemId);
+            if (before != null)
             {
-                continue;
+                Assert.Equal(
+                    before.Segments.Where(s => s.Kind == SegmentKind.Content).Select(s => s.ItemId),
+                    after.Segments.Where(s => s.Kind == SegmentKind.Content).Select(s => s.ItemId));
             }
-            // Start times drift once promos are inserted, so pair programs by their position in the schedule.
-            var before = a[p];
-            Assert.Equal(before.ProgramItemId, b[p].ProgramItemId);
-            Assert.Equal(before.Segments.Select(s => s.ItemId), b[p].Segments.Select(s => s.ItemId));
         }
     }
 }
