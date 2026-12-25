@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Fixed
+- **Library query NullReferenceException on Emby 4.10 and Jellyfin 12.** Snapshot hydration queried series with `MediaTypes = null`. Emby `InternalItemsQuery.RecursiveTaggedItems` reads `MediaTypes.Length` when `Recursive` is true and `IsFolder` is unset, and Jellyfin `TranslateQuery` does the same `MediaTypes.Length` check. Series queries now pass an empty `MediaTypes` array; movies and episodes stay video-only. Failed queries log the item type and still emit `query_ms` / `copy_ms` / `collections_ms` / `total_ms`. `HolidayPresets/Preview` logs library load failures and returns HTTP 500 with an error message instead of an empty match list. Commercial skip stays **None**.
+
 ### Added
 - **MIT-clean historical call-sign station DB.** `RightBack.Core` loads an embedded public-record catalog for the 12 built-in markets, including authored New York history (WABD → WNEW-TV → WNYW, WOR-TV → WWOR, WPIX affiliation spans). `GET /RightBack/Lineup` accepts optional `Year`. Omitting `Year` keeps present-day call signs. `POST /RightBack/Lineup/ApplyYear` (admin, dry run by default) renames decade or era local channels only when an admin applies a year.
 - **Bundled public-domain ZIP-to-market map.** Generated from the US Census 2020 ZCTA-to-county file and a project-authored county map. `ZipDmaTablePath` remains an admin override. Sources, the generator (`tools/generate-zip-market-map.py`), and licensing are in `docs/DATA-LICENSE.md`.

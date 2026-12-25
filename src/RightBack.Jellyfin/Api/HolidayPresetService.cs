@@ -51,12 +51,12 @@ namespace RightBack.Jellyfin.Api
 
         public object Get(GetRightBackHolidayPresetsPreview request)
         {
-            return BuildPreview(request);
+            return PreviewOrError(request);
         }
 
         public object Post(GetRightBackHolidayPresetsPreview request)
         {
-            return BuildPreview(request);
+            return PreviewOrError(request);
         }
 
         public object Post(PostRightBackHolidayPresetsApply request)
@@ -105,6 +105,23 @@ namespace RightBack.Jellyfin.Api
             };
         }
 
+        private object PreviewOrError(GetRightBackHolidayPresetsPreview request)
+        {
+            try
+            {
+                return BuildPreview(request);
+            }
+            catch (Exception ex)
+            {
+                Plugin.Instance?.DebugLog.Error("wizard", "Holiday preset preview could not load the library");
+                Plugin.Instance?.DebugLog.Error("wizard", ex);
+                return new StreamingHttpResult(
+                    "{\"error\":\"Holiday preset preview could not load the library.\"}",
+                    "application/json; charset=utf-8",
+                    500);
+            }
+        }
+
         private HolidayPresetSetupPreview BuildPreview(GetRightBackHolidayPresetsPreview request)
         {
             var config = Config;
@@ -126,9 +143,11 @@ namespace RightBack.Jellyfin.Api
             {
                 return new LiveTvScheduleSource(_libraryManager, _itemRepository).LoadHolidayLibraryItems(config);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                return new List<LiveTvContentItem>();
+                Plugin.Instance?.DebugLog.Error("wizard", "Holiday library load failed");
+                Plugin.Instance?.DebugLog.Error("wizard", ex);
+                throw;
             }
         }
 
