@@ -90,6 +90,46 @@ namespace RightBack.Core.LiveTv
 
         /// <summary>v1.6: guide thumbnail: an absolute http(s) URL, or a path that starts with / on the Emby server (for example /Items/12/Images/Primary).</summary>
         public string ImagePath { get; set; }
+
+        /// <summary>Copy used when a shared library snapshot is tagged for one channel's collections / playlists.</summary>
+        public LiveTvContentItem Clone()
+        {
+            return new LiveTvContentItem
+            {
+                ItemId = ItemId,
+                Title = Title,
+                SeriesName = SeriesName,
+                EpisodeTitle = EpisodeTitle,
+                Overview = Overview,
+                MediaPath = MediaPath,
+                DurationSeconds = DurationSeconds,
+                Genres = Copy(Genres),
+                Tags = Copy(Tags),
+                Studios = Copy(Studios),
+                SeriesGenres = Copy(SeriesGenres),
+                SeriesTags = Copy(SeriesTags),
+                SeriesStudios = Copy(SeriesStudios),
+                GuideSeriesGenres = Copy(GuideSeriesGenres),
+                IsMovie = IsMovie,
+                SeriesId = SeriesId,
+                SeasonNumber = SeasonNumber,
+                EpisodeNumber = EpisodeNumber,
+                EpisodeNumberEnd = EpisodeNumberEnd,
+                BreakSeconds = BreakSeconds == null ? new List<double>() : new List<double>(BreakSeconds),
+                CollectionNames = Copy(CollectionNames),
+                CollectionIds = Copy(CollectionIds),
+                PlaylistNames = Copy(PlaylistNames),
+                PlaylistIds = Copy(PlaylistIds),
+                ProductionYear = ProductionYear,
+                OfficialRating = OfficialRating,
+                ImagePath = ImagePath
+            };
+        }
+
+        private static List<string> Copy(List<string> values)
+        {
+            return values == null ? new List<string>() : new List<string>(values);
+        }
     }
 
     /// <summary>One piece of a scheduled program: an act slice or a filler clip.</summary>

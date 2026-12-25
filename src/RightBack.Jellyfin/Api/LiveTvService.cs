@@ -452,15 +452,7 @@ namespace RightBack.Jellyfin.Api
             {
                 return Disabled();
             }
-            VirtualChannelDefinition channel = null;
-            foreach (var c in new LiveTvScheduleSource(_libraryManager, _itemRepository).LiveChannelsWithSynthetic(config))
-            {
-                if (ChannelMediaGate.IsLive(c) && string.Equals(c.Id, request.ChannelId?.Trim(), StringComparison.OrdinalIgnoreCase))
-                {
-                    channel = c;
-                    break;
-                }
-            }
+            var channel = new LiveTvScheduleSource(_libraryManager, _itemRepository).FindLiveChannel(config, request.ChannelId);
             if (channel == null)
             {
                 return new StreamingHttpResult("{\"error\":\"Unknown channel.\"}", "application/json", 404);
@@ -478,9 +470,11 @@ namespace RightBack.Jellyfin.Api
             {
                 var source = new LiveTvScheduleSource(_libraryManager, _itemRepository);
                 var profile = LiveTvFfmpegArgs.ParseProfile(request.Profile);
+                var planStarted = DateTime.UtcNow;
                 var plan = LiveTvScheduleSource.IsSyntheticChannel(channel.Id)
                     ? source.BuildSyntheticPlaybackPlan(channel, config, profile, DateTime.UtcNow)
                     : source.CreateScheduler().GetCurrentPlaybackPlan(channel, source.LoadContent(channel, config), DateTime.UtcNow, 6 * 3600);
+                Plugin.Instance?.DebugLog.Info("livetv", "Live stream plan ready for " + channel.Id + " in " + (int)(DateTime.UtcNow - planStarted).TotalMilliseconds + " ms");
                 if (plan.CurrentSegment == null || plan.Queue.Count == 0)
                 {
                     release();

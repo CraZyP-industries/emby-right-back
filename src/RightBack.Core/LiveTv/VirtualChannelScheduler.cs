@@ -33,6 +33,7 @@ namespace RightBack.Core.LiveTv
         private readonly TimeZoneInfo _zone;
         private readonly SchedulerOptions _options;
         private readonly SignOffStepProvider _signOffSteps;
+        private readonly BroadcastProgram _skipProgram = new BroadcastProgram();
 
         /// <summary>Shared UTC start of the continuous schedule timeline. Every window is simulated from this instant so midnight carry-over stays stable.</summary>
         internal static readonly DateTime ScheduleEpochUtc = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
@@ -40,6 +41,15 @@ namespace RightBack.Core.LiveTv
 
         /// <summary>Optional filler index. When set, a show-specific promo that matches the program is played right before it.</summary>
         public IFillerIndex ShowPromoIndex { get; set; }
+
+        /// <summary>Stable filler-library identity for the timeline checkpoint cache. Host schedulers set this from the current index.</summary>
+        public string TimelineSalt { get; set; }
+
+        /// <summary>Drops cached day-boundary checkpoints. Call when settings, break marks, or the library change.</summary>
+        public static void InvalidateTimelineCache()
+        {
+            ScheduleTimelineStore.Clear();
+        }
 
         /// <param name="filler">Commercial break provider (null = no breaks).</param>
         /// <param name="slotFiller">Optional ident / sign-off provider (null = none are inserted).</param>
@@ -172,16 +182,26 @@ namespace RightBack.Core.LiveTv
             var rulePools = new Dictionary<int, List<LiveTvContentItem>>();
             var holidayPools = new Dictionary<string, List<LiveTvContentItem>>(StringComparer.Ordinal);
 
-            // v1.5 per-build state. Everything below starts fresh from the start of the first UTC day, so the schedule stays repeatable.
+            // v1.5 per-build state. Everything below stays repeatable because checkpoints resume the same epoch chain.
             var globalHolidays = _options.ActiveGlobalHolidays;
             bool holidaysPossible = SeasonalOverrideMatcher.HasAnyRules(channel, globalHolidays);
+            bool needsLocal = dayparts || holidaysPossible || channel.HasSignOffWindow;
             var cooldown = new ScheduleCooldownTracker(_options.ResolveCooldownCount(channel), _options.FillerCooldownMinutes);
             var bumperCooldown = cooldown.IsEnabled ? new ScheduleCooldownTracker(2, 0) : null;
             var pending = new Queue<SequencedProgram>();
             string pendingKey = null;
+            var cutCache = new Dictionary<string, List<double>>(StringComparer.Ordinal);
+            VirtualChannelDefinition breakChannel = null;
+            string breakChannelKey = null;
+            var breakContext = new FillerBreakContext
+            {
+                Cooldown = cooldown.IsEnabled ? cooldown : null,
+                BumperCooldown = bumperCooldown,
+                EraWeight = _options.FillerEraWeight
+            };
 
             // Anchor every build to the same UTC epoch so a window that begins after midnight still sees the
-            // previous day's overrun. A one-day lookback from the query date would restart the chain and drift.
+            // previous day's overrun. Checkpoints skip the days already simulated for this channel and pool.
             var day = ScheduleEpochUtc;
             if (fromUtc < day)
             {
@@ -190,17 +210,56 @@ namespace RightBack.Core.LiveTv
             var cursor = day;
             int breakCounter = 0;
             int guard = 0;
-            int guardLimit = 20000 + Math.Max(0, (int)(toUtc.Date - day).TotalDays + 2) * 400;
             bool prevInSignOff = false;
             var signOffDoneUntil = DateTime.MinValue;
             bool signOffSequence = _signOffSteps != null && channel.HasSignOffSequence;
+            string timelineKey = null;
+            if (fromUtc >= ScheduleEpochUtc && !string.IsNullOrEmpty(TimelineSalt))
+            {
+                timelineKey = ScheduleTimelineStore.Key(channel, candidates, _options, _zone, _filler != null, _slotFiller != null, signOffSequence, ShowPromoIndex != null ? ShowPromoIndex.Count : 0, TimelineSalt);
+                var resumeDay = fromUtc.Date.AddDays(-1);
+                if (resumeDay < ScheduleEpochUtc)
+                {
+                    resumeDay = ScheduleEpochUtc;
+                }
+                ScheduleCheckpoint restored;
+                if (ScheduleTimelineStore.TryRestore(timelineKey, resumeDay, out restored))
+                {
+                    day = restored.Day;
+                    cursor = restored.Cursor;
+                    breakCounter = restored.BreakCounter;
+                    prevInSignOff = restored.PrevInSignOff;
+                    signOffDoneUntil = restored.SignOffDoneUntil;
+                    pendingKey = restored.PendingKey;
+                    pending.Clear();
+                    foreach (var item in restored.Pending)
+                    {
+                        pending.Enqueue(item);
+                    }
+                    if (restored.Cooldown != null)
+                    {
+                        cooldown = restored.Cooldown;
+                    }
+                    if (restored.BumperCooldown != null)
+                    {
+                        bumperCooldown = restored.BumperCooldown;
+                    }
+                    breakContext.Cooldown = cooldown.IsEnabled ? cooldown : null;
+                    breakContext.BumperCooldown = bumperCooldown;
+                }
+            }
+            int guardLimit = 20000 + Math.Max(0, (int)(toUtc.Date - day).TotalDays + 2) * 400;
             while (cursor < toUtc && guard++ < guardLimit)
             {
+                if (timelineKey != null && day >= fromUtc.Date.AddDays(-2))
+                {
+                    ScheduleTimelineStore.Store(timelineKey, CaptureCheckpoint(day, cursor, breakCounter, prevInSignOff, signOffDoneUntil, pendingKey, pending, cooldown, bumperCooldown));
+                }
                 var sequencers = new Dictionary<string, ProgramSequencer>(StringComparer.Ordinal);
                 var nextDay = day.AddDays(1);
                 while (cursor < nextDay && cursor < toUtc && guard++ < guardLimit)
                 {
-                    var local = ToLocal(cursor);
+                    var local = needsLocal ? ToLocal(cursor) : default(DateTimeOffset);
 
                     // v1.6: multi-clip sign-off. The intro steps play once at the start of the window, then the last step loops until sign-on.
                     if (signOffSequence && cursor >= signOffDoneUntil && DaypartMatcher.InSignOffWindow(channel, local)
@@ -290,22 +349,21 @@ namespace RightBack.Core.LiveTv
 
                     // No pad after part 1 of a two-parter: part 2 follows straight away.
                     bool allowPad = !(pending.Count > 0 && pending.Peek().IsContinuation);
-                    var breakChannel = DaypartMatcher.WithOverrides(channel, rule).ShallowCopy();
-                    breakChannel.BreakContext = new FillerBreakContext
+                    if (breakChannel == null || breakChannelKey != ctxKey)
                     {
-                        Cooldown = cooldown.IsEnabled ? cooldown : null,
-                        BumperCooldown = bumperCooldown,
-                        SeasonalKeywords = holiday != null && holiday.HasFillerKeywords ? holiday.FillerKeywords : null,
-                        EraWeight = _options.FillerEraWeight
-                    };
+                        breakChannel = DaypartMatcher.WithOverrides(channel, rule).ShallowCopy();
+                        breakChannelKey = ctxKey;
+                    }
+                    breakContext.SeasonalKeywords = holiday != null && holiday.HasFillerKeywords ? holiday.FillerKeywords : null;
+                    breakChannel.BreakContext = breakContext;
 
-                    bool keepSegments = cursor >= fromUtc.AddDays(-1);
-                    var program = BuildProgram(channel, breakChannel, sp, cursor, ref breakCounter, rule, slotKind, holiday, allowPad, cooldown, keepSegments);
+                    bool keepSegments = cursor >= fromUtc.AddDays(-7);
+                    var program = BuildProgram(channel, breakChannel, sp, cursor, ref breakCounter, rule, slotKind, holiday, allowPad, cooldown, keepSegments, cutCache);
                     if (program.TotalDurationSeconds <= 0.5)
                     {
                         break;
                     }
-                    if (program.EndUtc > fromUtc)
+                    if (keepSegments && program.EndUtc > fromUtc)
                     {
                         result.Add(program);
                     }
@@ -351,47 +409,69 @@ namespace RightBack.Core.LiveTv
             return new DateTime((utc.Ticks / half + 1) * half, DateTimeKind.Utc);
         }
 
-        private BroadcastProgram BuildProgram(VirtualChannelDefinition channel, VirtualChannelDefinition breakChannel, SequencedProgram sp, DateTime start, ref int breakCounter, DaypartRule rule, FillerKind slotKind, HolidayOverrideRule holiday, bool allowPad, ScheduleCooldownTracker cooldown, bool keepSegments = true)
+        private BroadcastProgram BuildProgram(VirtualChannelDefinition channel, VirtualChannelDefinition breakChannel, SequencedProgram sp, DateTime start, ref int breakCounter, DaypartRule rule, FillerKind slotKind, HolidayOverrideRule holiday, bool allowPad, ScheduleCooldownTracker cooldown, bool keepSegments = true, Dictionary<string, List<double>> cutCache = null)
         {
             _recordSegments = keepSegments;
             var item = sp.Item;
-            var p = new BroadcastProgram
+            BroadcastProgram p;
+            if (keepSegments)
             {
-                ProgramItemId = item.ItemId,
-                Title = item.Title,
-                SeriesName = item.SeriesName,
-                EpisodeTitle = item.EpisodeTitle,
-                Overview = item.Overview,
-                Genres = MergeGenres(item.Genres, item.SeriesGenres, item.GuideSeriesGenres),
-                SeasonNumber = item.SeasonNumber,
-                EpisodeNumber = item.EpisodeNumber,
-                EpisodeNumberEnd = item.EpisodeNumberEnd,
-                ProductionYear = item.ProductionYear,
-                OfficialRating = item.OfficialRating,
-                ImagePath = item.ImagePath,
-                StartUtc = start,
-                DaypartName = rule != null ? rule.Name : null,
-                BlockLabel = rule != null ? rule.EffectiveLabel : null,
-                MarathonIndex = sp.MarathonIndex,
-                MarathonSize = sp.MarathonSize,
-                PartNumber = sp.PartNumber,
-                PartCount = sp.PartCount,
-                IsMultiEpisodeFile = MultiPartEpisodeDetector.IsMultiEpisodeFile(item),
-                ActiveHoliday = holiday != null ? holiday.Name : null
-            };
-            double duration = item.DurationSeconds;
-            var cuts = new List<double>();
-            if (item.BreakSeconds != null)
-            {
-                foreach (var b in item.BreakSeconds)
+                p = new BroadcastProgram
                 {
-                    if (b > 1.0 && b < duration - 1.0 && !cuts.Exists(x => Math.Abs(x - b) < 1.0))
+                    ProgramItemId = item.ItemId,
+                    Title = item.Title,
+                    SeriesName = item.SeriesName,
+                    EpisodeTitle = item.EpisodeTitle,
+                    Overview = item.Overview,
+                    Genres = MergeGenres(item.Genres, item.SeriesGenres, item.GuideSeriesGenres),
+                    SeasonNumber = item.SeasonNumber,
+                    EpisodeNumber = item.EpisodeNumber,
+                    EpisodeNumberEnd = item.EpisodeNumberEnd,
+                    ProductionYear = item.ProductionYear,
+                    OfficialRating = item.OfficialRating,
+                    ImagePath = item.ImagePath,
+                    StartUtc = start,
+                    DaypartName = rule != null ? rule.Name : null,
+                    BlockLabel = rule != null ? rule.EffectiveLabel : null,
+                    MarathonIndex = sp.MarathonIndex,
+                    MarathonSize = sp.MarathonSize,
+                    PartNumber = sp.PartNumber,
+                    PartCount = sp.PartCount,
+                    IsMultiEpisodeFile = MultiPartEpisodeDetector.IsMultiEpisodeFile(item),
+                    ActiveHoliday = holiday != null ? holiday.Name : null
+                };
+            }
+            else
+            {
+                p = _skipProgram;
+                p.ProgramItemId = item.ItemId;
+                p.StartUtc = start;
+                p.UsedFallbackBreaks = false;
+                p.PadSeconds = 0;
+                p.Segments.Clear();
+            }
+            double duration = item.DurationSeconds;
+            List<double> cuts;
+            string cutKey = item.ItemId ?? string.Empty;
+            if (cutCache == null || !cutCache.TryGetValue(cutKey, out cuts))
+            {
+                cuts = new List<double>();
+                if (item.BreakSeconds != null)
+                {
+                    foreach (var b in item.BreakSeconds)
                     {
-                        cuts.Add(b);
+                        if (b > 1.0 && b < duration - 1.0 && !cuts.Exists(x => Math.Abs(x - b) < 1.0))
+                        {
+                            cuts.Add(b);
+                        }
                     }
                 }
+                cuts.Sort();
+                if (cutCache != null)
+                {
+                    cutCache[cutKey] = cuts;
+                }
             }
-            cuts.Sort();
 
             // v1.5: an episode with no scanned break marks gets fixed-interval breaks when the fallback is on.
             if (cuts.Count == 0 && !item.IsMovie && _filler != null)
@@ -832,5 +912,37 @@ namespace RightBack.Core.LiveTv
         }
 
         private static DateTime AsUtc(DateTime d) => d.Kind == DateTimeKind.Utc ? d : DateTime.SpecifyKind(d, DateTimeKind.Utc);
+
+        private static ScheduleCheckpoint CaptureCheckpoint(
+            DateTime day,
+            DateTime cursor,
+            int breakCounter,
+            bool prevInSignOff,
+            DateTime signOffDoneUntil,
+            string pendingKey,
+            Queue<SequencedProgram> pending,
+            ScheduleCooldownTracker cooldown,
+            ScheduleCooldownTracker bumperCooldown)
+        {
+            var checkpoint = new ScheduleCheckpoint
+            {
+                Day = day,
+                Cursor = cursor,
+                BreakCounter = breakCounter,
+                PrevInSignOff = prevInSignOff,
+                SignOffDoneUntil = signOffDoneUntil,
+                PendingKey = pendingKey,
+                Cooldown = cooldown != null ? cooldown.Clone() : null,
+                BumperCooldown = bumperCooldown != null ? bumperCooldown.Clone() : null
+            };
+            if (pending != null)
+            {
+                foreach (var item in pending)
+                {
+                    checkpoint.Pending.Add(item);
+                }
+            }
+            return checkpoint;
+        }
     }
 }

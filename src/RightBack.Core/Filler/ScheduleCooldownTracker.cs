@@ -113,6 +113,24 @@ namespace RightBack.Core.Filler
             _counter = 0;
         }
 
+        /// <summary>Copy of the tracker so a later schedule window can resume from a day-boundary checkpoint.</summary>
+        public ScheduleCooldownTracker Clone()
+        {
+            var copy = new ScheduleCooldownTracker(_count, (int)_window.TotalMinutes);
+            copy._window = _window;
+            copy._counter = _counter;
+            copy.NowUtc = NowUtc;
+            foreach (var kv in _seq)
+            {
+                copy._seq[kv.Key] = kv.Value;
+            }
+            foreach (var kv in _at)
+            {
+                copy._at[kv.Key] = kv.Value;
+            }
+            return copy;
+        }
+
         private void Mark(string id)
         {
             if (string.IsNullOrEmpty(id))
