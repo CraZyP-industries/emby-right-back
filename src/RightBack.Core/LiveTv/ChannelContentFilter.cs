@@ -37,7 +37,7 @@ namespace RightBack.Core.LiveTv
     {
         public static bool HasFilters(VirtualChannelDefinition channel)
         {
-            return channel != null && (HasValues(channel.IncludeGenres) || HasValues(channel.IncludeTags) || HasValues(channel.IncludeStudios) || HasValues(channel.IncludeKeywords) || HasValues(channel.ThemeKeywords) || HasValues(channel.ExcludeKeywords) || DuplicateCutPolicy.Deduplicates(channel.DuplicateCutPolicy) || HasSourceScope(channel) || HasDateRange(channel));
+            return channel != null && (HasValues(channel.IncludeGenres) || HasValues(channel.IncludeTags) || HasValues(channel.IncludeStudios) || HasValues(channel.IncludeKeywords) || HasValues(channel.ThemeKeywords) || HasValues(channel.TitleKeywords) || HasValues(channel.ExcludeKeywords) || DuplicateCutPolicy.Deduplicates(channel.DuplicateCutPolicy) || HasSourceScope(channel) || HasDateRange(channel));
         }
 
         /// <summary>v1.6: true when the channel is pointed at Emby Collections or Playlists (by name or id).</summary>
@@ -136,8 +136,7 @@ namespace RightBack.Core.LiveTv
                 && PassesList(channel.IncludeGenres, item.Genres, item.SeriesGenres)
                 && PassesList(channel.IncludeTags, item.Tags, item.SeriesTags)
                 && PassesList(channel.IncludeStudios, item.Studios, item.SeriesStudios)
-                && MatchesKeywords(item, channel)
-                && MatchesThemeKeywords(item, channel)
+                && MatchesKeywordRules(item, channel)
                 && !MatchesExcludeKeywords(item, channel);
         }
 
@@ -190,6 +189,7 @@ namespace RightBack.Core.LiveTv
             }
             return "g=" + Join(channel.IncludeGenres) + ";t=" + Join(channel.IncludeTags) + ";s=" + Join(channel.IncludeStudios) + ";k=" + Join(channel.IncludeKeywords) + ";f=" + (channel.FallbackToAllWhenEmpty ? "1" : "0")
                 + (HasValues(channel.ThemeKeywords) ? ";th=" + Join(channel.ThemeKeywords) : string.Empty)
+                + (HasValues(channel.TitleKeywords) ? ";tk=" + Join(channel.TitleKeywords) : string.Empty)
                 + (HasValues(channel.ExcludeKeywords) ? ";x=" + Join(channel.ExcludeKeywords) : string.Empty)
                 + (!string.IsNullOrWhiteSpace(channel.DuplicateCutPolicy) ? ";d=" + DuplicateCutPolicy.Normalize(channel.DuplicateCutPolicy) : string.Empty)
                 + (HasSourceScope(channel) ? ";c=" + Join(channel.CollectionNames) + ";p=" + Join(channel.PlaylistNames) + ";i=" + Join(channel.SourceCollectionIds) : string.Empty)
@@ -230,17 +230,39 @@ namespace RightBack.Core.LiveTv
             return false;
         }
 
+        private static bool MatchesKeywordRules(LiveTvContentItem item, VirtualChannelDefinition channel)
+        {
+            if (HasValues(channel.TitleKeywords) && MatchesTitleKeywords(item, channel))
+            {
+                return true;
+            }
+            return MatchesKeywords(item, channel) && MatchesThemeKeywords(item, channel);
+        }
+
+        private static bool MatchesTitleKeywords(LiveTvContentItem item, VirtualChannelDefinition channel)
+        {
+            return HolidayChannelCatalog.ContainsKeyword(channel.TitleKeywords, item.Title, item.SeriesName, item.EpisodeTitle, item.Overview)
+                || ContainsKeywordInList(channel.TitleKeywords, item.Tags)
+                || ContainsKeywordInList(channel.TitleKeywords, item.SeriesTags)
+                || ContainsKeywordInList(channel.TitleKeywords, item.Genres)
+                || ContainsKeywordInList(channel.TitleKeywords, item.SeriesGenres)
+                || ContainsKeywordInList(channel.TitleKeywords, item.Studios)
+                || ContainsKeywordInList(channel.TitleKeywords, item.SeriesStudios);
+        }
+
         private static bool MatchesKeywords(LiveTvContentItem item, VirtualChannelDefinition channel)
         {
             if (!HasValues(channel.IncludeKeywords))
             {
                 return true;
             }
-            return HolidayChannelCatalog.ContainsKeyword(channel.IncludeKeywords, item.Title, item.SeriesName, item.EpisodeTitle)
+            return HolidayChannelCatalog.ContainsKeyword(channel.IncludeKeywords, item.Title, item.SeriesName, item.EpisodeTitle, item.Overview)
                 || ContainsKeywordInList(channel.IncludeKeywords, item.Tags)
                 || ContainsKeywordInList(channel.IncludeKeywords, item.SeriesTags)
                 || ContainsKeywordInList(channel.IncludeKeywords, item.Genres)
-                || ContainsKeywordInList(channel.IncludeKeywords, item.SeriesGenres);
+                || ContainsKeywordInList(channel.IncludeKeywords, item.SeriesGenres)
+                || ContainsKeywordInList(channel.IncludeKeywords, item.Studios)
+                || ContainsKeywordInList(channel.IncludeKeywords, item.SeriesStudios);
         }
 
         private static bool MatchesThemeKeywords(LiveTvContentItem item, VirtualChannelDefinition channel)
@@ -253,7 +275,9 @@ namespace RightBack.Core.LiveTv
                 || ContainsKeywordInList(channel.ThemeKeywords, item.Tags)
                 || ContainsKeywordInList(channel.ThemeKeywords, item.SeriesTags)
                 || ContainsKeywordInList(channel.ThemeKeywords, item.Genres)
-                || ContainsKeywordInList(channel.ThemeKeywords, item.SeriesGenres);
+                || ContainsKeywordInList(channel.ThemeKeywords, item.SeriesGenres)
+                || ContainsKeywordInList(channel.ThemeKeywords, item.Studios)
+                || ContainsKeywordInList(channel.ThemeKeywords, item.SeriesStudios);
         }
 
         private static bool MatchesExcludeKeywords(LiveTvContentItem item, VirtualChannelDefinition channel)
@@ -266,7 +290,9 @@ namespace RightBack.Core.LiveTv
                 || ContainsKeywordInList(channel.ExcludeKeywords, item.Tags)
                 || ContainsKeywordInList(channel.ExcludeKeywords, item.SeriesTags)
                 || ContainsKeywordInList(channel.ExcludeKeywords, item.Genres)
-                || ContainsKeywordInList(channel.ExcludeKeywords, item.SeriesGenres);
+                || ContainsKeywordInList(channel.ExcludeKeywords, item.SeriesGenres)
+                || ContainsKeywordInList(channel.ExcludeKeywords, item.Studios)
+                || ContainsKeywordInList(channel.ExcludeKeywords, item.SeriesStudios);
         }
 
         private static bool ContainsKeywordInList(List<string> keywords, List<string> values)

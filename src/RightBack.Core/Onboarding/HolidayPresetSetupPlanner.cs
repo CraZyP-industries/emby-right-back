@@ -18,6 +18,10 @@ namespace RightBack.Core.Onboarding
         [DataMember(Name = "seasonalAdPool")]
         public string SeasonalAdPool { get; set; }
 
+        /// <summary>Optional first channel number for themed presets. Default 401.</summary>
+        [DataMember(Name = "startingChannelNumber")]
+        public int? StartingChannelNumber { get; set; }
+
         public List<LiveTvContentItem> LibraryItems { get; set; }
 
         public List<VirtualChannelDefinition> ExistingChannels { get; set; }
@@ -88,6 +92,9 @@ namespace RightBack.Core.Onboarding
         [DataMember(Name = "commercialSkip")]
         public string CommercialSkip { get; set; } = "None";
 
+        [DataMember(Name = "startingChannelNumber")]
+        public int StartingChannelNumber { get; set; } = ChannelNumberAllocator.DefaultStart;
+
         [DataMember(Name = "presets")]
         public List<HolidaySubChannelStatus> Presets { get; set; } = new List<HolidaySubChannelStatus>();
 
@@ -110,12 +117,14 @@ namespace RightBack.Core.Onboarding
             var policy = string.IsNullOrWhiteSpace(request.DuplicateCutPolicy)
                 ? null
                 : DuplicateCutPolicy.Normalize(request.DuplicateCutPolicy);
+            int starting = ChannelNumberAllocator.NormalizeStart(request.StartingChannelNumber);
             var preview = new HolidayPresetSetupPreview
             {
                 DryRun = true,
                 DuplicateCutPolicy = policy ?? DuplicateCutPolicy.KeepAll,
                 SeasonalAdPool = string.IsNullOrWhiteSpace(request.SeasonalAdPool) ? null : request.SeasonalAdPool.Trim(),
                 CommercialSkip = "None",
+                StartingChannelNumber = starting,
                 Presets = HolidaySubChannelCatalog.Measure(request.LibraryItems, policy)
             };
 
@@ -130,7 +139,8 @@ namespace RightBack.Core.Onboarding
                 request.ExistingChannels,
                 policy,
                 preview.SeasonalAdPool,
-                request.ReservedRanges);
+                request.ReservedRanges,
+                starting);
             preview.ProposedChannels = created;
 
             foreach (var channel in created)

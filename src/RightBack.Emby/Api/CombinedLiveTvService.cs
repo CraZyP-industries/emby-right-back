@@ -373,8 +373,8 @@ namespace RightBack.Emby.Api
             var scheduler = scheduleSource.CreateScheduler();
             var now = DateTime.UtcNow;
 
-            var schedules = scheduleSource.NowSchedules(out _);
             var gatedChannels = scheduleSource.LiveChannelsWithSynthetic(config);
+            var schedules = scheduleSource.TryNowSchedules(TimeSpan.FromSeconds(2));
             foreach (var c in gatedChannels)
             {
                 if (!ChannelMediaGate.IsLive(c) || LiveTvScheduleSource.IsSyntheticChannel(c.Id)) continue;
@@ -411,7 +411,7 @@ namespace RightBack.Emby.Api
 
                 try
                 {
-                    List<BroadcastProgram> schedule;
+                    List<BroadcastProgram> schedule = null;
                     if (schedules == null || !schedules.Programs.TryGetValue(c.Id, out schedule) || schedule == null)
                     {
                         schedule = new List<BroadcastProgram>();

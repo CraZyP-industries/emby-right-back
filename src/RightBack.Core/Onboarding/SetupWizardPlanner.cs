@@ -80,6 +80,10 @@ namespace RightBack.Core.Onboarding
         [DataMember(Name = "seasonalAdPool")]
         public string SeasonalAdPool { get; set; }
 
+        /// <summary>Optional first channel number for themed holiday presets. Default 401.</summary>
+        [DataMember(Name = "startingChannelNumber")]
+        public int? StartingChannelNumber { get; set; }
+
         /// <summary>Existing saved channels, used so themed presets get conflict-free numbers.</summary>
         public List<VirtualChannelDefinition> ExistingChannels { get; set; }
     }
@@ -378,6 +382,7 @@ namespace RightBack.Core.Onboarding
                 SelectedPresetIds = selectedPresets,
                 DuplicateCutPolicy = input.DuplicateCutPolicy,
                 SeasonalAdPool = input.SeasonalAdPool,
+                StartingChannelNumber = input.StartingChannelNumber,
                 LibraryItems = input.LibraryItems,
                 ExistingChannels = numberingBase
             });

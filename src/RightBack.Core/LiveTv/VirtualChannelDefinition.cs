@@ -235,6 +235,13 @@ namespace RightBack.Core.LiveTv
         [DataMember(Name = "themeKeywords", Order = 41, EmitDefaultValue = false)]
         public List<string> ThemeKeywords { get; set; }
 
+        /// <summary>
+        /// Distinctive titles that match even when <see cref="IncludeKeywords"/> and <see cref="ThemeKeywords"/> do not.
+        /// Used by themed holiday presets such as Rankin/Bass specials and cult holiday movies.
+        /// </summary>
+        [DataMember(Name = "titleKeywords", Order = 44, EmitDefaultValue = false)]
+        public List<string> TitleKeywords { get; set; }
+
         /// <summary>Optional keywords that exclude an item even when other filters match.</summary>
         [DataMember(Name = "excludeKeywords", Order = 42, EmitDefaultValue = false)]
         public List<string> ExcludeKeywords { get; set; }

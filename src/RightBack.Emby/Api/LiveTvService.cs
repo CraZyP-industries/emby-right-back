@@ -286,14 +286,14 @@ namespace RightBack.Emby.Api
             }
             var source = new LiveTvScheduleSource(_libraryManager, _itemRepository);
             var scheduler = source.CreateScheduler();
-            ClientCacheStatus cacheStatus;
-            var schedules = source.NowSchedules(out cacheStatus);
-            AddCacheHeader(cacheStatus);
+            var channels = source.LiveChannelsWithSynthetic(config);
+            var schedules = source.TryNowSchedules(TimeSpan.FromSeconds(2));
+            AddCacheHeader(schedules == null ? ClientCacheStatus.Miss : ClientCacheStatus.Hit);
             // Read the clock after a possible build. "Now" is worked out for every request, so it is right even when the schedules are cached.
             var now = DateTime.UtcNow;
             var baseUrl = BaseUrl();
             var guideOptions = new XmltvGuideOptions { BaseUrl = baseUrl };
-            foreach (var c in source.LiveChannelsWithSynthetic(config))
+            foreach (var c in channels)
             {
                 if (!c.Enabled) continue;
                 var logoUrl = guideOptions.ResolveUrl(ChannelLogoResolver.EffectiveLogoUrl(c));
@@ -349,10 +349,13 @@ namespace RightBack.Emby.Api
                     var active = scheduler.ResolveDaypart(c, now);
                     dto.ActiveDaypart = active?.Name;
                     dto.ActiveDaypartLabel = active?.EffectiveLabel;
-                    dto.ProgramCount = schedules.ContentCount(c.Id);
-                    BroadcastProgram current;
-                    BroadcastProgram next;
-                    schedules.NowAndNext(c.Id, now, out current, out next);
+                    dto.ProgramCount = schedules != null ? schedules.ContentCount(c.Id) : 0;
+                    BroadcastProgram current = null;
+                    BroadcastProgram next = null;
+                    if (schedules != null)
+                    {
+                        schedules.NowAndNext(c.Id, now, out current, out next);
+                    }
                     if (current != null)
                     {
                         dto.NowPlaying = ToNow(current);

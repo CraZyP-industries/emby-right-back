@@ -39,6 +39,10 @@ namespace RightBack.Core.LiveTv
         [DataMember(Name = "themeKeywords")]
         public List<string> ThemeKeywords { get; set; } = new List<string>();
 
+        /// <summary>Distinctive titles that match even when the holiday keyword is missing.</summary>
+        [DataMember(Name = "titleKeywords")]
+        public List<string> TitleKeywords { get; set; } = new List<string>();
+
         [DataMember(Name = "excludeKeywords")]
         public List<string> ExcludeKeywords { get; set; } = new List<string>();
 
@@ -110,6 +114,9 @@ namespace RightBack.Core.LiveTv
         [DataMember(Name = "themeKeywords")]
         public List<string> ThemeKeywords { get; set; } = new List<string>();
 
+        [DataMember(Name = "titleKeywords")]
+        public List<string> TitleKeywords { get; set; } = new List<string>();
+
         [DataMember(Name = "excludeKeywords")]
         public List<string> ExcludeKeywords { get; set; } = new List<string>();
 
@@ -169,40 +176,40 @@ namespace RightBack.Core.LiveTv
             return new List<HolidaySubChannelPreset>
             {
                 Make("xmas-movies", "Holiday Movies & Specials", "Movie", DuplicateCutPolicy.PreferLongest,
-                    HolidayKeywords, null, FamilyExcludes(),
+                    HolidayKeywords, null, FamilyExcludes(), null,
                     "Family-friendly holiday movies and specials. Duplicate cuts prefer the longest / original broadcast cut.",
                     12, 1, 12, 26, false, false),
                 Make("xmas-alt", "Alternative / Cult Holiday Classics", "Movie", DuplicateCutPolicy.PreferLongest,
-                    HolidayKeywords, new[] { "cult", "horror", "slasher", "dark comedy", "alternative", "offbeat" }, null,
+                    HolidayKeywords, new[] { "cult", "horror", "slasher", "dark comedy", "alternative", "offbeat" }, null, AltTitleKeywords(),
                     "Offbeat and cult holiday movies only. TV series episodes stay out.",
                     12, 1, 12, 26, false, false),
                 Make("xmas-sitcoms", "Classic Sitcom Holidays", "Episode", DuplicateCutPolicy.KeepAll,
-                    HolidayKeywords, null, null,
+                    HolidayKeywords, null, null, null,
                     "Holiday TV series episodes only.",
                     12, 1, 12, 26, false, false),
                 Make("creepmas", "Creepmas / Sci-Fi Holiday", "Mixed", DuplicateCutPolicy.KeepAll,
                     new[] { "christmas", "xmas", "holiday", "halloween", "creepmas" },
-                    new[] { "horror", "sci-fi", "science fiction", "thriller", "slasher", "creepmas" }, null,
+                    new[] { "horror", "sci-fi", "science fiction", "thriller", "slasher", "creepmas" }, null, null,
                     "Darker, sci-fi, and thriller holiday episodes and films.",
                     10, 25, 12, 26, false, false),
                 Make("henson-xmas", "Puppet Holiday Specials", "Movie", DuplicateCutPolicy.PreferLongest,
-                    HolidayKeywords, new[] { "puppet", "marionette", "puppetry" }, null,
-                    "Puppet holiday specials and movies.",
+                    HolidayKeywords, HensonThemeKeywords(), null, HensonTitleKeywords(),
+                    "Muppet and Henson holiday specials and movies.",
                     12, 1, 12, 26, false, false),
                 Make("rankin-bass", "Stop-Motion Holiday Marathons", "Movie", DuplicateCutPolicy.PreferLongest,
-                    HolidayKeywords, new[] { "stop-motion", "stop motion", "claymation", "stopmotion" }, null,
+                    HolidayKeywords, new[] { "stop-motion", "stop motion", "claymation", "stopmotion", "rankin", "rankin/bass", "rankin bass" }, null, RankinBassTitleKeywords(),
                     "Stop-motion and claymation holiday specials.",
                     12, 1, 12, 26, false, false),
                 Make("xmas-tv", "Original Broadcast / Time-Capsule Holiday", "Movie", DuplicateCutPolicy.PreferOriginalBroadcast,
-                    HolidayKeywords, null, FamilyExcludes(),
+                    HolidayKeywords, null, FamilyExcludes(), null,
                     "Holiday specials that prefer the original broadcast edit, with optional seasonal ad-pool pairing.",
                     12, 1, 12, 26, false, true),
                 Make("halloween-family", "Halloween Family Specials", "Mixed", DuplicateCutPolicy.KeepAll,
-                    new[] { "halloween" }, new[] { "family", "kids", "special" }, new[] { "horror", "slasher" },
+                    new[] { "halloween" }, new[] { "family", "kids", "special" }, new[] { "horror", "slasher" }, null,
                     "Staged split: family-friendly Halloween specials. Disabled until a later pass.",
                     10, 25, 10, 31, true, false),
                 Make("halloween-after-dark", "Halloween After Dark", "Mixed", DuplicateCutPolicy.KeepAll,
-                    new[] { "halloween" }, new[] { "horror", "slasher", "thriller" }, null,
+                    new[] { "halloween" }, new[] { "horror", "slasher", "thriller" }, null, null,
                     "Staged split: after-dark spooky / horror Halloween. Disabled until a later pass.",
                     10, 25, 10, 31, true, false)
             };
@@ -273,6 +280,7 @@ namespace RightBack.Core.LiveTv
                 DuplicateCutPolicy = DuplicateCutPolicy.Normalize(string.IsNullOrWhiteSpace(duplicateCutPolicy) ? preset.DuplicateCutPolicy : duplicateCutPolicy),
                 Keywords = Copy(preset.Keywords),
                 ThemeKeywords = Copy(preset.ThemeKeywords),
+                TitleKeywords = Copy(preset.TitleKeywords),
                 ExcludeKeywords = Copy(preset.ExcludeKeywords),
                 Note = preset.Note,
                 LogoKey = preset.LogoKey ?? preset.Id,
@@ -325,6 +333,10 @@ namespace RightBack.Core.LiveTv
             {
                 return false;
             }
+            if (HasAny(preset.TitleKeywords) && MatchesAny(preset.TitleKeywords, item))
+            {
+                return true;
+            }
             if (HasAny(preset.Keywords) && !MatchesAny(preset.Keywords, item))
             {
                 return false;
@@ -333,7 +345,7 @@ namespace RightBack.Core.LiveTv
             {
                 return false;
             }
-            return HasAny(preset.Keywords) || HasAny(preset.ThemeKeywords);
+            return HasAny(preset.Keywords) || HasAny(preset.ThemeKeywords) || HasAny(preset.TitleKeywords);
         }
 
         public static VirtualChannelDefinition CreateChannel(
@@ -362,6 +374,7 @@ namespace RightBack.Core.LiveTv
                 GroupTitle = "Holidays",
                 IncludeKeywords = keywords,
                 ThemeKeywords = Copy(preset.ThemeKeywords),
+                TitleKeywords = Copy(preset.TitleKeywords),
                 ExcludeKeywords = Copy(preset.ExcludeKeywords),
                 DuplicateCutPolicy = DuplicateCutPolicy.Normalize(string.IsNullOrWhiteSpace(duplicateCutPolicy) ? preset.DuplicateCutPolicy : duplicateCutPolicy),
                 FallbackToAllWhenEmpty = false,
@@ -402,7 +415,8 @@ namespace RightBack.Core.LiveTv
             IEnumerable<VirtualChannelDefinition> existing,
             string duplicateCutPolicy = null,
             string seasonalAdPool = null,
-            IEnumerable<ChannelNumberRange> reservedRanges = null)
+            IEnumerable<ChannelNumberRange> reservedRanges = null,
+            int? startingChannelNumber = null)
         {
             var usedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var usedNumbers = new List<string>();
@@ -440,7 +454,11 @@ namespace RightBack.Core.LiveTv
                 }
             }
 
-            var numbers = ChannelNumberAllocator.AllocateContiguous(wanted.Count, usedNumbers, reservedRanges, FirstChannelNumber);
+            var numbers = ChannelNumberAllocator.AllocateContiguous(
+                wanted.Count,
+                usedNumbers,
+                reservedRanges,
+                ChannelNumberAllocator.NormalizeStart(startingChannelNumber ?? FirstChannelNumber));
             var created = new List<VirtualChannelDefinition>();
             for (int i = 0; i < wanted.Count && i < numbers.Count; i++)
             {
@@ -457,6 +475,7 @@ namespace RightBack.Core.LiveTv
             string[] keywords,
             string[] themeKeywords,
             string[] excludeKeywords,
+            string[] titleKeywords,
             string note,
             int startMonth,
             int startDay,
@@ -477,6 +496,7 @@ namespace RightBack.Core.LiveTv
                 DuplicateCutPolicy = DuplicateCutPolicy.Normalize(duplicateCutPolicy),
                 Keywords = keywords != null ? new List<string>(keywords) : new List<string>(),
                 ThemeKeywords = themeKeywords != null ? new List<string>(themeKeywords) : new List<string>(),
+                TitleKeywords = titleKeywords != null ? new List<string>(titleKeywords) : new List<string>(),
                 ExcludeKeywords = excludeKeywords != null ? new List<string>(excludeKeywords) : new List<string>(),
                 Note = note,
                 LogoKey = id,
@@ -494,16 +514,108 @@ namespace RightBack.Core.LiveTv
 
         private static string[] FamilyExcludes()
         {
-            return new[] { "cult", "horror", "slasher", "creepmas" };
+            return new[]
+            {
+                "cult", "horror", "slasher", "creepmas",
+                "edward scissorhands", "gremlins", "star wars holiday", "turtle christmas", "teenage mutant", "tmnt",
+                "ai anime", "nightmare before christmas", "krampus", "black christmas", "silent night", "violent night",
+                "die hard", "scrooged", "bad santa", "gremlins 2",
+                "muppet", "henson", "emmet otter", "fraggle", "sesame", "john denver"
+            };
+        }
+
+        private static string[] AltTitleKeywords()
+        {
+            return new[]
+            {
+                "gremlins", "edward scissorhands", "star wars holiday", "turtle christmas", "teenage mutant",
+                "nightmare before christmas", "die hard", "scrooged", "bad santa", "krampus", "black christmas",
+                "silent night", "violent night", "home sweet home alone", "rare exports"
+            };
+        }
+
+        private static string[] HensonThemeKeywords()
+        {
+            return new[] { "muppet", "henson", "jim henson", "emmet otter", "fraggle", "sesame", "john denver" };
+        }
+
+        private static string[] HensonTitleKeywords()
+        {
+            return new[] { "emmet otter", "christmas together", "muppet christmas", "muppet family christmas" };
+        }
+
+        private static string[] RankinBassTitleKeywords()
+        {
+            return new[]
+            {
+                "rudolph", "frosty", "santa claus is comin", "year without a santa", "little drummer boy",
+                "miser", "nestor", "jack frost", "life and adventures of santa", "rankin/bass", "rankin bass"
+            };
         }
 
         private static bool MatchesAny(IList<string> keywords, LiveTvContentItem item)
         {
-            return HolidayChannelCatalog.ContainsKeyword(keywords, item.Title, item.SeriesName, item.EpisodeTitle, item.Overview)
+            return ContainsKeyword(keywords, item.Title, item.SeriesName, item.EpisodeTitle, item.Overview)
                 || ContainsKeywordInList(keywords, item.Tags)
                 || ContainsKeywordInList(keywords, item.SeriesTags)
                 || ContainsKeywordInList(keywords, item.Genres)
-                || ContainsKeywordInList(keywords, item.SeriesGenres);
+                || ContainsKeywordInList(keywords, item.SeriesGenres)
+                || ContainsKeywordInList(keywords, item.Studios)
+                || ContainsKeywordInList(keywords, item.SeriesStudios);
+        }
+
+        private static bool ContainsKeyword(IList<string> keywords, params string[] texts)
+        {
+            if (keywords == null || texts == null)
+            {
+                return false;
+            }
+            foreach (var k in keywords)
+            {
+                if (string.IsNullOrWhiteSpace(k))
+                {
+                    continue;
+                }
+                var kw = k.Trim();
+                foreach (var t in texts)
+                {
+                    if (KeywordHits(t, kw))
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private static bool KeywordHits(string text, string keyword)
+        {
+            if (string.IsNullOrEmpty(text) || string.IsNullOrEmpty(keyword))
+            {
+                return false;
+            }
+            if (keyword.Length > 4)
+            {
+                return text.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0;
+            }
+            int start = 0;
+            while (start <= text.Length - keyword.Length)
+            {
+                int at = text.IndexOf(keyword, start, StringComparison.OrdinalIgnoreCase);
+                if (at < 0)
+                {
+                    return false;
+                }
+                bool leftOk = at == 0 || !char.IsLetterOrDigit(text[at - 1]);
+                int end = at + keyword.Length;
+                bool rightOk = end >= text.Length || !char.IsLetterOrDigit(text[end]);
+                if (leftOk && rightOk)
+                {
+                    return true;
+                }
+                start = at + 1;
+            }
+            return false;
         }
 
         private static bool ContainsKeywordInList(IList<string> keywords, IList<string> values)
@@ -514,7 +626,7 @@ namespace RightBack.Core.LiveTv
             }
             foreach (var v in values)
             {
-                if (HolidayChannelCatalog.ContainsKeyword(keywords, v))
+                if (ContainsKeyword(keywords, v))
                 {
                     return true;
                 }

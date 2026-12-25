@@ -27,6 +27,7 @@ namespace RightBack.Emby.Api
         public string SelectedHolidayPresetIds { get; set; }
         public string DuplicateCutPolicy { get; set; }
         public string SeasonalAdPool { get; set; }
+        public int? StartingChannelNumber { get; set; }
     }
 
     [Route("/RightBack/SetupWizard/Apply", "POST", Summary = "Apply First-Run Setup Wizard selections and mark setup complete")]
@@ -53,6 +54,7 @@ namespace RightBack.Emby.Api
         public List<string> SelectedHolidayPresetIds { get; set; }
         public string DuplicateCutPolicy { get; set; }
         public string SeasonalAdPool { get; set; }
+        public int? StartingChannelNumber { get; set; }
     }
 
     public sealed class SetupWizardStatusDto
@@ -135,6 +137,7 @@ namespace RightBack.Emby.Api
                 SelectedHolidayPresetIds = ParseHolidayIds(request.SelectedHolidayPresetIds) ?? new List<string>(),
                 DuplicateCutPolicy = request.DuplicateCutPolicy,
                 SeasonalAdPool = request.SeasonalAdPool,
+                StartingChannelNumber = request.StartingChannelNumber,
                 LibraryItems = libraryItems,
                 ExistingChannels = existingChannels
             }, table);
@@ -194,6 +197,7 @@ namespace RightBack.Emby.Api
                 SelectedHolidayPresetIds = request.SelectedHolidayPresetIds ?? new List<string>(),
                 DuplicateCutPolicy = request.DuplicateCutPolicy,
                 SeasonalAdPool = request.SeasonalAdPool,
+                StartingChannelNumber = request.StartingChannelNumber,
                 LibraryItems = libraryItems,
                 ExistingChannels = existingChannels
             }, table);
