@@ -67,7 +67,22 @@ jobs:
               sudo apt-get install -y ffmpeg
               ;;
             macOS)
-              brew install ffmpeg
+              # Self-hosted ghrunner cannot write Homebrew prefixes. Reuse an
+              # existing ffmpeg when present; GitHub-hosted images still install
+              # via Homebrew if the binary is missing.
+              if [ -d /usr/local/bin ]; then
+                echo "/usr/local/bin" >> "${GITHUB_PATH}"
+                export PATH="/usr/local/bin:${PATH}"
+              fi
+              if [ -d /opt/homebrew/bin ]; then
+                echo "/opt/homebrew/bin" >> "${GITHUB_PATH}"
+                export PATH="/opt/homebrew/bin:${PATH}"
+              fi
+              if command -v ffmpeg >/dev/null 2>&1; then
+                ffmpeg -version | head -n 1
+              else
+                brew install ffmpeg
+              fi
               ;;
             Windows)
               choco install ffmpeg -y --no-progress
