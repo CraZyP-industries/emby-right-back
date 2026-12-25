@@ -5,6 +5,7 @@ using static RightBack.Core.Tests.V150TestKit;
 
 namespace RightBack.Core.Tests;
 
+[Collection("LiveTvTimeline")]
 public class LiveTvHotPathPerfTests
 {
     [Fact]

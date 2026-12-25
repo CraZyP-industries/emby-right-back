@@ -165,6 +165,7 @@ namespace RightBack.Emby.LiveTv
             NowCache.Invalidate();
             InvalidateLibrarySnapshot();
             ContentCache.Clear();
+            BreakChapterCache.Shared.Clear();
             VirtualChannelScheduler.InvalidateTimelineCache();
         }
 
@@ -174,6 +175,7 @@ namespace RightBack.Emby.LiveTv
             GuideCache.MarkChanged();
             NowCache.MarkChanged();
             MarkLibraryChanged();
+            BreakChapterCache.Shared.Clear();
             VirtualChannelScheduler.InvalidateTimelineCache();
         }
 
@@ -219,21 +221,30 @@ namespace RightBack.Emby.LiveTv
         /// <summary>Builds every enabled channel's schedule from a new read of the library. A channel that fails gets an empty list, so it never breaks the others.</summary>
         public LineupSchedules BuildSchedules(TimeSpan length)
         {
+            var started = DateTime.UtcNow;
             var config = Plugin.Instance?.Configuration ?? new PluginConfiguration();
             var channels = ChannelsWithSynthetic(config);
             var fromUtc = DateTime.UtcNow;
             var toUtc = fromUtc + length;
             var schedules = new LineupSchedules(channels, fromUtc, toUtc);
+            var contentStarted = DateTime.UtcNow;
             var library = GetLibrarySnapshot(config);
+            int contentMs = (int)(DateTime.UtcNow - contentStarted).TotalMilliseconds;
+            int[] chaptersMs = { 0 };
+            int[] scheduleMs = { 0 };
+            int[] fillerMs = { 0 };
             Parallel.ForEach(channels, c =>
             {
                 if (c == null || !c.Enabled) return;
+                var fillerStarted = DateTime.UtcNow;
                 var scheduler = CreateScheduler();
+                Interlocked.Add(ref fillerMs[0], (int)(DateTime.UtcNow - fillerStarted).TotalMilliseconds);
                 if (ChannelMediaGate.HasThreshold(c) && !IsSyntheticChannel(c.Id))
                 {
                     try
                     {
-                        var gatedItems = LoadContentFiltered(c, config, library);
+                        int gateChaptersMs = 0;
+                        var gatedItems = LoadContentFiltered(c, config, library, ref gateChaptersMs);
                         ChannelMediaGate.Apply(c, ChannelMediaGate.Measure(gatedItems));
                         if (!ChannelMediaGate.IsLive(c))
                         {
@@ -257,10 +268,12 @@ namespace RightBack.Emby.LiveTv
                         schedules.Set(c.Id, BuildSyntheticGuidePrograms(c, fromUtc, toUtc), 1);
                         return;
                     }
-                    var items = LoadContentFiltered(c, config, library);
+                    var items = LoadContentFiltered(c, config, library, ref chaptersMs[0]);
                     ContentCache.Ttl = ContentTtl(config);
                     ContentCache.Store(ContentKey(c, config), items);
+                    var scheduleStarted = DateTime.UtcNow;
                     schedules.Set(c.Id, scheduler.BuildGuide(c, items, fromUtc, toUtc), items.Count);
+                    Interlocked.Add(ref scheduleMs[0], (int)(DateTime.UtcNow - scheduleStarted).TotalMilliseconds);
                 }
                 catch (Exception ex)
                 {
@@ -269,6 +282,8 @@ namespace RightBack.Emby.LiveTv
                     schedules.Set(c.Id, new List<BroadcastProgram>(), 0);
                 }
             });
+            int totalMs = (int)(DateTime.UtcNow - started).TotalMilliseconds;
+            Plugin.Instance?.DebugLog.Info("livetv", "Guide build channels=" + channels.Count + " content_ms=" + contentMs + " chapters_ms=" + chaptersMs[0] + " schedule_ms=" + scheduleMs[0] + " filler_ms=" + fillerMs[0] + " total_ms=" + totalMs);
             return schedules;
         }
 
@@ -440,7 +455,66 @@ namespace RightBack.Emby.LiveTv
         public List<LiveTvContentItem> LoadContent(VirtualChannelDefinition channel, PluginConfiguration config)
         {
             ContentCache.Ttl = ContentTtl(config);
-            return ContentCache.GetOrLoad(ContentKey(channel, config), () => LoadContentFiltered(channel, config, GetLibrarySnapshot(config)));
+            int chaptersMs = 0;
+            return ContentCache.GetOrLoad(ContentKey(channel, config), () => LoadContentFiltered(channel, config, GetLibrarySnapshot(config), ref chaptersMs));
+        }
+
+        /// <summary>
+        /// Live slot lookup. Reuses a cached guide or now-window when it still covers the lookahead, so a tune
+        /// does not re-read chapters for the whole channel. Falls back to a content load and schedule build.
+        /// </summary>
+        public LivePlaybackPlan GetLivePlaybackPlan(VirtualChannelDefinition channel, PluginConfiguration config, DateTime nowUtc, double lookaheadSeconds = 6 * 3600)
+        {
+            var started = DateTime.UtcNow;
+            int contentMs = 0;
+            int chaptersMs = 0;
+            int scheduleMs = 0;
+            int fillerMs = 0;
+            nowUtc = nowUtc.Kind == DateTimeKind.Utc ? nowUtc : DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc);
+            var cached = TryGetCachedSchedules();
+            List<BroadcastProgram> programs;
+            if (cached != null
+                && cached.UntilUtc >= nowUtc.AddSeconds(Math.Max(600, lookaheadSeconds))
+                && cached.Programs.TryGetValue(channel.Id, out programs)
+                && programs != null
+                && programs.Count > 0)
+            {
+                var cachedPlan = VirtualChannelScheduler.PlanFromSchedule(channel, programs, nowUtc);
+                if (cachedPlan.CurrentSegment != null && cachedPlan.Queue.Count > 0)
+                {
+                    int cachedTotal = (int)(DateTime.UtcNow - started).TotalMilliseconds;
+                    Plugin.Instance?.DebugLog.Info("livetv", "Live plan " + channel.Id + " cache=hit content_ms=0 chapters_ms=0 schedule_ms=0 filler_ms=0 total_ms=" + cachedTotal);
+                    return cachedPlan;
+                }
+            }
+
+            var contentStarted = DateTime.UtcNow;
+            ContentCache.Ttl = ContentTtl(config);
+            var items = ContentCache.GetOrLoad(ContentKey(channel, config), () => LoadContentFiltered(channel, config, GetLibrarySnapshot(config), ref chaptersMs));
+            contentMs = (int)(DateTime.UtcNow - contentStarted).TotalMilliseconds;
+            var fillerStarted = DateTime.UtcNow;
+            var scheduler = CreateScheduler();
+            fillerMs = (int)(DateTime.UtcNow - fillerStarted).TotalMilliseconds;
+            var scheduleStarted = DateTime.UtcNow;
+            var plan = scheduler.GetCurrentPlaybackPlan(channel, items, nowUtc, lookaheadSeconds);
+            scheduleMs = (int)(DateTime.UtcNow - scheduleStarted).TotalMilliseconds;
+            int totalMs = (int)(DateTime.UtcNow - started).TotalMilliseconds;
+            Plugin.Instance?.DebugLog.Info("livetv", "Live plan " + channel.Id + " cache=miss content_ms=" + contentMs + " chapters_ms=" + chaptersMs + " schedule_ms=" + scheduleMs + " filler_ms=" + fillerMs + " total_ms=" + totalMs);
+            return plan;
+        }
+
+        private LineupSchedules TryGetCachedSchedules()
+        {
+            ClientCacheStatus status;
+            if (GuideCache.HasValue)
+            {
+                return GuideCache.Get(BuildGuideWindow, out status);
+            }
+            if (NowCache.HasValue)
+            {
+                return NowCache.Get(() => BuildSchedules(NowHours + WindowMargin), out status);
+            }
+            return null;
         }
 
         private static TimeSpan ContentTtl(PluginConfiguration config) => TimeSpan.FromSeconds(config?.LiveTvContentCacheSeconds ?? ChannelContentCache.DefaultTtlSeconds);
@@ -458,6 +532,12 @@ namespace RightBack.Emby.LiveTv
         /// </summary>
         private List<LiveTvContentItem> LoadContentFiltered(VirtualChannelDefinition channel, PluginConfiguration config, LibrarySnapshot library)
         {
+            int chaptersMs = 0;
+            return LoadContentFiltered(channel, config, library, ref chaptersMs);
+        }
+
+        private List<LiveTvContentItem> LoadContentFiltered(VirtualChannelDefinition channel, PluginConfiguration config, LibrarySnapshot library, ref int chaptersMs)
+        {
             var all = LoadContentUncached(channel, config, library);
             List<LiveTvContentItem> chosen;
             if (channel.HasDayparts)
@@ -473,7 +553,9 @@ namespace RightBack.Emby.LiveTv
                 }
                 chosen = filtered.Items;
             }
+            var chaptersStarted = DateTime.UtcNow;
             AttachBreakSeconds(chosen, library);
+            Interlocked.Add(ref chaptersMs, (int)(DateTime.UtcNow - chaptersStarted).TotalMilliseconds);
             return chosen;
         }
 
@@ -537,37 +619,31 @@ namespace RightBack.Emby.LiveTv
             {
                 return;
             }
+            var pending = new List<LiveTvContentItem>();
             foreach (var item in items)
             {
                 if (item == null || string.IsNullOrEmpty(item.ItemId))
                 {
                     continue;
                 }
-                List<double> breaks;
-                bool missing;
-                lock (library.BreakSync)
-                {
-                    missing = !library.BreakSeconds.TryGetValue(item.ItemId, out breaks);
-                }
-                if (missing)
+                pending.Add(item);
+            }
+            if (pending.Count == 0)
+            {
+                return;
+            }
+            var prefix = library.Prefix;
+            var options = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Math.Min(8, Environment.ProcessorCount)) };
+            Parallel.ForEach(pending, options, item =>
+            {
+                long stamp = BreakChapterCache.Stamp(item.DateModifiedUtc, item.DurationSeconds);
+                var breaks = BreakChapterCache.Shared.GetOrRead(item.ItemId, stamp, () =>
                 {
                     BaseItem host;
-                    breaks = library.HostItems.TryGetValue(item.ItemId, out host) ? ReadBreakSeconds(host, library.Prefix) : new List<double>();
-                    lock (library.BreakSync)
-                    {
-                        List<double> raced;
-                        if (library.BreakSeconds.TryGetValue(item.ItemId, out raced))
-                        {
-                            breaks = raced;
-                        }
-                        else
-                        {
-                            library.BreakSeconds[item.ItemId] = breaks;
-                        }
-                    }
-                }
-                item.BreakSeconds = breaks == null ? new List<double>() : new List<double>(breaks);
-            }
+                    return library.HostItems.TryGetValue(item.ItemId, out host) ? ReadBreakSeconds(host, prefix) : new List<double>();
+                });
+                item.BreakSeconds = breaks;
+            });
         }
 
         /// <summary>Shared 20-minute library snapshot. Longer than the per-channel content cache so Live TV requests reuse one hydrate.</summary>
@@ -725,6 +801,7 @@ namespace RightBack.Emby.LiveTv
                     Overview = item.Overview,
                     MediaPath = item.Path,
                     DurationSeconds = duration,
+                    DateModifiedUtc = item.DateModified.UtcDateTime,
                     IsMovie = item is Movie,
                     ProductionYear = item.ProductionYear ?? item.PremiereDate?.Year,
                     OfficialRating = string.IsNullOrWhiteSpace(item.OfficialRating) ? null : item.OfficialRating

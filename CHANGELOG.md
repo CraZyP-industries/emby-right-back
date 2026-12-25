@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Fixed
+- **Live stream plan, guide.xml, and PlaybackSegmentKind.** Chapter reads are cached by item id, date modified, and runtime, and concurrent callers share one host read. Live tunes reuse a cached guide or now-window instead of re-reading chapters for the whole channel. Guide and live-plan logs include `content_ms`, `chapters_ms`, `schedule_ms`, `filler_ms`, and `total_ms`. `Client/Lineup` and `Client/TopShelf` wait for the now-window so `PlaybackSegmentKind` is the PascalCase segment name whenever live state exists. Commercial skip stays **None**.
+
 ### Added
 - **MIT-clean historical call-sign station DB.** `RightBack.Core` loads an embedded public-record catalog for the 12 built-in markets, including authored New York history (WABD → WNEW-TV → WNYW, WOR-TV → WWOR, WPIX affiliation spans). `GET /RightBack/Lineup` accepts optional `Year`. Omitting `Year` keeps present-day call signs. `POST /RightBack/Lineup/ApplyYear` (admin, dry run by default) renames decade or era local channels only when an admin applies a year.
 - **Bundled public-domain ZIP-to-market map.** Generated from the US Census 2020 ZCTA-to-county file and a project-authored county map. `ZipDmaTablePath` remains an admin override. Sources, the generator (`tools/generate-zip-market-map.py`), and licensing are in `docs/DATA-LICENSE.md`.

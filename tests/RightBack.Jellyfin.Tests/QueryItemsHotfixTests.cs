@@ -47,7 +47,7 @@ public class QueryItemsHotfixTests
         Assert.Contains("LibrarySnapshotCache<LibrarySnapshot>", source);
         var channels = Read("src", "RightBack.Jellyfin", "Api", "LiveTvService.cs");
         Assert.Contains("TryNowSchedules(TimeSpan.FromSeconds(2))", channels);
-        Assert.Contains("TryNowSchedules(TimeSpan.FromSeconds(2))", Read("src", "RightBack.Jellyfin", "Api", "CombinedLiveTvService.cs"));
+        Assert.Contains("scheduleSource.NowSchedules(out nowStatus)", Read("src", "RightBack.Jellyfin", "Api", "CombinedLiveTvService.cs"));
     }
 
     [Fact]
@@ -67,8 +67,8 @@ public class QueryItemsHotfixTests
     public void ClientTopShelf_StillPublishesPlaybackSegmentKind()
     {
         var combined = Read("src", "RightBack.Jellyfin", "Api", "CombinedLiveTvService.cs");
-        Assert.Contains("item.PlaybackSegmentKind = live.SegmentKindName;", combined);
-        Assert.Contains("dto.PlaybackSegmentKind = live.SegmentKindName;", combined);
+        Assert.Contains("item.PlaybackSegmentKind = string.IsNullOrEmpty(live.SegmentKindName) ? live.SegmentKind.ToString() : live.SegmentKindName;", combined);
+        Assert.Contains("dto.PlaybackSegmentKind = string.IsNullOrEmpty(live.SegmentKindName) ? live.SegmentKind.ToString() : live.SegmentKindName;", combined);
         Assert.Contains("public string PlaybackSegmentKind { get; set; }", combined);
     }
 

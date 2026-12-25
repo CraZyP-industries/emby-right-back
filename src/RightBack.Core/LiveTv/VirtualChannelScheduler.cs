@@ -217,6 +217,11 @@ namespace RightBack.Core.LiveTv
             if (fromUtc >= ScheduleEpochUtc && !string.IsNullOrEmpty(TimelineSalt))
             {
                 timelineKey = ScheduleTimelineStore.Key(channel, candidates, _options, _zone, _filler != null, _slotFiller != null, signOffSequence, ShowPromoIndex != null ? ShowPromoIndex.Count : 0, TimelineSalt);
+                List<BroadcastProgram> cachedWindow;
+                if (ScheduleTimelineStore.TryGetWindow(timelineKey, fromUtc, toUtc, out cachedWindow))
+                {
+                    return cachedWindow;
+                }
                 var resumeDay = fromUtc.Date.AddDays(-1);
                 if (resumeDay < ScheduleEpochUtc)
                 {
@@ -378,6 +383,10 @@ namespace RightBack.Core.LiveTv
 
             // Keep programs that overlap the window.
             result.RemoveAll(p => p.EndUtc <= fromUtc || p.StartUtc >= toUtc);
+            if (timelineKey != null)
+            {
+                ScheduleTimelineStore.StoreWindow(timelineKey, fromUtc, toUtc, result);
+            }
             return result;
         }
 
@@ -833,9 +842,29 @@ namespace RightBack.Core.LiveTv
         public LivePlaybackPlan GetCurrentPlaybackPlan(VirtualChannelDefinition channel, IList<LiveTvContentItem> items, DateTime nowUtc, double lookaheadSeconds = 4 * 3600)
         {
             nowUtc = AsUtc(nowUtc);
-            var plan = new LivePlaybackPlan { ChannelId = channel?.Id, TunedAtUtc = nowUtc };
             var schedule = BuildSchedule(channel, items, nowUtc.AddSeconds(-1), nowUtc.AddSeconds(Math.Max(600, lookaheadSeconds)));
-            int programIndex = schedule.FindIndex(p => p.StartUtc <= nowUtc && nowUtc < p.EndUtc);
+            return PlanFromSchedule(channel, schedule, nowUtc);
+        }
+
+        /// <summary>Builds a live queue from an already computed schedule, so a tune can reuse the guide cache.</summary>
+        public static LivePlaybackPlan PlanFromSchedule(VirtualChannelDefinition channel, IList<BroadcastProgram> schedule, DateTime nowUtc)
+        {
+            nowUtc = AsUtc(nowUtc);
+            var plan = new LivePlaybackPlan { ChannelId = channel?.Id, TunedAtUtc = nowUtc };
+            if (schedule == null)
+            {
+                return plan;
+            }
+            int programIndex = -1;
+            for (int i = 0; i < schedule.Count; i++)
+            {
+                var candidate = schedule[i];
+                if (candidate != null && candidate.StartUtc <= nowUtc && nowUtc < candidate.EndUtc)
+                {
+                    programIndex = i;
+                    break;
+                }
+            }
             if (programIndex < 0)
             {
                 return plan;
