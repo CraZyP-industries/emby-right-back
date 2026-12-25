@@ -9,6 +9,22 @@
 - Locked **no commercial skip** rule in the user-facing docs: keep Jellyfin **Commercial skip = None**. Commercial breaks are never skippable.
 - **Opt-in on-demand live-style broadcast playback.** `EnableOnDemandBroadcast` (default `false`) plays one movie or episode as a finite live stream with era-matched filler at `WBRB Break` marks. Unscanned episodes get mid-roll fallback. Closing bumper is off by default. MPEG-TS, native HLS, and a one-item M3U are available to any logged-in user or API key. Sessions count toward `LiveTvMaxConcurrentStreams`. Pause is allowed. Commercial skip stays None.
 
+## 1.14.0
+
+### Added
+- **Optional themed holiday sub-channel presets and wizard setup** ([PR #74](https://github.com/CraZyP-industries/emby-right-back/pull/74)). Seven presets (`xmas-movies`, `xmas-alt`, `xmas-sitcoms`, `creepmas`, `henson-xmas`, `rankin-bass`, `xmas-tv`) start unselected (`defaultSelected=false`). The Halloween family / after-dark split stays staged and disabled. Matching uses `contentType` plus `minimumItemCount` / `minimumRuntimeMinutes`. `DuplicateCutPolicy` chooses which cut of a title to keep. `ChannelNumberAllocator` assigns conflict-free numbers. Dry-run preview reports proposed numbers, counts, runtime, selected and skipped cuts, and optional seasonal ad-pool pairing. Emby and Jellyfin wizard UI expose the flow. Short unclipped badge render tests cover the new logos. Commercial skip stays **None**.
+
+### Fixed
+- **Live TV timeout hotfix** ([PR #75](https://github.com/CraZyP-industries/emby-right-back/pull/75)). Live TV reuses one hydrated library snapshot and reads chapters only for items a channel keeps. Day-boundary schedule checkpoints preserve midnight-UTC carry-over. Stream, HLS, and CRT look up a single channel. Combined Lineup and Top Shelf reuse shared `NowSchedules`.
+
+## Jellyfin host 2.1.0
+
+### Added
+- **Optional themed holiday sub-channel presets and wizard setup** ([PR #74](https://github.com/CraZyP-industries/emby-right-back/pull/74)). Same Core presets and wizard flow as Emby 1.14.0. All themed presets start unselected. Commercial skip stays **None**.
+
+### Fixed
+- **Live TV timeout hotfix** ([PR #75](https://github.com/CraZyP-industries/emby-right-back/pull/75)). Same Core snapshot, checkpoints, single-channel lookup, and shared `NowSchedules` as Emby 1.14.0.
+
 ## 1.13.3
 
 ### Added
