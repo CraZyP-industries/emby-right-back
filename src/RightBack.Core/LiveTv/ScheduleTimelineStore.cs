@@ -77,9 +77,11 @@ namespace RightBack.Core.LiveTv
                         hash = hash * 31 + VirtualChannelScheduler.StableHash(item.ItemId);
                         hash = hash * 31 + (int)Math.Round(item.DurationSeconds);
                         hash = hash * 31 + (item.BreakSeconds == null ? 0 : item.BreakSeconds.Count);
-                        if (item.BreakSeconds != null)
+                        if (item.BreakSeconds != null && item.BreakSeconds.Count > 0)
                         {
-                            foreach (var b in item.BreakSeconds)
+                            var breaks = new List<double>(item.BreakSeconds);
+                            breaks.Sort();
+                            foreach (var b in breaks)
                             {
                                 hash = hash * 31 + (int)Math.Round(b);
                             }
@@ -105,12 +107,24 @@ namespace RightBack.Core.LiveTv
                 {
                     return false;
                 }
-                if (timeline.WindowFrom != fromUtc || timeline.WindowTo != toUtc)
+                if (timeline.Window == null || fromUtc < timeline.WindowFrom || toUtc > timeline.WindowTo)
                 {
                     return false;
                 }
                 Touch(key);
-                programs = new List<BroadcastProgram>(timeline.Window);
+                if (timeline.WindowFrom == fromUtc && timeline.WindowTo == toUtc)
+                {
+                    programs = new List<BroadcastProgram>(timeline.Window);
+                    return true;
+                }
+                programs = new List<BroadcastProgram>();
+                foreach (var program in timeline.Window)
+                {
+                    if (program != null && program.EndUtc > fromUtc && program.StartUtc < toUtc)
+                    {
+                        programs.Add(program);
+                    }
+                }
                 return true;
             }
         }

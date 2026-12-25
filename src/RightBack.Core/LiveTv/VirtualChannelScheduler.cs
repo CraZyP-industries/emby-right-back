@@ -33,11 +33,9 @@ namespace RightBack.Core.LiveTv
         private readonly TimeZoneInfo _zone;
         private readonly SchedulerOptions _options;
         private readonly SignOffStepProvider _signOffSteps;
-        private readonly BroadcastProgram _skipProgram = new BroadcastProgram();
 
         /// <summary>Shared UTC start of the continuous schedule timeline. Every window is simulated from this instant so midnight carry-over stays stable.</summary>
         internal static readonly DateTime ScheduleEpochUtc = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-        private bool _recordSegments = true;
 
         /// <summary>Optional filler index. When set, a show-specific promo that matches the program is played right before it.</summary>
         public IFillerIndex ShowPromoIndex { get; set; }
@@ -49,6 +47,7 @@ namespace RightBack.Core.LiveTv
         public static void InvalidateTimelineCache()
         {
             ScheduleTimelineStore.Clear();
+            MultiPartGrouper.ClearGroupCache();
         }
 
         /// <param name="filler">Commercial break provider (null = no breaks).</param>
@@ -420,7 +419,6 @@ namespace RightBack.Core.LiveTv
 
         private BroadcastProgram BuildProgram(VirtualChannelDefinition channel, VirtualChannelDefinition breakChannel, SequencedProgram sp, DateTime start, ref int breakCounter, DaypartRule rule, FillerKind slotKind, HolidayOverrideRule holiday, bool allowPad, ScheduleCooldownTracker cooldown, bool keepSegments = true, Dictionary<string, List<double>> cutCache = null)
         {
-            _recordSegments = keepSegments;
             var item = sp.Item;
             BroadcastProgram p;
             if (keepSegments)
@@ -452,12 +450,11 @@ namespace RightBack.Core.LiveTv
             }
             else
             {
-                p = _skipProgram;
-                p.ProgramItemId = item.ItemId;
-                p.StartUtc = start;
-                p.UsedFallbackBreaks = false;
-                p.PadSeconds = 0;
-                p.Segments.Clear();
+                p = new BroadcastProgram
+                {
+                    ProgramItemId = item.ItemId,
+                    StartUtc = start
+                };
             }
             double duration = item.DurationSeconds;
             List<double> cuts;
@@ -511,7 +508,7 @@ namespace RightBack.Core.LiveTv
                 }
                 if (slot != null && slot.DurationSeconds > 0)
                 {
-                    AddFiller(p, slot, ref offset, slot.DurationSeconds);
+                    AddFiller(p, slot, ref offset, slot.DurationSeconds, keepSegments);
                 }
             }
 
@@ -521,7 +518,7 @@ namespace RightBack.Core.LiveTv
                 var promo = ShowPromoPicker.Pick(ShowPromoIndex, item, StableHash((channel.Id ?? string.Empty) + "|" + (item.ItemId ?? string.Empty) + "|showpromo"));
                 if (promo != null && promo.DurationSeconds > 0)
                 {
-                    AddFiller(p, promo, ref offset, promo.DurationSeconds);
+                    AddFiller(p, promo, ref offset, promo.DurationSeconds, keepSegments);
                 }
             }
 
@@ -564,7 +561,7 @@ namespace RightBack.Core.LiveTv
                             {
                                 continue;
                             }
-                            AddFiller(p, c, ref offset, c.DurationSeconds);
+                            AddFiller(p, c, ref offset, c.DurationSeconds, keepSegments);
                         }
                     }
                 }
@@ -580,7 +577,7 @@ namespace RightBack.Core.LiveTv
                     if (plan.Decision == PadDecision.Pad)
                     {
                         double before = offset;
-                        FillPad(channel, breakChannel, item, p, start, ref offset, plan.PadSeconds, cooldown);
+                        FillPad(channel, breakChannel, item, p, start, ref offset, plan.PadSeconds, cooldown, keepSegments);
                         p.PadSeconds = Math.Round(offset - before, 3);
                     }
                 }
@@ -588,7 +585,6 @@ namespace RightBack.Core.LiveTv
 
             p.TotalDurationSeconds = offset;
             p.EndUtc = start.AddSeconds(offset);
-            _recordSegments = true;
             return p;
         }
 
@@ -771,9 +767,9 @@ namespace RightBack.Core.LiveTv
             return programs;
         }
 
-        private void AddFiller(BroadcastProgram p, FillerClip clip, ref double offset, double seconds)
+        private void AddFiller(BroadcastProgram p, FillerClip clip, ref double offset, double seconds, bool keepSegments = true)
         {
-            if (_recordSegments)
+            if (keepSegments)
             {
                 p.Segments.Add(new BroadcastSegment
                 {
@@ -794,7 +790,7 @@ namespace RightBack.Core.LiveTv
         /// Fills padSeconds with commercials from the filler provider, in breaks of at most 5 minutes (no we'll-be-right-back bumpers:
         /// this is the end of the show). The last clip is trimmed so the pad ends on the grid line. If the library cannot fill it, the pad is short.
         /// </summary>
-        private void FillPad(VirtualChannelDefinition channel, VirtualChannelDefinition breakChannel, LiveTvContentItem item, BroadcastProgram p, DateTime start, ref double offset, double padSeconds, ScheduleCooldownTracker cooldown)
+        private void FillPad(VirtualChannelDefinition channel, VirtualChannelDefinition breakChannel, LiveTvContentItem item, BroadcastProgram p, DateTime start, ref double offset, double padSeconds, ScheduleCooldownTracker cooldown, bool keepSegments = true)
         {
             var padChannel = breakChannel.ShallowCopy();
             padChannel.EnableBumpers = false;
@@ -822,7 +818,7 @@ namespace RightBack.Core.LiveTv
                             continue;
                         }
                         double take = Math.Min(c.DurationSeconds, remaining);
-                        AddFiller(p, c, ref offset, take);
+                        AddFiller(p, c, ref offset, take, keepSegments);
                         remaining -= take;
                         any = true;
                         if (remaining <= 0.001)
@@ -842,7 +838,12 @@ namespace RightBack.Core.LiveTv
         public LivePlaybackPlan GetCurrentPlaybackPlan(VirtualChannelDefinition channel, IList<LiveTvContentItem> items, DateTime nowUtc, double lookaheadSeconds = 4 * 3600)
         {
             nowUtc = AsUtc(nowUtc);
-            var schedule = BuildSchedule(channel, items, nowUtc.AddSeconds(-1), nowUtc.AddSeconds(Math.Max(600, lookaheadSeconds)));
+            // Snap the window end up to the next five-minute boundary so a follow-up tune a few seconds later
+            // still sits inside the covering cached window instead of rebuilding the channel.
+            var rawTo = nowUtc.AddSeconds(Math.Max(600, lookaheadSeconds) + 120);
+            long fiveMin = TimeSpan.TicksPerMinute * 5;
+            var toUtc = new DateTime(((rawTo.Ticks / fiveMin) + 1) * fiveMin, DateTimeKind.Utc);
+            var schedule = BuildSchedule(channel, items, nowUtc.AddSeconds(-1), toUtc);
             return PlanFromSchedule(channel, schedule, nowUtc);
         }
 

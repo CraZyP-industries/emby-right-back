@@ -16,19 +16,11 @@ namespace RightBack.Core.Filler
             {
                 return null;
             }
-            var matches = new List<FillerClip>();
-            foreach (var c in mem.All)
-            {
-                if (ShowPromoCatalog.IsTagged(c) && c.DurationSeconds > 0 && ShowPromoCatalog.Matches(c.PromotedTitle, program))
-                {
-                    matches.Add(c);
-                }
-            }
+            var matches = mem.PromosFor(program);
             if (matches.Count == 0)
             {
                 return null;
             }
-            matches.Sort((a, b) => string.CompareOrdinal(a.ItemId ?? string.Empty, b.ItemId ?? string.Empty));
             return matches[(seed & 0x7fffffff) % matches.Count];
         }
     }

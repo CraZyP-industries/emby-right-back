@@ -70,6 +70,10 @@ namespace RightBack.Core.Filler
             var attempts = new List<IFillerIndex>();
             Func<FillerClip, bool> season = c => LiveTv.SeasonalOverrideMatcher.ClipMatches(seasonalKeywords, c.Name, c.FilePath);
             Func<FillerClip, bool> fresh = c => cooldown == null || !cooldown.IsOnCooldown(c.ItemId);
+            if (seasonal && !AnySeasonalClip(index, seasonalKeywords))
+            {
+                seasonal = false;
+            }
             if (seasonal && cooldown != null)
             {
                 attempts.Add(new FilteredFillerIndex(index, c => season(c) && fresh(c)));
@@ -93,6 +97,56 @@ namespace RightBack.Core.Filler
                 }
             }
             return last ?? new BumperSelection { Tier = BumperTier.None };
+        }
+
+        [ThreadStatic]
+        private static IFillerIndex _seasonIndex;
+        [ThreadStatic]
+        private static int _seasonCount;
+        [ThreadStatic]
+        private static string _seasonKey;
+        [ThreadStatic]
+        private static bool _seasonAny;
+
+        private static bool AnySeasonalClip(IFillerIndex index, IList<string> keywords)
+        {
+            if (index == null || keywords == null || keywords.Count == 0)
+            {
+                return false;
+            }
+            var key = string.Join("\n", keywords);
+            if (ReferenceEquals(index, _seasonIndex) && index.Count == _seasonCount && _seasonKey == key)
+            {
+                return _seasonAny;
+            }
+            bool any = AnySeasonalClipCore(index, c => LiveTv.SeasonalOverrideMatcher.ClipMatches(keywords, c.Name, c.FilePath), key);
+            return any;
+        }
+
+        private static bool AnySeasonalClipCore(IFillerIndex index, Func<FillerClip, bool> season, string key)
+        {
+            foreach (var c in index.Query(new FillerQuery()))
+            {
+                if (c != null && season(c))
+                {
+                    RememberSeason(index, key, true);
+                    return true;
+                }
+            }
+            RememberSeason(index, key, false);
+            return false;
+        }
+
+        private static void RememberSeason(IFillerIndex index, string key, bool any)
+        {
+            if (key == null)
+            {
+                return;
+            }
+            _seasonIndex = index;
+            _seasonCount = index.Count;
+            _seasonKey = key;
+            _seasonAny = any;
         }
     }
 }
