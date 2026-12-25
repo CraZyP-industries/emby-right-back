@@ -1,7 +1,7 @@
 {
   "PluginName": "We'll Be Right Back",
   "PluginId": "7c2e9b14-6a58-4d3f-9e71-2b8c0f4a6d15",
-  "PluginVersion": "2.1.1.0",
+  "PluginVersion": "2.1.2.0",
   "ApiVersion": 1,
   "ChapterPrefix": "WBRB Break",
   "Features": {

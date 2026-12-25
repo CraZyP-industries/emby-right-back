@@ -8,6 +8,14 @@
     "category": "Live TV",
     "versions": [
       {
+        "version": "2.1.2.0",
+        "changelog": "Jellyfin host 2.1.2: series library queries pass an empty MediaTypes array so snapshot hydration no longer throws NullReferenceException, failed queries log the item type with hydrate timing fields, and holiday preset preview returns HTTP 500 on library load errors. Commercial skip stays None.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/CraZyP-industries/emby-right-back/releases/download/jellyfin-v2.1.2/rightback-jellyfin_2.1.2.zip",
+        "checksum": "56db1d5332eae54a64a2055974fe0c92",
+        "timestamp": "2026-12-25T05:43:47Z"
+      },
+      {
         "version": "2.1.1.0",
         "changelog": "Jellyfin host 2.1.1: shared library snapshot cache with single-flight coalescing, faster hydration, channel and lineup snapshot gating, and holiday preset starting numbers plus family exclusions. Commercial skip stays None.",
         "targetAbi": "12.0.0.0",
