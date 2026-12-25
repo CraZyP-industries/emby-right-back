@@ -29,7 +29,7 @@ Jellyfin 12.0 through 12.4 packages target `net10.0`. This plugin compiles again
 
 ## Install from a plugin repository
 
-1. Build or download `rightback-jellyfin_2.1.4.zip`. The zip contains `RightBack.Jellyfin.dll` and `RightBack.Core.dll`. Both files must stay in the plugin folder. Jellyfin loads `RightBack.Core.dll` from that folder.
+1. Build or download `rightback-jellyfin_2.2.0.zip`. The zip contains `RightBack.Jellyfin.dll` and `RightBack.Core.dll`. Both files must stay in the plugin folder. Jellyfin loads `RightBack.Core.dll` from that folder.
 2. Host a Jellyfin repository manifest. Start from [`meta/jellyfin-manifest.json`](../meta/jellyfin-manifest.json). Replace `checksum` with the MD5 of the zip and set `sourceUrl` to the zip download URL.
 3. In Jellyfin, open **Dashboard → Plugins → Repositories**.
 4. Add the repository name and the manifest URL, then save.
@@ -40,7 +40,7 @@ JPRM can build the zip from [`build.yaml`](../build.yaml).
 
 ### Manual install
 
-Copy `RightBack.Jellyfin.dll` and `RightBack.Core.dll` into a folder under the Jellyfin plugins directory, for example `plugins/We'll Be Right Back_2.1.4.0/`, then restart Jellyfin.
+Copy `RightBack.Jellyfin.dll` and `RightBack.Core.dll` into a folder under the Jellyfin plugins directory, for example `plugins/We'll Be Right Back_2.2.0.0/`, then restart Jellyfin.
 
 After upgrading from 2.0.2, clear the plugin `logos` disk cache so holiday channel badges redraw.
 

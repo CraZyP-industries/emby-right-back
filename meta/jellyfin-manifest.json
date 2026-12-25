@@ -8,6 +8,14 @@
     "category": "Live TV",
     "versions": [
       {
+        "version": "2.2.0.0",
+        "changelog": "Jellyfin host 2.2.0: proxy channel language filtering with an English-only toggle, custom allowlist, Unknown enabled by default, and per-channel overrides; layered detection and persistent ProxyChannelLanguageTagsJson tagging; tvg-language in M3U and DTD-valid display-name lang plus programme language in XMLTV; GET /RightBack/LiveTv/Proxy/Channels plus DetectLanguage and Language endpoints; setup wizard language step; global holiday minimum stays 8 items / 240 min while xmas-alt and henson-xmas use 4 items with the 240 min floor intact; xmas-tv is Mixed for broadcast-era holiday episodes, specials, and seasonal ads; henson-xmas title keywords include the christmas toy. Commercial skip = None.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/CraZyP-industries/emby-right-back/releases/download/jellyfin-v2.2.0/rightback-jellyfin_2.2.0.zip",
+        "checksum": "d7a7fa129c9d290fa6d352ceddb4232c",
+        "timestamp": "2026-12-25T16:23:01Z"
+      },
+      {
         "version": "2.1.4.0",
         "changelog": "Jellyfin host 2.1.4: filler, bumper, promo, and commercial queries are cached inside the epoch walk; multi-part grouping is cached across UTC days; day-boundary checkpoints salt on ContentStamp; covering windows reuse a 5-minute grid; cold HLS tunes reuse a single playback plan; concurrent guide rebuilds share one in-flight build. Commercial skip = None.",
         "targetAbi": "12.0.0.0",
