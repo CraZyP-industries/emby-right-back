@@ -26,7 +26,11 @@ env:
 jobs:
   build:
     name: Build and test (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    # Ubuntu and Windows always stay on GitHub-hosted runners.
+    # macOS uses the restricted iMac runner only when USE_SELF_HOSTED_MACOS=true
+    # and the event is trusted: push to main, workflow_dispatch, or a same-repo
+    # (non-fork) pull request. Fork and other untrusted PRs stay on macos-latest.
+    runs-on: ${{ fromJSON((matrix.os == 'macos-latest' && vars.USE_SELF_HOSTED_MACOS == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && '["self-hosted","macOS","X64","wbrb-restricted"]') || format('"{0}"', matrix.os)) }}
     strategy:
       fail-fast: false
       matrix:
