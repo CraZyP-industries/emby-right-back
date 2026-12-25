@@ -593,6 +593,28 @@ Until that PR exists, the supported path is: Nostalgex plays the library; WBRB L
 
 Each implementation PR stays host-safe: Core tests first, then Emby, then Jellyfin. Dry-run defaults stay on. No `meta/*` or `.github/*` changes unless a later release PR needs them.
 
+## Future work
+
+These candidates are unshipped. They stay optional and off until an admin opts in.
+
+### Optional Themed Holiday Sub-Channel Presets
+
+The setup wizard already offers dedicated holiday channels. Wizard-created holiday channels set `includeKeywords`, `minimumItemCount` `8`, and `minimumRuntimeMinutes` `240`. Below either threshold, the channel stays hidden from `channels.m3u`, `guide.xmltv`, `/RightBack/Client/Lineup`, schedules, and stream lookups.
+
+A later pass can add themed holiday **sub-channel** presets beside those holiday channels. Every preset in this list is **disabled by default** in the setup wizard (`defaultSelected` false). Each preset is gated by the existing optional `minimumItemCount` / `minimumRuntimeMinutes` auto-hide rules, so a preset appears only when the user's own library has matching media. Generated logos use short badge IDs and wrapped title rendering so channel logos stay fully visible. Commercial breaks stay non-skippable; clients keep Commercial skip set to **None**.
+
+| Preset | What it plays |
+| --- | --- |
+| Holiday Movies & Specials | Family-friendly holiday movies and specials only. When duplicate cuts exist, prefer the longest / original broadcast cut. |
+| Alternative / Cult Holiday Classics | Offbeat and cult holiday movies and specials only. |
+| Classic Sitcom Holidays | Holiday TV series episodes only. |
+| Creepmas / Sci-Fi Holiday | Darker, sci-fi, and thriller holiday TV episodes and films that bridge Halloween and the winter holidays. |
+| Puppet & Stop-Motion Holiday Marathons | Dedicated sub-theme loops for classic creator or studio holiday collections, such as puppet specials or stop-motion marathons. |
+| Original Broadcast / Time-Capsule Holiday | Uncut or original broadcast-edit specials, paired with era-matched holiday commercial pools. |
+| Halloween Split | Future option to split Halloween into family-friendly specials and after-dark spooky / horror. |
+
+Staged non-Christmas holiday presets (New Year's, Easter, Día de los Muertos, Hanukkah) remain disabled by default until a user's library has enough matching media.
+
 ## Document history
 
 - 2026-12-24: First design specification against `main` `1ea2bd2101e9f68a314ba0dd8e68bedf44e8b08d`.
@@ -600,3 +622,4 @@ Each implementation PR stays host-safe: Core tests first, then Emby, then Jellyf
 - 2026-12-24: Status updated against `main` `245b3146faf823e3fe4a3df66915e794c4d0c83f` (`v1.13.0` / `jellyfin-v2.0.0`). Phases 1–4 are shipped (`PR #55`, `PR #54`, `PR #56`, `PR #57`).
 - 2026-12-24: Follow-ups shipped for `v1.13.1` / `jellyfin-v2.0.1`: Jellyfin HLS timeshift (`PR #59`), historical call signs for the other 11 built-in markets (`PR #60`), and near-zero-length 1 ms Media Segment markers. Commercial skip stays **None**.
 - 2026-12-24: Patch `v1.13.2` / `jellyfin-v2.0.2`: setup wizard holiday channel selection (`PR #63`), optional `minimumItemCount` / `minimumRuntimeMinutes` media-threshold auto-hide (`PR #63`), wizard checkboxes that stay unchecked below threshold (`PR #64`), Periscope Film title-card hashes in place of bundled `.pgm` images (`PR #66`), and FAST/IPTV catalog sources clarified as off by default optional third-party playlists (`PR #66`). Commercial skip stays **None**.
+- 2026-12-24: Future work: optional themed holiday sub-channel presets, all disabled by default in the setup wizard and gated by `minimumItemCount` / `minimumRuntimeMinutes`. Commercial skip stays **None**.
