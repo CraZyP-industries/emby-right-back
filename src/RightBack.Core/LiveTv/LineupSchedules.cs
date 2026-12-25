@@ -16,6 +16,7 @@ namespace RightBack.Core.LiveTv
         private readonly Dictionary<string, List<BroadcastProgram>> _programs = new Dictionary<string, List<BroadcastProgram>>(StringComparer.Ordinal);
         private readonly Dictionary<string, int> _contentCounts = new Dictionary<string, int>(StringComparer.Ordinal);
         private readonly ConcurrentDictionary<string, byte[]> _guides = new ConcurrentDictionary<string, byte[]>(StringComparer.Ordinal);
+        private readonly object _sync = new object();
 
         public LineupSchedules(IEnumerable<VirtualChannelDefinition> channels, DateTime fromUtc, DateTime untilUtc)
         {
@@ -34,8 +35,11 @@ namespace RightBack.Core.LiveTv
 
         public void Set(string channelId, List<BroadcastProgram> programs, int contentCount)
         {
-            _programs[channelId ?? string.Empty] = programs ?? new List<BroadcastProgram>();
-            _contentCounts[channelId ?? string.Empty] = contentCount;
+            lock (_sync)
+            {
+                _programs[channelId ?? string.Empty] = programs ?? new List<BroadcastProgram>();
+                _contentCounts[channelId ?? string.Empty] = contentCount;
+            }
         }
 
         /// <summary>Library items the channel can play. 0 when unknown.</summary>

@@ -373,6 +373,7 @@ namespace RightBack.Emby.Api
             var scheduler = scheduleSource.CreateScheduler();
             var now = DateTime.UtcNow;
 
+            var schedules = scheduleSource.NowSchedules(out _);
             var gatedChannels = scheduleSource.LiveChannelsWithSynthetic(config);
             foreach (var c in gatedChannels)
             {
@@ -410,8 +411,11 @@ namespace RightBack.Emby.Api
 
                 try
                 {
-                    var items = scheduleSource.LoadContent(c, config);
-                    var schedule = scheduler.BuildGuide(c, items, now, now.AddHours(6));
+                    List<BroadcastProgram> schedule;
+                    if (schedules == null || !schedules.Programs.TryGetValue(c.Id, out schedule) || schedule == null)
+                    {
+                        schedule = new List<BroadcastProgram>();
+                    }
                     int idx = schedule.FindIndex(p => p.StartUtc <= now && now < p.EndUtc);
                     if (idx >= 0)
                     {

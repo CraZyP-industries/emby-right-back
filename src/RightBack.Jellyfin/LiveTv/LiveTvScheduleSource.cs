@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
@@ -41,17 +43,34 @@ namespace RightBack.Jellyfin.LiveTv
             return list;
         }
 
+        /// <summary>Looks up one live channel without evaluating media gates for the rest of the lineup.</summary>
+        public VirtualChannelDefinition FindLiveChannel(PluginConfiguration config, string channelId)
+        {
+            if (string.IsNullOrWhiteSpace(channelId))
+            {
+                return null;
+            }
+            VirtualChannelDefinition match = null;
+            foreach (var c in ChannelsWithSynthetic(config))
+            {
+                if (c != null && string.Equals(c.Id, channelId.Trim(), StringComparison.OrdinalIgnoreCase))
+                {
+                    match = c;
+                    break;
+                }
+            }
+            if (match == null)
+            {
+                return null;
+            }
+            ApplyMediaGates(new[] { match }, config);
+            return ChannelMediaGate.IsLive(match) ? match : null;
+        }
+
         /// <summary>Loads movies and episodes once so the setup wizard can count holiday matches.</summary>
         public List<LiveTvContentItem> LoadHolidayLibraryItems(PluginConfiguration config)
         {
-            var scan = new VirtualChannelDefinition
-            {
-                Id = "holiday-scan",
-                Name = "Holiday scan",
-                ContentType = "Mixed",
-                IncludeKeywords = new List<string> { "holiday-scan" }
-            };
-            return LoadContentUncached(scan, config ?? new PluginConfiguration(), new LibraryRead());
+            return CloneAll(GetLibrarySnapshot(config ?? new PluginConfiguration()).Mixed);
         }
 
         /// <summary>Evaluates optional media thresholds against the current library. Manual enabled:false still wins.</summary>
@@ -133,6 +152,9 @@ namespace RightBack.Jellyfin.LiveTv
         {
             GuideCache.Invalidate();
             NowCache.Invalidate();
+            InvalidateLibrarySnapshot();
+            ContentCache.Clear();
+            VirtualChannelScheduler.InvalidateTimelineCache();
         }
 
         /// <summary>The library or break marks changed: cached schedules are replaced soon.</summary>
@@ -140,6 +162,8 @@ namespace RightBack.Jellyfin.LiveTv
         {
             GuideCache.MarkChanged();
             NowCache.MarkChanged();
+            MarkLibraryChanged();
+            VirtualChannelScheduler.InvalidateTimelineCache();
         }
 
         /// <summary>Schedules from now to at least <see cref="GuideHours"/> ahead, normally from the cache.</summary>
@@ -167,11 +191,11 @@ namespace RightBack.Jellyfin.LiveTv
             var fromUtc = DateTime.UtcNow;
             var toUtc = fromUtc + length;
             var schedules = new LineupSchedules(channels, fromUtc, toUtc);
-            var scheduler = CreateScheduler();
-            var library = new LibraryRead();
-            foreach (var c in channels)
+            var library = GetLibrarySnapshot(config);
+            Parallel.ForEach(channels, c =>
             {
-                if (!c.Enabled) continue;
+                if (c == null || !c.Enabled) return;
+                var scheduler = CreateScheduler();
                 if (ChannelMediaGate.HasThreshold(c) && !IsSyntheticChannel(c.Id))
                 {
                     try
@@ -181,7 +205,7 @@ namespace RightBack.Jellyfin.LiveTv
                         if (!ChannelMediaGate.IsLive(c))
                         {
                             schedules.Set(c.Id, new List<BroadcastProgram>(), gatedItems.Count);
-                            continue;
+                            return;
                         }
                     }
                     catch (Exception ex)
@@ -189,7 +213,7 @@ namespace RightBack.Jellyfin.LiveTv
                         ChannelMediaGate.Apply(c, new ChannelMediaStats());
                         Plugin.Instance?.DebugLog.Warn("livetv", "Media threshold failed for " + c.Id + ": " + ex.Message);
                         schedules.Set(c.Id, new List<BroadcastProgram>(), 0);
-                        continue;
+                        return;
                     }
                 }
                 try
@@ -197,7 +221,7 @@ namespace RightBack.Jellyfin.LiveTv
                     if (IsSyntheticChannel(c.Id))
                     {
                         schedules.Set(c.Id, BuildSyntheticGuidePrograms(c, fromUtc, toUtc), 1);
-                        continue;
+                        return;
                     }
                     var items = LoadContentFiltered(c, config, library);
                     ContentCache.Ttl = ContentTtl(config);
@@ -209,7 +233,7 @@ namespace RightBack.Jellyfin.LiveTv
                     Plugin.Instance?.DebugLog.Warn("livetv", "Schedule failed for " + c.Id + ": " + ex.Message);
                     schedules.Set(c.Id, new List<BroadcastProgram>(), 0);
                 }
-            }
+            });
             return schedules;
         }
 
@@ -220,8 +244,19 @@ namespace RightBack.Jellyfin.LiveTv
         private sealed class LibraryRead
         {
             public readonly Dictionary<string, IReadOnlyList<BaseItem>> ItemsByType = new Dictionary<string, IReadOnlyList<BaseItem>>(StringComparer.Ordinal);
-            public readonly Dictionary<Guid, List<double>> BreakSeconds = new Dictionary<Guid, List<double>>();
             public readonly Dictionary<string, BaseItem> Series = new Dictionary<string, BaseItem>(StringComparer.Ordinal);
+        }
+
+        private sealed class LibrarySnapshot
+        {
+            public DateTime LoadedUtc;
+            public string Prefix;
+            public readonly List<LiveTvContentItem> Episodes = new List<LiveTvContentItem>();
+            public readonly List<LiveTvContentItem> Movies = new List<LiveTvContentItem>();
+            public readonly List<LiveTvContentItem> Mixed = new List<LiveTvContentItem>();
+            public readonly Dictionary<string, BaseItem> HostItems = new Dictionary<string, BaseItem>(StringComparer.Ordinal);
+            public readonly Dictionary<string, List<double>> BreakSeconds = new Dictionary<string, List<double>>(StringComparer.Ordinal);
+            public readonly object BreakSync = new object();
         }
 
         public static bool IsSyntheticChannel(string channelId)
@@ -369,7 +404,7 @@ namespace RightBack.Jellyfin.LiveTv
         public List<LiveTvContentItem> LoadContent(VirtualChannelDefinition channel, PluginConfiguration config)
         {
             ContentCache.Ttl = ContentTtl(config);
-            return ContentCache.GetOrLoad(ContentKey(channel, config), () => LoadContentFiltered(channel, config, new LibraryRead()));
+            return ContentCache.GetOrLoad(ContentKey(channel, config), () => LoadContentFiltered(channel, config, GetLibrarySnapshot(config)));
         }
 
         private static TimeSpan ContentTtl(PluginConfiguration config) => TimeSpan.FromSeconds(config?.LiveTvContentCacheSeconds ?? ChannelContentCache.DefaultTtlSeconds);
@@ -385,54 +420,269 @@ namespace RightBack.Jellyfin.LiveTv
         /// A channel with dayparts gets everything it may need (episodes and movies, no channel filter): the scheduler applies the channel
         /// filter outside the blocks and each block's own filter inside them, so live playback and the guide agree.
         /// </summary>
-        private List<LiveTvContentItem> LoadContentFiltered(VirtualChannelDefinition channel, PluginConfiguration config, LibraryRead library)
+        private List<LiveTvContentItem> LoadContentFiltered(VirtualChannelDefinition channel, PluginConfiguration config, LibrarySnapshot library)
         {
             var all = LoadContentUncached(channel, config, library);
+            List<LiveTvContentItem> chosen;
             if (channel.HasDayparts)
             {
-                return all;
+                chosen = all;
             }
-            var filtered = ChannelContentFilter.Apply(all, channel);
-            if (filtered.Note != null)
+            else
             {
-                Plugin.Instance?.DebugLog.Info("livetv", filtered.Note);
+                var filtered = ChannelContentFilter.Apply(all, channel);
+                if (filtered.Note != null)
+                {
+                    Plugin.Instance?.DebugLog.Info("livetv", filtered.Note);
+                }
+                chosen = filtered.Items;
             }
-            return filtered.Items;
+            AttachBreakSeconds(chosen, library);
+            return chosen;
         }
 
-        private List<LiveTvContentItem> LoadContentUncached(VirtualChannelDefinition channel, PluginConfiguration config, LibraryRead library)
+        private List<LiveTvContentItem> LoadContentUncached(VirtualChannelDefinition channel, PluginConfiguration config, LibrarySnapshot library)
         {
-            var types = new List<string>();
-            if (channel.NeedsEpisodes) types.Add("Episode");
-            if (channel.NeedsMovies) types.Add("Movie");
             var result = new List<LiveTvContentItem>();
-            if (types.Count == 0)
+            if (channel == null || library == null)
             {
                 return result;
             }
-            var items = new List<BaseItem>();
-            foreach (var type in types)
+            bool cloneAll = channel.HasDayparts || channel.HasSourceScope || !ChannelContentFilter.HasFilters(channel) || channel.FallbackToAllWhenEmpty;
+            if (channel.NeedsEpisodes)
             {
-                IReadOnlyList<BaseItem> ofType;
-                if (!library.ItemsByType.TryGetValue(type, out ofType))
-                {
-                    ofType = _libraryManager.GetItemList(new InternalItemsQuery
-                    {
-                        Recursive = true,
-                        IncludeItemTypes = new[] { type == "Episode" ? BaseItemKind.Episode : BaseItemKind.Movie },
-                        IsVirtualItem = false,
-                        MediaTypes = new[] { global::Jellyfin.Data.Enums.MediaType.Video }
-                    });
-                    library.ItemsByType[type] = ofType;
-                }
-                items.AddRange(ofType);
+                AddChannelItems(result, library.Episodes, channel, cloneAll);
             }
-            var prefix = string.IsNullOrWhiteSpace(config?.BreakChapterLabel) ? BreakMark.DefaultLabel : config.BreakChapterLabel;
-            bool filterActive = channel.AnyContentFilter;
-            var seriesCache = library.Series;
-            var sources = channel.HasSourceScope ? LoadSourceMembership(channel) : null;
+            if (channel.NeedsMovies)
+            {
+                AddChannelItems(result, library.Movies, channel, cloneAll);
+            }
+            if (channel.HasSourceScope)
+            {
+                var sources = LoadSourceMembership(channel);
+                foreach (var item in result)
+                {
+                    sources.Tag(item);
+                }
+            }
+            return result;
+        }
 
+        private static void AddChannelItems(List<LiveTvContentItem> result, List<LiveTvContentItem> source, VirtualChannelDefinition channel, bool cloneAll)
+        {
+            foreach (var item in source)
+            {
+                if (item == null)
+                {
+                    continue;
+                }
+                if (!cloneAll && !ChannelContentFilter.Matches(item, channel))
+                {
+                    continue;
+                }
+                result.Add(item.Clone());
+            }
+        }
+
+        private void AttachBreakSeconds(List<LiveTvContentItem> items, LibrarySnapshot library)
+        {
+            if (items == null || library == null)
+            {
+                return;
+            }
             foreach (var item in items)
+            {
+                if (item == null || string.IsNullOrEmpty(item.ItemId))
+                {
+                    continue;
+                }
+                List<double> breaks;
+                lock (library.BreakSync)
+                {
+                    if (!library.BreakSeconds.TryGetValue(item.ItemId, out breaks))
+                    {
+                        BaseItem host;
+                        breaks = library.HostItems.TryGetValue(item.ItemId, out host) ? ReadBreakSeconds(host, library.Prefix) : new List<double>();
+                        library.BreakSeconds[item.ItemId] = breaks;
+                    }
+                }
+                item.BreakSeconds = breaks == null ? new List<double>() : new List<double>(breaks);
+            }
+        }
+
+        private static readonly object LibrarySync = new object();
+        private static LibrarySnapshot _librarySnapshot;
+        private static TaskCompletionSource<LibrarySnapshot> _libraryBuild;
+        private static bool _libraryChanged;
+        private static readonly TimeSpan LibraryStaleWindow = TimeSpan.FromMinutes(10);
+
+        private LibrarySnapshot GetLibrarySnapshot(PluginConfiguration config)
+        {
+            var ttl = ContentTtl(config);
+            var prefix = string.IsNullOrWhiteSpace(config?.BreakChapterLabel) ? BreakMark.DefaultLabel : config.BreakChapterLabel;
+            if (ttl <= TimeSpan.Zero)
+            {
+                return HydrateSnapshot(config, new LibraryRead());
+            }
+
+            Task<LibrarySnapshot> wait = null;
+            TaskCompletionSource<LibrarySnapshot> mine = null;
+            LibrarySnapshot stale = null;
+            lock (LibrarySync)
+            {
+                if (_librarySnapshot != null && string.Equals(_librarySnapshot.Prefix, prefix, StringComparison.Ordinal))
+                {
+                    var age = DateTime.UtcNow - _librarySnapshot.LoadedUtc;
+                    if (age < TimeSpan.Zero) age = TimeSpan.MaxValue;
+                    bool fresh = age < ttl && !_libraryChanged;
+                    if (fresh)
+                    {
+                        return _librarySnapshot;
+                    }
+                    if (age < ttl + LibraryStaleWindow)
+                    {
+                        stale = _librarySnapshot;
+                        if (_libraryBuild == null)
+                        {
+                            mine = _libraryBuild = NewLibraryBuild();
+                        }
+                    }
+                }
+                if (stale == null)
+                {
+                    if (_libraryBuild != null)
+                    {
+                        wait = _libraryBuild.Task;
+                    }
+                    else
+                    {
+                        mine = _libraryBuild = NewLibraryBuild();
+                    }
+                }
+            }
+
+            if (stale != null)
+            {
+                if (mine != null)
+                {
+                    ThreadPool.QueueUserWorkItem(_ => RefreshLibrarySnapshot(mine, config));
+                }
+                return stale;
+            }
+            if (mine != null)
+            {
+                RefreshLibrarySnapshot(mine, config);
+                wait = mine.Task;
+            }
+            return wait.GetAwaiter().GetResult();
+        }
+
+        private void RefreshLibrarySnapshot(TaskCompletionSource<LibrarySnapshot> running, PluginConfiguration config)
+        {
+            LibrarySnapshot built = null;
+            Exception error = null;
+            try
+            {
+                built = HydrateSnapshot(config, new LibraryRead());
+            }
+            catch (Exception ex)
+            {
+                error = ex;
+            }
+            lock (LibrarySync)
+            {
+                if (error == null && built != null)
+                {
+                    _librarySnapshot = built;
+                    _libraryChanged = false;
+                }
+                if (ReferenceEquals(_libraryBuild, running))
+                {
+                    _libraryBuild = null;
+                }
+            }
+            if (error != null)
+            {
+                running.TrySetException(error);
+            }
+            else
+            {
+                running.TrySetResult(built);
+            }
+        }
+
+        private static TaskCompletionSource<LibrarySnapshot> NewLibraryBuild()
+        {
+            return new TaskCompletionSource<LibrarySnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+
+        private static void InvalidateLibrarySnapshot()
+        {
+            lock (LibrarySync)
+            {
+                _librarySnapshot = null;
+                _libraryChanged = false;
+                _libraryBuild = null;
+            }
+        }
+
+        private static void MarkLibraryChanged()
+        {
+            lock (LibrarySync)
+            {
+                _libraryChanged = true;
+            }
+        }
+
+        private static List<LiveTvContentItem> CloneAll(List<LiveTvContentItem> items)
+        {
+            var list = new List<LiveTvContentItem>();
+            if (items == null)
+            {
+                return list;
+            }
+            foreach (var item in items)
+            {
+                if (item != null)
+                {
+                    list.Add(item.Clone());
+                }
+            }
+            return list;
+        }
+
+        private LibrarySnapshot HydrateSnapshot(PluginConfiguration config, LibraryRead library)
+        {
+            var snapshot = new LibrarySnapshot
+            {
+                LoadedUtc = DateTime.UtcNow,
+                Prefix = string.IsNullOrWhiteSpace(config?.BreakChapterLabel) ? BreakMark.DefaultLabel : config.BreakChapterLabel
+            };
+            var started = DateTime.UtcNow;
+            HydrateType("Episode", snapshot.Episodes, snapshot, library);
+            HydrateType("Movie", snapshot.Movies, snapshot, library);
+            snapshot.Mixed.AddRange(snapshot.Episodes);
+            snapshot.Mixed.AddRange(snapshot.Movies);
+            Plugin.Instance?.DebugLog.Info("livetv", "Library snapshot hydrated " + snapshot.Mixed.Count + " items in " + (int)(DateTime.UtcNow - started).TotalMilliseconds + " ms");
+            return snapshot;
+        }
+
+        private void HydrateType(string type, List<LiveTvContentItem> target, LibrarySnapshot snapshot, LibraryRead library)
+        {
+            IReadOnlyList<BaseItem> ofType;
+            if (!library.ItemsByType.TryGetValue(type, out ofType))
+            {
+                ofType = _libraryManager.GetItemList(new InternalItemsQuery
+                {
+                    Recursive = true,
+                    IncludeItemTypes = new[] { type == "Episode" ? BaseItemKind.Episode : BaseItemKind.Movie },
+                    IsVirtualItem = false,
+                    MediaTypes = new[] { global::Jellyfin.Data.Enums.MediaType.Video }
+                });
+                library.ItemsByType[type] = ofType;
+            }
+            var seriesCache = library.Series;
+            foreach (var item in ofType)
             {
                 if (item == null || item.IsFolder || string.IsNullOrEmpty(item.Path))
                 {
@@ -466,41 +716,21 @@ namespace RightBack.Jellyfin.LiveTv
                     c.SeasonNumber = ep.ParentIndexNumber;
                     c.EpisodeNumber = ep.IndexNumber;
                     c.EpisodeNumberEnd = ep.IndexNumberEnd;
-                    if (c.ProductionYear == null || c.OfficialRating == null)
+                    var series = GetSeries(ep, seriesCache);
+                    if (series != null)
                     {
-                        var parent = GetSeries(ep, seriesCache);
-                        if (parent != null)
-                        {
-                            c.ProductionYear = c.ProductionYear ?? parent.ProductionYear;
-                            c.OfficialRating = c.OfficialRating ?? (string.IsNullOrWhiteSpace(parent.OfficialRating) ? null : parent.OfficialRating);
-                        }
-                    }
-                    if (filterActive)
-                    {
-                        var series = GetSeries(ep, seriesCache);
-                        if (series != null)
-                        {
-                            c.SeriesGenres = ToList(series.Genres);
-                            c.SeriesTags = ToList(series.Tags);
-                            c.SeriesStudios = ToList(series.Studios);
-                        }
+                        c.ProductionYear = c.ProductionYear ?? series.ProductionYear;
+                        c.OfficialRating = c.OfficialRating ?? (string.IsNullOrWhiteSpace(series.OfficialRating) ? null : series.OfficialRating);
+                        c.GuideSeriesGenres = ToList(series.Genres);
+                        c.SeriesGenres = ToList(series.Genres);
+                        c.SeriesTags = ToList(series.Tags);
+                        c.SeriesStudios = ToList(series.Studios);
                     }
                 }
                 c.ImagePath = ImagePathFor(item, ep, seriesCache);
-                if (sources != null)
-                {
-                    sources.Tag(c, item, ep);
-                }
-                List<double> breaks;
-                if (!library.BreakSeconds.TryGetValue(item.Id, out breaks))
-                {
-                    breaks = ReadBreakSeconds(item, prefix);
-                    library.BreakSeconds[item.Id] = breaks;
-                }
-                c.BreakSeconds = breaks;
-                result.Add(c);
+                snapshot.HostItems[c.ItemId] = item;
+                target.Add(c);
             }
-            return result;
         }
 
         private List<double> ReadBreakSeconds(BaseItem item, string prefix)
@@ -694,10 +924,25 @@ namespace RightBack.Jellyfin.LiveTv
             }
 
             /// <summary>Records the collections / playlists that hold the item itself or (for an episode) its series.</summary>
+            public void Tag(LiveTvContentItem c)
+            {
+                if (c == null)
+                {
+                    return;
+                }
+                Tag(c, c.ItemId, c.SeriesId);
+            }
+
+            /// <summary>Records the collections / playlists that hold the item itself or (for an episode) its series.</summary>
             public void Tag(LiveTvContentItem c, BaseItem item, Episode ep)
             {
                 string own = item.Id.ToString("D");
                 string series = ep != null && ep.SeriesId != Guid.Empty ? ep.SeriesId.ToString("D") : null;
+                Tag(c, own, series);
+            }
+
+            private void Tag(LiveTvContentItem c, string own, string series)
+            {
                 foreach (var s in _containers)
                 {
                     if (!s.Members.Contains(own) && (series == null || !s.Members.Contains(series)))
@@ -760,7 +1005,11 @@ namespace RightBack.Jellyfin.LiveTv
             var config = Plugin.Instance?.Configuration;
             // Dayparts and the sign-off window use the configured time zone (blank = the server's own zone).
             var zone = VirtualChannelScheduler.ResolveZone(config?.LiveTvTimeZoneId);
-            return new VirtualChannelScheduler(VirtualChannelScheduler.FromPlanner(index, pools: pools), VirtualChannelScheduler.FromSlotPlanner(index, pools), zone, BuildOptions(config), SignOffStepSelector.FromIndex(index)) { ShowPromoIndex = index };
+            return new VirtualChannelScheduler(VirtualChannelScheduler.FromPlanner(index, pools: pools), VirtualChannelScheduler.FromSlotPlanner(index, pools), zone, BuildOptions(config), SignOffStepSelector.FromIndex(index))
+            {
+                ShowPromoIndex = index,
+                TimelineSalt = (index != null ? index.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) : "0") + "|" + JellyfinFillerIndexService.Instance.LastRefreshUtc.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            };
         }
 
         /// <summary>The v1.5 scheduler options from the plugin settings (marathons, clock pacing, cooldown, break fallback, holidays).</summary>
