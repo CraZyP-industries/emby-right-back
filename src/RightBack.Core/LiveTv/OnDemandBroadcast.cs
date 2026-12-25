@@ -1,5 +1,6 @@
 using System;
 using System.Text;
+using RightBack.Core.Detection;
 
 namespace RightBack.Core.LiveTv
 {
@@ -270,9 +271,15 @@ namespace RightBack.Core.LiveTv
 
         public int UnscannedFallbackMinDurationMinutes { get; set; } = UnscannedBreakFallback.DefaultMinDurationMinutes;
 
-        public double MovieBreakIntervalSeconds { get; set; } = 900;
+        public double MovieFirstActSeconds { get; set; } = MovieBreakOptions.DefaultFirstActSeconds;
+
+        public double MovieBreakIntervalSeconds { get; set; } = MovieBreakOptions.DefaultIntervalSeconds;
 
         public double MovieSnapWindowSeconds { get; set; } = 120;
+
+        public double MovieLateActIntervalSeconds { get; set; } = MovieBreakOptions.DefaultLateActIntervalSeconds;
+
+        public double MovieLateActWindowSeconds { get; set; } = MovieBreakOptions.DefaultLateActWindowSeconds;
 
         public double EraWeight { get; set; } = 2.0;
 

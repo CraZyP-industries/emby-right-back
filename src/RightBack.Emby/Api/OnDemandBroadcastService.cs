@@ -8,6 +8,7 @@ using MediaBrowser.Controller.MediaEncoding;
 using MediaBrowser.Controller.Net;
 using MediaBrowser.Controller.Persistence;
 using MediaBrowser.Model.Services;
+using RightBack.Core.Detection;
 using RightBack.Core.LiveTv;
 using RightBack.Emby.Detection;
 using RightBack.Emby.Filler;
@@ -393,8 +394,11 @@ namespace RightBack.Emby.Api
                 IncludeClosingBumper = config.EnableOnDemandClosingBumper,
                 UnscannedFallbackIntervalMinutes = config.UnscannedFallbackBreakIntervalMinutes,
                 UnscannedFallbackMinDurationMinutes = config.UnscannedFallbackMinDurationMinutes,
-                MovieBreakIntervalSeconds = config.MovieBreakIntervalSeconds > 0 ? config.MovieBreakIntervalSeconds : 900,
+                MovieFirstActSeconds = config.MovieFirstActSeconds > 0 ? config.MovieFirstActSeconds : MovieBreakOptions.DefaultFirstActSeconds,
+                MovieBreakIntervalSeconds = config.MovieBreakIntervalSeconds > 0 ? config.MovieBreakIntervalSeconds : MovieBreakOptions.DefaultIntervalSeconds,
                 MovieSnapWindowSeconds = config.MovieSnapWindowSeconds > 0 ? config.MovieSnapWindowSeconds : 120,
+                MovieLateActIntervalSeconds = config.MovieLateActIntervalSeconds,
+                MovieLateActWindowSeconds = config.MovieLateActWindowSeconds,
                 EraWeight = config.FillerEraWeight,
                 BreakChapterLabel = config.BreakChapterLabel
             };

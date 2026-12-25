@@ -75,7 +75,7 @@ public class OnDemandBroadcastTests
     }
 
     [Fact]
-    public void MovieWithoutMarks_UsesNineHundredSecondGrid()
+    public void MovieWithoutMarks_UsesFirstActSpacingGrid()
     {
         var movie = new LiveTvContentItem
         {

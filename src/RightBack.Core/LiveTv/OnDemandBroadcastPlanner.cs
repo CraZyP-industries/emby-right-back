@@ -169,8 +169,11 @@ namespace RightBack.Core.LiveTv
             {
                 var planner = new MovieBreakPlanner(new MovieBreakOptions
                 {
-                    MovieBreakIntervalSeconds = options.MovieBreakIntervalSeconds > 0 ? options.MovieBreakIntervalSeconds : 900,
-                    MovieSnapWindowSeconds = options.MovieSnapWindowSeconds > 0 ? options.MovieSnapWindowSeconds : 120
+                    MovieFirstActSeconds = options.MovieFirstActSeconds > 0 ? options.MovieFirstActSeconds : MovieBreakOptions.DefaultFirstActSeconds,
+                    MovieBreakIntervalSeconds = options.MovieBreakIntervalSeconds > 0 ? options.MovieBreakIntervalSeconds : MovieBreakOptions.DefaultIntervalSeconds,
+                    MovieSnapWindowSeconds = options.MovieSnapWindowSeconds > 0 ? options.MovieSnapWindowSeconds : 120,
+                    MovieLateActIntervalSeconds = options.MovieLateActIntervalSeconds,
+                    MovieLateActWindowSeconds = options.MovieLateActWindowSeconds
                 });
                 var movieBreaks = planner.Plan(item.DurationSeconds, new List<BreakMark>());
                 for (int i = 0; i < movieBreaks.Count; i++)

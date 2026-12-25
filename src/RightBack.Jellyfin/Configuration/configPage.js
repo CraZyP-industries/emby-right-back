@@ -1123,7 +1123,10 @@ define(['loading'], function (loading) {
         page.querySelector('#txtSnapshotDirectory').value = config.SnapshotDirectory || '';
         page.querySelector('#txtCommercialCooldownMinutes').value = config.CommercialCooldownMinutes;
         page.querySelector('#txtDefaultBreakSeconds').value = config.DefaultBreakSeconds;
+        page.querySelector('#txtMovieFirstActSeconds').value = config.MovieFirstActSeconds;
         page.querySelector('#txtMovieBreakIntervalSeconds').value = config.MovieBreakIntervalSeconds;
+        page.querySelector('#txtMovieLateActIntervalSeconds').value = config.MovieLateActIntervalSeconds;
+        page.querySelector('#txtMovieLateActWindowSeconds').value = config.MovieLateActWindowSeconds;
         page.querySelector('#txtBlackMinDurationSeconds').value = config.BlackMinDurationSeconds;
         page.querySelector('#txtSilenceNoiseDb').value = config.SilenceNoiseDb;
         page.querySelector('#txtMinSpacingSeconds').value = config.MinSpacingSeconds;
@@ -1392,7 +1395,10 @@ define(['loading'], function (loading) {
                 config.SnapshotDirectory = page.querySelector('#txtSnapshotDirectory').value;
                 config.CommercialCooldownMinutes = Math.round(num(page, '#txtCommercialCooldownMinutes', config.CommercialCooldownMinutes));
                 config.DefaultBreakSeconds = Math.round(num(page, '#txtDefaultBreakSeconds', config.DefaultBreakSeconds));
+                config.MovieFirstActSeconds = Math.round(num(page, '#txtMovieFirstActSeconds', config.MovieFirstActSeconds));
                 config.MovieBreakIntervalSeconds = Math.round(num(page, '#txtMovieBreakIntervalSeconds', config.MovieBreakIntervalSeconds));
+                config.MovieLateActIntervalSeconds = Math.round(num(page, '#txtMovieLateActIntervalSeconds', config.MovieLateActIntervalSeconds));
+                config.MovieLateActWindowSeconds = Math.round(num(page, '#txtMovieLateActWindowSeconds', config.MovieLateActWindowSeconds));
                 config.BlackMinDurationSeconds = num(page, '#txtBlackMinDurationSeconds', config.BlackMinDurationSeconds);
                 config.SilenceNoiseDb = num(page, '#txtSilenceNoiseDb', config.SilenceNoiseDb);
                 config.MinSpacingSeconds = num(page, '#txtMinSpacingSeconds', config.MinSpacingSeconds);

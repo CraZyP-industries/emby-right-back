@@ -6,8 +6,23 @@ namespace RightBack.Core.Detection
 {
     public sealed class MovieBreakOptions
     {
-        /// <summary>Target spacing between movie breaks, in seconds (default 15 minutes).</summary>
-        public double MovieBreakIntervalSeconds { get; set; } = 900.0;
+        /// <summary>Default first-act length before the first movie break (18 minutes).</summary>
+        public const double DefaultFirstActSeconds = 1080.0;
+
+        /// <summary>Default spacing between movie breaks after the first act (11 minutes).</summary>
+        public const double DefaultIntervalSeconds = 660.0;
+
+        /// <summary>Default spacing in the late-act window (9 minutes).</summary>
+        public const double DefaultLateActIntervalSeconds = 540.0;
+
+        /// <summary>Default late-act window measured back from the end of the movie (30 minutes).</summary>
+        public const double DefaultLateActWindowSeconds = 1800.0;
+
+        /// <summary>Seconds of movie before the first break target. 0 uses <see cref="MovieBreakIntervalSeconds"/>.</summary>
+        public double MovieFirstActSeconds { get; set; } = DefaultFirstActSeconds;
+
+        /// <summary>Target spacing between movie breaks after the first act, in seconds (default 11 minutes).</summary>
+        public double MovieBreakIntervalSeconds { get; set; } = DefaultIntervalSeconds;
 
         /// <summary>How far from a target a detected fade/silence may be to snap to it.</summary>
         public double MovieSnapWindowSeconds { get; set; } = 120.0;
@@ -18,6 +33,15 @@ namespace RightBack.Core.Detection
 
         /// <summary>Minimum gap kept between two chosen breaks.</summary>
         public double MinSpacingSeconds { get; set; } = 180.0;
+
+        /// <summary>
+        /// Spacing used once a placed target sits inside the late-act window.
+        /// 0 or a value that is not tighter than <see cref="MovieBreakIntervalSeconds"/> keeps the main interval.
+        /// </summary>
+        public double MovieLateActIntervalSeconds { get; set; } = DefaultLateActIntervalSeconds;
+
+        /// <summary>Seconds from the end of the movie that use late-act spacing. 0 disables late-act tightening.</summary>
+        public double MovieLateActWindowSeconds { get; set; } = DefaultLateActWindowSeconds;
     }
 
     /// <summary>A movie break with the reason it was placed there.</summary>
@@ -52,7 +76,7 @@ namespace RightBack.Core.Detection
     }
 
     /// <summary>
-    /// Places movie breaks at even targets (every ~15 min), snapping each target to the best
+    /// Places movie breaks with a longer first act, then tighter spacing, snapping each target to the best
     /// detected fade/silence/scene candidate within the snap window, or keeping the target.
     /// </summary>
     public sealed class MovieBreakPlanner
@@ -86,29 +110,27 @@ namespace RightBack.Core.Detection
         {
             var result = new List<MovieBreak>();
             double interval = _options.MovieBreakIntervalSeconds;
+            double firstAct = _options.MovieFirstActSeconds > 0 ? _options.MovieFirstActSeconds : interval;
             double intro = Math.Max(0, _options.IntroGuardSeconds);
             double outro = Math.Max(0, _options.OutroGuardSeconds);
             double window = Math.Max(0, _options.MovieSnapWindowSeconds);
+            double lateInterval = _options.MovieLateActIntervalSeconds;
+            double lateWindow = Math.Max(0, _options.MovieLateActWindowSeconds);
+            double openingFloor = Math.Max(intro, firstAct);
 
             if (durationSeconds <= 0 || durationSeconds <= intro + outro)
             {
                 return result;
             }
 
-            var targets = new List<double>();
-            for (double t = interval; t <= durationSeconds - outro + 1e-6; t += interval)
-            {
-                if (t >= intro)
-                {
-                    targets.Add(t);
-                }
-            }
+            var targets = BuildTargets(durationSeconds, firstAct, interval, lateInterval, lateWindow, intro, outro);
 
-            // Short movie with no even target inside the guards: one break in the middle if it fits.
-            if (targets.Count == 0 && durationSeconds >= interval * 0.5)
+            // Short movie with no first-act target inside the guards: one middle break only when
+            // the midpoint still sits after the opening act and before the credits tail.
+            if (targets.Count == 0 && durationSeconds >= firstAct + outro)
             {
                 double mid = durationSeconds / 2.0;
-                if (mid >= intro && mid <= durationSeconds - outro)
+                if (mid >= openingFloor && mid <= durationSeconds - outro)
                 {
                     targets.Add(mid);
                 }
@@ -116,8 +138,10 @@ namespace RightBack.Core.Detection
 
             var usedCandidates = new HashSet<int>();
             var usedSceneCuts = new HashSet<int>();
-            foreach (var target in targets)
+            for (int targetIndex = 0; targetIndex < targets.Count; targetIndex++)
             {
+                double target = targets[targetIndex];
+                double minTime = targetIndex == 0 ? openingFloor : intro;
                 int bestIndex = -1;
                 double bestScore = double.MinValue;
                 double bestDistance = double.MaxValue;
@@ -135,7 +159,7 @@ namespace RightBack.Core.Detection
                         {
                             continue;
                         }
-                        if (c.StartSeconds < intro || c.StartSeconds > durationSeconds - outro)
+                        if (c.StartSeconds < minTime || c.StartSeconds > durationSeconds - outro)
                         {
                             continue;
                         }
@@ -153,7 +177,7 @@ namespace RightBack.Core.Detection
                 // A weak candidate (for example a silence-only cue at 0.30) must not outrank a scene cut (0.35).
                 if (bestIndex >= 0 && bestScore + 1e-9 < SceneCutConfidence)
                 {
-                    sceneIndex = FindSceneCut(sceneCuts, usedSceneCuts, target, window, intro, durationSeconds - outro, result);
+                    sceneIndex = FindSceneCut(sceneCuts, usedSceneCuts, target, window, minTime, durationSeconds - outro, result);
                 }
                 if (bestIndex >= 0 && sceneIndex < 0)
                 {
@@ -167,7 +191,7 @@ namespace RightBack.Core.Detection
                 }
                 else
                 {
-                    sceneIndex = FindSceneCut(sceneCuts, usedSceneCuts, target, window, intro, durationSeconds - outro, result);
+                    sceneIndex = FindSceneCut(sceneCuts, usedSceneCuts, target, window, minTime, durationSeconds - outro, result);
                     if (sceneIndex >= 0)
                     {
                         usedSceneCuts.Add(sceneIndex);
@@ -212,7 +236,7 @@ namespace RightBack.Core.Detection
                         TargetSeconds = target
                     };
                     bool fallbackOk = mb.Reason != MovieBreak.FallbackReason
-                        && target >= intro && target <= durationSeconds - outro;
+                        && target >= minTime && target <= durationSeconds - outro;
                     if (fallbackOk)
                     {
                         foreach (var r in result)
@@ -241,6 +265,39 @@ namespace RightBack.Core.Detection
 
         /// <summary>Confidence for a scene-cut snap: below fade candidates, above the timer fallback.</summary>
         public const double SceneCutConfidence = 0.35;
+
+        private static List<double> BuildTargets(
+            double durationSeconds,
+            double firstAct,
+            double interval,
+            double lateInterval,
+            double lateWindow,
+            double intro,
+            double outro)
+        {
+            var targets = new List<double>();
+            double lastAllowed = durationSeconds - outro;
+            for (double t = firstAct; t <= lastAllowed + 1e-6; t += StepAfter(t, durationSeconds, interval, lateInterval, lateWindow))
+            {
+                if (t >= intro)
+                {
+                    targets.Add(t);
+                }
+            }
+            return targets;
+        }
+
+        private static double StepAfter(double placedTarget, double durationSeconds, double interval, double lateInterval, double lateWindow)
+        {
+            if (lateWindow > 0
+                && lateInterval > 0
+                && lateInterval + 1e-9 < interval
+                && durationSeconds - placedTarget <= lateWindow + 1e-6)
+            {
+                return lateInterval;
+            }
+            return interval;
+        }
 
         private int FindSceneCut(
             IReadOnlyList<SceneChangeHit> sceneCuts,

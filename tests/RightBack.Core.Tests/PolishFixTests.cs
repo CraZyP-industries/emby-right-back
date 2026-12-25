@@ -252,27 +252,27 @@ public class PolishFixTests : IDisposable
     [Fact]
     public void Movie_SceneCut_OutranksWeakSilenceOnlyCue()
     {
-        var weak = new BreakMark { StartPositionTicks = S(940), Confidence = 0.30 };
-        var breaks = new MovieBreakPlanner().Plan(3600, new List<BreakMark> { weak }, new[] { new SceneChangeHit(905, 20) });
-        var first = breaks.First(b => b.TargetSeconds == 900);
-        Assert.Equal(905, first.StartSeconds, 3);
+        var weak = new BreakMark { StartPositionTicks = S(1120), Confidence = 0.30 };
+        var breaks = new MovieBreakPlanner().Plan(3600, new List<BreakMark> { weak }, new[] { new SceneChangeHit(1085, 20) });
+        var first = breaks.First(b => b.TargetSeconds == 1080);
+        Assert.Equal(1085, first.StartSeconds, 3);
         Assert.Equal(MovieBreak.SceneCutReason, first.Reason);
     }
 
     [Fact]
     public void Movie_WeakCue_StillUsed_WhenNoSceneCutInWindow()
     {
-        var weak = new BreakMark { StartPositionTicks = S(940), Confidence = 0.30 };
+        var weak = new BreakMark { StartPositionTicks = S(1120), Confidence = 0.30 };
         var breaks = new MovieBreakPlanner().Plan(3600, new List<BreakMark> { weak }, Array.Empty<SceneChangeHit>());
-        Assert.Equal(940, breaks.First(b => b.TargetSeconds == 900).StartSeconds, 3);
+        Assert.Equal(1120, breaks.First(b => b.TargetSeconds == 1080).StartSeconds, 3);
     }
 
     [Fact]
     public void Movie_StrongCue_StillBeatsSceneCut()
     {
-        var strong = new BreakMark { StartPositionTicks = S(940), Confidence = 0.8 };
-        var breaks = new MovieBreakPlanner().Plan(3600, new List<BreakMark> { strong }, new[] { new SceneChangeHit(905, 20) });
-        Assert.Equal(940, breaks.First(b => b.TargetSeconds == 900).StartSeconds, 3);
+        var strong = new BreakMark { StartPositionTicks = S(1120), Confidence = 0.8 };
+        var breaks = new MovieBreakPlanner().Plan(3600, new List<BreakMark> { strong }, new[] { new SceneChangeHit(1085, 20) });
+        Assert.Equal(1120, breaks.First(b => b.TargetSeconds == 1080).StartSeconds, 3);
     }
 
     [Fact]
@@ -280,7 +280,15 @@ public class PolishFixTests : IDisposable
     {
         // Targets 900, 1800. A cue at 1070 snaps the 900 target forward; a cue at 1700 snaps 1800 back.
         // Distance 630 >= 180, fine. Construct a case where the snap lands too close.
-        var planner = new MovieBreakPlanner(new MovieBreakOptions { MovieBreakIntervalSeconds = 900, MovieSnapWindowSeconds = 800, MinSpacingSeconds = 180 });
+        var planner = new MovieBreakPlanner(new MovieBreakOptions
+        {
+            MovieFirstActSeconds = 900,
+            MovieBreakIntervalSeconds = 900,
+            MovieSnapWindowSeconds = 800,
+            MinSpacingSeconds = 180,
+            MovieLateActIntervalSeconds = 0,
+            MovieLateActWindowSeconds = 0
+        });
         var cues = new List<BreakMark>
         {
             new BreakMark { StartPositionTicks = S(1000), Confidence = 0.9 },

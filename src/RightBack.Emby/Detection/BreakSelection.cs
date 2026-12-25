@@ -8,7 +8,7 @@ namespace RightBack.Emby.Detection
 {
     /// <summary>
     /// Episodes: direct act-break detection (BreakPointScorer).
-    /// Movies: evenly spaced targets snapped to nearby fades (MovieBreakPlanner).
+    /// Movies: longer first act, then tighter spacing, snapped to nearby fades (MovieBreakPlanner).
     /// </summary>
     public static class BreakSelection
     {
@@ -21,13 +21,16 @@ namespace RightBack.Emby.Detection
                 mode = "movie spacing";
                 var planner = new MovieBreakPlanner(new MovieBreakOptions
                 {
-                    MovieBreakIntervalSeconds = config.MovieBreakIntervalSeconds > 0 ? config.MovieBreakIntervalSeconds : 900,
+                    MovieFirstActSeconds = config.MovieFirstActSeconds > 0 ? config.MovieFirstActSeconds : MovieBreakOptions.DefaultFirstActSeconds,
+                    MovieBreakIntervalSeconds = config.MovieBreakIntervalSeconds > 0 ? config.MovieBreakIntervalSeconds : MovieBreakOptions.DefaultIntervalSeconds,
                     MovieSnapWindowSeconds = config.MovieSnapWindowSeconds >= 0 ? config.MovieSnapWindowSeconds : 120,
                     IntroGuardSeconds = config.IntroGuardSeconds,
                     OutroGuardSeconds = config.OutroGuardSeconds,
-                    MinSpacingSeconds = config.MinSpacingSeconds
+                    MinSpacingSeconds = config.MinSpacingSeconds,
+                    MovieLateActIntervalSeconds = config.MovieLateActIntervalSeconds,
+                    MovieLateActWindowSeconds = config.MovieLateActWindowSeconds
                 });
-                // Use all scored candidates (no spacing filter) so each even target can snap to a nearby fade.
+                // Use all scored candidates (no spacing filter) so each movie target can snap to a nearby fade.
                 return planner.PlanMarks(durationSeconds, scorer.ScoreCandidates(detections), detections?.SceneChanges);
             }
 

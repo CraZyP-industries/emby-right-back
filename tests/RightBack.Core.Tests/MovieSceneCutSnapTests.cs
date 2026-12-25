@@ -13,9 +13,9 @@ public class MovieSceneCutSnapTests
     [Fact]
     public void Tier1_BlackSilenceCueInWindow_WinsOverSceneCut()
     {
-        var breaks = new MovieBreakPlanner().Plan(3600, new List<BreakMark> { Cand(930, 0.8) }, new[] { Cut(905) });
-        var first = breaks.First(b => b.TargetSeconds == 900);
-        Assert.Equal(930, first.StartSeconds, 3);
+        var breaks = new MovieBreakPlanner().Plan(3600, new List<BreakMark> { Cand(1110, 0.8) }, new[] { Cut(1085) });
+        var first = breaks.First(b => b.TargetSeconds == 1080);
+        Assert.Equal(1110, first.StartSeconds, 3);
         Assert.Equal(MovieBreak.SnappedReason, first.Reason);
         Assert.Equal(BreakMarkSource.BlackFrame, first.ToBreakMark().Source);
     }
@@ -23,10 +23,10 @@ public class MovieSceneCutSnapTests
     [Fact]
     public void Tier2_NoCue_SnapsToNearestSceneCut()
     {
-        var cuts = new[] { Cut(820, 40), Cut(950, 12), Cut(1100) };
-        var breaks = new MovieBreakPlanner().Plan(3600, new List<BreakMark> { Cand(1200, 0.9) }, cuts);
-        var first = breaks.First(b => b.TargetSeconds == 900);
-        Assert.Equal(950, first.StartSeconds, 3);
+        var cuts = new[] { Cut(1000, 40), Cut(1130, 12), Cut(1280) };
+        var breaks = new MovieBreakPlanner().Plan(3600, new List<BreakMark> { Cand(1380, 0.9) }, cuts);
+        var first = breaks.First(b => b.TargetSeconds == 1080);
+        Assert.Equal(1130, first.StartSeconds, 3);
         Assert.Equal(MovieBreak.SceneCutReason, first.Reason);
         Assert.Equal(0.35, first.Confidence);
         var mark = first.ToBreakMark();
@@ -37,17 +37,17 @@ public class MovieSceneCutSnapTests
     [Fact]
     public void Tier2_EqualDistance_PrefersHigherSceneScore()
     {
-        var cuts = new[] { Cut(880, 15), Cut(920, 45) };
+        var cuts = new[] { Cut(1720, 15), Cut(1760, 45) };
         var breaks = new MovieBreakPlanner().Plan(3600, new List<BreakMark>(), cuts);
-        Assert.Equal(920, breaks.First(b => b.TargetSeconds == 900).StartSeconds, 3);
+        Assert.Equal(1760, breaks.First(b => b.TargetSeconds == 1740).StartSeconds, 3);
     }
 
     [Fact]
     public void Tier3_NoCueNoSceneCutInWindow_FallsBackToExactTarget()
     {
-        var breaks = new MovieBreakPlanner().Plan(3600, new List<BreakMark> { Cand(1200, 0.9) }, new[] { Cut(1050), Cut(1600) });
-        var first = breaks.First(b => b.TargetSeconds == 900);
-        Assert.Equal(900, first.StartSeconds, 3);
+        var breaks = new MovieBreakPlanner().Plan(3600, new List<BreakMark> { Cand(1380, 0.9) }, new[] { Cut(1230), Cut(1780) });
+        var first = breaks.First(b => b.TargetSeconds == 1080);
+        Assert.Equal(1080, first.StartSeconds, 3);
         Assert.Equal(MovieBreak.FallbackReason, first.Reason);
         Assert.Equal(0, first.Confidence);
         Assert.Equal(BreakMarkSource.MovieSpacing, first.ToBreakMark().Source);
@@ -57,7 +57,15 @@ public class MovieSceneCutSnapTests
     public void SceneCut_RespectsMinimumSpacing()
     {
         // Targets every 300 s, window 200 s, min spacing 180 s.
-        var planner = new MovieBreakPlanner(new MovieBreakOptions { MovieBreakIntervalSeconds = 300, MovieSnapWindowSeconds = 200, MinSpacingSeconds = 180 });
+        var planner = new MovieBreakPlanner(new MovieBreakOptions
+        {
+            MovieFirstActSeconds = 300,
+            MovieBreakIntervalSeconds = 300,
+            MovieSnapWindowSeconds = 200,
+            MinSpacingSeconds = 180,
+            MovieLateActIntervalSeconds = 0,
+            MovieLateActWindowSeconds = 0
+        });
         var breaks = planner.Plan(1200, new List<BreakMark>(), new[] { Cut(450), Cut(560) });
         for (int i = 1; i < breaks.Count; i++)
         {
@@ -70,18 +78,27 @@ public class MovieSceneCutSnapTests
     [Fact]
     public void SceneCut_StaysOutOfIntroAndOutroGuards()
     {
-        var planner = new MovieBreakPlanner(new MovieBreakOptions { IntroGuardSeconds = 880, OutroGuardSeconds = 90 });
-        var breaks = planner.Plan(3600, new List<BreakMark>(), new[] { Cut(850), Cut(3550) });
-        var first = breaks.First(b => b.TargetSeconds == 900);
-        Assert.Equal(900, first.StartSeconds, 3);
+        var planner = new MovieBreakPlanner(new MovieBreakOptions { IntroGuardSeconds = 1000, OutroGuardSeconds = 90 });
+        var breaks = planner.Plan(3600, new List<BreakMark>(), new[] { Cut(1030), Cut(3550) });
+        var first = breaks.First(b => b.TargetSeconds == 1080);
+        Assert.Equal(1080, first.StartSeconds, 3);
         Assert.Equal(MovieBreak.FallbackReason, first.Reason);
-        Assert.All(breaks, b => Assert.True(b.StartSeconds >= 880 && b.StartSeconds <= 3510));
+        Assert.All(breaks, b => Assert.True(b.StartSeconds >= 1000 && b.StartSeconds <= 3510));
+    }
+
+    [Fact]
+    public void SceneCut_DoesNotMoveFirstBreak_IntoOpeningAct()
+    {
+        var breaks = new MovieBreakPlanner().Plan(3600, new List<BreakMark>(), new[] { Cut(1000) });
+        var first = breaks.First(b => b.TargetSeconds == 1080);
+        Assert.Equal(1080, first.StartSeconds, 3);
+        Assert.Equal(MovieBreak.FallbackReason, first.Reason);
     }
 
     [Fact]
     public void PlanMarks_PassesSceneCutsThrough()
     {
-        var marks = new MovieBreakPlanner().PlanMarks(3600, new List<BreakMark>(), new[] { Cut(905) });
+        var marks = new MovieBreakPlanner().PlanMarks(3600, new List<BreakMark>(), new[] { Cut(1085) });
         Assert.Equal(BreakMarkSource.MovieSceneCut, marks.First().Source);
     }
 }
