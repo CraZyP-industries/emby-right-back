@@ -2,7 +2,7 @@
 
 Virtual channels play library episodes and movies. Saved `WBRB Break` marks become commercial breaks filled from the Filler library. Default channels are `101 WBRB Classic TV` (episodes) and `102 WBRB Movie Night` (movies) when `LiveTvChannelsJson` is blank. Library play of the original file stays seekable. On Jellyfin, keep **Commercial skip = None**. Commercial Media Segments are 1 ms markers, and commercial breaks are never skippable. Handheld notes: [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md).
 
-The schedule is deterministic: each UTC day has its own program order, seeded by channel and date, so the M3U, guide, and stream agree.
+The schedule is deterministic: each UTC day has its own program order, seeded by channel and date, so the M3U, guide, and stream agree. A program that starts before `00:00 UTC` finishes naturally, then the next day's order begins with no gap or overlap.
 
 Related: [Getting started](GETTING-STARTED.md), [Third-party clients](THIRD-PARTY-CLIENTS.md), [CRT hardware guides](CRT-HARDWARE-GUIDES.md), [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md).
 
@@ -84,7 +84,7 @@ The one-item M3U is a separate URL. It is not added to the 24-hour `channels.m3u
 
 ### Channel logos
 
-Leave `logoUrl` empty to use the built-in 320x180 PNG from `GET /RightBack/Logos/{key}`. A custom `logoUrl` always wins. Optional `CustomLogoDirectory` (blank by default) serves your own `.png` / `.webp` / `.jpg` files named by slug, lowercase callsign, or channel number before the generated badge. Path traversal, null bytes, and symlink escapes are rejected. The repository ships no copyrighted network logos. Logo GET is unauthenticated. Behind a reverse proxy, logo links honor `X-Forwarded-Proto` and `X-Forwarded-Host`.
+Leave `logoUrl` empty to use the built-in 320x180 PNG from `GET /RightBack/Logos/{key}`. A custom `logoUrl` always wins. Optional `CustomLogoDirectory` (blank by default) serves your own `.png` / `.webp` / `.jpg` files named by slug, lowercase callsign, or channel number before the generated badge. Path traversal, null bytes, and symlink escapes are rejected. The repository ships no copyrighted network logos. Logo GET is unauthenticated. Behind a reverse proxy, logo links honor `X-Forwarded-Proto` and `X-Forwarded-Host`. Holiday `holiday-*` keys drop the `holiday-` prefix on the badge (`CHRISTMAS`, `HALLOWEEN`, …) and shrink or wrap the title so it stays inside the pill. After upgrading from 1.13.2 / 2.0.2, clear the plugin `logos` disk cache so holiday badges redraw.
 
 ### Client lineup picture fields
 
@@ -167,7 +167,7 @@ Standby players should send `rbviewer` (1–128 characters, no spaces) and `rbro
 
 `LiveTv/Channels`, `LiveTv/guide.xmltv` (also `guide.xml` and `guide`), and the combined guide reuse finished schedules for 5 minutes, then for up to 10 more minutes while one background build replaces them. Saving settings drops the cache. Library and break-mark changes replace it. Cached data holds no API key. `Channels` and the guide addresses, except the combined guide, send `X-Wbrb-Cache: HIT`, `STALE`, or `MISS`.
 
-`LiveTvGuideAutoRefresh` (default true) compares the listings Emby imported with the live schedule and runs Emby's Refresh Guide task when they differ. Emby must use one of this plugin's XMLTV addresses as a TV guide provider, and Emby Live TV needs Premiere. Combined guide ids are `rightback.<id>`, with the older `wbrb.<id>` kept so existing mappings still work.
+`LiveTvGuideAutoRefresh` (default true) compares the listings Emby imported with the live schedule and runs Emby's Refresh Guide task when they differ. Emby must use one of this plugin's XMLTV addresses as a TV guide provider, and Emby Live TV needs Premiere. Combined guide ids are `rightback.<id>`, with the older `wbrb.<id>` kept so existing mappings still work. Stream start logs channel ID, program title, item ID, and start offset. Missing files log a skip warning. `EmbyGuideSync` / `JellyfinGuideSync` log a live-schedule mismatch and still queue a single, rate-limited Refresh Guide on startup or when the imported listings drift.
 
 ## FAST / IPTV catalog and stream health
 
