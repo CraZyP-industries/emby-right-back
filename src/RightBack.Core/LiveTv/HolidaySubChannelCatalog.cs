@@ -182,7 +182,7 @@ namespace RightBack.Core.LiveTv
                 Make("xmas-alt", "Alternative / Cult Holiday Classics", "Movie", DuplicateCutPolicy.PreferLongest,
                     HolidayKeywords, new[] { "cult", "horror", "slasher", "dark comedy", "alternative", "offbeat" }, null, AltTitleKeywords(),
                     "Offbeat and cult holiday movies only. TV series episodes stay out.",
-                    12, 1, 12, 26, false, false),
+                    12, 1, 12, 26, false, false, 4),
                 Make("xmas-sitcoms", "Classic Sitcom Holidays", "Episode", DuplicateCutPolicy.KeepAll,
                     HolidayKeywords, null, null, null,
                     "Holiday TV series episodes only.",
@@ -195,14 +195,14 @@ namespace RightBack.Core.LiveTv
                 Make("henson-xmas", "Puppet Holiday Specials", "Movie", DuplicateCutPolicy.PreferLongest,
                     HolidayKeywords, HensonThemeKeywords(), null, HensonTitleKeywords(),
                     "Muppet and Henson holiday specials and movies.",
-                    12, 1, 12, 26, false, false),
+                    12, 1, 12, 26, false, false, 4),
                 Make("rankin-bass", "Stop-Motion Holiday Marathons", "Movie", DuplicateCutPolicy.PreferLongest,
                     HolidayKeywords, new[] { "stop-motion", "stop motion", "claymation", "stopmotion", "rankin", "rankin/bass", "rankin bass" }, null, RankinBassTitleKeywords(),
                     "Stop-motion and claymation holiday specials.",
                     12, 1, 12, 26, false, false),
-                Make("xmas-tv", "Original Broadcast / Time-Capsule Holiday", "Movie", DuplicateCutPolicy.PreferOriginalBroadcast,
+                Make("xmas-tv", "Original Broadcast / Time-Capsule Holiday", "Mixed", DuplicateCutPolicy.PreferOriginalBroadcast,
                     HolidayKeywords, null, FamilyExcludes(), null,
-                    "Holiday specials that prefer the original broadcast edit, with optional seasonal ad-pool pairing.",
+                    "Broadcast-era holiday TV episodes and specials, plus holiday movies, preferring the original broadcast edit, with seasonal ad-pool pairing.",
                     12, 1, 12, 26, false, true),
                 Make("halloween-family", "Halloween Family Specials", "Mixed", DuplicateCutPolicy.KeepAll,
                     new[] { "halloween" }, new[] { "family", "kids", "special" }, new[] { "horror", "slasher" }, null,
@@ -482,7 +482,8 @@ namespace RightBack.Core.LiveTv
             int endMonth,
             int endDay,
             bool staged,
-            bool pairsSeasonalAdPool)
+            bool pairsSeasonalAdPool,
+            int minimumItemCount = ChannelMediaGate.RecommendedMinimumItemCount)
         {
             return new HolidaySubChannelPreset
             {
@@ -506,7 +507,7 @@ namespace RightBack.Core.LiveTv
                 EndMonth = endMonth,
                 EndDay = endDay,
                 Priority = 8,
-                MinimumItemCount = ChannelMediaGate.RecommendedMinimumItemCount,
+                MinimumItemCount = minimumItemCount,
                 MinimumRuntimeMinutes = ChannelMediaGate.RecommendedMinimumRuntimeMinutes,
                 PairsSeasonalAdPool = pairsSeasonalAdPool
             };
@@ -541,7 +542,7 @@ namespace RightBack.Core.LiveTv
 
         private static string[] HensonTitleKeywords()
         {
-            return new[] { "emmet otter", "christmas together", "muppet christmas", "muppet family christmas" };
+            return new[] { "emmet otter", "christmas together", "muppet christmas", "muppet family christmas", "the christmas toy" };
         }
 
         private static string[] RankinBassTitleKeywords()

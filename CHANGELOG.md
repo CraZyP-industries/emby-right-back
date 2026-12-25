@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Changed
+- Themed holiday presets `xmas-alt` and `henson-xmas` use `minimumItemCount` `4` while the global recommended minimum stays `8` and the `240`-minute runtime floor stays in place. `xmas-tv` is `Mixed` so it can include broadcast-era holiday TV episodes and specials with seasonal ad-pool pairing, distinct from movie-only `xmas-movies`. `henson-xmas` title matching includes `the christmas toy`.
+
 ### Added
 - **MIT-clean historical call-sign station DB.** `RightBack.Core` loads an embedded public-record catalog for the 12 built-in markets, including authored New York history (WABD → WNEW-TV → WNYW, WOR-TV → WWOR, WPIX affiliation spans). `GET /RightBack/Lineup` accepts optional `Year`. Omitting `Year` keeps present-day call signs. `POST /RightBack/Lineup/ApplyYear` (admin, dry run by default) renames decade or era local channels only when an admin applies a year.
 - **Bundled public-domain ZIP-to-market map.** Generated from the US Census 2020 ZCTA-to-county file and a project-authored county map. `ZipDmaTablePath` remains an admin override. Sources, the generator (`tools/generate-zip-market-map.py`), and licensing are in `docs/DATA-LICENSE.md`.

@@ -28,15 +28,28 @@ public class HolidayPresetWizardTests
             var preset = Assert.Single(presets, p => p.Id == id);
             Assert.False(preset.DefaultSelected);
             Assert.False(preset.Staged);
-            Assert.Equal(8, preset.MinimumItemCount);
             Assert.Equal(240, preset.MinimumRuntimeMinutes);
+            if (id == "xmas-alt" || id == "henson-xmas")
+            {
+                Assert.Equal(4, preset.MinimumItemCount);
+            }
+            else
+            {
+                Assert.Equal(8, preset.MinimumItemCount);
+            }
         }
+        Assert.Equal(8, ChannelMediaGate.RecommendedMinimumItemCount);
+        Assert.Equal(240, ChannelMediaGate.RecommendedMinimumRuntimeMinutes);
         Assert.Equal("Movie", HolidaySubChannelCatalog.Find("xmas-movies").ContentType);
         Assert.Equal("Movie", HolidaySubChannelCatalog.Find("xmas-alt").ContentType);
         Assert.Equal("Episode", HolidaySubChannelCatalog.Find("xmas-sitcoms").ContentType);
         Assert.Equal("Mixed", HolidaySubChannelCatalog.Find("creepmas").ContentType);
+        Assert.Equal("Mixed", HolidaySubChannelCatalog.Find("xmas-tv").ContentType);
+        Assert.Equal("Movie", HolidaySubChannelCatalog.Find("henson-xmas").ContentType);
         Assert.Equal(DuplicateCutPolicy.PreferOriginalBroadcast, HolidaySubChannelCatalog.Find("xmas-tv").DuplicateCutPolicy);
         Assert.True(HolidaySubChannelCatalog.Find("xmas-tv").PairsSeasonalAdPool);
+        Assert.Contains("episode", HolidaySubChannelCatalog.Find("xmas-tv").Note, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("seasonal ad", HolidaySubChannelCatalog.Find("xmas-tv").Note, StringComparison.OrdinalIgnoreCase);
         Assert.True(HolidaySubChannelCatalog.Find("halloween-family").Staged);
         Assert.True(HolidaySubChannelCatalog.Find("halloween-after-dark").Staged);
         Assert.False(HolidaySubChannelCatalog.Find("halloween-family").DefaultSelected);
@@ -81,6 +94,62 @@ public class HolidayPresetWizardTests
     }
 
     [Fact]
+    public void CultAndHensonPresets_UseFourItemMinimum_WithRuntimeFloorIntact()
+    {
+        Assert.Equal(8, ChannelMediaGate.RecommendedMinimumItemCount);
+        Assert.Equal(8, HolidaySubChannelCatalog.Find("xmas-movies").MinimumItemCount);
+        Assert.Equal(8, HolidaySubChannelCatalog.Find("xmas-tv").MinimumItemCount);
+        Assert.Equal(4, HolidaySubChannelCatalog.Find("xmas-alt").MinimumItemCount);
+        Assert.Equal(4, HolidaySubChannelCatalog.Find("henson-xmas").MinimumItemCount);
+        Assert.Equal(240, HolidaySubChannelCatalog.Find("xmas-alt").MinimumRuntimeMinutes);
+        Assert.Equal(240, HolidaySubChannelCatalog.Find("henson-xmas").MinimumRuntimeMinutes);
+
+        var altReady = HolidaySubChannelCatalog.MeasureOne(
+            HolidaySubChannelCatalog.Find("xmas-alt"),
+            CultMovieLibrary(4, 62.25));
+        Assert.Equal(4, altReady.MatchingItemCount);
+        Assert.True(altReady.MatchingRuntimeMinutes >= 249);
+        Assert.True(altReady.MeetsMediaThreshold);
+        Assert.True(altReady.Selectable);
+        Assert.False(altReady.AutoHidden);
+
+        var altShort = HolidaySubChannelCatalog.MeasureOne(
+            HolidaySubChannelCatalog.Find("xmas-alt"),
+            CultMovieLibrary(4, 50));
+        Assert.Equal(4, altShort.MatchingItemCount);
+        Assert.Equal(200, altShort.MatchingRuntimeMinutes);
+        Assert.False(altShort.MeetsMediaThreshold);
+        Assert.False(altShort.Selectable);
+        Assert.Contains("Needs more media", altShort.StatusLabel);
+        Assert.Contains("/240 min", altShort.StatusLabel);
+
+        var hensonReady = HolidaySubChannelCatalog.MeasureOne(
+            HolidaySubChannelCatalog.Find("henson-xmas"),
+            HensonMovieLibrary(4, 62.25));
+        Assert.Equal(4, hensonReady.MatchingItemCount);
+        Assert.True(hensonReady.MatchingRuntimeMinutes >= 249);
+        Assert.True(hensonReady.MeetsMediaThreshold);
+        Assert.True(hensonReady.Selectable);
+
+        var hensonShort = HolidaySubChannelCatalog.MeasureOne(
+            HolidaySubChannelCatalog.Find("henson-xmas"),
+            HensonMovieLibrary(4, 50));
+        Assert.Equal(4, hensonShort.MatchingItemCount);
+        Assert.Equal(200, hensonShort.MatchingRuntimeMinutes);
+        Assert.False(hensonShort.MeetsMediaThreshold);
+        Assert.Contains("Needs more media", hensonShort.StatusLabel);
+        Assert.Contains("/240 min", hensonShort.StatusLabel);
+
+        var moviesStillNeedEight = HolidaySubChannelCatalog.MeasureOne(
+            HolidaySubChannelCatalog.Find("xmas-movies"),
+            FullMovieLibrary("christmas special", 4, 70));
+        Assert.Equal(4, moviesStillNeedEight.MatchingItemCount);
+        Assert.True(moviesStillNeedEight.MatchingRuntimeMinutes >= 240);
+        Assert.False(moviesStillNeedEight.MeetsMediaThreshold);
+        Assert.Contains("/8 items", moviesStillNeedEight.StatusLabel);
+    }
+
+    [Fact]
     public void ContentTypeFiltering_SeparatesMoviesAndEpisodes()
     {
         var library = new List<LiveTvContentItem>
@@ -100,6 +169,11 @@ public class HolidayPresetWizardTests
         Assert.True(HolidaySubChannelCatalog.ItemMatches(HolidaySubChannelCatalog.Find("xmas-alt"), library[2]));
         Assert.False(HolidaySubChannelCatalog.ItemMatches(HolidaySubChannelCatalog.Find("xmas-alt"), library[0]));
         Assert.False(HolidaySubChannelCatalog.ItemMatches(HolidaySubChannelCatalog.Find("xmas-alt"), library[1]));
+
+        Assert.True(HolidaySubChannelCatalog.ItemMatches(HolidaySubChannelCatalog.Find("xmas-tv"), library[0]));
+        Assert.True(HolidaySubChannelCatalog.ItemMatches(HolidaySubChannelCatalog.Find("xmas-tv"), library[1]));
+        Assert.False(HolidaySubChannelCatalog.ItemMatches(HolidaySubChannelCatalog.Find("xmas-tv"), library[2]));
+        Assert.False(HolidaySubChannelCatalog.ItemMatches(HolidaySubChannelCatalog.Find("xmas-movies"), library[1]));
     }
 
     [Fact]
@@ -235,11 +309,16 @@ public class HolidayPresetWizardTests
         Assert.False(HolidaySubChannelCatalog.ItemMatches(alt, elf));
         Assert.True(HolidaySubChannelCatalog.MatchItems(alt, library).Count >= 8);
 
+        var christmasToy = Movie("toy", "The Christmas Toy", 50);
+        var muppetFamily = Movie("mf", "A Muppet Family Christmas", 48);
         var henson = HolidaySubChannelCatalog.Find("henson-xmas");
         Assert.True(HolidaySubChannelCatalog.ItemMatches(henson, muppetCarol));
         Assert.True(HolidaySubChannelCatalog.ItemMatches(henson, emmet));
         Assert.True(HolidaySubChannelCatalog.ItemMatches(henson, together));
+        Assert.True(HolidaySubChannelCatalog.ItemMatches(henson, christmasToy));
+        Assert.True(HolidaySubChannelCatalog.ItemMatches(henson, muppetFamily));
         Assert.False(HolidaySubChannelCatalog.ItemMatches(henson, family));
+        Assert.Contains(henson.TitleKeywords, k => string.Equals(k, "the christmas toy", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(henson.ThemeKeywords, k => string.Equals(k, "muppet", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(henson.ThemeKeywords, k => string.Equals(k, "henson", StringComparison.OrdinalIgnoreCase));
         Assert.DoesNotContain(henson.ThemeKeywords, k => string.Equals(k, "puppet", StringComparison.OrdinalIgnoreCase));
@@ -263,6 +342,8 @@ public class HolidayPresetWizardTests
         Assert.False(HolidaySubChannelCatalog.ItemMatches(HolidaySubChannelCatalog.Find("xmas-sitcoms"), family));
         Assert.True(HolidaySubChannelCatalog.ItemMatches(HolidaySubChannelCatalog.Find("creepmas"), creep));
         Assert.True(HolidaySubChannelCatalog.ItemMatches(HolidaySubChannelCatalog.Find("xmas-tv"), family));
+        Assert.True(HolidaySubChannelCatalog.ItemMatches(HolidaySubChannelCatalog.Find("xmas-tv"), sitcom));
+        Assert.False(HolidaySubChannelCatalog.ItemMatches(HolidaySubChannelCatalog.Find("xmas-movies"), sitcom));
         Assert.False(HolidaySubChannelCatalog.ItemMatches(HolidaySubChannelCatalog.Find("xmas-tv"), dieHard));
     }
 
@@ -317,6 +398,28 @@ public class HolidayPresetWizardTests
         for (int i = 0; i < count; i++)
         {
             items.Add(Movie("c" + i, titlePrefix + " " + i, minutesEach));
+        }
+        return items;
+    }
+
+    private static List<LiveTvContentItem> CultMovieLibrary(int count, double minutesEach)
+    {
+        var items = new List<LiveTvContentItem>();
+        for (int i = 0; i < count; i++)
+        {
+            items.Add(Movie("cult" + i, "Cult Christmas Horror " + i, minutesEach, "horror"));
+        }
+        return items;
+    }
+
+    private static List<LiveTvContentItem> HensonMovieLibrary(int count, double minutesEach)
+    {
+        var items = new List<LiveTvContentItem>();
+        for (int i = 0; i < count; i++)
+        {
+            var item = Movie("henson" + i, "Muppet Christmas Special " + i, minutesEach);
+            item.Studios.Add("Jim Henson Productions");
+            items.Add(item);
         }
         return items;
     }
