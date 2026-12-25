@@ -12,8 +12,8 @@
         "changelog": "Jellyfin host 2.0.3: holiday logo clipping fix, midnight-UTC guide carry-over, stream and guide-sync logging, and movie break spacing of 18 / 11 / 9 minutes. Clear the plugin logos disk cache after upgrading so holiday badges redraw. Commercial skip stays None.",
         "targetAbi": "12.0.0.0",
         "sourceUrl": "https://github.com/CraZyP-industries/emby-right-back/releases/download/jellyfin-v2.0.3/rightback-jellyfin_2.0.3.zip",
-        "checksum": "61798dcccf553daae5ab5582063d53ce",
-        "timestamp": "2026-12-25T01:07:33Z"
+        "checksum": "5544cfe901f36a6a9a5249642c188159",
+        "timestamp": "2026-12-25T01:15:55Z"
       },
       {
         "version": "2.0.2.0",
