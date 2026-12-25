@@ -140,6 +140,130 @@ public class HolidayPresetWizardTests
         Assert.False(ChannelNumberAllocator.IsAvailable(36, Array.Empty<string>()));
         Assert.False(ChannelNumberAllocator.IsAvailable(5000, Array.Empty<string>()));
         Assert.True(ChannelNumberAllocator.IsAvailable(401, Array.Empty<string>()));
+        Assert.Equal(401, ChannelNumberAllocator.NormalizeStart(null));
+        Assert.Equal(401, ChannelNumberAllocator.NormalizeStart(0));
+        Assert.Equal(124, ChannelNumberAllocator.NormalizeStart(124));
+    }
+
+    [Fact]
+    public void StartingChannelNumber_124_AllocatesSevenPresets_SkippingOccupiedSlots()
+    {
+        var preview = HolidayPresetSetupPlanner.Preview(new HolidayPresetSetupRequest
+        {
+            SelectedPresetIds = new List<string>(ThemedIds),
+            StartingChannelNumber = 124,
+            LibraryItems = FullMovieLibrary("christmas special", 8, 40),
+            ExistingChannels = new List<VirtualChannelDefinition>
+            {
+                new VirtualChannelDefinition { Id = "taken", Number = "126", Name = "Taken" }
+            }
+        });
+
+        Assert.Equal(124, preview.StartingChannelNumber);
+        Assert.Equal(new[] { "127", "128", "129", "130", "131", "132", "133" }, preview.ProposedChannels.Select(c => c.Number).ToArray());
+
+        var open = HolidayPresetSetupPlanner.Preview(new HolidayPresetSetupRequest
+        {
+            SelectedPresetIds = new List<string>(ThemedIds),
+            StartingChannelNumber = 124,
+            LibraryItems = FullMovieLibrary("christmas special", 8, 40)
+        });
+        Assert.Equal(new[] { "124", "125", "126", "127", "128", "129", "130" }, open.ProposedChannels.Select(c => c.Number).ToArray());
+    }
+
+    [Fact]
+    public void HolidayPresets_MatchAndExcludeLiveLibraryTitles()
+    {
+        var family = Movie("fam", "Christmas Vacation", 90);
+        var elf = Movie("elf", "Elf", 97);
+        elf.Overview = "A Christmas comedy.";
+        var scissorhands = Movie("ed", "Edward Scissorhands", 105);
+        var gremlins = Movie("gr", "Gremlins", 106);
+        var holidaySpecial = Movie("sw", "Star Wars Holiday Special", 97);
+        var turtles = Movie("tm", "Turtle Christmas", 45);
+        var nbc = Movie("nbc", "The Nightmare Before Christmas", 76);
+        var krampus = Movie("kr", "Krampus", 98);
+        var black = Movie("bc", "Black Christmas", 92);
+        var silent = Movie("sn", "Silent Night Deadly Night", 79);
+        var violent = Movie("vn", "Violent Night", 112);
+        var dieHard = Movie("dh", "Die Hard", 132);
+        var scrooged = Movie("sc", "Scrooged", 101);
+        var badSanta = Movie("bs", "Bad Santa", 91);
+        var muppetCarol = Movie("mc", "The Muppet Christmas Carol", 85);
+        muppetCarol.Studios.Add("Jim Henson Productions");
+        var emmet = Movie("eo", "Emmet Otter's Jug-Band Christmas", 48);
+        var together = Movie("jd", "John Denver & the Muppets: A Christmas Together", 50);
+        together.Studios.Add("Henson Associates");
+        var rudolph = Movie("ru", "Rudolph the Red-Nosed Reindeer", 52);
+        var frosty = Movie("fr", "Frosty the Snowman", 50);
+        var year = Movie("yr", "The Year Without a Santa Claus", 51);
+        var sitcom = Episode("ep", "Holiday Sitcom", "Christmas Episode", 24);
+        var creep = Movie("cp", "Christmas Horror Night", 90, "horror");
+        var library = new List<LiveTvContentItem>
+        {
+            family, elf, scissorhands, gremlins, holidaySpecial, turtles, nbc, krampus, black, silent, violent,
+            dieHard, scrooged, badSanta, muppetCarol, emmet, together, rudolph, frosty, year, sitcom, creep
+        };
+
+        var movies = HolidaySubChannelCatalog.Find("xmas-movies");
+        Assert.True(HolidaySubChannelCatalog.ItemMatches(movies, family));
+        Assert.True(HolidaySubChannelCatalog.ItemMatches(movies, elf));
+        Assert.False(HolidaySubChannelCatalog.ItemMatches(movies, scissorhands));
+        Assert.False(HolidaySubChannelCatalog.ItemMatches(movies, gremlins));
+        Assert.False(HolidaySubChannelCatalog.ItemMatches(movies, holidaySpecial));
+        Assert.False(HolidaySubChannelCatalog.ItemMatches(movies, turtles));
+        Assert.False(HolidaySubChannelCatalog.ItemMatches(movies, nbc));
+        Assert.False(HolidaySubChannelCatalog.ItemMatches(movies, krampus));
+        Assert.False(HolidaySubChannelCatalog.ItemMatches(movies, black));
+        Assert.False(HolidaySubChannelCatalog.ItemMatches(movies, silent));
+        Assert.False(HolidaySubChannelCatalog.ItemMatches(movies, violent));
+        Assert.False(HolidaySubChannelCatalog.ItemMatches(movies, dieHard));
+        Assert.False(HolidaySubChannelCatalog.ItemMatches(movies, muppetCarol));
+        Assert.False(HolidaySubChannelCatalog.ItemMatches(movies, emmet));
+        Assert.False(HolidaySubChannelCatalog.ItemMatches(movies, together));
+
+        var alt = HolidaySubChannelCatalog.Find("xmas-alt");
+        Assert.True(HolidaySubChannelCatalog.ItemMatches(alt, gremlins));
+        Assert.True(HolidaySubChannelCatalog.ItemMatches(alt, scissorhands));
+        Assert.True(HolidaySubChannelCatalog.ItemMatches(alt, holidaySpecial));
+        Assert.True(HolidaySubChannelCatalog.ItemMatches(alt, turtles));
+        Assert.True(HolidaySubChannelCatalog.ItemMatches(alt, dieHard));
+        Assert.True(HolidaySubChannelCatalog.ItemMatches(alt, scrooged));
+        Assert.True(HolidaySubChannelCatalog.ItemMatches(alt, badSanta));
+        Assert.True(HolidaySubChannelCatalog.ItemMatches(alt, nbc));
+        Assert.False(HolidaySubChannelCatalog.ItemMatches(alt, family));
+        Assert.False(HolidaySubChannelCatalog.ItemMatches(alt, elf));
+        Assert.True(HolidaySubChannelCatalog.MatchItems(alt, library).Count >= 8);
+
+        var henson = HolidaySubChannelCatalog.Find("henson-xmas");
+        Assert.True(HolidaySubChannelCatalog.ItemMatches(henson, muppetCarol));
+        Assert.True(HolidaySubChannelCatalog.ItemMatches(henson, emmet));
+        Assert.True(HolidaySubChannelCatalog.ItemMatches(henson, together));
+        Assert.False(HolidaySubChannelCatalog.ItemMatches(henson, family));
+        Assert.Contains(henson.ThemeKeywords, k => string.Equals(k, "muppet", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(henson.ThemeKeywords, k => string.Equals(k, "henson", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(henson.ThemeKeywords, k => string.Equals(k, "puppet", StringComparison.OrdinalIgnoreCase));
+        var altChannel = HolidaySubChannelCatalog.CreateChannel(alt, "402");
+        Assert.True(ChannelContentFilter.Matches(dieHard, altChannel));
+        Assert.True(ChannelContentFilter.Matches(gremlins, altChannel));
+        Assert.False(ChannelContentFilter.Matches(family, altChannel));
+        var movieChannel = HolidaySubChannelCatalog.CreateChannel(movies, "401");
+        Assert.True(ChannelContentFilter.Matches(family, movieChannel));
+        Assert.False(ChannelContentFilter.Matches(dieHard, movieChannel));
+        Assert.False(ChannelContentFilter.Matches(muppetCarol, movieChannel));
+
+        var rankin = HolidaySubChannelCatalog.Find("rankin-bass");
+        Assert.True(HolidaySubChannelCatalog.ItemMatches(rankin, rudolph));
+        Assert.True(HolidaySubChannelCatalog.ItemMatches(rankin, frosty));
+        Assert.True(HolidaySubChannelCatalog.ItemMatches(rankin, year));
+        Assert.Contains(rankin.TitleKeywords, k => k.IndexOf("rudolph", StringComparison.OrdinalIgnoreCase) >= 0);
+        Assert.Contains(rankin.ThemeKeywords, k => k.IndexOf("rankin", StringComparison.OrdinalIgnoreCase) >= 0);
+
+        Assert.True(HolidaySubChannelCatalog.ItemMatches(HolidaySubChannelCatalog.Find("xmas-sitcoms"), sitcom));
+        Assert.False(HolidaySubChannelCatalog.ItemMatches(HolidaySubChannelCatalog.Find("xmas-sitcoms"), family));
+        Assert.True(HolidaySubChannelCatalog.ItemMatches(HolidaySubChannelCatalog.Find("creepmas"), creep));
+        Assert.True(HolidaySubChannelCatalog.ItemMatches(HolidaySubChannelCatalog.Find("xmas-tv"), family));
+        Assert.False(HolidaySubChannelCatalog.ItemMatches(HolidaySubChannelCatalog.Find("xmas-tv"), dieHard));
     }
 
     [Fact]

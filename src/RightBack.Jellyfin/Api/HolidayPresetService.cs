@@ -14,6 +14,7 @@ namespace RightBack.Jellyfin.Api
         public List<string> SelectedIds { get; set; }
         public string DuplicateCutPolicy { get; set; }
         public string SeasonalAdPool { get; set; }
+        public int? StartingChannelNumber { get; set; }
     }
 
     public class PostRightBackHolidayPresetsApply
@@ -21,6 +22,7 @@ namespace RightBack.Jellyfin.Api
         public List<string> SelectedPresetIds { get; set; }
         public string DuplicateCutPolicy { get; set; }
         public string SeasonalAdPool { get; set; }
+        public int? StartingChannelNumber { get; set; }
         public bool? DryRun { get; set; }
     }
 
@@ -65,7 +67,8 @@ namespace RightBack.Jellyfin.Api
             {
                 SelectedIds = request.SelectedPresetIds,
                 DuplicateCutPolicy = request.DuplicateCutPolicy,
-                SeasonalAdPool = request.SeasonalAdPool
+                SeasonalAdPool = request.SeasonalAdPool,
+                StartingChannelNumber = request.StartingChannelNumber
             });
             bool dryRun = request.DryRun ?? true;
             if (dryRun)
@@ -111,6 +114,7 @@ namespace RightBack.Jellyfin.Api
                 SelectedPresetIds = MergeIds(request),
                 DuplicateCutPolicy = request != null ? request.DuplicateCutPolicy : null,
                 SeasonalAdPool = request != null ? request.SeasonalAdPool : null,
+                StartingChannelNumber = request != null ? request.StartingChannelNumber : null,
                 LibraryItems = LoadHolidayLibrary(config),
                 ExistingChannels = existing
             });

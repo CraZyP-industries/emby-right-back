@@ -37,6 +37,10 @@ namespace RightBack.Core.LiveTv
     {
         public const int DefaultStart = 401;
 
+        public const int MinChannelNumber = 1;
+
+        public const int MaxChannelNumber = 9999;
+
         /// <summary>Local / synthetic slots (1-99) and a common third-party tuner block (5000-5999).</summary>
         public static List<ChannelNumberRange> DefaultReservedRanges()
         {
@@ -59,6 +63,8 @@ namespace RightBack.Core.LiveTv
                 return result;
             }
 
+            startAt = NormalizeStart(startAt);
+
             var blocked = new HashSet<int>();
             if (usedNumbers != null)
             {
@@ -73,8 +79,7 @@ namespace RightBack.Core.LiveTv
             }
 
             var ranges = reservedRanges ?? DefaultReservedRanges();
-            int start = Math.Max(1, startAt);
-            int candidate = start;
+            int candidate = startAt;
             int guard = 0;
             while (guard++ < 100000)
             {
@@ -91,9 +96,27 @@ namespace RightBack.Core.LiveTv
             return result;
         }
 
+        /// <summary>
+        /// Clamps a requested starting number into 1-9999. Missing or out-of-range values keep <see cref="DefaultStart"/>.
+        /// Reserved ranges 1-99 and 5000-5999 are skipped later by <see cref="AllocateContiguous"/>.
+        /// </summary>
+        public static int NormalizeStart(int? startingChannelNumber)
+        {
+            if (!startingChannelNumber.HasValue)
+            {
+                return DefaultStart;
+            }
+            int start = startingChannelNumber.Value;
+            if (start < MinChannelNumber || start > MaxChannelNumber)
+            {
+                return DefaultStart;
+            }
+            return start;
+        }
+
         public static bool IsAvailable(int number, IEnumerable<string> usedNumbers, IEnumerable<ChannelNumberRange> reservedRanges = null)
         {
-            if (number < 1)
+            if (number < MinChannelNumber || number > MaxChannelNumber)
             {
                 return false;
             }

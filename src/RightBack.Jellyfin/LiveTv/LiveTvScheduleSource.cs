@@ -5,9 +5,11 @@ using System.Threading.Tasks;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
+using MediaBrowser.Controller.Dto;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Chapters;
 using MediaBrowser.Model.Entities;
+using MediaBrowser.Model.Querying;
 using global::Jellyfin.Data.Enums;
 using RightBack.Core.Chapters;
 using RightBack.Core.LiveTv;
@@ -80,6 +82,7 @@ namespace RightBack.Jellyfin.LiveTv
             {
                 return;
             }
+            LibrarySnapshot snapshot = null;
             foreach (var c in channels)
             {
                 if (c == null)
@@ -100,7 +103,11 @@ namespace RightBack.Jellyfin.LiveTv
                 }
                 try
                 {
-                    ChannelMediaGate.Apply(c, ChannelMediaGate.Measure(LoadContent(c, config)));
+                    if (snapshot == null)
+                    {
+                        snapshot = GetLibrarySnapshot(config);
+                    }
+                    ChannelMediaGate.Apply(c, ChannelMediaGate.Measure(LoadGateItems(c, config, snapshot)));
                 }
                 catch (Exception)
                 {
@@ -178,6 +185,28 @@ namespace RightBack.Jellyfin.LiveTv
             return GuideCache.HasValue ? GuideCache.Get(BuildGuideWindow, out status) : NowCache.Get(() => BuildSchedules(NowHours + WindowMargin), out status);
         }
 
+        /// <summary>
+        /// Like <see cref="NowSchedules"/>, but gives up after <paramref name="wait"/> and returns null. The build goes on in the background,
+        /// so a later call finds it done.
+        /// </summary>
+        public LineupSchedules TryNowSchedules(TimeSpan wait)
+        {
+            ClientCacheStatus status;
+            if (GuideCache.HasValue || NowCache.HasValue)
+            {
+                return NowSchedules(out status);
+            }
+            var build = Task.Run(() => NowSchedules(out _));
+            try
+            {
+                return build.Wait(wait) ? build.Result : null;
+            }
+            catch (AggregateException)
+            {
+                return null;
+            }
+        }
+
         /// <summary>Builds the guide schedules again from the library as it is now, and keeps them for the next guide request.</summary>
         public LineupSchedules RebuildGuideSchedules() => GuideCache.Rebuild(BuildGuideWindow);
 
@@ -245,6 +274,7 @@ namespace RightBack.Jellyfin.LiveTv
         {
             public readonly Dictionary<string, IReadOnlyList<BaseItem>> ItemsByType = new Dictionary<string, IReadOnlyList<BaseItem>>(StringComparer.Ordinal);
             public readonly Dictionary<string, BaseItem> Series = new Dictionary<string, BaseItem>(StringComparer.Ordinal);
+            public readonly Dictionary<Guid, BaseItem> SeriesById = new Dictionary<Guid, BaseItem>();
         }
 
         private sealed class LibrarySnapshot
@@ -441,6 +471,17 @@ namespace RightBack.Jellyfin.LiveTv
             return chosen;
         }
 
+        /// <summary>Channel items for media-threshold counts. Break chapters are not needed for the gate.</summary>
+        private List<LiveTvContentItem> LoadGateItems(VirtualChannelDefinition channel, PluginConfiguration config, LibrarySnapshot library)
+        {
+            var all = LoadContentUncached(channel, config, library);
+            if (channel != null && channel.HasDayparts)
+            {
+                return all;
+            }
+            return ChannelContentFilter.Apply(all, channel).Items;
+        }
+
         private List<LiveTvContentItem> LoadContentUncached(VirtualChannelDefinition channel, PluginConfiguration config, LibrarySnapshot library)
         {
             var result = new List<LiveTvContentItem>();
@@ -497,141 +538,55 @@ namespace RightBack.Jellyfin.LiveTv
                     continue;
                 }
                 List<double> breaks;
+                bool missing;
                 lock (library.BreakSync)
                 {
-                    if (!library.BreakSeconds.TryGetValue(item.ItemId, out breaks))
+                    missing = !library.BreakSeconds.TryGetValue(item.ItemId, out breaks);
+                }
+                if (missing)
+                {
+                    BaseItem host;
+                    breaks = library.HostItems.TryGetValue(item.ItemId, out host) ? ReadBreakSeconds(host, library.Prefix) : new List<double>();
+                    lock (library.BreakSync)
                     {
-                        BaseItem host;
-                        breaks = library.HostItems.TryGetValue(item.ItemId, out host) ? ReadBreakSeconds(host, library.Prefix) : new List<double>();
-                        library.BreakSeconds[item.ItemId] = breaks;
+                        List<double> raced;
+                        if (library.BreakSeconds.TryGetValue(item.ItemId, out raced))
+                        {
+                            breaks = raced;
+                        }
+                        else
+                        {
+                            library.BreakSeconds[item.ItemId] = breaks;
+                        }
                     }
                 }
                 item.BreakSeconds = breaks == null ? new List<double>() : new List<double>(breaks);
             }
         }
 
-        private static readonly object LibrarySync = new object();
-        private static LibrarySnapshot _librarySnapshot;
-        private static TaskCompletionSource<LibrarySnapshot> _libraryBuild;
-        private static bool _libraryChanged;
-        private static readonly TimeSpan LibraryStaleWindow = TimeSpan.FromMinutes(10);
+        /// <summary>Shared 20-minute library snapshot. Longer than the per-channel content cache so Live TV requests reuse one hydrate.</summary>
+        private static readonly LibrarySnapshotCache<LibrarySnapshot> LibrarySnapshots = new LibrarySnapshotCache<LibrarySnapshot>();
 
         private LibrarySnapshot GetLibrarySnapshot(PluginConfiguration config)
         {
-            var ttl = ContentTtl(config);
             var prefix = string.IsNullOrWhiteSpace(config?.BreakChapterLabel) ? BreakMark.DefaultLabel : config.BreakChapterLabel;
-            if (ttl <= TimeSpan.Zero)
+            LibrarySnapshotCacheStatus status;
+            var snapshot = LibrarySnapshots.Get(prefix, () => HydrateSnapshot(config, new LibraryRead()), out status);
+            if (status != LibrarySnapshotCacheStatus.Miss)
             {
-                return HydrateSnapshot(config, new LibraryRead());
+                Plugin.Instance?.DebugLog.Info("livetv", "Library snapshot " + status.ToString().ToLowerInvariant() + " " + (snapshot != null ? snapshot.Mixed.Count : 0) + " items");
             }
-
-            Task<LibrarySnapshot> wait = null;
-            TaskCompletionSource<LibrarySnapshot> mine = null;
-            LibrarySnapshot stale = null;
-            lock (LibrarySync)
-            {
-                if (_librarySnapshot != null && string.Equals(_librarySnapshot.Prefix, prefix, StringComparison.Ordinal))
-                {
-                    var age = DateTime.UtcNow - _librarySnapshot.LoadedUtc;
-                    if (age < TimeSpan.Zero) age = TimeSpan.MaxValue;
-                    bool fresh = age < ttl && !_libraryChanged;
-                    if (fresh)
-                    {
-                        return _librarySnapshot;
-                    }
-                    if (age < ttl + LibraryStaleWindow)
-                    {
-                        stale = _librarySnapshot;
-                        if (_libraryBuild == null)
-                        {
-                            mine = _libraryBuild = NewLibraryBuild();
-                        }
-                    }
-                }
-                if (stale == null)
-                {
-                    if (_libraryBuild != null)
-                    {
-                        wait = _libraryBuild.Task;
-                    }
-                    else
-                    {
-                        mine = _libraryBuild = NewLibraryBuild();
-                    }
-                }
-            }
-
-            if (stale != null)
-            {
-                if (mine != null)
-                {
-                    ThreadPool.QueueUserWorkItem(_ => RefreshLibrarySnapshot(mine, config));
-                }
-                return stale;
-            }
-            if (mine != null)
-            {
-                RefreshLibrarySnapshot(mine, config);
-                wait = mine.Task;
-            }
-            return wait.GetAwaiter().GetResult();
-        }
-
-        private void RefreshLibrarySnapshot(TaskCompletionSource<LibrarySnapshot> running, PluginConfiguration config)
-        {
-            LibrarySnapshot built = null;
-            Exception error = null;
-            try
-            {
-                built = HydrateSnapshot(config, new LibraryRead());
-            }
-            catch (Exception ex)
-            {
-                error = ex;
-            }
-            lock (LibrarySync)
-            {
-                if (error == null && built != null)
-                {
-                    _librarySnapshot = built;
-                    _libraryChanged = false;
-                }
-                if (ReferenceEquals(_libraryBuild, running))
-                {
-                    _libraryBuild = null;
-                }
-            }
-            if (error != null)
-            {
-                running.TrySetException(error);
-            }
-            else
-            {
-                running.TrySetResult(built);
-            }
-        }
-
-        private static TaskCompletionSource<LibrarySnapshot> NewLibraryBuild()
-        {
-            return new TaskCompletionSource<LibrarySnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
+            return snapshot;
         }
 
         private static void InvalidateLibrarySnapshot()
         {
-            lock (LibrarySync)
-            {
-                _librarySnapshot = null;
-                _libraryChanged = false;
-                _libraryBuild = null;
-            }
+            LibrarySnapshots.Invalidate();
         }
 
         private static void MarkLibraryChanged()
         {
-            lock (LibrarySync)
-            {
-                _libraryChanged = true;
-            }
+            LibrarySnapshots.MarkChanged();
         }
 
         private static List<LiveTvContentItem> CloneAll(List<LiveTvContentItem> items)
@@ -655,16 +610,67 @@ namespace RightBack.Jellyfin.LiveTv
         {
             var snapshot = new LibrarySnapshot
             {
-                LoadedUtc = DateTime.UtcNow,
                 Prefix = string.IsNullOrWhiteSpace(config?.BreakChapterLabel) ? BreakMark.DefaultLabel : config.BreakChapterLabel
             };
             var started = DateTime.UtcNow;
+            var queryStarted = DateTime.UtcNow;
+            PrefetchLibrary(library);
+            int queryMs = (int)(DateTime.UtcNow - queryStarted).TotalMilliseconds;
+            var copyStarted = DateTime.UtcNow;
             HydrateType("Episode", snapshot.Episodes, snapshot, library);
             HydrateType("Movie", snapshot.Movies, snapshot, library);
+            int copyMs = (int)(DateTime.UtcNow - copyStarted).TotalMilliseconds;
+            var collectionsStarted = DateTime.UtcNow;
             snapshot.Mixed.AddRange(snapshot.Episodes);
             snapshot.Mixed.AddRange(snapshot.Movies);
-            Plugin.Instance?.DebugLog.Info("livetv", "Library snapshot hydrated " + snapshot.Mixed.Count + " items in " + (int)(DateTime.UtcNow - started).TotalMilliseconds + " ms");
+            int collectionsMs = (int)(DateTime.UtcNow - collectionsStarted).TotalMilliseconds;
+            snapshot.LoadedUtc = DateTime.UtcNow;
+            int totalMs = (int)(DateTime.UtcNow - started).TotalMilliseconds;
+            Plugin.Instance?.DebugLog.Info("livetv", "Library snapshot hydrated " + snapshot.Mixed.Count + " items query_ms=" + queryMs + " copy_ms=" + copyMs + " collections_ms=" + collectionsMs + " total_ms=" + totalMs);
             return snapshot;
+        }
+
+        private void PrefetchLibrary(LibraryRead library)
+        {
+            if (!library.ItemsByType.ContainsKey("Episode"))
+            {
+                library.ItemsByType["Episode"] = QueryItems(BaseItemKind.Episode, true);
+            }
+            if (!library.ItemsByType.ContainsKey("Movie"))
+            {
+                library.ItemsByType["Movie"] = QueryItems(BaseItemKind.Movie, true);
+            }
+            if (library.SeriesById.Count == 0)
+            {
+                foreach (var series in QueryItems(BaseItemKind.Series, false) ?? Array.Empty<BaseItem>())
+                {
+                    if (series == null)
+                    {
+                        continue;
+                    }
+                    library.SeriesById[series.Id] = series;
+                    var name = series.Name ?? string.Empty;
+                    if (name.Length > 0 && !library.Series.ContainsKey(name))
+                    {
+                        library.Series[name] = series;
+                    }
+                }
+            }
+        }
+
+        private IReadOnlyList<BaseItem> QueryItems(BaseItemKind kind, bool videoOnly)
+        {
+            return _libraryManager.GetItemList(new InternalItemsQuery
+            {
+                Recursive = true,
+                IncludeItemTypes = new[] { kind },
+                IsVirtualItem = false,
+                MediaTypes = videoOnly ? new[] { global::Jellyfin.Data.Enums.MediaType.Video } : null,
+                DtoOptions = new DtoOptions
+                {
+                    Fields = new[] { ItemFields.Overview, ItemFields.Genres, ItemFields.Tags, ItemFields.Studios }
+                }
+            }) ?? Array.Empty<BaseItem>();
         }
 
         private void HydrateType(string type, List<LiveTvContentItem> target, LibrarySnapshot snapshot, LibraryRead library)
@@ -672,16 +678,9 @@ namespace RightBack.Jellyfin.LiveTv
             IReadOnlyList<BaseItem> ofType;
             if (!library.ItemsByType.TryGetValue(type, out ofType))
             {
-                ofType = _libraryManager.GetItemList(new InternalItemsQuery
-                {
-                    Recursive = true,
-                    IncludeItemTypes = new[] { type == "Episode" ? BaseItemKind.Episode : BaseItemKind.Movie },
-                    IsVirtualItem = false,
-                    MediaTypes = new[] { global::Jellyfin.Data.Enums.MediaType.Video }
-                });
+                ofType = QueryItems(type == "Episode" ? BaseItemKind.Episode : BaseItemKind.Movie, true);
                 library.ItemsByType[type] = ofType;
             }
-            var seriesCache = library.Series;
             foreach (var item in ofType)
             {
                 if (item == null || item.IsFolder || string.IsNullOrEmpty(item.Path))
@@ -716,7 +715,7 @@ namespace RightBack.Jellyfin.LiveTv
                     c.SeasonNumber = ep.ParentIndexNumber;
                     c.EpisodeNumber = ep.IndexNumber;
                     c.EpisodeNumberEnd = ep.IndexNumberEnd;
-                    var series = GetSeries(ep, seriesCache);
+                    var series = GetSeries(ep, library);
                     if (series != null)
                     {
                         c.ProductionYear = c.ProductionYear ?? series.ProductionYear;
@@ -727,7 +726,7 @@ namespace RightBack.Jellyfin.LiveTv
                         c.SeriesStudios = ToList(series.Studios);
                     }
                 }
-                c.ImagePath = ImagePathFor(item, ep, seriesCache);
+                c.ImagePath = ImagePathFor(item, ep, library);
                 snapshot.HostItems[c.ItemId] = item;
                 target.Add(c);
             }
@@ -753,18 +752,18 @@ namespace RightBack.Jellyfin.LiveTv
         }
 
         /// <summary>Emby-relative thumbnail path (the guide builder adds the server address). Episodes without a picture use the series' one.</summary>
-        private static string ImagePathFor(BaseItem item, Episode ep, Dictionary<string, BaseItem> seriesCache)
+        private static string ImagePathFor(BaseItem item, Episode ep, LibraryRead library)
         {
             try
             {
-                if (item.HasImage(ImageType.Primary))
+                if (HasPrimaryImage(item))
                 {
                     return "/Items/" + item.Id.ToString("D") + "/Images/Primary?maxWidth=400";
                 }
                 if (ep != null)
                 {
-                    var series = GetSeries(ep, seriesCache);
-                    if (series != null && series.HasImage(ImageType.Primary))
+                    var series = GetSeries(ep, library);
+                    if (series != null && HasPrimaryImage(series))
                     {
                         return "/Items/" + series.Id.ToString("D") + "/Images/Primary?maxWidth=400";
                     }
@@ -774,6 +773,27 @@ namespace RightBack.Jellyfin.LiveTv
             {
             }
             return null;
+        }
+
+        private static bool HasPrimaryImage(BaseItem item)
+        {
+            if (item == null)
+            {
+                return false;
+            }
+            var infos = item.ImageInfos;
+            if (infos == null)
+            {
+                return false;
+            }
+            foreach (var info in infos)
+            {
+                if (info != null && info.Type == ImageType.Primary)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>
@@ -979,18 +999,25 @@ namespace RightBack.Jellyfin.LiveTv
             return list;
         }
 
-        private static BaseItem GetSeries(Episode ep, Dictionary<string, BaseItem> cache)
+        private static BaseItem GetSeries(Episode ep, LibraryRead library)
         {
             try
             {
+                if (ep.SeriesId != Guid.Empty)
+                {
+                    BaseItem byId;
+                    if (library.SeriesById.TryGetValue(ep.SeriesId, out byId))
+                    {
+                        return byId;
+                    }
+                }
                 var key = ep.SeriesName ?? string.Empty;
                 BaseItem series;
-                if (!cache.TryGetValue(key, out series))
+                if (library.Series.TryGetValue(key, out series))
                 {
-                    series = ep.Series;
-                    cache[key] = series;
+                    return series;
                 }
-                return series;
+                return null;
             }
             catch (Exception)
             {

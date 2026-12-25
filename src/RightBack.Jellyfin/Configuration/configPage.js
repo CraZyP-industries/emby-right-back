@@ -1658,6 +1658,10 @@ define(['loading'], function (loading) {
             var q = '';
             if (policyEl && policyEl.value) q += '&DuplicateCutPolicy=' + encodeURIComponent(policyEl.value);
             if (poolEl && poolEl.value) q += '&SeasonalAdPool=' + encodeURIComponent(poolEl.value);
+            var startEl = pageEl.querySelector('#wizStartingChannelNumber');
+            var startNum = startEl && startEl.value ? parseInt(startEl.value, 10) : 401;
+            if (!startNum || startNum < 1 || startNum > 9999) startNum = 401;
+            q += '&StartingChannelNumber=' + encodeURIComponent(String(startNum));
             var ids = collectSelectedHolidayPresetIds(pageEl);
             if (ids.length) q += '&SelectedPresetIds=' + encodeURIComponent(ids.join(','));
             return q;
@@ -1770,6 +1774,11 @@ define(['loading'], function (loading) {
                 SelectedHolidayPresetIds: collectSelectedHolidayPresetIds(view),
                 DuplicateCutPolicy: (view.querySelector('#wizDuplicateCutPolicy') && view.querySelector('#wizDuplicateCutPolicy').value) || '',
                 SeasonalAdPool: (view.querySelector('#wizSeasonalAdPool') && view.querySelector('#wizSeasonalAdPool').value) || '',
+                StartingChannelNumber: (function () {
+                    var el = view.querySelector('#wizStartingChannelNumber');
+                    var n = el && el.value ? parseInt(el.value, 10) : 401;
+                    return (!n || n < 1 || n > 9999) ? 401 : n;
+                })(),
                 MarkCompleted: true
             };
             ApiClient.ajax({
