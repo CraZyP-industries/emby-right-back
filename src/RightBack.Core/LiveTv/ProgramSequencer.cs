@@ -56,16 +56,33 @@ namespace RightBack.Core.LiveTv
         public ProgramSequencer(IList<LiveTvContentItem> pool, string seedKey, int blockSize, bool keepMultiPartTogether = true)
         {
             _blockSize = Math.Max(1, Math.Min(MaxBlockSize, blockSize));
-            var items = new List<LiveTvContentItem>();
-            if (pool != null)
+            IList<LiveTvContentItem> items = pool as IList<LiveTvContentItem>;
+            bool copy = items == null;
+            if (!copy && pool != null)
             {
                 foreach (var i in pool)
                 {
-                    if (i != null)
+                    if (i == null)
                     {
-                        items.Add(i);
+                        copy = true;
+                        break;
                     }
                 }
+            }
+            if (copy)
+            {
+                var cleaned = new List<LiveTvContentItem>();
+                if (pool != null)
+                {
+                    foreach (var i in pool)
+                    {
+                        if (i != null)
+                        {
+                            cleaned.Add(i);
+                        }
+                    }
+                }
+                items = cleaned;
             }
             var units = MultiPartGrouper.Group(items, keepMultiPartTogether);
             var rng = new Random(VirtualChannelScheduler.StableHash(seedKey ?? string.Empty) & 0x7fffffff);

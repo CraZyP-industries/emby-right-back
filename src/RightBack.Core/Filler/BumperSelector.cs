@@ -124,7 +124,7 @@ namespace RightBack.Core.Filler
             var exact = new List<FillerClip>();
             var generic = new List<FillerClip>();
             bool genericBumpsCount = role == FillerKind.BumperOut || role == FillerKind.BumperIn;
-            foreach (var c in index.Query(new FillerQuery()))
+            foreach (var c in RoleCandidates(index, role))
             {
                 if (c != null && c.Type == FillerClipType.Bump && !genericBumpsCount && role != FillerKind.Bump)
                 {
@@ -202,6 +202,28 @@ namespace RightBack.Core.Filler
                 }
             }
             return none;
+        }
+
+        /// <summary>
+        /// Idents, sign-offs and bumpers only live in those clip types. Scanning the commercial library on every
+        /// program was linear in filler-library size and dominated schedule builds.
+        /// Query(Type=Bump) already returns PreBump, PostBump and generic Bump clips.
+        /// </summary>
+        private static IEnumerable<FillerClip> RoleCandidates(IFillerIndex index, FillerKind role)
+        {
+            if (role == FillerKind.Ident)
+            {
+                return index.Query(new FillerQuery { Type = FillerClipType.StationId });
+            }
+            if (role == FillerKind.SignOff)
+            {
+                return index.Query(new FillerQuery { Type = FillerClipType.SignOff });
+            }
+            if (role == FillerKind.BumperOut || role == FillerKind.BumperIn || role == FillerKind.Bump)
+            {
+                return index.Query(new FillerQuery { Type = FillerClipType.Bump });
+            }
+            return index.Query(new FillerQuery());
         }
 
         private static List<FillerClip> PreferExactStation(List<FillerClip> clips, string wantedStation)

@@ -116,13 +116,25 @@ namespace RightBack.Core.LiveTv
         public T Rebuild(Func<T> build)
         {
             if (build == null) throw new ArgumentNullException(nameof(build));
-            var ticket = Begin();
-            var value = build();
+            Task<T> shared = null;
+            TaskCompletionSource<T> mine = null;
             lock (_sync)
             {
-                Store(ticket, value);
+                if (_running != null)
+                {
+                    shared = _running.Task;
+                }
+                else
+                {
+                    mine = _running = NewBuild();
+                }
             }
-            return value;
+            if (shared != null)
+            {
+                return shared.GetAwaiter().GetResult();
+            }
+            Run(mine, build);
+            return mine.Task.GetAwaiter().GetResult();
         }
 
         /// <summary>The cached value is wrong now (settings saved): the next caller waits for a new one.</summary>

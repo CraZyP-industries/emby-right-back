@@ -1139,7 +1139,7 @@ namespace RightBack.Emby.LiveTv
             return new VirtualChannelScheduler(VirtualChannelScheduler.FromPlanner(index, pools: pools), VirtualChannelScheduler.FromSlotPlanner(index, pools), zone, BuildOptions(config), SignOffStepSelector.FromIndex(index))
             {
                 ShowPromoIndex = index,
-                TimelineSalt = (index != null ? index.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) : "0") + "|" + EmbyFillerIndexService.Instance.LastRefreshUtc.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                TimelineSalt = index != null ? index.ContentStamp : "0"
             };
         }
 

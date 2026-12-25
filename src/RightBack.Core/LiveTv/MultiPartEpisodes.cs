@@ -206,7 +206,76 @@ namespace RightBack.Core.LiveTv
         /// (3) the same non-empty episode title on consecutive episode numbers (a two-part story titled the same on both episodes).
         /// A multi-episode FILE (IndexNumberEnd) is already one file; it is flagged but needs no linking.
         /// </summary>
+        private static readonly object GroupCacheSync = new object();
+        private static System.Runtime.CompilerServices.ConditionalWeakTable<IList<LiveTvContentItem>, GroupCacheEntry> GroupCache
+            = new System.Runtime.CompilerServices.ConditionalWeakTable<IList<LiveTvContentItem>, GroupCacheEntry>();
+
+        /// <summary>Drops cached multi-part groupings. Called when the schedule timeline is invalidated.</summary>
+        public static void ClearGroupCache()
+        {
+            lock (GroupCacheSync)
+            {
+                GroupCache = new System.Runtime.CompilerServices.ConditionalWeakTable<IList<LiveTvContentItem>, GroupCacheEntry>();
+            }
+            _lastItems = null;
+            _lastUnits = null;
+        }
+
+        [ThreadStatic]
+        private static IList<LiveTvContentItem> _lastItems;
+        [ThreadStatic]
+        private static bool _lastKeepTogether;
+        [ThreadStatic]
+        private static int _lastCount;
+        [ThreadStatic]
+        private static List<ProgramUnit> _lastUnits;
+
         public static List<ProgramUnit> Group(IList<LiveTvContentItem> items, bool keepTogether = true)
+        {
+            var units = new List<ProgramUnit>();
+            if (items == null)
+            {
+                return units;
+            }
+            if (ReferenceEquals(items, _lastItems) && keepTogether == _lastKeepTogether && items.Count == _lastCount && _lastUnits != null)
+            {
+                return new List<ProgramUnit>(_lastUnits);
+            }
+            lock (GroupCacheSync)
+            {
+                GroupCacheEntry cached;
+                if (GroupCache.TryGetValue(items, out cached) && cached != null && cached.KeepTogether == keepTogether && cached.Count == items.Count && cached.Units != null)
+                {
+                    Remember(items, keepTogether, cached.Units);
+                    return new List<ProgramUnit>(cached.Units);
+                }
+            }
+            units = GroupUncached(items, keepTogether);
+            lock (GroupCacheSync)
+            {
+                GroupCache.Remove(items);
+                GroupCache.Add(items, new GroupCacheEntry { KeepTogether = keepTogether, Count = items.Count, Units = units });
+            }
+            Remember(items, keepTogether, units);
+            return new List<ProgramUnit>(units);
+        }
+
+        private static void Remember(IList<LiveTvContentItem> items, bool keepTogether, List<ProgramUnit> units)
+        {
+            _lastItems = items;
+            _lastKeepTogether = keepTogether;
+            _lastCount = items.Count;
+            _lastUnits = units;
+        }
+
+        private sealed class GroupCacheEntry
+        {
+            public bool KeepTogether;
+            public int Count;
+            public List<ProgramUnit> Units;
+        }
+
+        private static List<ProgramUnit> GroupUncached(IList<LiveTvContentItem> items, bool keepTogether)
         {
             var units = new List<ProgramUnit>();
             if (items == null)

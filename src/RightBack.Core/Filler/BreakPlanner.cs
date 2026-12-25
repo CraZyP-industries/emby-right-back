@@ -16,6 +16,9 @@ namespace RightBack.Core.Filler
         private readonly Random _random;
         private readonly int _defaultSeconds;
         private readonly IRecentClipTracker _cooldown;
+        private HashSet<string> _coolingNow;
+        private FillerClip[] _fitBuf;
+        private FillerClip[] _seasonBuf;
 
         /// <param name="cooldown">Optional 1-hour (configurable) commercial repeat cooldown shared across calls.</param>
         /// <summary>v1.5: optional anti-repeat tracker for bumpers (the commercial cooldown is the constructor's tracker).</summary>
@@ -108,6 +111,7 @@ namespace RightBack.Core.Filler
                 }
             }
             plan.FallbackUsed = firstTier ?? "none";
+            _coolingNow = SnapshotCooldown(pool);
             if (firstTier != null && tiers.Count > 0 && firstTier != tiers[0].Key)
             {
                 plan.Notes.Add("Requested pool was empty or thin; fell back to " + firstTier + ".");
@@ -153,6 +157,13 @@ namespace RightBack.Core.Filler
             double middleTotal = 0;
             double budget = target - bumpTotal;
             int clipSlots = maxClips - (pre != null ? 1 : 0) - (post != null ? 1 : 0);
+            var coolingOver = new List<FillerClip>();
+            // Unused clips stay in pool order so each slot's fit list matches a full-pool scan that skipped used ids.
+            var unused = new List<FillerClip>(pool);
+            if (request.PreferKeywords != null && request.PreferKeywords.Count > 0 && !PoolMatchesSeasonCached(pool, request.PreferKeywords))
+            {
+                request.PreferKeywords = null;
+            }
 
             while (middle.Count < clipSlots)
             {
@@ -161,68 +172,53 @@ namespace RightBack.Core.Filler
                 {
                     break;
                 }
-                var fit = new List<FillerClip>();
-                var fitCooling = new List<FillerClip>();
-                foreach (var c in pool)
+                int unusedFreshFits;
+                int coolingFits;
+                FillerClip pick = PickFreshFit(unused, remaining, request, out unusedFreshFits, out coolingFits);
+                if (pick == null)
                 {
-                    if (c.DurationSeconds > 0 && !used.Contains(c.ItemId ?? string.Empty) && c.DurationSeconds <= remaining)
+                    if (coolingFits > 0 && !HasFreshUnused(pool, used))
                     {
-                        if (OnCooldown(c))
-                        {
-                            fitCooling.Add(c);
-                        }
-                        else
-                        {
-                            fit.Add(c);
-                        }
+                        // Only fall back to cooldown clips when no fresh clip is left at all.
+                        pick = LeastRecentlyUsedFit(unused, remaining);
+                        cooldownFallbacks++;
                     }
-                }
-                FillerClip pick = null;
-                if (fit.Count > 0)
-                {
-                    pick = PickWeighted(PreferSeasonal(fit, request.PreferKeywords), request);
-                }
-                else if (fitCooling.Count > 0 && !HasFreshUnused(pool, used))
-                {
-                    // Only fall back to cooldown clips when no fresh clip is left at all.
-                    pick = LeastRecentlyUsed(fitCooling);
-                    cooldownFallbacks++;
-                }
-                else if (fitCooling.Count > 0 && !AnyFreshFitsLater(pool, used, remaining))
-                {
-                    pick = LeastRecentlyUsed(fitCooling);
-                    cooldownFallbacks++;
-                }
-                else
-                {
-                    // Final spot: allow a small overshoot to get close to the target.
-                    double gapNow = Math.Abs(target - (bumpTotal + middleTotal));
-                    FillerClip best = null;
-                    var coolingOver = new List<FillerClip>();
-                    foreach (var c in pool)
+                    else if (coolingFits > 0 && !AnyFreshFitsLater(pool, used, remaining))
                     {
-                        if (c.DurationSeconds <= 0 || used.Contains(c.ItemId ?? string.Empty))
+                        pick = LeastRecentlyUsedFit(unused, remaining);
+                        cooldownFallbacks++;
+                    }
+                    else
+                    {
+                        // Final spot: allow a small overshoot to get close to the target.
+                        double gapNow = Math.Abs(target - (bumpTotal + middleTotal));
+                        FillerClip best = null;
+                        coolingOver.Clear();
+                        foreach (var c in unused)
                         {
-                            continue;
-                        }
-                        if (c.DurationSeconds <= remaining + overshoot && c.DurationSeconds - remaining < gapNow)
-                        {
-                            if (OnCooldown(c))
+                            if (c.DurationSeconds <= 0)
                             {
-                                coolingOver.Add(c);
                                 continue;
                             }
-                            if (best == null || c.DurationSeconds < best.DurationSeconds)
+                            if (c.DurationSeconds <= remaining + overshoot && c.DurationSeconds - remaining < gapNow)
                             {
-                                best = c;
+                                if (OnCooldown(c))
+                                {
+                                    coolingOver.Add(c);
+                                    continue;
+                                }
+                                if (best == null || c.DurationSeconds < best.DurationSeconds)
+                                {
+                                    best = c;
+                                }
                             }
                         }
-                    }
-                    pick = best;
-                    if (pick == null && coolingOver.Count > 0)
-                    {
-                        pick = LeastRecentlyUsed(coolingOver);
-                        cooldownFallbacks++;
+                        pick = best;
+                        if (pick == null && coolingOver.Count > 0)
+                        {
+                            pick = LeastRecentlyUsed(coolingOver);
+                            cooldownFallbacks++;
+                        }
                     }
                 }
                 if (pick == null)
@@ -235,16 +231,18 @@ namespace RightBack.Core.Filler
                     // same time can't both treat the same fresh commercial as available.
                     bool fresh = _cooldown.TryReserve(pick.ItemId);
                     reserved.Add(pick.ItemId ?? string.Empty);
-                    if (!fresh && fit.Contains(pick))
+                    if (!fresh && !OnCooldown(pick))
                     {
                         // Another request took it between our check and our pick.
                         // Skip it for this break and pick again.
                         used.Add(pick.ItemId ?? string.Empty);
+                        unused.Remove(pick);
                         continue;
                     }
                 }
                 middle.Add(pick);
                 used.Add(pick.ItemId ?? string.Empty);
+                unused.Remove(pick);
                 middleTotal += pick.DurationSeconds;
             }
 
@@ -298,8 +296,28 @@ namespace RightBack.Core.Filler
             return new KeyValuePair<string, List<FillerClip>>(name, clips);
         }
 
+        [ThreadStatic]
+        private static IFillerIndex _cachedIndex;
+        [ThreadStatic]
+        private static int _cachedCount;
+        [ThreadStatic]
+        private static Dictionary<string, List<FillerClip>> _cachedCommercials;
+
         private List<FillerClip> Commercials(string channel, bool channelExact, int? decade, string market)
         {
+            var cacheKey = (channel ?? string.Empty) + "|" + (channelExact ? "1" : "0") + "|"
+                + (decade.HasValue ? decade.Value.ToString() : "") + "|" + (market ?? string.Empty);
+            if (!ReferenceEquals(_cachedIndex, _index) || _cachedCount != _index.Count || _cachedCommercials == null)
+            {
+                _cachedIndex = _index;
+                _cachedCount = _index.Count;
+                _cachedCommercials = new Dictionary<string, List<FillerClip>>(StringComparer.Ordinal);
+            }
+            List<FillerClip> cached;
+            if (_cachedCommercials.TryGetValue(cacheKey, out cached))
+            {
+                return cached;
+            }
             var q = new FillerQuery { Type = FillerClipType.Commercial, Decade = decade, Market = market };
             if (channel != null)
             {
@@ -315,59 +333,126 @@ namespace RightBack.Core.Filler
                 }
                 list.Add(c);
             }
+            _cachedCommercials[cacheKey] = list;
             return list;
         }
 
-        /// <summary>v1.5: clips that match the seasonal keywords, or the whole list when none match.</summary>
-        private static List<FillerClip> PreferSeasonal(List<FillerClip> fit, IList<string> keywords)
+        private HashSet<string> SnapshotCooldown(List<FillerClip> pool)
         {
-            if (keywords == null || keywords.Count == 0)
+            var cooling = new HashSet<string>(StringComparer.Ordinal);
+            if (_cooldown == null || pool == null)
             {
-                return fit;
+                return cooling;
             }
-            var matched = fit.FindAll(c => SeasonalOverrideMatcher.ClipMatches(keywords, c.Name, c.FilePath));
-            return matched.Count > 0 ? matched : fit;
+            foreach (var c in pool)
+            {
+                if (c != null && c.Type == FillerClipType.Commercial && _cooldown.IsOnCooldown(c.ItemId))
+                {
+                    cooling.Add(c.ItemId ?? string.Empty);
+                }
+            }
+            return cooling;
         }
 
-        /// <summary>v1.5: random pick, weighted by clip weight and (optionally) era. Equal weights use the plain v1.4 draw.</summary>
-        private FillerClip PickWeighted(List<FillerClip> clips, BreakRequest request)
+        /// <summary>
+        /// Picks a fresh clip that fits, using the same pool order, seasonal preference, weights and random draws as
+        /// building the fit list and calling PickWeighted. One pass fills a reusable buffer instead of growing lists.
+        /// </summary>
+        private FillerClip PickFreshFit(List<FillerClip> unused, double remaining, BreakRequest request, out int freshFits, out int coolingFits)
         {
-            var weights = new double[clips.Count];
+            freshFits = 0;
+            coolingFits = 0;
+            int seasonalFits = 0;
+            bool seasonal = request.PreferKeywords != null && request.PreferKeywords.Count > 0;
+            if (_fitBuf == null || _fitBuf.Length < unused.Count)
+            {
+                _fitBuf = new FillerClip[Math.Max(16, unused.Count)];
+                _seasonBuf = new FillerClip[Math.Max(16, unused.Count)];
+            }
+            foreach (var c in unused)
+            {
+                if (c.DurationSeconds <= 0 || c.DurationSeconds > remaining)
+                {
+                    continue;
+                }
+                if (OnCooldown(c))
+                {
+                    coolingFits++;
+                    continue;
+                }
+                _fitBuf[freshFits++] = c;
+                if (seasonal && SeasonalOverrideMatcher.ClipMatches(request.PreferKeywords, c.Name, c.FilePath))
+                {
+                    _seasonBuf[seasonalFits++] = c;
+                }
+            }
+            if (freshFits == 0)
+            {
+                return null;
+            }
+            var pool = seasonalFits > 0 ? _seasonBuf : _fitBuf;
+            int poolCount = seasonalFits > 0 ? seasonalFits : freshFits;
             bool uniform = true;
             double total = 0;
-            for (int i = 0; i < clips.Count; i++)
+            double firstWeight = WeightOf(pool[0], request);
+            for (int i = 0; i < poolCount; i++)
             {
-                double w = clips[i].Weight > 0 ? clips[i].Weight : 1.0;
-                if (request.EraWeight > 1.0 && request.Decade.HasValue && clips[i].Decade == request.Decade)
-                {
-                    w *= request.EraWeight;
-                }
-                weights[i] = w;
+                double w = WeightOf(pool[i], request);
                 total += w;
-                if (Math.Abs(w - weights[0]) > 1e-9)
+                if (Math.Abs(w - firstWeight) > 1e-9)
                 {
                     uniform = false;
                 }
             }
             if (uniform)
             {
-                return clips[_random.Next(clips.Count)];
+                return pool[_random.Next(poolCount)];
             }
             double roll = _random.NextDouble() * total;
-            for (int i = 0; i < clips.Count; i++)
+            for (int i = 0; i < poolCount; i++)
             {
-                roll -= weights[i];
+                roll -= WeightOf(pool[i], request);
                 if (roll < 0)
                 {
-                    return clips[i];
+                    return pool[i];
                 }
             }
-            return clips[clips.Count - 1];
+            return pool[poolCount - 1];
+        }
+
+        private static double WeightOf(FillerClip clip, BreakRequest request)
+        {
+            double w = clip.Weight > 0 ? clip.Weight : 1.0;
+            if (request.EraWeight > 1.0 && request.Decade.HasValue && clip.Decade == request.Decade)
+            {
+                w *= request.EraWeight;
+            }
+            return w;
+        }
+
+        private FillerClip LeastRecentlyUsedFit(List<FillerClip> unused, double remaining)
+        {
+            FillerClip best = null;
+            DateTimeOffset bestTime = DateTimeOffset.MaxValue;
+            foreach (var c in unused)
+            {
+                if (c.DurationSeconds <= 0 || c.DurationSeconds > remaining || !OnCooldown(c))
+                {
+                    continue;
+                }
+                var t = _cooldown?.LastServed(c.ItemId) ?? DateTimeOffset.MinValue;
+                if (best == null || t < bestTime)
+                {
+                    best = c;
+                    bestTime = t;
+                }
+            }
+            return best;
         }
 
         private bool OnCooldown(FillerClip c)
         {
-            return _cooldown != null && c.Type == FillerClipType.Commercial && _cooldown.IsOnCooldown(c.ItemId);
+            return _coolingNow != null && c.Type == FillerClipType.Commercial && _coolingNow.Contains(c.ItemId ?? string.Empty);
         }
 
         private bool HasFreshUnused(List<FillerClip> pool, HashSet<string> used)
@@ -410,6 +495,32 @@ namespace RightBack.Core.Filler
                 }
             }
             return best;
+        }
+
+        [ThreadStatic]
+        private static string _seasonPoolKey;
+        [ThreadStatic]
+        private static bool _seasonPoolAny;
+
+        private bool PoolMatchesSeasonCached(List<FillerClip> pool, IList<string> keywords)
+        {
+            var key = _index.Count.ToString() + "|" + string.Join("\n", keywords) + "|" + pool.Count.ToString();
+            if (_seasonPoolKey == key)
+            {
+                return _seasonPoolAny;
+            }
+            bool any = false;
+            foreach (var c in pool)
+            {
+                if (c != null && SeasonalOverrideMatcher.ClipMatches(keywords, c.Name, c.FilePath))
+                {
+                    any = true;
+                    break;
+                }
+            }
+            _seasonPoolKey = key;
+            _seasonPoolAny = any;
+            return any;
         }
 
         private static string Norm(string s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim().ToLowerInvariant();
