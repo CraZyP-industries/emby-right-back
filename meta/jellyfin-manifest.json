@@ -8,6 +8,14 @@
     "category": "Live TV",
     "versions": [
       {
+        "version": "2.2.3.0",
+        "changelog": "Jellyfin host 2.2.3: cached NowSchedules and TryNowSchedules return the NowCache window immediately instead of waiting behind an in-flight GuideCache build; BumperSelector filters excluded and cooling clips before station preference so fresh affiliate bumpers are not hidden behind cooling local clips; LiveTvDefaultBreakSeconds applies to default channels and channels omitting breakTargetSeconds while explicit overrides such as Movie Night 150s stay; the consecutive stream failure counter resets after a healthy segment; live MPEG-TS and HLS streams replenish their lookahead queue past 6 hours while keeping schedule gaps. Commercial skip = None.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/CraZyP-industries/emby-right-back/releases/download/jellyfin-v2.2.3/rightback-jellyfin_2.2.3.zip",
+        "checksum": "a483e1bb6d04c764638c43cfde684cbd",
+        "timestamp": "2026-12-26T21:53:51Z"
+      },
+      {
         "version": "2.2.2.0",
         "changelog": "Jellyfin host 2.2.2: faster cold guide builds after a restart; thread-local cached commercial and bump pools with reusable scratch buffers and a count-only cooldown path; NowSchedules shares an in-flight GuideCache build; concurrent cold Guide and live-plan walks for the same channel coalesce onto one epoch walk; bounded guide parallelism. Schedule output stays deterministic. Commercial skip = None.",
         "targetAbi": "12.0.0.0",

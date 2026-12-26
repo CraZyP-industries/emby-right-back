@@ -13,6 +13,26 @@
 - Locked **no commercial skip** rule in the user-facing docs: keep Jellyfin **Commercial skip = None**. Commercial breaks are never skippable.
 - **Opt-in on-demand live-style broadcast playback.** `EnableOnDemandBroadcast` (default `false`) plays one movie or episode as a finite live stream with era-matched filler at `WBRB Break` marks. Unscanned episodes get mid-roll fallback. Closing bumper is off by default. MPEG-TS, native HLS, and a one-item M3U are available to any logged-in user or API key. Sessions count toward `LiveTvMaxConcurrentStreams`. Pause is allowed. Commercial skip stays None.
 
+## 1.15.3
+
+### Fixed
+- **Cached now-playing lookups no longer wait on a full guide build** ([PR #103](https://github.com/CraZyP-industries/emby-right-back/pull/103)). When `NowCache` already has a usable window, `NowSchedules` and `TryNowSchedules` return it immediately instead of joining an in-flight `GuideCache` build, so live channel lookups no longer stall until the full guide finishes.
+- **Cooling local bumpers no longer hide fresh affiliate bumpers** ([PR #103](https://github.com/CraZyP-industries/emby-right-back/pull/103)). `BumperSelector` filters excluded and cooling clips before applying station preference, so a cooling local clip falls back to a fresh affiliate clip instead of dropping to a generic bumper.
+- **`LiveTvDefaultBreakSeconds` is honored in Live TV scheduling** ([PR #103](https://github.com/CraZyP-industries/emby-right-back/pull/103)). The setting applies to default channels and to channels that omit `breakTargetSeconds` or set it to `0`, while explicit per-channel overrides such as Movie Night's 150 seconds stay unchanged.
+- **Consecutive stream failures reset after a healthy segment** ([PR #103](https://github.com/CraZyP-industries/emby-right-back/pull/103)). The live streamer resets its consecutive failure counter once a segment produces healthy output, so scattered hiccups over a long stream no longer add up to ending it.
+- **The second filler probe keeps the MP4 faststart check** ([PR #103](https://github.com/CraZyP-industries/emby-right-back/pull/103)). `EmbyFillerConverter` runs the faststart check on its second `ffprobe` pass, so a non-faststart MP4 is no longer marked `UniversalOk`.
+- **Live TV streams replenish their lookahead queue past 6 hours** ([PR #103](https://github.com/CraZyP-industries/emby-right-back/pull/103)). Live MPEG-TS and HLS streams extend their segment queue dynamically instead of ending when the initial lookahead runs out, and the refill advances past schedule gaps without replaying earlier content. Finite on-demand broadcasts stay finite.
+- **Client disconnects unwrap `TargetInvocationException`** ([PR #103](https://github.com/CraZyP-industries/emby-right-back/pull/103)). Emby `StreamingHttpResult` unwraps reflection failures on `WriteAsync` and `FlushAsync`, so `IOException` and cancellation from a disconnected client reach the cleanup handlers.
+
+## Jellyfin host 2.2.3
+
+### Fixed
+- **Cached now-playing lookups no longer wait on a full guide build** ([PR #103](https://github.com/CraZyP-industries/emby-right-back/pull/103)). When `NowCache` already has a usable window, `NowSchedules` and `TryNowSchedules` return it immediately instead of joining an in-flight `GuideCache` build, so live channel lookups no longer stall until the full guide finishes.
+- **Cooling local bumpers no longer hide fresh affiliate bumpers** ([PR #103](https://github.com/CraZyP-industries/emby-right-back/pull/103)). `BumperSelector` filters excluded and cooling clips before applying station preference, so a cooling local clip falls back to a fresh affiliate clip instead of dropping to a generic bumper.
+- **`LiveTvDefaultBreakSeconds` is honored in Live TV scheduling** ([PR #103](https://github.com/CraZyP-industries/emby-right-back/pull/103)). The setting applies to default channels and to channels that omit `breakTargetSeconds` or set it to `0`, while explicit per-channel overrides such as Movie Night's 150 seconds stay unchanged.
+- **Consecutive stream failures reset after a healthy segment** ([PR #103](https://github.com/CraZyP-industries/emby-right-back/pull/103)). The live streamer resets its consecutive failure counter once a segment produces healthy output, so scattered hiccups over a long stream no longer add up to ending it.
+- **Live TV streams replenish their lookahead queue past 6 hours** ([PR #103](https://github.com/CraZyP-industries/emby-right-back/pull/103)). Live MPEG-TS and HLS streams extend their segment queue dynamically instead of ending when the initial lookahead runs out, and the refill advances past schedule gaps without replaying earlier content. Finite on-demand broadcasts stay finite.
+
 ## 1.15.2
 
 ### Fixed
