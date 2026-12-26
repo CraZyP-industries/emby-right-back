@@ -13,6 +13,7 @@ namespace RightBack.Core.LiveTv
 
         private readonly Func<DateTime> _utcNow;
         private DateTime _planStartUtc;
+        private DateTime _horizonEndUtc;
         private double _planDurationSeconds;
         private int _refillsWithoutOutput;
 
@@ -22,9 +23,9 @@ namespace RightBack.Core.LiveTv
             ResetFromPlan(initialPlan, default(DateTime));
         }
 
-        public DateTime NextRefillUtc => _planStartUtc != default(DateTime)
-            ? _planStartUtc.AddSeconds(_planDurationSeconds)
-            : _utcNow();
+        public DateTime NextRefillUtc => _horizonEndUtc != default(DateTime)
+            ? _horizonEndUtc
+            : (_planStartUtc != default(DateTime) ? _planStartUtc.AddSeconds(_planDurationSeconds) : _utcNow());
 
         public int RefillsWithoutOutput => _refillsWithoutOutput;
 
@@ -109,6 +110,16 @@ namespace RightBack.Core.LiveTv
                 _planStartUtc = default(DateTime);
             }
             _planDurationSeconds = QueueDurationSeconds(plan);
+            if (plan != null && plan.HorizonEndUtc != default(DateTime))
+            {
+                _horizonEndUtc = plan.HorizonEndUtc.Kind == DateTimeKind.Utc
+                    ? plan.HorizonEndUtc
+                    : DateTime.SpecifyKind(plan.HorizonEndUtc, DateTimeKind.Utc);
+            }
+            else
+            {
+                _horizonEndUtc = default(DateTime);
+            }
         }
     }
 }

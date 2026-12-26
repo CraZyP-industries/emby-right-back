@@ -125,8 +125,6 @@ namespace RightBack.Jellyfin.LiveTv
                 if (n > 0)
                 {
                     _segmentProducedOutput = true;
-                    _failedInARow = 0;
-                    _queueRefiller.NoteOutput();
                     _continuity.Rewrite(buffer, offset, n);
                     if (!WaitForPace(_pacer.Observe(buffer, offset, n)))
                     {
@@ -134,8 +132,13 @@ namespace RightBack.Jellyfin.LiveTv
                     }
                     return n;
                 }
-                StopProcess();
-                if (!_segmentProducedOutput)
+                int? exitCode = StopProcess(waitForNaturalExit: true);
+                if (_segmentProducedOutput && exitCode == 0)
+                {
+                    _failedInARow = 0;
+                    _queueRefiller.NoteOutput();
+                }
+                else if (!_segmentProducedOutput)
                 {
                     // v1.7.0: if GPU decode is on, first retry the segment with software decode and the same GPU encoder.
                     if (_hwAccel != null && _hwAccel.EnableHardwareDecode)
@@ -161,6 +164,11 @@ namespace RightBack.Jellyfin.LiveTv
                         }
                         continue;
                     }
+                    _failedInARow++;
+                }
+                else
+                {
+                    // Segment wrote partial output (e.g. header) and exited non-zero: treat as a failure.
                     _failedInARow++;
                 }
                 if (_failedInARow > 10)
@@ -207,6 +215,7 @@ namespace RightBack.Jellyfin.LiveTv
             _queue = nextPlan.Queue;
             _index = 0;
             _leveledIndex = -1;
+            _failedInARow = 0;
             _firstSeek = nextPlan.SeekSeconds;
             _firstRemaining = nextPlan.CurrentSegmentRemainingSeconds;
             _log?.Info("livetv", "Extended live stream queue for channel " + _channelId + " with " + _queue.Count + " segment(s).");
@@ -234,10 +243,6 @@ namespace RightBack.Jellyfin.LiveTv
                         : string.IsNullOrEmpty(seg.MediaPath) ? "media path was empty"
                         : "file could not be opened";
                     _log?.Warn("livetv", "Skipping to the next item on channel " + _channelId + ": \"" + (seg?.Title ?? "") + "\" id " + (seg?.ItemId ?? "") + " (" + reason + (seg != null && !string.IsNullOrEmpty(seg.MediaPath) ? ": " + seg.MediaPath : "") + ")");
-                    if (_failedInARow > 10)
-                    {
-                        return false;
-                    }
                     continue;
                 }
                 double seek = i == 0 ? _firstSeek : seg.StartOffsetSeconds;
@@ -334,27 +339,37 @@ namespace RightBack.Jellyfin.LiveTv
             }
         }
 
-        private void StopProcess()
+        private int? StopProcess(bool waitForNaturalExit = false)
         {
             var p = _process;
             _process = null;
             _stdout = null;
             if (p == null)
             {
-                return;
+                return null;
             }
+            int? exitCode = null;
             try
             {
+                if (waitForNaturalExit && !p.HasExited)
+                {
+                    p.WaitForExit(1000);
+                }
                 if (!p.HasExited)
                 {
                     p.Kill();
                 }
                 p.WaitForExit(3000);
+                if (p.HasExited)
+                {
+                    exitCode = p.ExitCode;
+                }
             }
             catch (Exception)
             {
             }
             try { p.Dispose(); } catch (Exception) { }
+            return exitCode;
         }
 
         protected override void Dispose(bool disposing)

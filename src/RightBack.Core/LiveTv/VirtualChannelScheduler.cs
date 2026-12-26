@@ -966,10 +966,21 @@ namespace RightBack.Core.LiveTv
             {
                 plan.Queue.Add(program.Segments[s]);
             }
+            DateTime horizonEndUtc = program.EndUtc;
             for (int pi = programIndex + 1; pi < schedule.Count; pi++)
             {
-                plan.Queue.AddRange(schedule[pi].Segments);
+                var next = schedule[pi];
+                if (next == null)
+                {
+                    continue;
+                }
+                plan.Queue.AddRange(next.Segments);
+                if (next.EndUtc > horizonEndUtc)
+                {
+                    horizonEndUtc = next.EndUtc;
+                }
             }
+            plan.HorizonEndUtc = horizonEndUtc;
             return plan;
         }
 

@@ -259,7 +259,7 @@ public sealed class BugbotV1152AndPr5FixesTests
         foreach (var host in new[] { "RightBack.Emby", "RightBack.Jellyfin" })
         {
             var src = File.ReadAllText(Path.Combine(RepoRoot(), "src", host, "LiveTv", "EmbyLiveTvStreamer.cs"));
-            Assert.Contains("_segmentProducedOutput = true;", src);
+            Assert.Contains("if (_segmentProducedOutput && exitCode == 0)", src);
             Assert.Contains("_failedInARow = 0;", src);
             Assert.Contains("_queueRefiller.NoteOutput();", src);
         }
@@ -387,6 +387,37 @@ public sealed class BugbotV1152AndPr5FixesTests
         cts.Cancel();
         refiller.NoteOutput();
         Assert.False(refiller.TryRefill(MakePlan, cts.Token, out _, out _));
+    }
+
+    [Fact]
+    public void LiveTvQueueRefiller_UsesHorizonEndUtc_WhenScheduleContainsGaps()
+    {
+        var t0 = new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc);
+        var channel = new VirtualChannelDefinition { Id = "gap-ch", Number = "105", Name = "Gap Channel", ContentType = "Episode" };
+        // Program 1: 12:00 - 12:30; Gap: 12:30 - 14:00; Program 2: 14:00 - 14:30.
+        var schedule = new List<BroadcastProgram>
+        {
+            new BroadcastProgram
+            {
+                ProgramItemId = "p1",
+                StartUtc = t0,
+                EndUtc = t0.AddMinutes(30),
+                Segments = new List<BroadcastSegment> { new BroadcastSegment { ItemId = "s1", DurationSeconds = 1800, ChannelStartOffsetSeconds = 0 } }
+            },
+            new BroadcastProgram
+            {
+                ProgramItemId = "p2",
+                StartUtc = t0.AddHours(2),
+                EndUtc = t0.AddHours(2.5),
+                Segments = new List<BroadcastSegment> { new BroadcastSegment { ItemId = "s2", DurationSeconds = 1800, ChannelStartOffsetSeconds = 0 } }
+            }
+        };
+
+        var plan = VirtualChannelScheduler.PlanFromSchedule(channel, schedule, t0);
+        // Sum of segments is only 1h (13:00), but actual horizon end is 14:30.
+        Assert.Equal(t0.AddHours(2.5), plan.HorizonEndUtc);
+        var refiller = new LiveTvQueueRefiller(plan);
+        Assert.Equal(t0.AddHours(2.5), refiller.NextRefillUtc);
     }
 
     // -------------------------------------------------------------------------
