@@ -115,6 +115,8 @@ namespace RightBack.Core.Filler
         {
             BumperTier.StationDecade,
             BumperTier.StationAnyDecade,
+            BumperTier.StationDecade,
+            BumperTier.StationAnyDecade,
             BumperTier.GenericDecade,
             BumperTier.Generic
         };
@@ -276,12 +278,26 @@ namespace RightBack.Core.Filler
                     }
                 }
             }
-            stationClips = PreferExactStation(stationClips, wantedStation);
+            var exactStationClips = new List<FillerClip>();
+            var affiliateStationClips = new List<FillerClip>();
+            foreach (var c in stationClips)
+            {
+                if (wantedStation != null && StripMarket(ChannelAliasMatcher.Canonical(c.Channel)) == wantedStation)
+                {
+                    exactStationClips.Add(c);
+                }
+                else
+                {
+                    affiliateStationClips.Add(c);
+                }
+            }
 
             return new[]
             {
-                SortTier(decade.HasValue ? stationClips.FindAll(c => c.Decade == decade) : null),
-                SortTier(stationClips),
+                SortTier(decade.HasValue ? exactStationClips.FindAll(c => c.Decade == decade) : null),
+                SortTier(exactStationClips),
+                SortTier(decade.HasValue ? affiliateStationClips.FindAll(c => c.Decade == decade) : null),
+                SortTier(affiliateStationClips),
                 SortTier(decade.HasValue ? sharedClips.FindAll(c => c.Decade == decade) : null),
                 SortTier(sharedClips)
             };

@@ -29,6 +29,7 @@ namespace RightBack.Jellyfin.LiveTv
         private readonly FillerLoudnessSettings _fillerLoudness;
         private readonly LiveTvTrackOptions _trackOptions;
         private readonly LiveTvTimeshiftSettings _timeshift;
+        private readonly Func<DateTime, LivePlaybackPlan> _refillPlan;
         private readonly CancellationTokenSource _cts = new CancellationTokenSource();
         private readonly object _disposeSync = new object();
         private readonly object _playlistSync = new object();
@@ -42,7 +43,7 @@ namespace RightBack.Jellyfin.LiveTv
         private bool _disposed;
         private volatile bool _sourceEnded;
 
-        public LiveTvHlsSession(string channelId, string workDirectory, string ffmpegPath, LivePlaybackPlan plan, int startNumber, bool discontinuityAtStart, Action onDisposed, RollingDebugLog log, HardwareAccelResolution hwAccel = null, ChannelBugConfig bug = null, LiveTvStreamProfile profile = LiveTvStreamProfile.Default, HdCrtSettings hdCrt = null, FillerLoudnessSettings fillerLoudness = null, LiveTvTrackOptions trackOptions = null, LiveTvTimeshiftSettings timeshift = null)
+        public LiveTvHlsSession(string channelId, string workDirectory, string ffmpegPath, LivePlaybackPlan plan, int startNumber, bool discontinuityAtStart, Action onDisposed, RollingDebugLog log, HardwareAccelResolution hwAccel = null, ChannelBugConfig bug = null, LiveTvStreamProfile profile = LiveTvStreamProfile.Default, HdCrtSettings hdCrt = null, FillerLoudnessSettings fillerLoudness = null, LiveTvTrackOptions trackOptions = null, LiveTvTimeshiftSettings timeshift = null, Func<DateTime, LivePlaybackPlan> refillPlan = null)
         {
             ChannelId = channelId;
             _profile = profile;
@@ -50,6 +51,7 @@ namespace RightBack.Jellyfin.LiveTv
             _fillerLoudness = fillerLoudness;
             _trackOptions = trackOptions;
             _timeshift = timeshift ?? LiveTvTimeshiftSettings.Disabled();
+            _refillPlan = refillPlan;
             WorkDirectory = workDirectory;
             _ffmpeg = ffmpegPath;
             _plan = plan;
@@ -151,7 +153,7 @@ namespace RightBack.Jellyfin.LiveTv
                 }
             });
 
-            _source = new LiveTvMpegTsStream(_plan, _ffmpeg, _cts.Token, null, _log, _profile, _hwAccel, _bug, _hdCrt, _fillerLoudness, _trackOptions, LiveTvFfmpegArgs.HlsBurstSeconds);
+            _source = new LiveTvMpegTsStream(_plan, _ffmpeg, _cts.Token, null, _log, _profile, _hwAccel, _bug, _hdCrt, _fillerLoudness, _trackOptions, LiveTvFfmpegArgs.HlsBurstSeconds, _refillPlan);
             _pump = new Thread(Pump) { IsBackground = true, Name = "wbrb-hls-" + ChannelId };
             _pump.Start();
         }

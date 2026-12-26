@@ -31,7 +31,7 @@ namespace RightBack.Jellyfin.LiveTv
 
         public static List<VirtualChannelDefinition> Channels(PluginConfiguration config)
         {
-            return VirtualChannelStore.Parse(config?.LiveTvChannelsJson);
+            return VirtualChannelStore.Parse(config?.LiveTvChannelsJson, config?.LiveTvDefaultBreakSeconds ?? 90);
         }
 
         /// <summary>v1.9.0: returns configured virtual channels plus any enabled synthetic channels (TV Guide, Local Weather).</summary>
@@ -182,7 +182,7 @@ namespace RightBack.Jellyfin.LiveTv
         /// <summary>Schedules from now to at least 6 hours ahead, normally from the cache.</summary>
         public LineupSchedules NowSchedules(out ClientCacheStatus status)
         {
-            return (GuideCache.HasValue || GuideCache.IsBuilding) ? GuideCache.Get(BuildGuideWindow, out status) : NowCache.Get(() => BuildSchedules(NowHours + WindowMargin), out status);
+            return RefreshingCacheCoordinator.GetPreferred(GuideCache, BuildGuideWindow, NowCache, () => BuildSchedules(NowHours + WindowMargin), out status);
         }
 
         /// <summary>
@@ -191,20 +191,7 @@ namespace RightBack.Jellyfin.LiveTv
         /// </summary>
         public LineupSchedules TryNowSchedules(TimeSpan wait)
         {
-            ClientCacheStatus status;
-            if (GuideCache.HasValue || NowCache.HasValue)
-            {
-                return NowSchedules(out status);
-            }
-            var build = Task.Run(() => NowSchedules(out _));
-            try
-            {
-                return build.Wait(wait) ? build.Result : null;
-            }
-            catch (AggregateException)
-            {
-                return null;
-            }
+            return RefreshingCacheCoordinator.TryGetPreferred(GuideCache, BuildGuideWindow, NowCache, () => BuildSchedules(NowHours + WindowMargin), wait);
         }
 
         /// <summary>Builds the guide schedules again from the library as it is now, and keeps them for the next guide request.</summary>

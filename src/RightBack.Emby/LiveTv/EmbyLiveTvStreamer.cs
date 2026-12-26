@@ -21,10 +21,12 @@ namespace RightBack.Emby.LiveTv
     /// </summary>
     public sealed class LiveTvMpegTsStream : Stream
     {
-        private readonly List<BroadcastSegment> _queue;
+        private List<BroadcastSegment> _queue;
         private readonly string _channelId;
-        private readonly double _firstSeek;
-        private readonly double _firstRemaining;
+        private double _firstSeek;
+        private double _firstRemaining;
+        private readonly Func<DateTime, LivePlaybackPlan> _refillPlan;
+        private readonly LiveTvQueueRefiller _queueRefiller;
         private readonly string _ffmpeg;
         private readonly CancellationToken _token;
         private readonly Action _onClose;
@@ -88,7 +90,8 @@ namespace RightBack.Emby.LiveTv
             RightBack.Core.Weather.LocalWeatherSnapshot weather = null,
             string overlayDirectory = null,
             string weatherZip = null,
-            int weatherRefreshMinutes = 30)
+            int weatherRefreshMinutes = 30,
+            Func<DateTime, LivePlaybackPlan> refillPlan = null)
         {
             _profile = profile;
             _hdCrt = hdCrt ?? HdCrtSettings.Default;
@@ -106,6 +109,8 @@ namespace RightBack.Emby.LiveTv
             _channelId = plan.ChannelId ?? "";
             _firstSeek = plan.SeekSeconds;
             _firstRemaining = plan.CurrentSegmentRemainingSeconds;
+            _refillPlan = refillPlan;
+            _queueRefiller = new LiveTvQueueRefiller(plan);
             _ffmpeg = ffmpegPath;
             _token = token;
             _onClose = onClose;
@@ -147,6 +152,8 @@ namespace RightBack.Emby.LiveTv
                 if (n > 0)
                 {
                     _segmentProducedOutput = true;
+                    _failedInARow = 0;
+                    _queueRefiller.NoteOutput();
                     _continuity.Rewrite(buffer, offset, n);
                     if (!WaitForPace(_pacer.Observe(buffer, offset, n)))
                     {
@@ -216,6 +223,31 @@ namespace RightBack.Emby.LiveTv
             return false;
         }
 
+        private bool TryRefillQueue()
+        {
+            if (_closed || _token.IsCancellationRequested || _refillPlan == null)
+            {
+                return false;
+            }
+            LivePlaybackPlan nextPlan;
+            Exception error;
+            if (!_queueRefiller.TryRefill(_refillPlan, _token, out nextPlan, out error))
+            {
+                if (error != null)
+                {
+                    _log?.Warn("livetv", "Could not extend live stream queue for channel " + _channelId + ": " + error.Message);
+                }
+                return false;
+            }
+            _queue = nextPlan.Queue;
+            _index = 0;
+            _leveledIndex = -1;
+            _firstSeek = nextPlan.SeekSeconds;
+            _firstRemaining = nextPlan.CurrentSegmentRemainingSeconds;
+            _log?.Info("livetv", "Extended live stream queue for channel " + _channelId + " with " + _queue.Count + " segment(s).");
+            return true;
+        }
+
         private bool StartNextSegment()
         {
             while (true)
@@ -238,7 +270,11 @@ namespace RightBack.Emby.LiveTv
                 _overlayPhases = null;
                 if (_index >= _queue.Count)
                 {
-                    return false;
+                    if (!TryRefillQueue())
+                    {
+                        return false;
+                    }
+                    continue;
                 }
 
                 int i = _index++;
@@ -250,6 +286,10 @@ namespace RightBack.Emby.LiveTv
                         : string.IsNullOrEmpty(seg.MediaPath) ? "media path was empty"
                         : "file could not be opened";
                     _log?.Warn("livetv", "Skipping to the next item on channel " + _channelId + ": \"" + (seg?.Title ?? "") + "\" id " + (seg?.ItemId ?? "") + " (" + reason + (seg != null && !string.IsNullOrEmpty(seg.MediaPath) ? ": " + seg.MediaPath : "") + ")");
+                    if (_failedInARow > 10)
+                    {
+                        return false;
+                    }
                     continue;
                 }
                 double seek = i == 0 ? _firstSeek : seg.StartOffsetSeconds;

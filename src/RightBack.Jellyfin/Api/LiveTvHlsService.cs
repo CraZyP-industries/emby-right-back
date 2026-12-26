@@ -172,7 +172,14 @@ namespace RightBack.Jellyfin.Api
                     config.GetFillerLoudnessSettings(),
                     LiveTvTrackOptions.FromChannel(channel, config.EnableClosedCaptions608),
                     mark,
-                    config.GetLiveTvTimeshiftSettings());
+                    config.GetLiveTvTimeshiftSettings(),
+                    nextUtc =>
+                    {
+                        var latestConfig = Plugin.Instance?.Configuration ?? config;
+                        return LiveTvScheduleSource.IsSyntheticChannel(channel.Id)
+                            ? source.BuildSyntheticPlaybackPlan(channel, latestConfig, profile, nextUtc)
+                            : source.GetLivePlaybackPlan(channel, latestConfig, nextUtc, 6 * 3600);
+                    });
             }
             catch (Exception ex)
             {

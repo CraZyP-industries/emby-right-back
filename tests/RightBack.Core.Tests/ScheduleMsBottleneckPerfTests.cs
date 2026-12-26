@@ -171,7 +171,7 @@ public class ScheduleMsBottleneckPerfTests
         foreach (var host in new[] { "RightBack.Emby", "RightBack.Jellyfin" })
         {
             var src = File.ReadAllText(Path.Combine(RepoRoot(), "src", host, "LiveTv", "LiveTvScheduleSource.cs"));
-            Assert.Contains("GuideCache.HasValue || GuideCache.IsBuilding", src);
+            Assert.Contains("RefreshingCacheCoordinator.GetPreferred(GuideCache, BuildGuideWindow, NowCache,", src);
             Assert.Contains("var parallelOptions = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Math.Min(8, Environment.ProcessorCount)) };", src);
             Assert.Contains("Parallel.ForEach(channels, parallelOptions, c =>", src);
         }

@@ -493,7 +493,14 @@ namespace RightBack.Jellyfin.Api
                 var programTitle = plan.CurrentProgram != null ? (plan.CurrentProgram.SeriesName ?? plan.CurrentProgram.Title ?? plan.CurrentSegment.Title ?? "") : (plan.CurrentSegment.Title ?? "");
                 var itemId = plan.CurrentProgram != null ? (plan.CurrentProgram.ProgramItemId ?? plan.CurrentSegment.ItemId ?? "") : (plan.CurrentSegment.ItemId ?? "");
                 Plugin.Instance?.DebugLog.Info("livetv", "Live stream started on channel " + channel.Id + " program \"" + programTitle + "\" item " + itemId + " offset " + plan.SeekSeconds.ToString("0.###", CultureInfo.InvariantCulture) + "s" + (profile == LiveTvStreamProfile.CrtNtsc ? " [crt]" : profile == LiveTvStreamProfile.HdCrt ? " [hd-crt " + HdCrtProfile.FormatMode(config.GetHdCrtSettings().Mode) + "]" : "") + " [" + HardwareAccelPlanner.FormatMode(hwAccel.EffectiveMode) + (hwAccel.EnableHardwareDecode ? "+hwdec" : "") + (channel.HasBug ? "+bug" : "") + (config.EnableClosedCaptions608 ? "+cc608" : "") + "] into " + plan.CurrentSegment.Kind);
-                var stream = new LiveTvMpegTsStream(plan, ffmpeg, token, release, Plugin.Instance?.DebugLog, profile, hwAccel, channel.Bug, config.GetHdCrtSettings(), config.GetFillerLoudnessSettings(), trackOptions);
+                Func<DateTime, LivePlaybackPlan> refillPlan = nextUtc =>
+                {
+                    var latestConfig = Plugin.Instance?.Configuration ?? config;
+                    return LiveTvScheduleSource.IsSyntheticChannel(channel.Id)
+                        ? source.BuildSyntheticPlaybackPlan(channel, latestConfig, profile, nextUtc)
+                        : source.GetLivePlaybackPlan(channel, latestConfig, nextUtc, 6 * 3600);
+                };
+                var stream = new LiveTvMpegTsStream(plan, ffmpeg, token, release, Plugin.Instance?.DebugLog, profile, hwAccel, channel.Bug, config.GetHdCrtSettings(), config.GetFillerLoudnessSettings(), trackOptions, LiveTvFfmpegArgs.DefaultBurstSeconds, refillPlan);
                 return new StreamingHttpResult(stream, "video/mp2t", 200, flushEachChunk: true);
             }
             catch (Exception ex)

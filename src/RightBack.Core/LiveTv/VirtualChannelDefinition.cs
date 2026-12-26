@@ -37,12 +37,40 @@ namespace RightBack.Core.LiveTv
         public string Decade { get; set; }
 
         private int _breakTargetSeconds = 90;
+        private bool _hasExplicitBreakTarget;
 
         [DataMember(Name = "breakTargetSeconds", Order = 6)]
         public int BreakTargetSeconds
         {
-            get { return _breakTargetSeconds; }
-            set { _breakTargetSeconds = Math.Max(MinBreakSeconds, Math.Min(MaxBreakSeconds, value <= 0 ? 90 : value)); }
+            get { return _breakTargetSeconds > 0 ? _breakTargetSeconds : 90; }
+            set
+            {
+                if (value <= 0)
+                {
+                    _hasExplicitBreakTarget = false;
+                    _breakTargetSeconds = 90;
+                }
+                else
+                {
+                    _hasExplicitBreakTarget = true;
+                    _breakTargetSeconds = ClampBreakSeconds(value);
+                }
+            }
+        }
+
+        internal bool HasExplicitBreakTarget => _hasExplicitBreakTarget;
+
+        internal void ApplyDefaultBreakSeconds(int defaultBreakSeconds)
+        {
+            if (!_hasExplicitBreakTarget)
+            {
+                _breakTargetSeconds = ClampBreakSeconds(defaultBreakSeconds);
+            }
+        }
+
+        internal static int ClampBreakSeconds(int value)
+        {
+            return Math.Max(MinBreakSeconds, Math.Min(MaxBreakSeconds, value <= 0 ? 90 : value));
         }
 
         /// <summary>Optional channel tier for future use, e.g. "local", "cable" or "custom".</summary>
@@ -83,6 +111,8 @@ namespace RightBack.Core.LiveTv
         private void OnDeserializing(StreamingContext context)
         {
             // DataContract deserialization skips field initializers: channels saved before v1.3 must still get the defaults.
+            _breakTargetSeconds = 0;
+            _hasExplicitBreakTarget = false;
             _enableBumpers = true;
             _enableIdents = true;
         }
@@ -465,21 +495,23 @@ namespace RightBack.Core.LiveTv
 
     public static class VirtualChannelStore
     {
-        public static List<VirtualChannelDefinition> DefaultChannels()
+        public static List<VirtualChannelDefinition> DefaultChannels(int defaultBreakSeconds = 90)
         {
+            var classic = new VirtualChannelDefinition { Id = "classic-tv", Number = "101", Name = "WBRB Classic TV", ContentType = "Episode" };
+            classic.ApplyDefaultBreakSeconds(defaultBreakSeconds);
             return new List<VirtualChannelDefinition>
             {
-                new VirtualChannelDefinition { Id = "classic-tv", Number = "101", Name = "WBRB Classic TV", ContentType = "Episode" },
+                classic,
                 new VirtualChannelDefinition { Id = "movie-night", Number = "102", Name = "WBRB Movie Night", ContentType = "Movie", BreakTargetSeconds = 150 }
             };
         }
 
         /// <summary>Parses the configured JSON array. Blank or invalid JSON returns the defaults. Invalid entries are dropped; duplicate ids keep the first.</summary>
-        public static List<VirtualChannelDefinition> Parse(string json)
+        public static List<VirtualChannelDefinition> Parse(string json, int defaultBreakSeconds = 90)
         {
             if (string.IsNullOrWhiteSpace(json))
             {
-                return DefaultChannels();
+                return DefaultChannels(defaultBreakSeconds);
             }
             try
             {
@@ -506,15 +538,16 @@ namespace RightBack.Core.LiveTv
                             {
                                 c.Name = c.Id;
                             }
+                            c.ApplyDefaultBreakSeconds(defaultBreakSeconds);
                             result.Add(c);
                         }
                     }
-                    return result.Count > 0 ? result : DefaultChannels();
+                    return result.Count > 0 ? result : DefaultChannels(defaultBreakSeconds);
                 }
             }
             catch (Exception)
             {
-                return DefaultChannels();
+                return DefaultChannels(defaultBreakSeconds);
             }
         }
 
