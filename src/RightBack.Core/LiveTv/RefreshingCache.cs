@@ -53,6 +53,18 @@ namespace RightBack.Core.LiveTv
             }
         }
 
+        /// <summary>True when a build is currently in flight.</summary>
+        public bool IsBuilding
+        {
+            get
+            {
+                lock (_sync)
+                {
+                    return _running != null;
+                }
+            }
+        }
+
         public T Get(Func<T> build)
         {
             ClientCacheStatus status;

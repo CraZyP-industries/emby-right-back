@@ -145,6 +145,138 @@ public class ScheduleMsBottleneckPerfTests
         Assert.DoesNotContain("Fill the schedule cache here", jelly);
     }
 
+    [Fact]
+    public async Task RefreshingCache_IsBuilding_ReflectsInFlightColdBuild()
+    {
+        var cache = new RefreshingCache<string>(TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(1));
+        Assert.False(cache.IsBuilding);
+        var started = new ManualResetEventSlim();
+        var release = new ManualResetEventSlim();
+        var task = Task.Run(() => cache.Get(() =>
+        {
+            started.Set();
+            release.Wait(TimeSpan.FromSeconds(10));
+            return "ok";
+        }));
+        Assert.True(started.Wait(TimeSpan.FromSeconds(10)));
+        Assert.True(cache.IsBuilding);
+        release.Set();
+        Assert.Equal("ok", await task);
+        Assert.False(cache.IsBuilding);
+    }
+
+    [Fact]
+    public void LiveTvScheduleSource_CoalescesNowSchedulesAndBoundsParallelism()
+    {
+        foreach (var host in new[] { "RightBack.Emby", "RightBack.Jellyfin" })
+        {
+            var src = File.ReadAllText(Path.Combine(RepoRoot(), "src", host, "LiveTv", "LiveTvScheduleSource.cs"));
+            Assert.Contains("GuideCache.HasValue || GuideCache.IsBuilding", src);
+            Assert.Contains("var parallelOptions = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Math.Min(8, Environment.ProcessorCount)) };", src);
+            Assert.Contains("Parallel.ForEach(channels, parallelOptions, c =>", src);
+        }
+    }
+
+    [Fact]
+    public async Task ConcurrentColdChannelBuilds_CoalesceEpochWalk()
+    {
+        VirtualChannelScheduler.InvalidateTimelineCache();
+        var channel = Channel("nickelodeon-coalesce");
+        channel.ContentType = "Episode";
+        var items = Library7033().Where(i => !i.IsMovie).Take(60).ToList();
+        var at = new DateTime(2026, 2, 15, 12, 0, 0, DateTimeKind.Utc);
+        var spot = new FillerClip { ItemId = "c0", Name = "Spot", FilePath = "/f/c0.mp4", Type = FillerClipType.Commercial, DurationSeconds = 30 };
+
+        int singleWalkBreaks = 0;
+        var baseline = new VirtualChannelScheduler((ch, idx, target) =>
+        {
+            Interlocked.Increment(ref singleWalkBreaks);
+            return new List<FillerClip> { spot };
+        }, zone: Est)
+        {
+            TimelineSalt = "coalesce-baseline"
+        };
+        var expected = baseline.BuildGuide(channel, items, at, at.AddHours(48));
+        Assert.True(singleWalkBreaks > 500, "expected a multi-week cold epoch walk, got " + singleWalkBreaks + " breaks");
+
+        VirtualChannelScheduler.InvalidateTimelineCache();
+        int concurrentBreaks = 0;
+        var firstEntered = new ManualResetEventSlim();
+        var allowFinish = new ManualResetEventSlim();
+        var first = new VirtualChannelScheduler((ch, idx, target) =>
+        {
+            if (Interlocked.Increment(ref concurrentBreaks) == 1)
+            {
+                firstEntered.Set();
+                allowFinish.Wait(TimeSpan.FromSeconds(10));
+            }
+            return new List<FillerClip> { spot };
+        }, zone: Est)
+        {
+            TimelineSalt = "coalesce-shared"
+        };
+        var second = new VirtualChannelScheduler((ch, idx, target) =>
+        {
+            Interlocked.Increment(ref concurrentBreaks);
+            return new List<FillerClip> { spot };
+        }, zone: Est)
+        {
+            TimelineSalt = "coalesce-shared"
+        };
+
+        var guideTask = Task.Run(() => first.BuildGuide(channel, items, at, at.AddHours(48)));
+        Assert.True(firstEntered.Wait(TimeSpan.FromSeconds(10)));
+        var liveTask = Task.Run(() => second.BuildGuide(channel, items, at.AddMinutes(5), at.AddHours(6)));
+        await Task.Delay(50);
+        allowFinish.Set();
+
+        var wide = await guideTask;
+        var narrow = await liveTask;
+        Assert.Equal(Keys(expected), Keys(wide));
+        Assert.NotEmpty(narrow);
+        Assert.Equal(singleWalkBreaks, concurrentBreaks);
+    }
+
+    [Fact]
+    public void CachedBreakPlannerAndBumperSelector_MatchUncachedFillerIndexExactly()
+    {
+        var index = FillerLibrary();
+        // Wrap in a non-InMemoryFillerIndex proxy so the uncached BumperSelector path runs for comparison.
+        var uncached = new FilteredFillerIndex(index, _ => true);
+
+        var cachedCooldown = new ScheduleCooldownTracker(5, 0);
+        var uncachedCooldown = new ScheduleCooldownTracker(5, 0);
+        var cachedBumperCd = new ScheduleCooldownTracker(2, 0);
+        var uncachedBumperCd = new ScheduleCooldownTracker(2, 0);
+
+        for (int seed = 1; seed <= 50; seed++)
+        {
+            var req = new BreakRequest
+            {
+                Seconds = 90,
+                Channel = "nickelodeon",
+                Decade = 1990,
+                IncludeBumps = true,
+                EraWeight = 2.0
+            };
+            var cPlan = new BreakPlanner(index, new Random(seed), 90, cachedCooldown) { BumperCooldown = cachedBumperCd }.Build(req);
+            var uPlan = new BreakPlanner(uncached, new Random(seed), 90, uncachedCooldown) { BumperCooldown = uncachedBumperCd }.Build(req);
+            Assert.Equal(uPlan.FallbackUsed, cPlan.FallbackUsed);
+            Assert.Equal(uPlan.BumperOutTier, cPlan.BumperOutTier);
+            Assert.Equal(uPlan.BumperInTier, cPlan.BumperInTier);
+            Assert.Equal(uPlan.TotalSeconds, cPlan.TotalSeconds);
+            Assert.Equal(uPlan.Clips.Select(c => c.ItemId).ToArray(), cPlan.Clips.Select(c => c.ItemId).ToArray());
+        }
+
+        // Verify cloned count-only cooldown tracker produces identical subsequent breaks.
+        var clonedCd = cachedCooldown.Clone();
+        var clonedBumperCd = cachedBumperCd.Clone();
+        var reqAfter = new BreakRequest { Seconds = 90, Channel = "nickelodeon", Decade = 1990, IncludeBumps = true, EraWeight = 2.0 };
+        var p1 = new BreakPlanner(index, new Random(999), 90, cachedCooldown) { BumperCooldown = cachedBumperCd }.Build(reqAfter);
+        var p2 = new BreakPlanner(index, new Random(999), 90, clonedCd) { BumperCooldown = clonedBumperCd }.Build(reqAfter);
+        Assert.Equal(p1.Clips.Select(c => c.ItemId).ToArray(), p2.Clips.Select(c => c.ItemId).ToArray());
+    }
+
     private static VirtualChannelScheduler Real(InMemoryFillerIndex index)
     {
         var pools = new ChannelFillerPools(index);

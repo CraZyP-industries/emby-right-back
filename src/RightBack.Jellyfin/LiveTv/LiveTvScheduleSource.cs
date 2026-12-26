@@ -182,7 +182,7 @@ namespace RightBack.Jellyfin.LiveTv
         /// <summary>Schedules from now to at least 6 hours ahead, normally from the cache.</summary>
         public LineupSchedules NowSchedules(out ClientCacheStatus status)
         {
-            return GuideCache.HasValue ? GuideCache.Get(BuildGuideWindow, out status) : NowCache.Get(() => BuildSchedules(NowHours + WindowMargin), out status);
+            return (GuideCache.HasValue || GuideCache.IsBuilding) ? GuideCache.Get(BuildGuideWindow, out status) : NowCache.Get(() => BuildSchedules(NowHours + WindowMargin), out status);
         }
 
         /// <summary>
@@ -224,15 +224,15 @@ namespace RightBack.Jellyfin.LiveTv
             var contentStarted = DateTime.UtcNow;
             var library = GetLibrarySnapshot(config);
             int contentMs = (int)(DateTime.UtcNow - contentStarted).TotalMilliseconds;
+            var fillerStarted = DateTime.UtcNow;
+            var scheduler = CreateScheduler();
+            int fillerMs = (int)(DateTime.UtcNow - fillerStarted).TotalMilliseconds;
             int[] chaptersMs = { 0 };
             int[] scheduleMs = { 0 };
-            int[] fillerMs = { 0 };
-            Parallel.ForEach(channels, c =>
+            var parallelOptions = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Math.Min(8, Environment.ProcessorCount)) };
+            Parallel.ForEach(channels, parallelOptions, c =>
             {
                 if (c == null || !c.Enabled) return;
-                var fillerStarted = DateTime.UtcNow;
-                var scheduler = CreateScheduler();
-                Interlocked.Add(ref fillerMs[0], (int)(DateTime.UtcNow - fillerStarted).TotalMilliseconds);
                 if (ChannelMediaGate.HasThreshold(c) && !IsSyntheticChannel(c.Id))
                 {
                     try
@@ -275,7 +275,7 @@ namespace RightBack.Jellyfin.LiveTv
                 }
             });
             int totalMs = (int)(DateTime.UtcNow - started).TotalMilliseconds;
-            Plugin.Instance?.DebugLog.Info("livetv", "Guide build channels=" + channels.Count + " content_ms=" + contentMs + " chapters_ms=" + chaptersMs[0] + " schedule_ms=" + scheduleMs[0] + " filler_ms=" + fillerMs[0] + " total_ms=" + totalMs);
+            Plugin.Instance?.DebugLog.Info("livetv", "Guide build channels=" + channels.Count + " content_ms=" + contentMs + " chapters_ms=" + chaptersMs[0] + " schedule_ms=" + scheduleMs[0] + " filler_ms=" + fillerMs + " total_ms=" + totalMs);
             return schedules;
         }
 

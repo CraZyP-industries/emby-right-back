@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using RightBack.Core.Abstractions;
 using RightBack.Core.Models;
 
@@ -110,7 +111,243 @@ namespace RightBack.Core.Filler
         /// Core of the chain. role is BumperOut, BumperIn, Ident or SignOff. A null or empty index, or no clip of that role, returns
         /// a selection with Tier None and no clip. maxSeconds of 0 or less means no length limit.
         /// </summary>
+        private static readonly BumperTier[] TierOrder =
+        {
+            BumperTier.StationDecade,
+            BumperTier.StationAnyDecade,
+            BumperTier.GenericDecade,
+            BumperTier.Generic
+        };
+
+        private sealed class CachedBumperTiers
+        {
+            public FillerClip[][] ExactTiers;
+            public FillerClip[][] GenericTiers;
+        }
+
+        [ThreadStatic]
+        private static InMemoryFillerIndex _cachedIndex;
+        [ThreadStatic]
+        private static string _cachedStamp;
+        [ThreadStatic]
+        private static Dictionary<string, CachedBumperTiers> _cachedTiers;
+        [ThreadStatic]
+        private static List<FillerClip> _pickBuf;
+
+        /// <summary>
+        /// Core of the chain. role is BumperOut, BumperIn, Ident or SignOff. A null or empty index, or no clip of that role, returns
+        /// a selection with Tier None and no clip. maxSeconds of 0 or less means no length limit.
+        /// </summary>
         public static BumperSelection Select(IFillerIndex index, FillerKind role, string station, int? decade, string market, Random random, ISet<string> exclude = null, double maxSeconds = 0)
+        {
+            var mem = index as InMemoryFillerIndex;
+            if (mem != null)
+            {
+                return SelectFromMemory(mem, role, station, decade, market, random, exclude, maxSeconds, null);
+            }
+            return SelectUncached(index, role, station, decade, market, random, exclude, maxSeconds);
+        }
+
+        /// <summary>
+        /// Fast path for non-seasonal bumper/ident picks with an optional cooldown tracker: avoids allocating a
+        /// FilteredFillerIndex wrapper on every break while preserving the exact fresh-then-fallback tier order.
+        /// </summary>
+        internal static BumperSelection SelectWithCooldown(IFillerIndex index, FillerKind role, string station, int? decade, string market, Random random, ISet<string> exclude, double maxSeconds, IRecentClipTracker cooldown)
+        {
+            var mem = index as InMemoryFillerIndex;
+            if (mem != null)
+            {
+                return SelectFromMemory(mem, role, station, decade, market, random, exclude, maxSeconds, cooldown);
+            }
+            return SeasonalFillerPicker.Pick(index, null, cooldown,
+                idx => Select(idx, role, station, decade, market, random, exclude, maxSeconds));
+        }
+
+        private static BumperSelection SelectFromMemory(InMemoryFillerIndex mem, FillerKind role, string station, int? decade, string market, Random random, ISet<string> exclude, double maxSeconds, IRecentClipTracker cooldown)
+        {
+            random = random ?? new Random(0);
+            var cached = GetCachedTiers(mem, role, station, decade, market, maxSeconds);
+            if (cooldown != null)
+            {
+                var pick = PickFromTierSet(cached.ExactTiers, random, exclude, cooldown);
+                if (pick.Tier != BumperTier.None)
+                {
+                    return pick;
+                }
+                pick = PickFromTierSet(cached.GenericTiers, random, exclude, cooldown);
+                if (pick.Tier != BumperTier.None)
+                {
+                    return pick;
+                }
+            }
+            var fallback = PickFromTierSet(cached.ExactTiers, random, exclude, null);
+            if (fallback.Tier != BumperTier.None)
+            {
+                return fallback;
+            }
+            return PickFromTierSet(cached.GenericTiers, random, exclude, null);
+        }
+
+        private static CachedBumperTiers GetCachedTiers(InMemoryFillerIndex mem, FillerKind role, string station, int? decade, string market, double maxSeconds)
+        {
+            var stamp = mem.ContentStamp;
+            if (!ReferenceEquals(_cachedIndex, mem) || !string.Equals(_cachedStamp, stamp, StringComparison.Ordinal) || _cachedTiers == null)
+            {
+                _cachedIndex = mem;
+                _cachedStamp = stamp;
+                _cachedTiers = new Dictionary<string, CachedBumperTiers>(StringComparer.Ordinal);
+            }
+            var wantedStation = ChannelAliasMatcher.Canonical(station);
+            var wantedMarket = ChannelAliasMatcher.Normalize(market);
+            var key = ((int)role).ToString(CultureInfo.InvariantCulture) + "|"
+                + (wantedStation ?? string.Empty) + "|"
+                + (decade.HasValue ? decade.Value.ToString(CultureInfo.InvariantCulture) : string.Empty) + "|"
+                + (wantedMarket ?? string.Empty) + "|"
+                + maxSeconds.ToString("R", CultureInfo.InvariantCulture);
+            CachedBumperTiers cached;
+            if (_cachedTiers.TryGetValue(key, out cached))
+            {
+                return cached;
+            }
+
+            var exact = new List<FillerClip>();
+            var generic = new List<FillerClip>();
+            bool genericBumpsCount = role == FillerKind.BumperOut || role == FillerKind.BumperIn;
+            foreach (var c in RoleCandidates(mem, role))
+            {
+                if (c != null && c.Type == FillerClipType.Bump && !genericBumpsCount && role != FillerKind.Bump)
+                {
+                    continue;
+                }
+                if (c == null || c.DurationSeconds <= 0 || (maxSeconds > 0 && c.DurationSeconds > maxSeconds))
+                {
+                    continue;
+                }
+                if (wantedMarket != null && !string.IsNullOrEmpty(c.Market) && !string.Equals(c.Market, wantedMarket, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+                var kind = Classify(c);
+                if (kind == role)
+                {
+                    exact.Add(c);
+                }
+                else if (kind == FillerKind.Bump && genericBumpsCount)
+                {
+                    generic.Add(c);
+                }
+            }
+
+            cached = new CachedBumperTiers
+            {
+                ExactTiers = BuildTierArrays(exact, wantedStation, decade),
+                GenericTiers = BuildTierArrays(generic, wantedStation, decade)
+            };
+            _cachedTiers[key] = cached;
+            return cached;
+        }
+
+        private static FillerClip[][] BuildTierArrays(List<FillerClip> pool, string wantedStation, int? decade)
+        {
+            if (pool.Count == 0)
+            {
+                return null;
+            }
+            var stationClips = new List<FillerClip>();
+            var sharedClips = new List<FillerClip>();
+            var matches = new Dictionary<string, bool>(StringComparer.Ordinal);
+            foreach (var c in pool)
+            {
+                if (string.IsNullOrEmpty(c.Channel))
+                {
+                    sharedClips.Add(c);
+                }
+                else if (wantedStation != null)
+                {
+                    bool match;
+                    if (!matches.TryGetValue(c.Channel, out match))
+                    {
+                        match = StationMatches(c.Channel, wantedStation);
+                        matches[c.Channel] = match;
+                    }
+                    if (match)
+                    {
+                        stationClips.Add(c);
+                    }
+                }
+            }
+            stationClips = PreferExactStation(stationClips, wantedStation);
+
+            return new[]
+            {
+                SortTier(decade.HasValue ? stationClips.FindAll(c => c.Decade == decade) : null),
+                SortTier(stationClips),
+                SortTier(decade.HasValue ? sharedClips.FindAll(c => c.Decade == decade) : null),
+                SortTier(sharedClips)
+            };
+        }
+
+        private static FillerClip[] SortTier(List<FillerClip> list)
+        {
+            if (list == null || list.Count == 0)
+            {
+                return Array.Empty<FillerClip>();
+            }
+            var ordered = new List<FillerClip>(list);
+            ordered.Sort((a, b) => string.CompareOrdinal(a.ItemId ?? a.FilePath ?? string.Empty, b.ItemId ?? b.FilePath ?? string.Empty));
+            return ordered.ToArray();
+        }
+
+        private static BumperSelection PickFromTierSet(FillerClip[][] tierSet, Random random, ISet<string> exclude, IRecentClipTracker cooldown)
+        {
+            if (tierSet == null)
+            {
+                return new BumperSelection { Tier = BumperTier.None };
+            }
+            bool hasExclude = exclude != null && exclude.Count > 0;
+            for (int t = 0; t < tierSet.Length; t++)
+            {
+                var tier = tierSet[t];
+                if (tier.Length == 0)
+                {
+                    continue;
+                }
+                if (!hasExclude && cooldown == null)
+                {
+                    return new BumperSelection { Clip = tier[random.Next(tier.Length)], Tier = TierOrder[t] };
+                }
+                var buf = _pickBuf;
+                if (buf == null)
+                {
+                    buf = new List<FillerClip>(tier.Length);
+                    _pickBuf = buf;
+                }
+                else
+                {
+                    buf.Clear();
+                }
+                for (int i = 0; i < tier.Length; i++)
+                {
+                    var c = tier[i];
+                    if (hasExclude && exclude.Contains(c.ItemId ?? string.Empty))
+                    {
+                        continue;
+                    }
+                    if (cooldown != null && cooldown.IsOnCooldown(c.ItemId))
+                    {
+                        continue;
+                    }
+                    buf.Add(c);
+                }
+                if (buf.Count > 0)
+                {
+                    return new BumperSelection { Clip = buf[random.Next(buf.Count)], Tier = TierOrder[t] };
+                }
+            }
+            return new BumperSelection { Tier = BumperTier.None };
+        }
+
+        private static BumperSelection SelectUncached(IFillerIndex index, FillerKind role, string station, int? decade, string market, Random random, ISet<string> exclude = null, double maxSeconds = 0)
         {
             var none = new BumperSelection { Tier = BumperTier.None };
             if (index == null)
