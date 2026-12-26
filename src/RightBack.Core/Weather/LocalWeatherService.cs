@@ -307,7 +307,7 @@ namespace RightBack.Core.Weather
     /// </summary>
     public sealed class LocalWeatherService
     {
-        public const string UserAgent = "EmbyRightBack/1.15.0 (https://github.com/CraZyP-industries/emby-right-back)";
+        public const string UserAgent = "EmbyRightBack/1.15.1 (https://github.com/CraZyP-industries/emby-right-back)";
         public const int DefaultRefreshMinutes = 30;
         public const int MinRefreshMinutes = 5;
         public const int MaxRefreshMinutes = 240;

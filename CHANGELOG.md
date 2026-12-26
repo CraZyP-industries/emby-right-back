@@ -2,11 +2,6 @@
 
 ## Unreleased
 
-### Fixed
-- Combined `Client/Lineup`, `Client/TopShelf`, and `channels.m3u` no longer block on cold XMLTV downloads when the language filter is passthrough. XMLTV language votes and programme text are parsed in one streaming pass and cached with the XMLTV payload. Guide language filtering no longer re-fetches or re-parses every source for every guide, and skips XMLTV DOM rewrites when nothing is excluded and no language tags apply. Commercial skip = None.
-- Proxy language detection accepts only valid ISO 639-1 codes. Invalid tokens such as `cw` and network names such as `CW` / `The CW` stay Unknown instead of being stamped as `tvg-language`. Commercial skip = None.
-- `henson-xmas` preview keywords include distinctive titles such as `the christmas toy`. Title-keyword matching ignores punctuation and also matches the special when the library stores it as an episode. Commercial skip = None.
-
 ### Changed
 - Themed holiday presets `xmas-alt` and `henson-xmas` use `minimumItemCount` `4` while the global recommended minimum stays `8` and the `240`-minute runtime floor stays in place. `xmas-tv` is `Mixed` so it can include broadcast-era holiday TV episodes and specials with seasonal ad-pool pairing, distinct from movie-only `xmas-movies`. `henson-xmas` title matching includes `the christmas toy`.
 
@@ -17,6 +12,26 @@
 - Client policy docs for Argosy / AYN Thor Max and Nostalgex: [docs/ARGOSY-AND-NOSTALGEX.md](docs/ARGOSY-AND-NOSTALGEX.md). Argosy on Thor Max is a best-effort handheld path behind Jellyfin Android TV and the stock Jellyfin app. Handheld Live TV starts with default HLS; `?profile=low-power` is documented when the default stream is too heavy. Nostalgex integration stays API-based in this repository, with stable JSON examples under `docs/examples/`.
 - Locked **no commercial skip** rule in the user-facing docs: keep Jellyfin **Commercial skip = None**. Commercial breaks are never skippable.
 - **Opt-in on-demand live-style broadcast playback.** `EnableOnDemandBroadcast` (default `false`) plays one movie or episode as a finite live stream with era-matched filler at `WBRB Break` marks. Unscanned episodes get mid-roll fallback. Closing bumper is off by default. MPEG-TS, native HLS, and a one-item M3U are available to any logged-in user or API key. Sessions count toward `LiveTvMaxConcurrentStreams`. Pause is allowed. Commercial skip stays None.
+
+## 1.15.1
+
+### Fixed
+- **Cold XMLTV parsing and cache-only EPG lookup** ([PR #95](https://github.com/CraZyP-industries/emby-right-back/pull/95)). XMLTV language votes and programme text are parsed in one streaming `XmlReader` pass and cached by payload/URL. Combined `Client/Lineup`, `Client/TopShelf`, and `channels.m3u` use cache-only EPG lookup when the language filter is passthrough, so they no longer wait on a cold XMLTV download. Guide language filtering (`FilterGuideXmlForLanguage`) is a single pass and does not re-parse sources in `O(sources²)`. Commercial skip = None.
+- **Strict ISO 639-1 language normalization** ([PR #95](https://github.com/CraZyP-industries/emby-right-back/pull/95)). Proxy language detection accepts only valid ISO 639-1 codes. Non-language tokens such as `cw` and network names such as `The CW` stay Unknown instead of being stamped as `tvg-language`. Commercial skip = None.
+- **`henson-xmas` preview title keywords** ([PR #95](https://github.com/CraZyP-industries/emby-right-back/pull/95)). Preview keywords include `TitleKeywords`. Title-keyword matching ignores punctuation and matches movies and episodes, including `"The Christmas Toy"`. Commercial skip = None.
+
+### Changed
+- The 28-channel guide performance test retries once on a wall-clock budget miss. The 45-second budget is unchanged.
+
+## Jellyfin host 2.2.1
+
+### Fixed
+- **Cold XMLTV parsing and cache-only EPG lookup** ([PR #95](https://github.com/CraZyP-industries/emby-right-back/pull/95)). Same Core streaming `XmlReader` XMLTV parser cached by payload/URL, cache-only EPG lookup on `Client/Lineup`, `Client/TopShelf`, and `channels.m3u` when passthrough, and single-pass `FilterGuideXmlForLanguage` without `O(sources²)` re-parsing as Emby 1.15.1. Commercial skip = None.
+- **Strict ISO 639-1 language normalization** ([PR #95](https://github.com/CraZyP-industries/emby-right-back/pull/95)). Same Core ISO 639-1 language filter that rejects non-language codes such as `cw` / `The CW` as Emby 1.15.1. Commercial skip = None.
+- **`henson-xmas` preview title keywords** ([PR #95](https://github.com/CraZyP-industries/emby-right-back/pull/95)). Same Core `TitleKeywords` and punctuation-insensitive title-keyword matching across movies and episodes, including `"The Christmas Toy"`, as Emby 1.15.1. Commercial skip = None.
+
+### Changed
+- The 28-channel guide performance test retries once on a wall-clock budget miss. The 45-second budget is unchanged.
 
 ## 1.15.0
 
