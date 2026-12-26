@@ -21,10 +21,12 @@ namespace RightBack.Jellyfin.LiveTv
     /// </summary>
     public sealed class LiveTvMpegTsStream : Stream
     {
-        private readonly List<BroadcastSegment> _queue;
+        private List<BroadcastSegment> _queue;
         private readonly string _channelId;
-        private readonly double _firstSeek;
-        private readonly double _firstRemaining;
+        private double _firstSeek;
+        private double _firstRemaining;
+        private readonly Func<DateTime, LivePlaybackPlan> _refillPlan;
+        private readonly LiveTvQueueRefiller _queueRefiller;
         private readonly string _ffmpeg;
         private readonly CancellationToken _token;
         private readonly Action _onClose;
@@ -53,7 +55,9 @@ namespace RightBack.Jellyfin.LiveTv
         private double _lastSegmentDuration;
         private bool _closed;
         private int _failedInARow;
+        private const long MinHealthySegmentBytes = 64 * 1024;
         private bool _segmentProducedOutput;
+        private long _segmentBytesRead;
 
         public LiveTvMpegTsStream(
             LivePlaybackPlan plan,
@@ -67,7 +71,8 @@ namespace RightBack.Jellyfin.LiveTv
             HdCrtSettings hdCrt = null,
             FillerLoudnessSettings fillerLoudness = null,
             LiveTvTrackOptions trackOptions = null,
-            double burstSeconds = LiveTvFfmpegArgs.DefaultBurstSeconds)
+            double burstSeconds = LiveTvFfmpegArgs.DefaultBurstSeconds,
+            Func<DateTime, LivePlaybackPlan> refillPlan = null)
         {
             _profile = profile;
             _hdCrt = hdCrt ?? HdCrtSettings.Default;
@@ -79,6 +84,8 @@ namespace RightBack.Jellyfin.LiveTv
             _channelId = plan.ChannelId ?? "";
             _firstSeek = plan.SeekSeconds;
             _firstRemaining = plan.CurrentSegmentRemainingSeconds;
+            _refillPlan = refillPlan;
+            _queueRefiller = new LiveTvQueueRefiller(plan);
             _ffmpeg = ffmpegPath;
             _token = token;
             _onClose = onClose;
@@ -120,6 +127,7 @@ namespace RightBack.Jellyfin.LiveTv
                 if (n > 0)
                 {
                     _segmentProducedOutput = true;
+                    _segmentBytesRead += n;
                     _continuity.Rewrite(buffer, offset, n);
                     if (!WaitForPace(_pacer.Observe(buffer, offset, n)))
                     {
@@ -127,8 +135,13 @@ namespace RightBack.Jellyfin.LiveTv
                     }
                     return n;
                 }
-                StopProcess();
-                if (!_segmentProducedOutput)
+                int? exitCode = StopProcess(waitForNaturalExit: true);
+                if (_segmentProducedOutput && (exitCode == 0 || _segmentBytesRead >= MinHealthySegmentBytes))
+                {
+                    _failedInARow = 0;
+                    _queueRefiller.NoteOutput();
+                }
+                else if (!_segmentProducedOutput)
                 {
                     // v1.7.0: if GPU decode is on, first retry the segment with software decode and the same GPU encoder.
                     if (_hwAccel != null && _hwAccel.EnableHardwareDecode)
@@ -156,6 +169,11 @@ namespace RightBack.Jellyfin.LiveTv
                     }
                     _failedInARow++;
                 }
+                else
+                {
+                    // Segment wrote partial output (e.g. header) and exited non-zero: treat as a failure.
+                    _failedInARow++;
+                }
                 if (_failedInARow > 10)
                 {
                     return 0;
@@ -181,10 +199,44 @@ namespace RightBack.Jellyfin.LiveTv
             return false;
         }
 
+        private bool TryRefillQueue()
+        {
+            if (_closed || _token.IsCancellationRequested || _refillPlan == null)
+            {
+                return false;
+            }
+            LivePlaybackPlan nextPlan;
+            Exception error;
+            if (!_queueRefiller.TryRefill(_refillPlan, _token, out nextPlan, out error))
+            {
+                if (error != null)
+                {
+                    _log?.Warn("livetv", "Could not extend live stream queue for channel " + _channelId + ": " + error.Message);
+                }
+                return false;
+            }
+            _queue = nextPlan.Queue;
+            _index = 0;
+            _leveledIndex = -1;
+            _failedInARow = 0;
+            _firstSeek = nextPlan.SeekSeconds;
+            _firstRemaining = nextPlan.CurrentSegmentRemainingSeconds;
+            _log?.Info("livetv", "Extended live stream queue for channel " + _channelId + " with " + _queue.Count + " segment(s).");
+            return true;
+        }
+
         private bool StartNextSegment()
         {
-            while (_index < _queue.Count)
+            while (true)
             {
+                if (_index >= _queue.Count)
+                {
+                    if (!TryRefillQueue())
+                    {
+                        return false;
+                    }
+                    continue;
+                }
                 int i = _index++;
                 var seg = _queue[i];
                 if (seg == null || (!seg.IsSynthetic && (string.IsNullOrEmpty(seg.MediaPath) || !File.Exists(seg.MediaPath))))
@@ -221,7 +273,6 @@ namespace RightBack.Jellyfin.LiveTv
                     return false;
                 }
             }
-            return false;
         }
 
         /// <summary>Level of a filler clip next to the show and the clip before it, or null for shows and when jumps are not capped.</summary>
@@ -278,6 +329,7 @@ namespace RightBack.Jellyfin.LiveTv
                 _process = p;
                 _stdout = p.StandardOutput.BaseStream;
                 _segmentProducedOutput = false;
+                _segmentBytesRead = 0;
                 _continuity.StartSegment();
                 StderrDrain.Start(p.StandardError, "encoder");
                 return true;
@@ -291,27 +343,37 @@ namespace RightBack.Jellyfin.LiveTv
             }
         }
 
-        private void StopProcess()
+        private int? StopProcess(bool waitForNaturalExit = false)
         {
             var p = _process;
             _process = null;
             _stdout = null;
             if (p == null)
             {
-                return;
+                return null;
             }
+            int? exitCode = null;
             try
             {
+                if (waitForNaturalExit && !p.HasExited)
+                {
+                    p.WaitForExit(1000);
+                }
                 if (!p.HasExited)
                 {
                     p.Kill();
                 }
                 p.WaitForExit(3000);
+                if (p.HasExited)
+                {
+                    exitCode = p.ExitCode;
+                }
             }
             catch (Exception)
             {
             }
             try { p.Dispose(); } catch (Exception) { }
+            return exitCode;
         }
 
         protected override void Dispose(bool disposing)

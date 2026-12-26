@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Net;
 using System.Reflection;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
 using MediaBrowser.Model.Services;
@@ -73,14 +74,13 @@ namespace RightBack.Emby.Api
                         throw new InvalidOperationException("Response writer does not support WriteAsync.");
                     }
                     object memory = CreateMemory(writeAsync.GetParameters()[0].ParameterType, buffer, n);
-                    var pending = writeAsync.Invoke(writer, new[] { memory, (object)cancellationToken });
-                    await AsTask(pending).ConfigureAwait(false);
+                    await InvokeAsync(writeAsync, writer, new[] { memory, (object)cancellationToken }).ConfigureAwait(false);
                     if (_flushEachChunk)
                     {
                         var flush = writer.GetType().GetMethod("FlushAsync", new[] { typeof(CancellationToken) });
                         if (flush != null)
                         {
-                            await AsTask(flush.Invoke(writer, new object[] { cancellationToken })).ConfigureAwait(false);
+                            await InvokeAsync(flush, writer, new object[] { cancellationToken }).ConfigureAwait(false);
                         }
                     }
                 }
@@ -96,6 +96,19 @@ namespace RightBack.Emby.Api
             finally
             {
                 _body.Dispose();
+            }
+        }
+
+        private static Task InvokeAsync(MethodInfo method, object target, object[] args)
+        {
+            try
+            {
+                return AsTask(method.Invoke(target, args));
+            }
+            catch (TargetInvocationException ex) when (ex.InnerException != null)
+            {
+                ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
+                throw;
             }
         }
 

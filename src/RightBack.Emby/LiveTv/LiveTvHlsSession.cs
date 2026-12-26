@@ -35,6 +35,7 @@ namespace RightBack.Emby.LiveTv
         private readonly string _weatherZip;
         private readonly int _weatherRefreshMinutes;
         private readonly LiveTvTimeshiftSettings _timeshift;
+        private readonly Func<DateTime, LivePlaybackPlan> _refillPlan;
         private readonly CancellationTokenSource _cts = new CancellationTokenSource();
         private readonly object _disposeSync = new object();
         private readonly object _playlistSync = new object();
@@ -48,7 +49,7 @@ namespace RightBack.Emby.LiveTv
         private bool _disposed;
         private volatile bool _sourceEnded;
 
-        public LiveTvHlsSession(string channelId, string workDirectory, string ffmpegPath, LivePlaybackPlan plan, int startNumber, bool discontinuityAtStart, Action onDisposed, RollingDebugLog log, HardwareAccelResolution hwAccel = null, ChannelBugConfig bug = null, LiveTvStreamProfile profile = LiveTvStreamProfile.Default, HdCrtSettings hdCrt = null, FillerLoudnessSettings fillerLoudness = null, LiveTvTrackOptions trackOptions = null, LiveTvOverlaySettings overlaySettings = null, GpuOverlayResolution overlayGpu = null, RightBack.Core.Weather.LocalWeatherSnapshot weather = null, string weatherZip = null, int weatherRefreshMinutes = 30, LiveTvTimeshiftSettings timeshift = null)
+        public LiveTvHlsSession(string channelId, string workDirectory, string ffmpegPath, LivePlaybackPlan plan, int startNumber, bool discontinuityAtStart, Action onDisposed, RollingDebugLog log, HardwareAccelResolution hwAccel = null, ChannelBugConfig bug = null, LiveTvStreamProfile profile = LiveTvStreamProfile.Default, HdCrtSettings hdCrt = null, FillerLoudnessSettings fillerLoudness = null, LiveTvTrackOptions trackOptions = null, LiveTvOverlaySettings overlaySettings = null, GpuOverlayResolution overlayGpu = null, RightBack.Core.Weather.LocalWeatherSnapshot weather = null, string weatherZip = null, int weatherRefreshMinutes = 30, LiveTvTimeshiftSettings timeshift = null, Func<DateTime, LivePlaybackPlan> refillPlan = null)
         {
             ChannelId = channelId;
             _profile = profile;
@@ -61,6 +62,7 @@ namespace RightBack.Emby.LiveTv
             _weatherZip = weatherZip;
             _weatherRefreshMinutes = weatherRefreshMinutes;
             _timeshift = timeshift ?? LiveTvTimeshiftSettings.Disabled();
+            _refillPlan = refillPlan;
             WorkDirectory = workDirectory;
             _ffmpeg = ffmpegPath;
             _plan = plan;
@@ -153,7 +155,7 @@ namespace RightBack.Emby.LiveTv
                 }
             });
 
-            _source = new LiveTvMpegTsStream(_plan, _ffmpeg, _cts.Token, null, _log, _profile, _hwAccel, _bug, _hdCrt, _fillerLoudness, _trackOptions, LiveTvFfmpegArgs.HlsBurstSeconds, _overlaySettings, _overlayGpu, _weather, Path.Combine(WorkDirectory, "overlays"), _weatherZip, _weatherRefreshMinutes);
+            _source = new LiveTvMpegTsStream(_plan, _ffmpeg, _cts.Token, null, _log, _profile, _hwAccel, _bug, _hdCrt, _fillerLoudness, _trackOptions, LiveTvFfmpegArgs.HlsBurstSeconds, _overlaySettings, _overlayGpu, _weather, Path.Combine(WorkDirectory, "overlays"), _weatherZip, _weatherRefreshMinutes, _refillPlan);
             _pump = new Thread(Pump) { IsBackground = true, Name = "wbrb-hls-" + ChannelId };
             _pump.Start();
         }

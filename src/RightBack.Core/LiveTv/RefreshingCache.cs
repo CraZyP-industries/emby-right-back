@@ -252,4 +252,60 @@ namespace RightBack.Core.LiveTv
             _changed = ticket.Changes != _changes;
         }
     }
+
+    /// <summary>
+    /// Coordinates a preferred (wider) cache with a faster fallback cache so callers with a usable fallback
+    /// window never block behind an in-flight primary build, while cold callers still coalesce onto it.
+    /// </summary>
+    public static class RefreshingCacheCoordinator
+    {
+        public static T GetPreferred<T>(
+            RefreshingCache<T> primary,
+            Func<T> buildPrimary,
+            RefreshingCache<T> fallback,
+            Func<T> buildFallback,
+            out ClientCacheStatus status) where T : class
+        {
+            if (primary != null && primary.HasValue)
+            {
+                return primary.Get(buildPrimary, out status);
+            }
+            if (fallback != null && fallback.HasValue)
+            {
+                return fallback.Get(buildFallback, out status);
+            }
+            if (primary != null && primary.IsBuilding)
+            {
+                return primary.Get(buildPrimary, out status);
+            }
+            return fallback.Get(buildFallback, out status);
+        }
+
+        public static T TryGetPreferred<T>(
+            RefreshingCache<T> primary,
+            Func<T> buildPrimary,
+            RefreshingCache<T> fallback,
+            Func<T> buildFallback,
+            TimeSpan wait) where T : class
+        {
+            ClientCacheStatus status;
+            if (primary != null && primary.HasValue)
+            {
+                return primary.Get(buildPrimary, out status);
+            }
+            if (fallback != null && fallback.HasValue)
+            {
+                return fallback.Get(buildFallback, out status);
+            }
+            var build = Task.Run(() => GetPreferred(primary, buildPrimary, fallback, buildFallback, out _));
+            try
+            {
+                return build.Wait(wait) ? build.Result : null;
+            }
+            catch (AggregateException)
+            {
+                return null;
+            }
+        }
+    }
 }

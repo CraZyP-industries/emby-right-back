@@ -321,6 +321,17 @@ namespace RightBack.Emby.Encoding
             return true;
         }
 
+        /// <summary>Audits a probed clip and runs the MP4 faststart check when applicable.</summary>
+        internal static FillerAuditResult AuditWithFastStart(string path, string itemId, MediaProbeInfo probe, FillerEncodingProfile profile, bool checkFastStart = true)
+        {
+            var audit = FillerFormatAuditor.Audit(probe, profile, itemId);
+            if (checkFastStart && NeedsFastStartCheck(audit.Status) && CheckFastStart(path, probe))
+            {
+                audit = FillerFormatAuditor.Audit(probe, profile, itemId);
+            }
+            return audit;
+        }
+
         /// <summary>Audits one clip. Uses ffprobe when Emby has no metadata and allowFfprobe is true.</summary>
         public async Task<KeyValuePair<FillerAuditResult, MediaProbeInfo>> AuditAsync(FillerCompatItem clip, FillerEncodingProfile profile, bool allowFfprobe, CancellationToken ct, bool checkFastStart = true)
         {
@@ -552,7 +563,7 @@ namespace RightBack.Emby.Encoding
                     if (audit.Status == FillerAuditStatus.Unprobed && probe.FileExists && probe.FileSizeBytes != 0)
                     {
                         probe = await _ffprobe.ProbeAsync(clip.Path, ProbeTimeout, ct).ConfigureAwait(false);
-                        audit = FillerFormatAuditor.Audit(probe, profile, clip.ItemId);
+                        audit = AuditWithFastStart(clip.Path, clip.ItemId, probe, profile);
                     }
                     item.AuditStatus = audit.Status.ToString();
                     item.Reasons = audit.Reasons;

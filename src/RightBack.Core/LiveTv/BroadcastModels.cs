@@ -288,6 +288,9 @@ namespace RightBack.Core.LiveTv
         /// <summary>Seconds left in the current segment after the seek point.</summary>
         public double CurrentSegmentRemainingSeconds { get; set; }
 
+        /// <summary>End UTC of the last scheduled program included in <see cref="Queue"/>, preserving schedule gaps.</summary>
+        public DateTime HorizonEndUtc { get; set; }
+
         /// <summary>Ordered queue: the current segment first, then the rest of the program, breaks and following programs.</summary>
         public List<BroadcastSegment> Queue { get; set; } = new List<BroadcastSegment>();
     }
