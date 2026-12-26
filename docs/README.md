@@ -1,6 +1,6 @@
 # We'll Be Right Back documentation
 
-This folder is the documentation hub for **We'll Be Right Back**. Emby plugin **1.15.1** and Jellyfin plugin **2.2.1** share `RightBack.Core`. Feature notes that apply to only one host say so.
+This folder is the documentation hub for **We'll Be Right Back**. Emby plugin **1.15.2** and Jellyfin plugin **2.2.2** share `RightBack.Core`. Feature notes that apply to only one host say so.
 
 Start with [Getting started](GETTING-STARTED.md). The top-level [README](../README.md) is the short project overview.
 
@@ -31,8 +31,8 @@ Keep Jellyfin **Commercial skip = None** on libraries this plugin scans. Commerc
 
 | Host | Plugin version | Package | Plugin id |
 | --- | --- | --- | --- |
-| Emby Server 4.8, 4.9, 4.10 | 1.15.1 | `RightBack.Emby.dll` | `b7d484d4-4e2a-45b2-af81-be8376a07cee` |
-| Jellyfin 12.x | 2.2.1 | `RightBack.Jellyfin.dll` + `RightBack.Core.dll` | `7c2e9b14-6a58-4d3f-9e71-2b8c0f4a6d15` |
+| Emby Server 4.8, 4.9, 4.10 | 1.15.2 | `RightBack.Emby.dll` | `b7d484d4-4e2a-45b2-af81-be8376a07cee` |
+| Jellyfin 12.x | 2.2.2 | `RightBack.Jellyfin.dll` + `RightBack.Core.dll` | `7c2e9b14-6a58-4d3f-9e71-2b8c0f4a6d15` |
 
 Source: [https://github.com/CraZyP-industries/emby-right-back](https://github.com/CraZyP-industries/emby-right-back)
 
