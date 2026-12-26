@@ -8,6 +8,14 @@
     "category": "Live TV",
     "versions": [
       {
+        "version": "2.2.1.0",
+        "changelog": "Jellyfin host 2.2.1: streaming XmlReader XMLTV language/text parser cached by payload/URL; cache-only EPG lookup on Client/Lineup, Client/TopShelf, and channels.m3u when passthrough; single-pass FilterGuideXmlForLanguage without O(sources^2) re-parsing; strict ISO 639-1 language normalization rejecting non-language codes such as cw / The CW; henson-xmas preview keywords including TitleKeywords and punctuation-insensitive title-keyword matching across movies and episodes, including The Christmas Toy; wall-clock retry hardening for the 28-channel guide perf test. Commercial skip = None.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/CraZyP-industries/emby-right-back/releases/download/jellyfin-v2.2.1/rightback-jellyfin_2.2.1.zip",
+        "checksum": "6dc1f4f2bc82267d2445653752a85e7e",
+        "timestamp": "2026-12-26T15:06:20Z"
+      },
+      {
         "version": "2.2.0.0",
         "changelog": "Jellyfin host 2.2.0: proxy channel language filtering with an English-only toggle, custom allowlist, Unknown enabled by default, and per-channel overrides; layered detection and persistent ProxyChannelLanguageTagsJson tagging; tvg-language in M3U and DTD-valid display-name lang plus programme language in XMLTV; GET /RightBack/LiveTv/Proxy/Channels plus DetectLanguage and Language endpoints; setup wizard language step; global holiday minimum stays 8 items / 240 min while xmas-alt and henson-xmas use 4 items with the 240 min floor intact; xmas-tv is Mixed for broadcast-era holiday episodes, specials, and seasonal ads; henson-xmas title keywords include the christmas toy. Commercial skip = None.",
         "targetAbi": "12.0.0.0",

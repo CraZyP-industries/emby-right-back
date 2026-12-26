@@ -1,7 +1,7 @@
 ---
 name: "We'll Be Right Back"
 guid: "7c2e9b14-6a58-4d3f-9e71-2b8c0f4a6d15"
-version: "2.2.0"
+version: "2.2.1"
 targetAbi: "12.0.0.0"
 framework: "net10.0"
 overview: "Live TV-style channels for Jellyfin, with commercial break marks and Media Segments."
@@ -18,4 +18,4 @@ dotnet:
   configuration: "Release"
   project: "src/RightBack.Jellyfin/RightBack.Jellyfin.csproj"
 changelog: |
-  Jellyfin host 2.2.0: proxy channel language filtering with an English-only toggle, custom allowlist, Unknown enabled by default, and per-channel overrides; layered detection and persistent ProxyChannelLanguageTagsJson tagging; tvg-language in M3U and DTD-valid display-name lang plus programme language in XMLTV; GET /RightBack/LiveTv/Proxy/Channels plus DetectLanguage and Language endpoints; setup wizard language step; global holiday minimum stays 8 items / 240 min while xmas-alt and henson-xmas use 4 items with the 240 min floor intact; xmas-tv is Mixed for broadcast-era holiday episodes, specials, and seasonal ads; henson-xmas title keywords include the christmas toy. Commercial skip = None.
+  Jellyfin host 2.2.1: streaming XmlReader XMLTV language/text parser cached by payload/URL; cache-only EPG lookup on Client/Lineup, Client/TopShelf, and channels.m3u when passthrough; single-pass FilterGuideXmlForLanguage without O(sources²) re-parsing; strict ISO 639-1 language normalization rejecting non-language codes such as cw / The CW; henson-xmas preview keywords including TitleKeywords and punctuation-insensitive title-keyword matching across movies and episodes, including The Christmas Toy; wall-clock retry hardening for the 28-channel guide perf test. Commercial skip = None.
