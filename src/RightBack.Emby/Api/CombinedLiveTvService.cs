@@ -499,6 +499,7 @@ namespace RightBack.Emby.Api
 
             var proxyInputs = new List<CombinedSourceInput>();
             includedProxySources = new List<M3uProxySource>();
+            bool fetchEpg = M3uProxyService.LanguageSettings(config).IsActive;
 
             foreach (var eff in FastIptvCatalog.ResolveEffectiveSources(config.M3uProxySourcesJson, config.EnabledCatalogSourceIds))
             {
@@ -512,12 +513,13 @@ namespace RightBack.Emby.Api
                 if (rawM3u == null) continue;
 
                 var rewritten = M3uProxyRewriter.Rewrite(rawM3u, src, activeNumbers);
+                var parsed = M3uProxyService.LoadEpgParsed(src, fetchEpg);
                 proxyInputs.Add(new CombinedSourceInput
                 {
                     Source = src,
                     RewrittenM3u = rewritten.RewrittenM3u,
-                    EpgLanguages = M3uProxyService.LoadEpgLanguages(src, true),
-                    EpgText = M3uProxyService.LoadEpgText(src, true)
+                    EpgLanguages = parsed.Languages,
+                    EpgText = parsed.Text
                 });
                 includedProxySources.Add(src);
             }
@@ -542,6 +544,8 @@ namespace RightBack.Emby.Api
             var excluded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var languages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             string epgUrl = src != null && src.HasSafeEpgUrl ? src.EpgUrl.Trim() : null;
+            var parsed = M3uProxyService.ParseEpgCached(epgUrl, xml);
+            var activeNumbers = M3uProxyService.ActiveNumbers(config);
             foreach (var eff in FastIptvCatalog.ResolveEffectiveSources(config.M3uProxySourcesJson, config.EnabledCatalogSourceIds))
             {
                 var other = eff.Source;
@@ -558,8 +562,8 @@ namespace RightBack.Emby.Api
                 string error;
                 string rawM3u = M3uProxyService.FetchUpstreamCached(other, out cached, out error);
                 if (rawM3u == null) continue;
-                var rewritten = M3uProxyRewriter.Rewrite(rawM3u, other, M3uProxyService.ActiveNumbers(config));
-                var language = M3uProxyService.ApplyLanguageFilter(rewritten.RewrittenM3u, other, config, true);
+                var rewritten = M3uProxyRewriter.Rewrite(rawM3u, other, activeNumbers);
+                var language = M3uProxyService.ApplyLanguageFilter(rewritten.RewrittenM3u, other, config, parsed);
                 foreach (var id in language.ExcludedTvgIds)
                 {
                     excluded.Add(id);
@@ -569,7 +573,12 @@ namespace RightBack.Emby.Api
                     languages[pair.Key] = pair.Value;
                 }
             }
-            return ChannelLanguageTags.StampXmltv(ChannelLanguageFilter.FilterXmltv(xml, excluded), languages);
+            if (excluded.Count == 0 && languages.Count == 0)
+            {
+                return xml;
+            }
+            string filtered = excluded.Count == 0 ? xml : ChannelLanguageFilter.FilterXmltv(xml, excluded);
+            return languages.Count == 0 ? filtered : ChannelLanguageTags.StampXmltv(filtered, languages);
         }
 
         public object Get(GetRightBackCombinedM3u request)

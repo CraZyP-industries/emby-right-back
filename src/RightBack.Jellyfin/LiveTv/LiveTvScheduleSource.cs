@@ -570,13 +570,21 @@ namespace RightBack.Jellyfin.LiveTv
                 return result;
             }
             bool cloneAll = channel.HasDayparts || channel.HasSourceScope || !ChannelContentFilter.HasFilters(channel) || channel.FallbackToAllWhenEmpty;
-            if (channel.NeedsEpisodes)
+            if (channel.IncludesEpisodes || DaypartNeedsEpisodes(channel))
             {
                 AddChannelItems(result, library.Episodes, channel, cloneAll);
             }
-            if (channel.NeedsMovies)
+            else if (channel.HasTitleKeywords)
+            {
+                AddTitleKeywordItems(result, library.Episodes, channel);
+            }
+            if (channel.IncludesMovies || DaypartNeedsMovies(channel))
             {
                 AddChannelItems(result, library.Movies, channel, cloneAll);
+            }
+            else if (channel.HasTitleKeywords)
+            {
+                AddTitleKeywordItems(result, library.Movies, channel);
             }
             if (channel.HasSourceScope)
             {
@@ -587,6 +595,48 @@ namespace RightBack.Jellyfin.LiveTv
                 }
             }
             return result;
+        }
+
+        private static bool DaypartNeedsEpisodes(VirtualChannelDefinition channel)
+        {
+            if (channel == null || !channel.HasDayparts)
+            {
+                return false;
+            }
+            foreach (var d in channel.Dayparts)
+            {
+                if (d != null && d.IsValid && d.IncludesEpisodes) return true;
+            }
+            return false;
+        }
+
+        private static bool DaypartNeedsMovies(VirtualChannelDefinition channel)
+        {
+            if (channel == null || !channel.HasDayparts)
+            {
+                return false;
+            }
+            foreach (var d in channel.Dayparts)
+            {
+                if (d != null && d.IsValid && d.IncludesMovies) return true;
+            }
+            return false;
+        }
+
+        private static void AddTitleKeywordItems(List<LiveTvContentItem> result, List<LiveTvContentItem> source, VirtualChannelDefinition channel)
+        {
+            if (source == null)
+            {
+                return;
+            }
+            foreach (var item in source)
+            {
+                if (item != null && ChannelContentFilter.Matches(item, channel)
+                    && ChannelContentFilter.MatchesTitleKeywords(item, channel))
+                {
+                    result.Add(item.Clone());
+                }
+            }
         }
 
         private static void AddChannelItems(List<LiveTvContentItem> result, List<LiveTvContentItem> source, VirtualChannelDefinition channel, bool cloneAll)

@@ -278,7 +278,7 @@ namespace RightBack.Core.LiveTv
                 Staged = preset.Staged,
                 ContentType = preset.ContentType,
                 DuplicateCutPolicy = DuplicateCutPolicy.Normalize(string.IsNullOrWhiteSpace(duplicateCutPolicy) ? preset.DuplicateCutPolicy : duplicateCutPolicy),
-                Keywords = Copy(preset.Keywords),
+                Keywords = PreviewKeywords(preset),
                 ThemeKeywords = Copy(preset.ThemeKeywords),
                 TitleKeywords = Copy(preset.TitleKeywords),
                 ExcludeKeywords = Copy(preset.ExcludeKeywords),
@@ -325,17 +325,18 @@ namespace RightBack.Core.LiveTv
             {
                 return false;
             }
-            if (!DaypartMatcher.TypeMatches(item, preset.ContentType))
-            {
-                return false;
-            }
             if (HasAny(preset.ExcludeKeywords) && MatchesAny(preset.ExcludeKeywords, item))
             {
                 return false;
             }
+            // Distinctive titles match even when the library stores the special as a movie or episode.
             if (HasAny(preset.TitleKeywords) && MatchesAny(preset.TitleKeywords, item))
             {
                 return true;
+            }
+            if (!DaypartMatcher.TypeMatches(item, preset.ContentType))
+            {
+                return false;
             }
             if (HasAny(preset.Keywords) && !MatchesAny(preset.Keywords, item))
             {
@@ -542,7 +543,7 @@ namespace RightBack.Core.LiveTv
 
         private static string[] HensonTitleKeywords()
         {
-            return new[] { "emmet otter", "christmas together", "muppet christmas", "muppet family christmas", "the christmas toy" };
+            return new[] { "emmet otter", "christmas together", "muppet christmas", "muppet family christmas", "the christmas toy", "christmas toy" };
         }
 
         private static string[] RankinBassTitleKeywords()
@@ -552,6 +553,11 @@ namespace RightBack.Core.LiveTv
                 "rudolph", "frosty", "santa claus is comin", "year without a santa", "little drummer boy",
                 "miser", "nestor", "jack frost", "life and adventures of santa", "rankin/bass", "rankin bass"
             };
+        }
+
+        public static bool MatchesTitleKeywords(LiveTvContentItem item, IList<string> keywords)
+        {
+            return item != null && MatchesAny(keywords, item);
         }
 
         private static bool MatchesAny(IList<string> keywords, LiveTvContentItem item)
@@ -595,10 +601,14 @@ namespace RightBack.Core.LiveTv
             {
                 return false;
             }
-            if (keyword.Length > 4)
+            string normalizedText = NormalizeMatchText(text);
+            string normalizedKeyword = NormalizeMatchText(keyword);
+            if (normalizedKeyword.Length > 4)
             {
-                return text.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0;
+                return normalizedText.IndexOf(normalizedKeyword, StringComparison.OrdinalIgnoreCase) >= 0;
             }
+            text = normalizedText;
+            keyword = normalizedKeyword;
             int start = 0;
             while (start <= text.Length - keyword.Length)
             {
@@ -654,6 +664,60 @@ namespace RightBack.Core.LiveTv
         private static List<string> Copy(IList<string> values)
         {
             return values == null ? new List<string>() : new List<string>(values);
+        }
+
+        /// <summary>Preview keyword list includes holiday keywords plus distinctive title keywords.</summary>
+        internal static List<string> PreviewKeywords(HolidaySubChannelPreset preset)
+        {
+            var list = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            AddUnique(list, seen, preset != null ? preset.Keywords : null);
+            AddUnique(list, seen, preset != null ? preset.TitleKeywords : null);
+            return list;
+        }
+
+        private static void AddUnique(List<string> list, HashSet<string> seen, IList<string> values)
+        {
+            if (values == null)
+            {
+                return;
+            }
+            foreach (var value in values)
+            {
+                if (string.IsNullOrWhiteSpace(value) || !seen.Add(value.Trim()))
+                {
+                    continue;
+                }
+                list.Add(value.Trim());
+            }
+        }
+
+        internal static string NormalizeMatchText(string value)
+        {
+            if (string.IsNullOrEmpty(value))
+            {
+                return string.Empty;
+            }
+            var sb = new System.Text.StringBuilder(value.Length);
+            bool pendingSpace = false;
+            for (int i = 0; i < value.Length; i++)
+            {
+                char c = value[i];
+                if (char.IsLetterOrDigit(c))
+                {
+                    if (pendingSpace && sb.Length > 0)
+                    {
+                        sb.Append(' ');
+                    }
+                    pendingSpace = false;
+                    sb.Append(char.ToLowerInvariant(c));
+                }
+                else
+                {
+                    pendingSpace = true;
+                }
+            }
+            return sb.ToString();
         }
     }
 }

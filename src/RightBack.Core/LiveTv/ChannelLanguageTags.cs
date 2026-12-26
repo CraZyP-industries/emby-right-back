@@ -450,35 +450,56 @@ namespace RightBack.Core.LiveTv
                         continue;
                     }
                     var language = new XElement("language", code);
-                    XElement after = LastChild(prog, "keyword")
-                        ?? LastChild(prog, "category")
-                        ?? LastChild(prog, "date")
-                        ?? LastChild(prog, "credits")
-                        ?? LastChild(prog, "desc")
-                        ?? LastChild(prog, "sub-title")
-                        ?? LastChild(prog, "title");
-                    if (after != null)
+                    XElement before = FirstChild(prog, ProgrammeAfterLanguage);
+                    if (before != null)
                     {
-                        after.AddAfterSelf(language);
+                        before.AddBeforeSelf(language);
                     }
                     else
                     {
-                        prog.Add(language);
+                        XElement after = LastChild(prog, "keyword")
+                            ?? LastChild(prog, "category")
+                            ?? LastChild(prog, "date")
+                            ?? LastChild(prog, "credits")
+                            ?? LastChild(prog, "desc")
+                            ?? LastChild(prog, "sub-title")
+                            ?? LastChild(prog, "title");
+                        if (after != null)
+                        {
+                            after.AddAfterSelf(language);
+                        }
+                        else
+                        {
+                            prog.Add(language);
+                        }
                     }
                 }
 
                 var sb = new StringBuilder();
-                using (var sw = new StringWriter(sb))
+                var writerSettings = new XmlWriterSettings
                 {
-                    doc.Save(sw);
+                    OmitXmlDeclaration = false,
+                    Encoding = new UTF8Encoding(false),
+                    Indent = false
+                };
+                using (var xw = XmlWriter.Create(sb, writerSettings))
+                {
+                    doc.Save(xw);
                 }
-                return sb.ToString();
+                return PreserveXmltvProlog(xmltvContent, sb.ToString());
             }
             catch (Exception)
             {
                 return xmltvContent;
             }
         }
+
+        private static readonly string[] ProgrammeAfterLanguage =
+        {
+            "orig-language", "length", "icon", "url", "country", "episode-num",
+            "video", "audio", "previously-shown", "premiere", "last-chance", "new",
+            "subtitles", "rating", "star-rating", "review"
+        };
 
         private static XElement LastChild(XElement parent, string name)
         {
@@ -488,6 +509,113 @@ namespace RightBack.Core.LiveTv
                 last = el;
             }
             return last;
+        }
+
+        private static XElement FirstChild(XElement parent, string[] names)
+        {
+            foreach (var el in parent.Elements())
+            {
+                for (int i = 0; i < names.Length; i++)
+                {
+                    if (el.Name.LocalName == names[i])
+                    {
+                        return el;
+                    }
+                }
+            }
+            return null;
+        }
+
+        /// <summary>Keeps the original XML declaration and XMLTV DOCTYPE when the rewrite dropped them.</summary>
+        private static string PreserveXmltvProlog(string original, string rewritten)
+        {
+            if (string.IsNullOrEmpty(original) || string.IsNullOrEmpty(rewritten))
+            {
+                return rewritten;
+            }
+            string prolog = ExtractXmltvProlog(original);
+            if (string.IsNullOrEmpty(prolog))
+            {
+                return rewritten;
+            }
+            string body = StripXmltvProlog(rewritten);
+            return prolog + body;
+        }
+
+        private static string ExtractXmltvProlog(string xml)
+        {
+            int i = 0;
+            if (xml.Length > 0 && xml[0] == '\uFEFF')
+            {
+                i = 1;
+            }
+            int start = i;
+            if (StartsAt(xml, i, "<?xml"))
+            {
+                int end = xml.IndexOf("?>", i, StringComparison.Ordinal);
+                if (end < 0)
+                {
+                    return null;
+                }
+                i = end + 2;
+                i = SkipWs(xml, i);
+            }
+            if (StartsAt(xml, i, "<!DOCTYPE"))
+            {
+                int end = xml.IndexOf('>', i);
+                if (end < 0)
+                {
+                    return null;
+                }
+                i = end + 1;
+            }
+            if (i <= start)
+            {
+                return null;
+            }
+            string prolog = xml.Substring(start, i - start).TrimEnd();
+            return prolog.Length == 0 ? null : prolog + "\n";
+        }
+
+        private static string StripXmltvProlog(string xml)
+        {
+            int i = 0;
+            if (xml.Length > 0 && xml[0] == '\uFEFF')
+            {
+                i = 1;
+            }
+            if (StartsAt(xml, i, "<?xml"))
+            {
+                int end = xml.IndexOf("?>", i, StringComparison.Ordinal);
+                if (end >= 0)
+                {
+                    i = SkipWs(xml, end + 2);
+                }
+            }
+            if (StartsAt(xml, i, "<!DOCTYPE"))
+            {
+                int end = xml.IndexOf('>', i);
+                if (end >= 0)
+                {
+                    i = SkipWs(xml, end + 1);
+                }
+            }
+            return xml.Substring(i);
+        }
+
+        private static bool StartsAt(string value, int index, string token)
+        {
+            return index >= 0 && index + token.Length <= value.Length
+                && string.Compare(value, index, token, 0, token.Length, StringComparison.OrdinalIgnoreCase) == 0;
+        }
+
+        private static int SkipWs(string value, int index)
+        {
+            while (index < value.Length && char.IsWhiteSpace(value[index]))
+            {
+                index++;
+            }
+            return index;
         }
 
         private static string InsertTvgLanguage(string extinfLine, string code)

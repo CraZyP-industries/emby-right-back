@@ -487,11 +487,12 @@ namespace RightBack.Core.LiveTv
                 }
                 map = ChannelLanguageOverrideMap.Parse(ChannelLanguageOverrideMap.Serialize(list));
             }
+            var parsed = ChannelLanguageDetector.ParseXmltv(xmltvContent);
             return ApplyToPlaylist(
                 m3uContent,
                 sourceId,
-                ChannelLanguageDetector.ParseXmltvLanguages(xmltvContent),
-                ChannelLanguageDetector.ParseXmltvText(xmltvContent),
+                parsed.Languages,
+                parsed.Text,
                 null,
                 settings,
                 map).FilteredM3u;

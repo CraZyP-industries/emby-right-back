@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed
+- Combined `Client/Lineup`, `Client/TopShelf`, and `channels.m3u` no longer block on cold XMLTV downloads when the language filter is passthrough. XMLTV language votes and programme text are parsed in one streaming pass and cached with the XMLTV payload. Guide language filtering no longer re-fetches or re-parses every source for every guide, and skips XMLTV DOM rewrites when nothing is excluded and no language tags apply. Commercial skip = None.
+- Proxy language detection accepts only valid ISO 639-1 codes. Invalid tokens such as `cw` and network names such as `CW` / `The CW` stay Unknown instead of being stamped as `tvg-language`. Commercial skip = None.
+- `henson-xmas` preview keywords include distinctive titles such as `the christmas toy`. Title-keyword matching ignores punctuation and also matches the special when the library stores it as an episode. Commercial skip = None.
+
 ### Changed
 - Themed holiday presets `xmas-alt` and `henson-xmas` use `minimumItemCount` `4` while the global recommended minimum stays `8` and the `240`-minute runtime floor stays in place. `xmas-tv` is `Mixed` so it can include broadcast-era holiday TV episodes and specials with seasonal ad-pool pairing, distinct from movie-only `xmas-movies`. `henson-xmas` title matching includes `the christmas toy`.
 

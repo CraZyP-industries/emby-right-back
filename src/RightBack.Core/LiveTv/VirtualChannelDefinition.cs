@@ -372,6 +372,10 @@ namespace RightBack.Core.LiveTv
                 {
                     return true;
                 }
+                if (HasTitleKeywords)
+                {
+                    return true;
+                }
                 if (HasDayparts)
                 {
                     foreach (var d in Dayparts)
@@ -389,6 +393,10 @@ namespace RightBack.Core.LiveTv
             get
             {
                 if (IncludesMovies)
+                {
+                    return true;
+                }
+                if (HasTitleKeywords)
                 {
                     return true;
                 }
@@ -431,6 +439,25 @@ namespace RightBack.Core.LiveTv
         public bool IncludesEpisodes => !string.Equals(ContentType?.Trim(), "Movie", StringComparison.OrdinalIgnoreCase);
 
         public bool IncludesMovies => !string.Equals(ContentType?.Trim(), "Episode", StringComparison.OrdinalIgnoreCase);
+
+        public bool HasTitleKeywords
+        {
+            get
+            {
+                if (TitleKeywords == null)
+                {
+                    return false;
+                }
+                foreach (var keyword in TitleKeywords)
+                {
+                    if (!string.IsNullOrWhiteSpace(keyword))
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
+        }
 
         /// <summary>XMLTV / M3U channel id.</summary>
         public string TvgId => "wbrb." + (Id ?? string.Empty);

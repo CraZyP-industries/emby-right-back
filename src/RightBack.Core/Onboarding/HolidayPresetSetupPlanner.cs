@@ -74,6 +74,12 @@ namespace RightBack.Core.Onboarding
 
         [DataMember(Name = "skippedCuts")]
         public List<string> SkippedCuts { get; set; } = new List<string>();
+
+        [DataMember(Name = "keywords")]
+        public List<string> Keywords { get; set; } = new List<string>();
+
+        [DataMember(Name = "titleKeywords")]
+        public List<string> TitleKeywords { get; set; } = new List<string>();
     }
 
     /// <summary>Dry-run preview of themed holiday sub-channel setup. Apply is a separate step.</summary>
@@ -186,7 +192,11 @@ namespace RightBack.Core.Onboarding
                     AutoHidden = status.AutoHidden,
                     LogoKey = preset != null ? preset.LogoKey : channel.Id,
                     ProposedTag = preset != null ? preset.ProposedTag : null,
-                    SeasonalAdPool = preview.SeasonalAdPool
+                    SeasonalAdPool = preview.SeasonalAdPool,
+                    Keywords = HolidaySubChannelCatalog.PreviewKeywords(preset),
+                    TitleKeywords = preset != null && preset.TitleKeywords != null
+                        ? new List<string>(preset.TitleKeywords)
+                        : new List<string>()
                 };
                 foreach (var item in cuts.Selected)
                 {

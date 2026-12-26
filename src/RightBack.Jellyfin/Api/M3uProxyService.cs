@@ -167,9 +167,16 @@ namespace RightBack.Jellyfin.Api
             public DateTime FetchedUtc;
         }
 
+        private sealed class ParsedEpgCacheEntry
+        {
+            public string Xml;
+            public XmltvLanguageParseResult Parsed;
+        }
+
         private static readonly object CacheSync = new object();
         private static readonly Dictionary<string, CacheEntry> Cache = new Dictionary<string, CacheEntry>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, CacheEntry> XmltvCache = new Dictionary<string, CacheEntry>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, ParsedEpgCacheEntry> ParsedEpgCache = new Dictionary<string, ParsedEpgCacheEntry>(StringComparer.OrdinalIgnoreCase);
         private static readonly TimeSpan FreshFor = TimeSpan.FromMinutes(5);
         private static readonly TimeSpan XmltvFreshFor = TimeSpan.FromMinutes(15);
         private const int MaxBytes = 50 * 1024 * 1024;
@@ -345,14 +352,42 @@ namespace RightBack.Jellyfin.Api
             return GetCachedXmltvIfPresent(source.EpgUrl);
         }
 
+        internal static XmltvLanguageParseResult LoadEpgParsed(M3uProxySource source, bool fetchIfMissing)
+        {
+            return ParseEpgCached(source != null ? source.EpgUrl : null, LoadEpgXml(source, fetchIfMissing));
+        }
+
+        internal static XmltvLanguageParseResult ParseEpgCached(string epgUrl, string xml)
+        {
+            if (string.IsNullOrWhiteSpace(xml))
+            {
+                return XmltvLanguageParseResult.Empty;
+            }
+            string key = string.IsNullOrWhiteSpace(epgUrl) ? xml : epgUrl.Trim();
+            lock (CacheSync)
+            {
+                ParsedEpgCacheEntry cached;
+                if (ParsedEpgCache.TryGetValue(key, out cached) && cached != null && object.ReferenceEquals(cached.Xml, xml))
+                {
+                    return cached.Parsed ?? XmltvLanguageParseResult.Empty;
+                }
+            }
+            var parsed = ChannelLanguageDetector.ParseXmltv(xml);
+            lock (CacheSync)
+            {
+                ParsedEpgCache[key] = new ParsedEpgCacheEntry { Xml = xml, Parsed = parsed };
+            }
+            return parsed;
+        }
+
         internal static Dictionary<string, string> LoadEpgLanguages(M3uProxySource source, bool fetchIfMissing)
         {
-            return ChannelLanguageDetector.ParseXmltvLanguages(LoadEpgXml(source, fetchIfMissing));
+            return LoadEpgParsed(source, fetchIfMissing).Languages;
         }
 
         internal static Dictionary<string, string> LoadEpgText(M3uProxySource source, bool fetchIfMissing)
         {
-            return ChannelLanguageDetector.ParseXmltvText(LoadEpgXml(source, fetchIfMissing));
+            return LoadEpgParsed(source, fetchIfMissing).Text;
         }
 
         internal static ChannelLanguagePlaylistResult ApplyLanguageFilter(string m3u, M3uProxySource source, PluginConfiguration config, bool fetchEpg)
@@ -361,10 +396,17 @@ namespace RightBack.Jellyfin.Api
             var overrides = LanguageOverrides(config);
             var tags = LanguageTags(config);
             bool needEpg = fetchEpg || settings.IsActive || overrides.Count > 0 || tags.Count > 0;
-            string xml = LoadEpgXml(source, needEpg);
-            var epg = ChannelLanguageDetector.ParseXmltvLanguages(xml);
-            var text = ChannelLanguageDetector.ParseXmltvText(xml);
-            return ChannelLanguageFilter.ApplyToPlaylist(m3u, source != null ? source.Id : null, epg, text, tags, settings, overrides);
+            var parsed = LoadEpgParsed(source, needEpg);
+            return ChannelLanguageFilter.ApplyToPlaylist(m3u, source != null ? source.Id : null, parsed.Languages, parsed.Text, tags, settings, overrides);
+        }
+
+        internal static ChannelLanguagePlaylistResult ApplyLanguageFilter(string m3u, M3uProxySource source, PluginConfiguration config, XmltvLanguageParseResult parsed)
+        {
+            var settings = LanguageSettings(config);
+            var overrides = LanguageOverrides(config);
+            var tags = LanguageTags(config);
+            parsed = parsed ?? XmltvLanguageParseResult.Empty;
+            return ChannelLanguageFilter.ApplyToPlaylist(m3u, source != null ? source.Id : null, parsed.Languages, parsed.Text, tags, settings, overrides);
         }
 
         internal static M3uProxyDetectLanguageResponse DetectAndTagAll(string sourceId)
@@ -388,12 +430,12 @@ namespace RightBack.Jellyfin.Api
                 }
                 var rewritten = M3uProxyRewriter.Rewrite(raw, src, ActiveNumbers(config));
                 var entries = M3uProxyRewriter.ParseEntries(rewritten.RewrittenM3u);
-                string xml = LoadEpgXml(src, true);
+                var parsed = LoadEpgParsed(src, true);
                 var tagged = ChannelLanguageTags.DetectAndTag(
                     src.Id,
                     entries,
-                    ChannelLanguageDetector.ParseXmltvLanguages(xml),
-                    ChannelLanguageDetector.ParseXmltvText(xml),
+                    parsed.Languages,
+                    parsed.Text,
                     store,
                     DateTime.UtcNow);
                 store = tagged.Store;

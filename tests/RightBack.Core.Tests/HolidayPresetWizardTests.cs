@@ -319,6 +319,21 @@ public class HolidayPresetWizardTests
         Assert.True(HolidaySubChannelCatalog.ItemMatches(henson, muppetFamily));
         Assert.False(HolidaySubChannelCatalog.ItemMatches(henson, family));
         Assert.Contains(henson.TitleKeywords, k => string.Equals(k, "the christmas toy", StringComparison.OrdinalIgnoreCase));
+        var christmasToyEpisode = Episode("toy-ep", "Holiday Specials", "The Christmas Toy", 50);
+        Assert.True(HolidaySubChannelCatalog.ItemMatches(henson, christmasToyEpisode));
+        var christmasToyPunctuated = Movie("toy-punct", "The Christmas Toy!", 50);
+        Assert.True(HolidaySubChannelCatalog.ItemMatches(henson, christmasToyPunctuated));
+        var preview = HolidayPresetSetupPlanner.Preview(new HolidayPresetSetupRequest
+        {
+            LibraryItems = new List<LiveTvContentItem> { christmasToyEpisode, muppetCarol, emmet, together, muppetFamily }
+        });
+        var hensonStatus = Assert.Single(preview.Presets, p => p.Id == "henson-xmas");
+        Assert.Contains(hensonStatus.Keywords, k => string.Equals(k, "the christmas toy", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(hensonStatus.TitleKeywords, k => string.Equals(k, "the christmas toy", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(5, hensonStatus.MatchingItemCount);
+        var hensonChannel = HolidaySubChannelCatalog.CreateChannel(henson, "405");
+        Assert.True(ChannelContentFilter.Matches(christmasToy, hensonChannel));
+        Assert.True(ChannelContentFilter.MatchesTitleKeywords(christmasToyEpisode, hensonChannel));
         Assert.Contains(henson.ThemeKeywords, k => string.Equals(k, "muppet", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(henson.ThemeKeywords, k => string.Equals(k, "henson", StringComparison.OrdinalIgnoreCase));
         Assert.DoesNotContain(henson.ThemeKeywords, k => string.Equals(k, "puppet", StringComparison.OrdinalIgnoreCase));
