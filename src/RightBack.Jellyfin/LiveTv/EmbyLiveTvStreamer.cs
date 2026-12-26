@@ -55,7 +55,9 @@ namespace RightBack.Jellyfin.LiveTv
         private double _lastSegmentDuration;
         private bool _closed;
         private int _failedInARow;
+        private const long MinHealthySegmentBytes = 64 * 1024;
         private bool _segmentProducedOutput;
+        private long _segmentBytesRead;
 
         public LiveTvMpegTsStream(
             LivePlaybackPlan plan,
@@ -125,6 +127,7 @@ namespace RightBack.Jellyfin.LiveTv
                 if (n > 0)
                 {
                     _segmentProducedOutput = true;
+                    _segmentBytesRead += n;
                     _continuity.Rewrite(buffer, offset, n);
                     if (!WaitForPace(_pacer.Observe(buffer, offset, n)))
                     {
@@ -133,7 +136,7 @@ namespace RightBack.Jellyfin.LiveTv
                     return n;
                 }
                 int? exitCode = StopProcess(waitForNaturalExit: true);
-                if (_segmentProducedOutput && exitCode == 0)
+                if (_segmentProducedOutput && (exitCode == 0 || _segmentBytesRead >= MinHealthySegmentBytes))
                 {
                     _failedInARow = 0;
                     _queueRefiller.NoteOutput();
@@ -326,6 +329,7 @@ namespace RightBack.Jellyfin.LiveTv
                 _process = p;
                 _stdout = p.StandardOutput.BaseStream;
                 _segmentProducedOutput = false;
+                _segmentBytesRead = 0;
                 _continuity.StartSegment();
                 StderrDrain.Start(p.StandardError, "encoder");
                 return true;

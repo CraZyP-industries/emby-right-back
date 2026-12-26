@@ -259,7 +259,7 @@ public sealed class BugbotV1152AndPr5FixesTests
         foreach (var host in new[] { "RightBack.Emby", "RightBack.Jellyfin" })
         {
             var src = File.ReadAllText(Path.Combine(RepoRoot(), "src", host, "LiveTv", "EmbyLiveTvStreamer.cs"));
-            Assert.Contains("if (_segmentProducedOutput && exitCode == 0)", src);
+            Assert.Contains("if (_segmentProducedOutput && (exitCode == 0 || _segmentBytesRead >= MinHealthySegmentBytes))", src);
             Assert.Contains("_failedInARow = 0;", src);
             Assert.Contains("_queueRefiller.NoteOutput();", src);
         }
