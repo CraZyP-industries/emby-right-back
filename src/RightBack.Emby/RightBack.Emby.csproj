@@ -46,6 +46,8 @@
     <!-- RightBack.Core reads these from its own assembly, which is this one here. -->
     <EmbeddedResource Include="..\RightBack.Core\Lineup\Data\station-history.v1.json" LogicalName="RightBack.Core.Lineup.Data.station-history.v1.json" />
     <EmbeddedResource Include="..\RightBack.Core\Lineup\Data\zip-to-market.v1.tsv" LogicalName="RightBack.Core.Lineup.Data.zip-to-market.v1.tsv" />
+    <EmbeddedResource Include="..\RightBack.Core\Fonts\LiberationSans-Regular.ttf" LogicalName="RightBack.Core.Fonts.LiberationSans-Regular.ttf" />
+    <EmbeddedResource Include="..\RightBack.Core\Fonts\LiberationSans-LICENSE.txt" LogicalName="RightBack.Core.Fonts.LiberationSans-LICENSE.txt" />
   </ItemGroup>
 
 </Project>

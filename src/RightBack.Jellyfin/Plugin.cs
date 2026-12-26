@@ -23,6 +23,7 @@ namespace RightBack.Jellyfin
             : base(applicationPaths, xmlSerializer)
         {
             Instance = this;
+            RightBack.Core.LiveTv.DrawtextFontProvider.PreferredDirectory = DataFolderPath;
         }
 
         public static Plugin Instance { get; private set; }

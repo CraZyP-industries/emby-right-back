@@ -19,6 +19,7 @@ namespace RightBack.Emby
             : base(applicationPaths, xmlSerializer)
         {
             Instance = this;
+            RightBack.Core.LiveTv.DrawtextFontProvider.PreferredDirectory = DataFolderPath;
             ApplyDiagnosticsSettings();
         }
 

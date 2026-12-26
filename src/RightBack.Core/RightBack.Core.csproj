@@ -19,6 +19,9 @@
   <ItemGroup>
     <EmbeddedResource Include="Lineup\Data\station-history.v1.json" LogicalName="RightBack.Core.Lineup.Data.station-history.v1.json" />
     <EmbeddedResource Include="Lineup\Data\zip-to-market.v1.tsv" LogicalName="RightBack.Core.Lineup.Data.zip-to-market.v1.tsv" />
+    <!-- Bundled OFL Liberation Sans for FFmpeg drawtext on hosts without system fonts (minimal Docker). -->
+    <EmbeddedResource Include="Fonts\LiberationSans-Regular.ttf" LogicalName="RightBack.Core.Fonts.LiberationSans-Regular.ttf" />
+    <EmbeddedResource Include="Fonts\LiberationSans-LICENSE.txt" LogicalName="RightBack.Core.Fonts.LiberationSans-LICENSE.txt" />
   </ItemGroup>
 
 </Project>
