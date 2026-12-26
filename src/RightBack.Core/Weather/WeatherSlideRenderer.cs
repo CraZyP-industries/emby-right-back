@@ -168,9 +168,8 @@ namespace RightBack.Core.Weather
             // Footer bar.
             vf.Append(",drawbox=x=0:y=").Append(height - footerH).Append(":w=").Append(width).Append(":h=").Append(footerH).Append(":color=").Append(footerHex).Append("@1.0:t=fill");
 
-            string fontOpt = string.IsNullOrWhiteSpace(fontFile)
-                ? string.Empty
-                : "fontfile='" + EscapeDrawtextValue(fontFile) + "':";
+            // Use the caller's font, else the bundled Liberation Sans, so drawtext works without system fonts.
+            string fontOpt = DrawtextFontProvider.BuildFontFileOption(DrawtextFontProvider.ResolveFontFile(fontFile));
 
             int padX = (int)(width * 0.045);
             int titleSize = Math.Max(18, (int)(height * 0.044));

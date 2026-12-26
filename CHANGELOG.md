@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Fixed
+- **Weather and TV Guide slides render on hosts without system fonts.** Minimal Emby/Jellyfin Docker images (for example TrueNAS) have no fontconfig fonts, so FFmpeg `drawtext` failed with "Cannot find a valid font for the family Sans" and produced 0-byte streams. The plugin now embeds Liberation Sans Regular (SIL Open Font License 1.1, license text embedded alongside), extracts it once to `<plugin data folder>/rightback-fonts` (or the temp directory), and passes it as `drawtext=fontfile=...` for every Weather and TV Guide text overlay on both hosts. If the font cannot be extracted, the previous behavior is kept.
+
 ### Changed
 - Themed holiday presets `xmas-alt` and `henson-xmas` use `minimumItemCount` `4` while the global recommended minimum stays `8` and the `240`-minute runtime floor stays in place. `xmas-tv` is `Mixed` so it can include broadcast-era holiday TV episodes and specials with seasonal ad-pool pairing, distinct from movie-only `xmas-movies`. `henson-xmas` title matching includes `the christmas toy`.
 

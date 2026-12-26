@@ -147,9 +147,8 @@ namespace RightBack.Core.LiveTv
                 height = HdCrtProfile.Height(hdCrt.Mode);
             }
 
-            string fontOpt = string.IsNullOrWhiteSpace(fontFile)
-                ? string.Empty
-                : "fontfile='" + WeatherSlideRenderer.EscapeDrawtextValue(fontFile) + "':";
+            // Use the caller's font, else the bundled Liberation Sans, so drawtext works without system fonts.
+            string fontOpt = DrawtextFontProvider.BuildFontFileOption(DrawtextFontProvider.ResolveFontFile(fontFile));
 
             int headerH = (int)(height * 0.13);
             int colBarH = (int)(height * 0.065);
