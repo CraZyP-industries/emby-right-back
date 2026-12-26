@@ -157,7 +157,6 @@ namespace RightBack.Core.LiveTv
 
         public List<BroadcastProgram> BuildSchedule(VirtualChannelDefinition channel, IList<LiveTvContentItem> items, DateTime fromUtc, DateTime toUtc)
         {
-            var result = new List<BroadcastProgram>();
             var candidates = CleanCandidates(items);
             if (channel != null && channel.HasDayparts && channel.HasSourceScope)
             {
@@ -166,7 +165,7 @@ namespace RightBack.Core.LiveTv
             }
             if (channel == null || candidates.Count == 0 || toUtc <= fromUtc)
             {
-                return result;
+                return new List<BroadcastProgram>();
             }
             fromUtc = AsUtc(fromUtc);
             toUtc = AsUtc(toUtc);
@@ -190,8 +189,7 @@ namespace RightBack.Core.LiveTv
             var pending = new Queue<SequencedProgram>();
             string pendingKey = null;
             var cutCache = new Dictionary<string, List<double>>(StringComparer.Ordinal);
-            VirtualChannelDefinition breakChannel = null;
-            string breakChannelKey = null;
+
             var breakContext = new FillerBreakContext
             {
                 Cooldown = cooldown.IsEnabled ? cooldown : null,
@@ -208,7 +206,6 @@ namespace RightBack.Core.LiveTv
             }
             var cursor = day;
             int breakCounter = 0;
-            int guard = 0;
             bool prevInSignOff = false;
             var signOffDoneUntil = DateTime.MinValue;
             bool signOffSequence = _signOffSteps != null && channel.HasSignOffSequence;
@@ -229,29 +226,100 @@ namespace RightBack.Core.LiveTv
                 ScheduleCheckpoint restored;
                 if (ScheduleTimelineStore.TryRestore(timelineKey, resumeDay, out restored))
                 {
-                    day = restored.Day;
-                    cursor = restored.Cursor;
-                    breakCounter = restored.BreakCounter;
-                    prevInSignOff = restored.PrevInSignOff;
-                    signOffDoneUntil = restored.SignOffDoneUntil;
-                    pendingKey = restored.PendingKey;
-                    pending.Clear();
-                    foreach (var item in restored.Pending)
+                    ApplyCheckpoint(restored, ref day, ref cursor, ref breakCounter, ref prevInSignOff, ref signOffDoneUntil, ref pendingKey, pending, ref cooldown, ref bumperCooldown, breakContext);
+                }
+                else
+                {
+                    // Cold walk from ScheduleEpochUtc: coalesce concurrent cold builds for the same channel
+                    // so a live-plan tune arriving mid-guide-build reuses the finished checkpoints instead of
+                    // running a duplicate multi-month simulation.
+                    var buildGate = ScheduleTimelineStore.GetBuildLock(timelineKey);
+                    lock (buildGate)
                     {
-                        pending.Enqueue(item);
+                        if (ScheduleTimelineStore.TryGetWindow(timelineKey, fromUtc, toUtc, out cachedWindow))
+                        {
+                            return cachedWindow;
+                        }
+                        if (ScheduleTimelineStore.TryRestore(timelineKey, resumeDay, out restored))
+                        {
+                            ApplyCheckpoint(restored, ref day, ref cursor, ref breakCounter, ref prevInSignOff, ref signOffDoneUntil, ref pendingKey, pending, ref cooldown, ref bumperCooldown, breakContext);
+                        }
+                        else
+                        {
+                            return BuildScheduleRange(channel, candidates, basePool, rulePools, holidayPools, dayparts, globalHolidays, holidaysPossible, needsLocal, signOffSequence, fromUtc, toUtc, timelineKey, day, cursor, breakCounter, prevInSignOff, signOffDoneUntil, pendingKey, pending, cooldown, bumperCooldown, breakContext, cutCache);
+                        }
                     }
-                    if (restored.Cooldown != null)
-                    {
-                        cooldown = restored.Cooldown;
-                    }
-                    if (restored.BumperCooldown != null)
-                    {
-                        bumperCooldown = restored.BumperCooldown;
-                    }
-                    breakContext.Cooldown = cooldown.IsEnabled ? cooldown : null;
-                    breakContext.BumperCooldown = bumperCooldown;
                 }
             }
+            return BuildScheduleRange(channel, candidates, basePool, rulePools, holidayPools, dayparts, globalHolidays, holidaysPossible, needsLocal, signOffSequence, fromUtc, toUtc, timelineKey, day, cursor, breakCounter, prevInSignOff, signOffDoneUntil, pendingKey, pending, cooldown, bumperCooldown, breakContext, cutCache);
+        }
+
+        private static void ApplyCheckpoint(
+            ScheduleCheckpoint restored,
+            ref DateTime day,
+            ref DateTime cursor,
+            ref int breakCounter,
+            ref bool prevInSignOff,
+            ref DateTime signOffDoneUntil,
+            ref string pendingKey,
+            Queue<SequencedProgram> pending,
+            ref ScheduleCooldownTracker cooldown,
+            ref ScheduleCooldownTracker bumperCooldown,
+            FillerBreakContext breakContext)
+        {
+            day = restored.Day;
+            cursor = restored.Cursor;
+            breakCounter = restored.BreakCounter;
+            prevInSignOff = restored.PrevInSignOff;
+            signOffDoneUntil = restored.SignOffDoneUntil;
+            pendingKey = restored.PendingKey;
+            pending.Clear();
+            foreach (var item in restored.Pending)
+            {
+                pending.Enqueue(item);
+            }
+            if (restored.Cooldown != null)
+            {
+                cooldown = restored.Cooldown;
+            }
+            if (restored.BumperCooldown != null)
+            {
+                bumperCooldown = restored.BumperCooldown;
+            }
+            breakContext.Cooldown = cooldown.IsEnabled ? cooldown : null;
+            breakContext.BumperCooldown = bumperCooldown;
+        }
+
+        private List<BroadcastProgram> BuildScheduleRange(
+            VirtualChannelDefinition channel,
+            List<LiveTvContentItem> candidates,
+            List<LiveTvContentItem> basePool,
+            Dictionary<int, List<LiveTvContentItem>> rulePools,
+            Dictionary<string, List<LiveTvContentItem>> holidayPools,
+            bool dayparts,
+            IList<HolidayOverrideRule> globalHolidays,
+            bool holidaysPossible,
+            bool needsLocal,
+            bool signOffSequence,
+            DateTime fromUtc,
+            DateTime toUtc,
+            string timelineKey,
+            DateTime day,
+            DateTime cursor,
+            int breakCounter,
+            bool prevInSignOff,
+            DateTime signOffDoneUntil,
+            string pendingKey,
+            Queue<SequencedProgram> pending,
+            ScheduleCooldownTracker cooldown,
+            ScheduleCooldownTracker bumperCooldown,
+            FillerBreakContext breakContext,
+            Dictionary<string, List<double>> cutCache)
+        {
+            var result = new List<BroadcastProgram>();
+            int guard = 0;
+            VirtualChannelDefinition breakChannel = null;
+            string breakChannelKey = null;
             int guardLimit = 20000 + Math.Max(0, (int)(toUtc.Date - day).TotalDays + 2) * 400;
             while (cursor < toUtc && guard++ < guardLimit)
             {

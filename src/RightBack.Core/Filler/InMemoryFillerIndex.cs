@@ -20,6 +20,7 @@ namespace RightBack.Core.Filler
         private FillerClip[] _promos = new FillerClip[0];
         private readonly object _querySync = new object();
         private ConcurrentDictionary<string, FillerClip[]> _queryCache = new ConcurrentDictionary<string, FillerClip[]>(StringComparer.Ordinal);
+        private static readonly List<FillerClip> EmptyClips = new List<FillerClip>(0);
         private Dictionary<string, List<FillerClip>> _promosByTitle = new Dictionary<string, List<FillerClip>>(StringComparer.Ordinal);
         private string _contentStamp = "0";
 
@@ -88,7 +89,7 @@ namespace RightBack.Core.Filler
                 Interlocked.Exchange(ref _ordinary, ordinary.ToArray());
                 Interlocked.Exchange(ref _promos, promos.ToArray());
                 _queryCache = new ConcurrentDictionary<string, FillerClip[]>(StringComparer.Ordinal);
-                _promosByTitle = byTitle;
+                Interlocked.Exchange(ref _promosByTitle, byTitle);
                 _contentStamp = stamp;
             }
         }
@@ -96,25 +97,29 @@ namespace RightBack.Core.Filler
         /// <summary>Promo clips whose normalized title matches the program, already sorted by item id.</summary>
         internal List<FillerClip> PromosFor(LiveTvContentItem program)
         {
-            var matches = new List<FillerClip>();
             if (program == null)
             {
-                return matches;
+                return EmptyClips;
             }
-            Dictionary<string, List<FillerClip>> map;
-            lock (_querySync)
+            var map = Volatile.Read(ref _promosByTitle);
+            if (map == null || map.Count == 0)
             {
-                map = _promosByTitle;
+                return EmptyClips;
             }
-            AddPromoMatches(matches, map, program.SeriesName);
+            List<FillerClip> matches = null;
+            AddPromoMatches(ref matches, map, program.SeriesName);
             if (string.IsNullOrEmpty(program.SeriesName) || program.IsMovie)
             {
-                AddPromoMatches(matches, map, program.Title);
+                AddPromoMatches(ref matches, map, program.Title);
+            }
+            if (matches == null || matches.Count == 0)
+            {
+                return EmptyClips;
             }
             if (matches.Count > 1)
             {
                 var seen = new HashSet<string>(StringComparer.Ordinal);
-                var unique = new List<FillerClip>();
+                var unique = new List<FillerClip>(matches.Count);
                 foreach (var clip in matches)
                 {
                     if (seen.Add(clip.ItemId ?? string.Empty))
@@ -128,13 +133,21 @@ namespace RightBack.Core.Filler
             return matches;
         }
 
-        private static void AddPromoMatches(List<FillerClip> matches, Dictionary<string, List<FillerClip>> map, string title)
+        private static void AddPromoMatches(ref List<FillerClip> matches, Dictionary<string, List<FillerClip>> map, string title)
         {
+            if (string.IsNullOrEmpty(title))
+            {
+                return;
+            }
             var key = ShowPromoCatalog.Normalize(title);
             List<FillerClip> bucket;
             if (key.Length == 0 || map == null || !map.TryGetValue(key, out bucket) || bucket == null)
             {
                 return;
+            }
+            if (matches == null)
+            {
+                matches = new List<FillerClip>(bucket.Count);
             }
             matches.AddRange(bucket);
         }

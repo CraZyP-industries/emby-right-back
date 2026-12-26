@@ -17,6 +17,7 @@ namespace RightBack.Core.Filler
         private long _counter;
         private int _count;
         private TimeSpan _window;
+        private string[] _recent;
 
         public ScheduleCooldownTracker(int count, int minutes)
         {
@@ -106,11 +107,40 @@ namespace RightBack.Core.Filler
         {
         }
 
+        /// <summary>
+        /// When cooldown is count-only (no time window), copies the active cooling IDs in O(count)
+        /// instead of scanning the entire commercial pool. Returns false when a time window is active.
+        /// </summary>
+        internal bool TryCopyCoolingIds(HashSet<string> target)
+        {
+            if (target == null || _window > TimeSpan.Zero)
+            {
+                return false;
+            }
+            if (_count <= 0 || _recent == null || _counter == 0)
+            {
+                return true;
+            }
+            for (int i = 0; i < _recent.Length; i++)
+            {
+                var id = _recent[i];
+                if (!string.IsNullOrEmpty(id) && IsOnCooldown(id))
+                {
+                    target.Add(id);
+                }
+            }
+            return true;
+        }
+
         public void Clear()
         {
             _seq.Clear();
             _at.Clear();
             _counter = 0;
+            if (_recent != null)
+            {
+                Array.Clear(_recent, 0, _recent.Length);
+            }
         }
 
         /// <summary>Copy of the tracker so a later schedule window can resume from a day-boundary checkpoint.</summary>
@@ -128,6 +158,10 @@ namespace RightBack.Core.Filler
             {
                 copy._at[kv.Key] = kv.Value;
             }
+            if (_recent != null)
+            {
+                copy._recent = (string[])_recent.Clone();
+            }
             return copy;
         }
 
@@ -140,6 +174,14 @@ namespace RightBack.Core.Filler
             _counter++;
             _seq[id] = _counter;
             _at[id] = NowUtc;
+            if (_count > 0)
+            {
+                if (_recent == null || _recent.Length != _count)
+                {
+                    _recent = new string[_count];
+                }
+                _recent[_counter % _count] = id;
+            }
         }
     }
 

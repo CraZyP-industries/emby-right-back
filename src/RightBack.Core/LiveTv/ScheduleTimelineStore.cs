@@ -16,7 +16,34 @@ namespace RightBack.Core.LiveTv
         private const int MaxChannels = 128;
         private readonly static object Sync = new object();
         private readonly static Dictionary<string, ChannelTimeline> Timelines = new Dictionary<string, ChannelTimeline>(StringComparer.Ordinal);
+        private readonly static Dictionary<string, object> BuildLocks = new Dictionary<string, object>(StringComparer.Ordinal);
         private readonly static LinkedList<string> Lru = new LinkedList<string>();
+
+        /// <summary>
+        /// Per-timelineKey gate used to coalesce concurrent cold epoch walks for the same channel
+        /// (e.g. a live stream tune arriving while the cold guide build is still simulating that channel).
+        /// </summary>
+        public static object GetBuildLock(string key)
+        {
+            if (string.IsNullOrEmpty(key))
+            {
+                return new object();
+            }
+            lock (Sync)
+            {
+                object gate;
+                if (!BuildLocks.TryGetValue(key, out gate))
+                {
+                    if (BuildLocks.Count >= MaxChannels * 2)
+                    {
+                        BuildLocks.Clear();
+                    }
+                    gate = new object();
+                    BuildLocks[key] = gate;
+                }
+                return gate;
+            }
+        }
 
         public static string Key(
             VirtualChannelDefinition channel,
@@ -239,6 +266,7 @@ namespace RightBack.Core.LiveTv
             lock (Sync)
             {
                 Timelines.Clear();
+                BuildLocks.Clear();
                 Lru.Clear();
             }
         }
