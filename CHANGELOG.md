@@ -16,6 +16,22 @@
 - Locked **no commercial skip** rule in the user-facing docs: keep Jellyfin **Commercial skip = None**. Commercial breaks are never skippable.
 - **Opt-in on-demand live-style broadcast playback.** `EnableOnDemandBroadcast` (default `false`) plays one movie or episode as a finite live stream with era-matched filler at `WBRB Break` marks. Unscanned episodes get mid-roll fallback. Closing bumper is off by default. MPEG-TS, native HLS, and a one-item M3U are available to any logged-in user or API key. Sessions count toward `LiveTvMaxConcurrentStreams`. Pause is allowed. Commercial skip stays None.
 
+## 1.15.4 (2026-12-26)
+
+### Fixed
+- **Weather and TV Guide slides render on hosts without system fonts** ([PR #107](https://github.com/CraZyP-industries/emby-right-back/pull/107)). Minimal Emby/Jellyfin Docker images (for example TrueNAS) have no fontconfig fonts, so FFmpeg `drawtext` failed with "Cannot find a valid font for the family Sans" and produced 0-byte streams. The plugin now embeds Liberation Sans Regular (SIL Open Font License 1.1, license text embedded alongside), extracts it once to `<plugin data folder>/rightback-fonts/LiberationSans-Regular.ttf` (or the temp directory), and passes it as `drawtext=fontfile=...` for every Weather and TV Guide text overlay on both hosts. If the font cannot be extracted, the previous behavior is kept.
+
+### Docs
+- **SD and HD CRT hardware setup guides** ([PR #106](https://github.com/CraZyP-industries/emby-right-back/pull/106)). `docs/SD-CRT-SETUP.md` adds the multi-channel coax (no HDMI) path, a `?profile=low-power` vs `?profile=crt` table, and FieldStation42 dry-run notes. `docs/HD-CRT-SETUP.md` covers component (`YPbPr`) and DVI/HDMI, clarifies `1080i`/`720p`/`480p`, documents `HdCrtAvoidUpscalingSd` (off by default), and updates troubleshooting.
+
+## Jellyfin host 2.2.4 (2026-12-26)
+
+### Fixed
+- **Weather and TV Guide slides render on hosts without system fonts** ([PR #107](https://github.com/CraZyP-industries/emby-right-back/pull/107)). Minimal Emby/Jellyfin Docker images (for example TrueNAS) have no fontconfig fonts, so FFmpeg `drawtext` failed with "Cannot find a valid font for the family Sans" and produced 0-byte streams. The plugin now embeds Liberation Sans Regular (SIL Open Font License 1.1, license text embedded alongside), extracts it once to `<plugin data folder>/rightback-fonts/LiberationSans-Regular.ttf` (or the temp directory), and passes it as `drawtext=fontfile=...` for every Weather and TV Guide text overlay on both hosts. If the font cannot be extracted, the previous behavior is kept.
+
+### Docs
+- **SD and HD CRT hardware setup guides** ([PR #106](https://github.com/CraZyP-industries/emby-right-back/pull/106)). `docs/SD-CRT-SETUP.md` adds the multi-channel coax (no HDMI) path, a `?profile=low-power` vs `?profile=crt` table, and FieldStation42 dry-run notes. `docs/HD-CRT-SETUP.md` covers component (`YPbPr`) and DVI/HDMI, clarifies `1080i`/`720p`/`480p`, documents `HdCrtAvoidUpscalingSd` (off by default), and updates troubleshooting.
+
 ## 1.15.3
 
 ### Fixed
