@@ -13,6 +13,16 @@
 - Locked **no commercial skip** rule in the user-facing docs: keep Jellyfin **Commercial skip = None**. Commercial breaks are never skippable.
 - **Opt-in on-demand live-style broadcast playback.** `EnableOnDemandBroadcast` (default `false`) plays one movie or episode as a finite live stream with era-matched filler at `WBRB Break` marks. Unscanned episodes get mid-roll fallback. Closing bumper is off by default. MPEG-TS, native HLS, and a one-item M3U are available to any logged-in user or API key. Sessions count toward `LiveTvMaxConcurrentStreams`. Pause is allowed. Commercial skip stays None.
 
+## 1.15.2
+
+### Fixed
+- **Faster cold guide builds after a restart** ([PR #98](https://github.com/CraZyP-industries/emby-right-back/pull/98)). After a restart the schedule timeline is empty, so each channel walked every UTC day from the schedule epoch while rebuilding, deduplicating, and re-sorting the commercial and bump pools on every break. Resolved commercial and bump pools are now cached per thread, with reusable scratch buffers and a count-only cooldown snapshot instead of a scan of every commercial. `NowSchedules` shares an in-flight `GuideCache` build, and concurrent cold Guide and live-plan walks for the same channel coalesce onto one epoch walk and reuse its window and checkpoints. Guide builds create the scheduler once and bound `Parallel.ForEach` to at most 8 workers. Schedule output stays deterministic and identical to the previous planner. The 28-channel guide performance test dropped from about 25 seconds to 10–11 seconds. Commercial skip = None.
+
+## Jellyfin host 2.2.2
+
+### Fixed
+- **Faster cold guide builds after a restart** ([PR #98](https://github.com/CraZyP-industries/emby-right-back/pull/98)). Same Core thread-local commercial and bump pool caches, reusable scratch buffers, and count-only cooldown snapshot, plus `NowSchedules` sharing an in-flight `GuideCache` build, per-channel coalescing of concurrent cold Guide and live-plan epoch walks, and bounded guide parallelism, as Emby 1.15.2. Schedule output stays deterministic and identical to the previous planner. Commercial skip = None.
+
 ## 1.15.1
 
 ### Fixed
