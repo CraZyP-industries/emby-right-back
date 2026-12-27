@@ -696,7 +696,7 @@ namespace RightBack.Emby.Api
                         throw new InvalidDataException("Upstream response exceeds maximum allowed size.");
                     }
                 }
-                return XmltvMerger.DecompressIfGzipped(ms.ToArray()).TrimStart('\uFEFF');
+                return XmltvMerger.DecompressIfGzipped(ms.ToArray(), maxBytes).TrimStart('\uFEFF');
             }
         }
     }

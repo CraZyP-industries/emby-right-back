@@ -23,7 +23,7 @@ namespace RightBack.Emby.Api
     }
 
     [Route("/RightBack/HolidayPresets/Apply", "POST", Summary = "Apply themed holiday sub-channel presets. DryRun defaults to true.")]
-    [Authenticated]
+    [Authenticated(Roles = "Admin")]
     public class PostRightBackHolidayPresetsApply : IReturn<HolidayPresetApplyResultDto>
     {
         public List<string> SelectedPresetIds { get; set; }

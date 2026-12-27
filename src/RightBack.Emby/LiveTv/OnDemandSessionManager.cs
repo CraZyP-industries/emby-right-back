@@ -81,6 +81,14 @@ namespace RightBack.Emby.LiveTv
             }
         }
 
+        public static OnDemandSessionManager TryGetExisting()
+        {
+            lock (InstanceSync)
+            {
+                return _instance != null && !_instance._disposed ? _instance : null;
+            }
+        }
+
         public static void ShutdownShared()
         {
             OnDemandSessionManager m;
@@ -164,44 +172,72 @@ namespace RightBack.Emby.LiveTv
             {
                 return null;
             }
-            lock (_sync)
+            LiveTvHlsSession deadPrior = null;
+            try
             {
-                if (session.Hls != null && (session.Hls.IsAlive || File.Exists(session.Hls.PlaylistPath)))
+                lock (_sync)
                 {
+                    if (_disposed || !_sessions.ContainsKey(session.SessionId))
+                    {
+                        return null;
+                    }
+                    if (session.Hls != null)
+                    {
+                        if (session.Hls.IsAlive || File.Exists(session.Hls.PlaylistPath))
+                        {
+                            session.Touch();
+                            return session.Hls;
+                        }
+                        deadPrior = session.Hls;
+                        session.Hls = null;
+                    }
+                    var dir = Path.Combine(Path.GetTempPath(), "wbrb-hls", LiveTvHls.WorkFolderName(session.SessionId, Guid.NewGuid().ToString("N")));
+                    session.WorkDirectory = dir;
+                    var hls = new LiveTvHlsSession(
+                        session.SessionId,
+                        dir,
+                        ffmpeg,
+                        session.Plan,
+                        0,
+                        false,
+                        null,
+                        log,
+                        hwAccel,
+                        null,
+                        session.Profile,
+                        hdCrt,
+                        loudness,
+                        tracks,
+                        overlays,
+                        overlayGpu,
+                        weather,
+                        weatherZip,
+                        weatherRefreshMinutes,
+                        OnDemandBroadcast.TimeshiftSettings());
+                    try
+                    {
+                        hls.Start();
+                    }
+                    catch
+                    {
+                        try { hls.Dispose(); } catch (Exception) { }
+                        throw;
+                    }
+                    session.Hls = hls;
+                    if (!session.StartedUtc.HasValue)
+                    {
+                        session.StartedUtc = DateTime.UtcNow;
+                    }
                     session.Touch();
-                    return session.Hls;
+                    return hls;
                 }
-                var dir = Path.Combine(Path.GetTempPath(), "wbrb-hls", LiveTvHls.WorkFolderName(session.SessionId, Guid.NewGuid().ToString("N")));
-                session.WorkDirectory = dir;
-                var hls = new LiveTvHlsSession(
-                    session.SessionId,
-                    dir,
-                    ffmpeg,
-                    session.Plan,
-                    0,
-                    false,
-                    null,
-                    log,
-                    hwAccel,
-                    null,
-                    session.Profile,
-                    hdCrt,
-                    loudness,
-                    tracks,
-                    overlays,
-                    overlayGpu,
-                    weather,
-                    weatherZip,
-                    weatherRefreshMinutes,
-                    OnDemandBroadcast.TimeshiftSettings());
-                hls.Start();
-                session.Hls = hls;
-                if (!session.StartedUtc.HasValue)
+            }
+            finally
+            {
+                if (deadPrior != null)
                 {
-                    session.StartedUtc = DateTime.UtcNow;
+                    try { deadPrior.Dispose(); } catch (Exception) { }
                 }
-                session.Touch();
-                return hls;
             }
         }
 
@@ -327,12 +363,14 @@ namespace RightBack.Emby.LiveTv
     {
         private readonly Stream _inner;
         private readonly OnDemandHostSession _session;
+        private readonly OnDemandSessionManager _manager;
         private bool _ended;
 
-        public OnDemandMpegTsStream(Stream inner, OnDemandHostSession session)
+        public OnDemandMpegTsStream(Stream inner, OnDemandHostSession session, OnDemandSessionManager manager = null)
         {
             _inner = inner;
             _session = session;
+            _manager = manager;
         }
 
         public override bool CanRead => true;
@@ -380,7 +418,7 @@ namespace RightBack.Emby.LiveTv
             {
                 _ended = true;
                 try { _inner.Dispose(); } catch (Exception) { }
-                OnDemandSessionManager.Instance.EndMpegTs(_session);
+                (_manager ?? OnDemandSessionManager.TryGetExisting())?.EndMpegTs(_session);
             }
             base.Dispose(disposing);
         }

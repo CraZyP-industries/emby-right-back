@@ -66,7 +66,6 @@ namespace RightBack.Core.LiveTv
                     if (!slot.Loading)
                     {
                         slot.Loading = true;
-                        slot.Stamp = stamp;
                         slot.Ready.Reset();
                         mine = true;
                     }

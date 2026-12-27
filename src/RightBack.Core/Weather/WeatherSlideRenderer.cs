@@ -295,7 +295,7 @@ namespace RightBack.Core.Weather
             {
                 if (c == '\\') sb.Append("\\\\");
                 else if (c == ':') sb.Append("\\:");
-                else if (c == '\'') sb.Append("'\\''");
+                else if (c == '\'' || c == '"') sb.Append("'\\''");
                 else if (c == '%') sb.Append("\\%");
                 else if (c == ',') sb.Append("\\,");
                 else if (c == ';') sb.Append("\\;");
@@ -308,7 +308,7 @@ namespace RightBack.Core.Weather
         internal static string EscapeDrawtextValue(string value)
         {
             if (string.IsNullOrEmpty(value)) return string.Empty;
-            return value.Replace("\\", "\\\\").Replace(":", "\\:").Replace("'", "\\'");
+            return value.Replace("\\", "\\\\").Replace(":", "\\:").Replace("'", "\\'").Replace("\"", "\\'");
         }
 
         private static string Truncate(string s, int maxLen)

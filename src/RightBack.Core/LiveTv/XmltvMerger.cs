@@ -73,7 +73,9 @@ namespace RightBack.Core.LiveTv
         /// Decodes raw HTTP response bytes into UTF-8 XML text, automatically decompressing
         /// gzipped (.xml.gz) payloads when gzip magic bytes (0x1F 0x8B) are present.
         /// </summary>
-        public static string DecompressIfGzipped(byte[] rawBytes)
+        public const int DefaultMaxDecompressedBytes = 100 * 1024 * 1024;
+
+        public static string DecompressIfGzipped(byte[] rawBytes, int maxDecompressedBytes = DefaultMaxDecompressedBytes)
         {
             if (rawBytes == null || rawBytes.Length == 0)
             {
@@ -81,12 +83,33 @@ namespace RightBack.Core.LiveTv
             }
             if (rawBytes.Length >= 2 && rawBytes[0] == 0x1F && rawBytes[1] == 0x8B)
             {
+                int limit = maxDecompressedBytes > 0 ? maxDecompressedBytes : DefaultMaxDecompressedBytes;
                 using (var input = new MemoryStream(rawBytes))
                 using (var gzip = new GZipStream(input, CompressionMode.Decompress))
-                using (var reader = new StreamReader(gzip, System.Text.Encoding.UTF8, true))
+                using (var output = new MemoryStream())
                 {
-                    return reader.ReadToEnd();
+                    var buffer = new byte[81920];
+                    int read;
+                    long total = 0;
+                    while ((read = gzip.Read(buffer, 0, buffer.Length)) > 0)
+                    {
+                        total += read;
+                        if (total > limit)
+                        {
+                            throw new InvalidDataException("Decompressed upstream response exceeds maximum allowed size.");
+                        }
+                        output.Write(buffer, 0, read);
+                    }
+                    output.Position = 0;
+                    using (var reader = new StreamReader(output, System.Text.Encoding.UTF8, true))
+                    {
+                        return reader.ReadToEnd();
+                    }
                 }
+            }
+            if (maxDecompressedBytes > 0 && rawBytes.Length > maxDecompressedBytes)
+            {
+                throw new InvalidDataException("Upstream response exceeds maximum allowed size.");
             }
             return System.Text.Encoding.UTF8.GetString(rawBytes);
         }
