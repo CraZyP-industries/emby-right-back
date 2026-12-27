@@ -16,6 +16,26 @@
 - Locked **no commercial skip** rule in the user-facing docs: keep Jellyfin **Commercial skip = None**. Commercial breaks are never skippable.
 - **Opt-in on-demand live-style broadcast playback.** `EnableOnDemandBroadcast` (default `false`) plays one movie or episode as a finite live stream with era-matched filler at `WBRB Break` marks. Unscanned episodes get mid-roll fallback. Closing bumper is off by default. MPEG-TS, native HLS, and a one-item M3U are available to any logged-in user or API key. Sessions count toward `LiveTvMaxConcurrentStreams`. Pause is allowed. Commercial skip stays None.
 
+## 1.15.5 (2026-12-26)
+
+### Security
+- **Admin authorization on config-writing endpoints** ([PR #113](https://github.com/CraZyP-industries/emby-right-back/pull/113)). `SetupWizard/Apply` and `HolidayPresets/Apply` now enforce Administrator authorization on both Emby and Jellyfin so regular logged-in users cannot overwrite channels, ZIP codes, holiday presets, or plugin config.
+
+### Fixed
+- **FFmpeg `drawtext` double-quote escaping** ([PR #113](https://github.com/CraZyP-industries/emby-right-back/pull/113)). Movie/episode titles and weather alerts containing `"` are now escaped before building `drawtext` filter strings for Weather and TV Guide slides.
+- **Break cache poisoning prevention** ([PR #113](https://github.com/CraZyP-industries/emby-right-back/pull/113)). `BreakChapterCache` no longer advances its cached version if a chapter reload throws.
+- **M3U channel names with commas** ([PR #113](https://github.com/CraZyP-industries/emby-right-back/pull/113)). `ChannelLanguageTags` splits `#EXTINF` lines on the first unquoted comma instead of the last, preserving channel names like `NBC 4, New York`.
+- **Bounded gzip XMLTV decompression** ([PR #113](https://github.com/CraZyP-industries/emby-right-back/pull/113)). `XmltvMerger.DecompressIfGzipped` now enforces the proxy response size cap when reading `.xml.gz` feeds.
+- **On-Demand & Live HLS session lifecycle fixes** ([PR #113](https://github.com/CraZyP-industries/emby-right-back/pull/113)). Fixed the stop/dispose race in `OnDemandSessionManager.GetOrStartHls` (preventing leaked FFmpeg processes/temp folders), avoided spinning up a manager/timer during `OnDemandMpegTsStream.Dispose`, moved blocking session disposal outside locks in `LiveTvHlsSessionManager`, and fixed swapped `ArgumentException` arguments in `LiveTvOverlayRenderer.WritePng`.
+
+## Jellyfin host 2.2.5 (2026-12-26)
+
+### Security
+- **Admin authorization on `SetupWizard/Apply` and `HolidayPresets/Apply`** ([PR #113](https://github.com/CraZyP-industries/emby-right-back/pull/113)). Both config-writing endpoints now require Administrator authorization.
+
+### Fixed
+- **Local C# code audit fixes** ([PR #113](https://github.com/CraZyP-industries/emby-right-back/pull/113)). Escapes double quotes in FFmpeg `drawtext` filters, prevents `BreakChapterCache` poisoning on reload error, fixes M3U `#EXTINF` comma splitting in `ChannelLanguageTags`, enforces the size cap in `XmltvMerger.DecompressIfGzipped`, fixes the `OnDemandSessionManager.GetOrStartHls` stop/dispose race and `OnDemandMpegTsStream.Dispose` shutdown allocation, moves blocking `LiveTvHlsSessionManager` disposal outside locks, and fixes `LiveTvOverlayRenderer.WritePng` `ArgumentException` argument order. Commercial skip = None.
+
 ## 1.15.4 (2026-12-26)
 
 ### Fixed

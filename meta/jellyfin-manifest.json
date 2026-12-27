@@ -8,6 +8,14 @@
     "category": "Live TV",
     "versions": [
       {
+        "version": "2.2.5.0",
+        "changelog": "Jellyfin host 2.2.5: 10 local C# code audit fixes (PR #113) — enforces Admin auth on SetupWizard/Apply and HolidayPresets/Apply, escapes double quotes in FFmpeg drawtext, prevents BreakChapterCache poisoning, fixes M3U comma splitting, caps gzipped XMLTV decompression, fixes On-Demand HLS stop/dispose race and shutdown allocation, moves blocking HLS session disposal outside locks, and fixes WritePng ArgumentException args. Commercial skip = None.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/CraZyP-industries/emby-right-back/releases/download/jellyfin-v2.2.5/rightback-jellyfin_2.2.5.zip",
+        "checksum": "00000000000000000000000000000000",
+        "timestamp": "2026-12-27T02:50:12Z"
+      },
+      {
         "version": "2.2.4.0",
         "changelog": "Jellyfin host 2.2.4: bundles Liberation Sans Regular (SIL Open Font License 1.1) and passes it as drawtext fontfile= so Weather and TV Guide slides render on minimal Docker containers without system fonts; SD and HD CRT hardware setup guides updated (PR #106). Commercial skip = None.",
         "targetAbi": "12.0.0.0",
