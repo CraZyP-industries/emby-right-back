@@ -121,7 +121,7 @@ namespace RightBack.Core.LiveTv
         /// </summary>
         public static string BuildFontFileOption(string fontFile)
         {
-            if (string.IsNullOrWhiteSpace(fontFile))
+            if (string.IsNullOrWhiteSpace(fontFile) || fontFile.IndexOf('"') >= 0)
             {
                 return string.Empty;
             }
@@ -141,6 +141,7 @@ namespace RightBack.Core.LiveTv
                 return string.Empty;
             }
             return path.Replace('\\', '/')
+                .Replace("\"", string.Empty)
                 .Replace(":", "\\:")
                 .Replace("'", "'\\\\\\''");
         }

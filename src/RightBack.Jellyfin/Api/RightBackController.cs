@@ -266,6 +266,7 @@ namespace RightBack.Jellyfin.Api
             return Write(new WeatherService().Get(await HostBinder.BindAsync<GetRightBackWeatherCurrent>(HttpContext).ConfigureAwait(false)), null);
         }
 
+        [Authorize(Policy = Policies.RequiresElevation)]
         [HttpGet("/RightBack/SetupWizard/Status")]
         public async Task<IActionResult> SetupWizardStatus()
         {
@@ -273,6 +274,7 @@ namespace RightBack.Jellyfin.Api
             return Write(svc.Get(await HostBinder.BindAsync<GetRightBackSetupWizardStatus>(HttpContext).ConfigureAwait(false)), null);
         }
 
+        [Authorize(Policy = Policies.RequiresElevation)]
         [HttpPost("/RightBack/SetupWizard/Apply")]
         public async Task<IActionResult> SetupWizardApply()
         {
@@ -294,6 +296,7 @@ namespace RightBack.Jellyfin.Api
             return Write(svc.Post(await HostBinder.BindAsync<GetRightBackHolidayPresetsPreview>(HttpContext).ConfigureAwait(false)), null);
         }
 
+        [Authorize(Policy = Policies.RequiresElevation)]
         [HttpPost("/RightBack/HolidayPresets/Apply")]
         public async Task<IActionResult> HolidayPresetsApply()
         {

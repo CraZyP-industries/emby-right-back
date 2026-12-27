@@ -15,7 +15,7 @@ using RightBack.Emby.Filler;
 namespace RightBack.Emby.Api
 {
     [Route("/RightBack/SetupWizard/Status", "GET", Summary = "First-run setup wizard status, detected libraries, filler pool health, and recommended starter plan")]
-    [Authenticated]
+    [Authenticated(Roles = "Admin")]
     public class GetRightBackSetupWizardStatus : IReturn<SetupWizardStatusDto>
     {
         public string ZipCode { get; set; }
@@ -35,7 +35,7 @@ namespace RightBack.Emby.Api
     }
 
     [Route("/RightBack/SetupWizard/Apply", "POST", Summary = "Apply First-Run Setup Wizard selections and mark setup complete")]
-    [Authenticated]
+    [Authenticated(Roles = "Admin")]
     public class PostRightBackSetupWizardApply : IReturn<SetupWizardApplyResultDto>
     {
         public string ZipCode { get; set; }

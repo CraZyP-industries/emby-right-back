@@ -50,7 +50,7 @@ namespace RightBack.Core.LiveTv
         {
             if (string.IsNullOrWhiteSpace(directory))
             {
-                throw new ArgumentException("directory");
+                throw new ArgumentException("Overlay directory is required.", nameof(directory));
             }
             Directory.CreateDirectory(directory);
             var path = Path.Combine(directory, fileName);

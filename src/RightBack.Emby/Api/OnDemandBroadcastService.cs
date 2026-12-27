@@ -187,16 +187,17 @@ namespace RightBack.Emby.Api
                 EmbyLiveTvOverlays.Resolve(config, ffmpeg, hwAccel, out overlaySettings, out overlayGpu, out weather);
                 var profile = string.IsNullOrWhiteSpace(request?.Profile) ? session.Profile : LiveTvFfmpegArgs.ParseProfile(request.Profile);
                 var tracks = new LiveTvTrackOptions { EnableClosedCaptions608 = config.EnableClosedCaptions608 };
-                OnDemandSessionManager.Instance.BeginMpegTs(session);
+                var manager = OnDemandSessionManager.Instance;
+                manager.BeginMpegTs(session);
                 var token = Request?.CancellationToken ?? CancellationToken.None;
                 try
                 {
                     var stream = new LiveTvMpegTsStream(session.Plan, ffmpeg, token, null, Plugin.Instance?.DebugLog, profile, hwAccel, null, config.GetHdCrtSettings(), config.GetFillerLoudnessSettings(), tracks, LiveTvFfmpegArgs.DefaultBurstSeconds, overlaySettings, overlayGpu, weather, overlaySettings.Enabled ? EmbyLiveTvOverlays.CreateWorkDirectory() : null, config.DefaultZipCode, config.WeatherRefreshMinutes);
-                    return new StreamingHttpResult(new OnDemandMpegTsStream(stream, session), "video/mp2t", 200, flushEachChunk: true);
+                    return new StreamingHttpResult(new OnDemandMpegTsStream(stream, session, manager), "video/mp2t", 200, flushEachChunk: true);
                 }
                 catch (Exception)
                 {
-                    OnDemandSessionManager.Instance.EndMpegTs(session);
+                    manager.EndMpegTs(session);
                     throw;
                 }
             }
@@ -314,6 +315,10 @@ namespace RightBack.Emby.Api
                 DiagnosticsHost.Record("ondemand-hls", ex, "/RightBack/OnDemand/{SessionId}/live.m3u8");
                 log?.Error("ondemand-hls", ex);
                 return Error("Could not start the HLS stream.", 500);
+            }
+            if (hls == null)
+            {
+                return Error("Unknown session.", 404);
             }
             var text = WaitForPlaylist(session, hls);
             if (text == null)

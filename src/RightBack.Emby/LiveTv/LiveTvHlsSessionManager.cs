@@ -88,15 +88,17 @@ namespace RightBack.Emby.LiveTv
         {
             session = null;
             var key = SessionKey(channelId, profile);
+            bool standbyRequest;
+            bool restart = false;
+            LiveTvHlsSession deadExisting = null;
             lock (_sync)
             {
                 if (_disposed)
                 {
                     return HlsStartStatus.Failed;
                 }
-                bool standbyRequest = _viewers.Touch(key, mark, DateTime.UtcNow);
+                standbyRequest = _viewers.Touch(key, mark, DateTime.UtcNow);
                 LiveTvHlsSession existing;
-                bool restart = false;
                 if (_sessions.TryGetValue(key, out existing))
                 {
                     if (existing.IsAlive)
@@ -108,25 +110,46 @@ namespace RightBack.Emby.LiveTv
                     // The packager or the schedule queue ended. Keep segment numbers rising for the player.
                     _nextStartNumber[key] = existing.HighestSegmentNumber() + 1;
                     _sessions.Remove(key);
-                    existing.Dispose();
+                    deadExisting = existing;
                     restart = true;
                 }
+            }
 
-                Action release;
-                if (!LiveTvStreamLimiter.TryAcquire(maxStreams, out release, () => DisposeVictim(PopVictimLocked(DateTime.UtcNow, !standbyRequest, log))))
+            if (deadExisting != null)
+            {
+                try { deadExisting.Dispose(); } catch (Exception) { }
+            }
+
+            Action release;
+            if (!LiveTvStreamLimiter.TryAcquire(maxStreams, out release, () => TryEvict(!standbyRequest, log)))
+            {
+                log?.Warn("livetv-hls", "HLS session refused for " + channelId + ": " + LiveTvStreamLimiter.Active + " of " + maxStreams + " streams active");
+                return HlsStartStatus.TooManyStreams;
+            }
+
+            LiveTvHlsSession created = null;
+            try
+            {
+                var plan = planFactory();
+                if (plan == null || plan.CurrentSegment == null || plan.Queue == null || plan.Queue.Count == 0)
                 {
-                    log?.Warn("livetv-hls", "HLS session refused for " + channelId + ": " + LiveTvStreamLimiter.Active + " of " + maxStreams + " streams active");
-                    return HlsStartStatus.TooManyStreams;
+                    release();
+                    return HlsStartStatus.NothingScheduled;
                 }
-
-                LiveTvHlsSession created = null;
-                try
+                lock (_sync)
                 {
-                    var plan = planFactory();
-                    if (plan == null || plan.CurrentSegment == null || plan.Queue == null || plan.Queue.Count == 0)
+                    if (_disposed)
                     {
                         release();
-                        return HlsStartStatus.NothingScheduled;
+                        return HlsStartStatus.Failed;
+                    }
+                    LiveTvHlsSession raced;
+                    if (_sessions.TryGetValue(key, out raced) && raced.IsAlive)
+                    {
+                        release();
+                        raced.Touch();
+                        session = raced;
+                        return HlsStartStatus.Ok;
                     }
                     int start;
                     _nextStartNumber.TryGetValue(key, out start);
@@ -138,20 +161,20 @@ namespace RightBack.Emby.LiveTv
                     session = created;
                     return HlsStartStatus.Ok;
                 }
-                catch (Exception ex)
+            }
+            catch (Exception ex)
+            {
+                DiagnosticsHost.Record("livetv-hls", ex, "/RightBack/LiveTv/hls/{channelId}/live.m3u8");
+                log?.Warn("livetv-hls", "Could not start HLS session on " + channelId + ": " + ex.Message);
+                if (created != null)
                 {
-                    DiagnosticsHost.Record("livetv-hls", ex, "/RightBack/LiveTv/hls/{channelId}/live.m3u8");
-                    log?.Warn("livetv-hls", "Could not start HLS session on " + channelId + ": " + ex.Message);
-                    if (created != null)
-                    {
-                        created.Dispose(); // also releases the slot
-                    }
-                    else
-                    {
-                        release();
-                    }
-                    return HlsStartStatus.Failed;
+                    try { created.Dispose(); } catch (Exception) { } // also releases the slot
                 }
+                else
+                {
+                    release();
+                }
+                return HlsStartStatus.Failed;
             }
         }
 

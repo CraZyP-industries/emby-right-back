@@ -620,7 +620,7 @@ namespace RightBack.Core.LiveTv
 
         private static string InsertTvgLanguage(string extinfLine, string code)
         {
-            int comma = LastUnquotedComma(extinfLine);
+            int comma = FirstUnquotedComma(extinfLine);
             string head = comma >= 0 ? extinfLine.Substring(0, comma) : extinfLine.TrimEnd('\r', '\n');
             string tail = comma >= 0 ? extinfLine.Substring(comma) : (extinfLine.EndsWith("\n") ? "\n" : string.Empty);
             if (head.EndsWith("\r"))
@@ -630,10 +630,9 @@ namespace RightBack.Core.LiveTv
             return head + " tvg-language=\"" + code + "\"" + tail;
         }
 
-        private static int LastUnquotedComma(string line)
+        private static int FirstUnquotedComma(string line)
         {
             bool quoted = false;
-            int last = -1;
             for (int i = 0; i < line.Length; i++)
             {
                 char c = line[i];
@@ -643,10 +642,10 @@ namespace RightBack.Core.LiveTv
                 }
                 else if (c == ',' && !quoted)
                 {
-                    last = i;
+                    return i;
                 }
             }
-            return last;
+            return -1;
         }
 
         private static List<string> SplitLines(string content)
