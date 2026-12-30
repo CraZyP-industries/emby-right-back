@@ -334,6 +334,13 @@ public class JellyfinHostContractTests
     }
 
     [Fact]
+    public void OriginalFiller_JellyfinHasNoManualScanEndpoint()
+    {
+        Assert.DoesNotContain("Debug/ScanItem", Read("src", "RightBack.Jellyfin", "Api", "RightBackController.cs"));
+        Assert.DoesNotContain("Debug/Repair", Read("src", "RightBack.Jellyfin", "Api", "RightBackController.cs"));
+    }
+
+    [Fact]
     public void Docs_CoverRepositoryInstallAndTheJellyfin12Upgrade()
     {
         var doc = Read("docs", "JELLYFIN-V2.md");

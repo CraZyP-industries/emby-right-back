@@ -39,7 +39,8 @@ namespace RightBack.Core.LiveTv
                 working.BreakSeconds = BreakSecondsFromChapters(chapters, options.BreakChapterLabel);
             }
 
-            var cuts = ResolveCuts(working, options);
+            bool originalFiller = OriginalFillerPolicy.Applies(working);
+            var cuts = originalFiller ? new List<double>() : ResolveCuts(working, options);
             var program = new BroadcastProgram
             {
                 ProgramItemId = working.ItemId,
@@ -47,7 +48,7 @@ namespace RightBack.Core.LiveTv
                 SeriesName = working.SeriesName,
                 EpisodeTitle = working.EpisodeTitle,
                 StartUtc = plan.TunedAtUtc,
-                UsedFallbackBreaks = working.BreakSeconds == null || working.BreakSeconds.Count == 0
+                UsedFallbackBreaks = !originalFiller && (working.BreakSeconds == null || working.BreakSeconds.Count == 0)
             };
 
             string channel = FirstNonBlank(options.Channel, FirstStudio(working));
@@ -91,7 +92,7 @@ namespace RightBack.Core.LiveTv
                 }
             }
 
-            if (options.IncludeClosingBumper && filler != null)
+            if (!originalFiller && options.IncludeClosingBumper && filler != null)
             {
                 var ident = BumperSelector.SelectIdent(filler, channel, decade, options.Market, new Random(seedBase ^ 0x51ed));
                 if (ident != null && ident.Found && ident.Clip != null && ident.Clip.DurationSeconds > 0)
@@ -252,20 +253,9 @@ namespace RightBack.Core.LiveTv
 
         private static LiveTvContentItem CloneItem(LiveTvContentItem item)
         {
-            return new LiveTvContentItem
-            {
-                ItemId = item.ItemId,
-                Title = item.Title,
-                SeriesName = item.SeriesName,
-                EpisodeTitle = item.EpisodeTitle,
-                MediaPath = item.MediaPath,
-                DurationSeconds = item.DurationSeconds,
-                IsMovie = item.IsMovie,
-                ProductionYear = item.ProductionYear,
-                Studios = item.Studios,
-                SeriesStudios = item.SeriesStudios,
-                BreakSeconds = item.BreakSeconds != null ? new List<double>(item.BreakSeconds) : new List<double>()
-            };
+            var clone = item.Clone();
+            OriginalFillerPolicy.Stamp(clone);
+            return clone;
         }
 
         private static string FirstStudio(LiveTvContentItem item)

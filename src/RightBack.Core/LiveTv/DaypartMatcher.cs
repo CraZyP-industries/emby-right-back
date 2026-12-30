@@ -119,6 +119,9 @@ namespace RightBack.Core.LiveTv
                     CollectionNames = channel?.CollectionNames,
                     PlaylistNames = channel?.PlaylistNames,
                     SourceCollectionIds = channel?.SourceCollectionIds,
+                    ExcludeKeywords = channel?.ExcludeKeywords,
+                    MinYear = channel?.MinYear,
+                    MaxYear = channel?.MaxYear,
                     FallbackToAllWhenEmpty = false
                 };
                 picked = ChannelContentFilter.Apply(typed, filter).Items;

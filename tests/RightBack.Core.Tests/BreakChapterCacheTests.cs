@@ -75,25 +75,24 @@ public class BreakChapterCacheTests
     public void DifferentItems_DoNotSerializeOnOneGlobalIoLock()
     {
         var cache = new BreakChapterCache();
-        var inside = 0;
-        var maxInside = 0;
+        int entered = 0;
+        var bothInside = new ManualResetEventSlim(false);
+        var failed = false;
         List<double> Reader()
         {
-            int now = Interlocked.Increment(ref inside);
-            int snapshot;
-            do
+            if (Interlocked.Increment(ref entered) >= 2)
             {
-                snapshot = maxInside;
-            } while (now > snapshot && Interlocked.CompareExchange(ref maxInside, now, snapshot) != snapshot);
-            Thread.Sleep(50);
-            Interlocked.Decrement(ref inside);
+                bothInside.Set();
+            }
+            if (!bothInside.Wait(TimeSpan.FromSeconds(5)))
+            {
+                failed = true;
+            }
             return new List<double> { 1 };
         }
 
-        var sw = Stopwatch.StartNew();
-        Parallel.For(0, 4, i => cache.GetOrRead("item-" + i, 1, Reader));
-        sw.Stop();
-        Assert.True(maxInside >= 2, "chapter readers ran one after another (max concurrency " + maxInside + ")");
-        Assert.True(sw.ElapsedMilliseconds < 1000, "parallel chapter reads took " + sw.ElapsedMilliseconds + " ms");
+        Parallel.For(0, 2, i => cache.GetOrRead("item-" + i, 1, Reader));
+        Assert.False(failed, "chapter readers ran one after another; reads for different items shared one lock");
+        Assert.True(bothInside.IsSet);
     }
 }

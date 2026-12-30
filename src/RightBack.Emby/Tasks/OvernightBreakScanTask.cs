@@ -14,9 +14,11 @@ using MediaBrowser.Model.Tasks;
 using RightBack.Core.Chapters;
 using RightBack.Core.Detection;
 using RightBack.Core.Diagnostics;
+using RightBack.Core.LiveTv;
 using RightBack.Core.Models;
 using RightBack.Core.Snapshots;
 using RightBack.Emby.Detection;
+using RightBack.Emby.LiveTv;
 using RightBack.Emby.Scanning;
 
 namespace RightBack.Emby.Tasks
@@ -197,6 +199,14 @@ namespace RightBack.Emby.Tasks
                 {
                     var chapters = chapterStore.GetChapters(itemId);
                     entry.ExistingChapters = Summarize(chapters);
+
+                    if (OriginalFillerScanRunner.ShouldSkipScan(OriginalFillerHost.ToScanItem(_libraryManager, item)))
+                    {
+                        entry.Action = OriginalFillerPolicy.SkipReason;
+                        log.Info("scan", entry.Action, itemId);
+                        report.Items.Add(entry);
+                        continue;
+                    }
 
                     var snapshot = snapshots.Load(itemId);
                     if (snapshot != null && snapshot.Undone)
