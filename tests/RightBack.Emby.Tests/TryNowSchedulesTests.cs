@@ -30,8 +30,10 @@ public class TryNowSchedulesTests : IDisposable
     {
         using var host = new EmbyHost();
         var library = SlowLibrary.Create();
-        library.HoldQueries();
         var source = Source(host, library);
+        DrainLibraryLoads(source);
+        library.ResetForTest();
+        library.HoldQueries();
 
         var call = Task.Run(() => source.TryNowSchedules(TimeSpan.FromSeconds(2)));
         Assert.True(library.QueryStarted.Wait(TimeSpan.FromSeconds(5)));
@@ -45,8 +47,10 @@ public class TryNowSchedulesTests : IDisposable
     {
         using var host = new EmbyHost();
         var library = SlowLibrary.Create();
-        library.HoldQueries();
         var source = Source(host, library);
+        DrainLibraryLoads(source);
+        library.ResetForTest();
+        library.HoldQueries();
 
         var first = Task.Run(() => source.TryNowSchedules(TimeSpan.FromSeconds(2)));
         var second = Task.Run(() => source.TryNowSchedules(TimeSpan.FromSeconds(2)));
@@ -63,8 +67,10 @@ public class TryNowSchedulesTests : IDisposable
     {
         using var host = new EmbyHost();
         var library = SlowLibrary.Create();
-        library.HoldQueries();
         var source = Source(host, library);
+        DrainLibraryLoads(source);
+        library.ResetForTest();
+        library.HoldQueries();
 
         var call = Task.Run(() => source.TryNowSchedules(TimeSpan.FromSeconds(2)));
         Assert.True(library.QueryStarted.Wait(TimeSpan.FromSeconds(5)));
@@ -92,11 +98,14 @@ public class TryNowSchedulesTests : IDisposable
     {
         using var host = new EmbyHost();
         var library = SlowLibrary.Create();
-        library.FailNextHydration();
         var source = Source(host, library);
+        DrainLibraryLoads(source);
+        library.ResetForTest();
+        library.FailNextHydration();
 
         var failed = Task.Run(() => source.TryNowSchedules(TimeSpan.FromSeconds(2)));
         Assert.Same(failed, await Task.WhenAny(failed, Task.Delay(TimeSpan.FromSeconds(3))));
+        Assert.True(library.FirstLoadFailed.Wait(TimeSpan.FromSeconds(5)));
         Assert.True(library.QueryFinished.Wait(TimeSpan.FromSeconds(5)));
         Assert.True(library.Hydrations >= 1);
 
@@ -123,17 +132,26 @@ public class TryNowSchedulesTests : IDisposable
         BaseItem.ItemRepository = repo;
         return new LiveTvScheduleSource(library.Manager, repo);
     }
+
+    private static void DrainLibraryLoads(LiveTvScheduleSource source)
+    {
+        source.GuideSchedules(out _);
+        LiveTvScheduleSource.InvalidateSchedules();
+    }
 }
 
 internal class SlowLibrary : DispatchProxy
 {
+    private readonly object _gate = new object();
     private readonly ManualResetEventSlim _hold = new ManualResetEventSlim(true);
     private int _hydrations;
     private int _failNext;
     private int _queriesInHydration;
+    private bool _hydrationOpen;
 
     public ManualResetEventSlim QueryStarted { get; } = new ManualResetEventSlim(false);
     public ManualResetEventSlim QueryFinished { get; } = new ManualResetEventSlim(false);
+    public ManualResetEventSlim FirstLoadFailed { get; } = new ManualResetEventSlim(false);
     public int Hydrations => Volatile.Read(ref _hydrations);
     public ILibraryManager Manager => (ILibraryManager)(object)this;
 
@@ -158,15 +176,33 @@ internal class SlowLibrary : DispatchProxy
         Interlocked.Exchange(ref _failNext, 1);
     }
 
+    public void ResetForTest()
+    {
+        lock (_gate)
+        {
+            _hydrations = 0;
+            _queriesInHydration = 0;
+            _hydrationOpen = false;
+        }
+        QueryStarted.Reset();
+        QueryFinished.Reset();
+        FirstLoadFailed.Reset();
+    }
+
     protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
     {
         if (targetMethod?.Name == "GetItemList")
         {
-            if (Interlocked.Increment(ref _queriesInHydration) == 1)
+            lock (_gate)
             {
-                Interlocked.Increment(ref _hydrations);
-                QueryStarted.Set();
-                QueryFinished.Reset();
+                if (!_hydrationOpen)
+                {
+                    _hydrationOpen = true;
+                    _queriesInHydration = 0;
+                    Interlocked.Increment(ref _hydrations);
+                    QueryStarted.Set();
+                }
+                _queriesInHydration++;
             }
             if (!_hold.Wait(TimeSpan.FromSeconds(10)))
             {
@@ -175,14 +211,23 @@ internal class SlowLibrary : DispatchProxy
             if (Volatile.Read(ref _failNext) == 1 && IsEpisodeQuery(args))
             {
                 Interlocked.Exchange(ref _failNext, 0);
+                lock (_gate)
+                {
+                    _hydrationOpen = false;
+                    _queriesInHydration = 0;
+                }
+                FirstLoadFailed.Set();
                 QueryFinished.Set();
-                Interlocked.Exchange(ref _queriesInHydration, 0);
                 throw new InvalidOperationException("library unavailable");
             }
-            if (Volatile.Read(ref _queriesInHydration) >= 3)
+            lock (_gate)
             {
-                Interlocked.Exchange(ref _queriesInHydration, 0);
-                QueryFinished.Set();
+                if (_hydrationOpen && _queriesInHydration >= 3)
+                {
+                    _hydrationOpen = false;
+                    _queriesInHydration = 0;
+                    QueryFinished.Set();
+                }
             }
             return Array.Empty<BaseItem>();
         }
