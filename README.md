@@ -11,6 +11,7 @@ Emby plugin **1.15.5**. Jellyfin plugin **2.2.5**. Source: [CraZyP-industries/em
 | [docs/README.md](docs/README.md) | Documentation hub and table of contents |
 | [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) | Install on Emby 4.8–4.10 and Jellyfin 12, first settings, Filler library, overnight scan, uniform 5-minute chapters, no-upscale encoding |
 | [docs/LIVE-TV-AND-CHANNELS.md](docs/LIVE-TV-AND-CHANNELS.md) | Virtual channels, ZIP / DMA lineups, decade and holiday channels, Local Weather, TV Guide, M3U groups, XMLTV genres, HLS vs MPEG-TS, `?profile=low-power` / `?profile=crt` / `?profile=hd-crt`, timeshift, GPU overlays, opt-in on-demand broadcast |
+| [docs/CHANNEL-PROGRAMMING-FIT.md](docs/CHANNEL-PROGRAMMING-FIT.md) | What each branded channel may air, PBS breaks, thin-channel reporting, and unknown metadata |
 | [docs/THIRD-PARTY-CLIENTS.md](docs/THIRD-PARTY-CLIENTS.md) | HDHomeRun tuner emulation, Xtream Codes API, FieldStation42, Nostalgex |
 | [docs/ARGOSY-AND-NOSTALGEX.md](docs/ARGOSY-AND-NOSTALGEX.md) | Argosy / AYN Thor Max best-effort handheld path, Nostalgex API contract, Commercial skip = None |
 | [docs/MOONFIN-AND-STEAM-DECK.md](docs/MOONFIN-AND-STEAM-DECK.md) | Moonfin 3.2.0 client notes, Fire Stick stopgap, and Steam Deck Flatpak setup |

@@ -113,6 +113,10 @@ namespace RightBack.Core.LiveTv
                 var filter = new VirtualChannelDefinition
                 {
                     Id = channel?.Id,
+                    Name = channel?.Name,
+                    Number = channel?.Number,
+                    Tier = channel?.Tier,
+                    StationAlias = channel?.StationAlias,
                     IncludeGenres = rule.IncludeGenres,
                     IncludeTags = rule.IncludeTags,
                     IncludeStudios = rule.IncludeStudios,

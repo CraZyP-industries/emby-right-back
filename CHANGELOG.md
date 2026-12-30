@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Fixed
+- **Channel schedules now follow network, PBS, cable, and streaming-original fit.** Local wizard channels previously played the unfiltered library, and cable presets fell back to every title when a genre list missed, so PBS could air *Hercules* and Disney Channel could air *Star Trek: Lower Decks*. Primetime stays on its original network in every market, first-run syndication may air on commercial channels, PBS is public-television only, and streaming originals stay on the owning brand. PBS breaks use station IDs, promos, or underwriting instead of regular commercials. Thin branded channels repeat fitting titles and are reported on `GET /RightBack/LiveTv/Channels`. Rules: [docs/CHANNEL-PROGRAMMING-FIT.md](docs/CHANNEL-PROGRAMMING-FIT.md).
 - **Weather and TV Guide slides render on hosts without system fonts.** Minimal Emby/Jellyfin Docker images (for example TrueNAS) have no fontconfig fonts, so FFmpeg `drawtext` failed with "Cannot find a valid font for the family Sans" and produced 0-byte streams. The plugin now embeds Liberation Sans Regular (SIL Open Font License 1.1, license text embedded alongside), extracts it once to `<plugin data folder>/rightback-fonts` (or the temp directory), and passes it as `drawtext=fontfile=...` for every Weather and TV Guide text overlay on both hosts. If the font cannot be extracted, the previous behavior is kept.
 
 ### Changed

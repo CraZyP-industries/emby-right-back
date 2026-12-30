@@ -165,6 +165,15 @@ namespace RightBack.Jellyfin.Api
         public int MatchingItemCount { get; set; }
         public double MatchingRuntimeMinutes { get; set; }
 
+        /// <summary>Library items that fit this channel's programming rules.</summary>
+        public int FittingItemCount { get; set; }
+
+        /// <summary>True when a branded channel has fewer than 8 fitting items and will repeat them.</summary>
+        public bool ThinProgramming { get; set; }
+
+        /// <summary>Resolved network or cable brand used for programming fit, or null for generic channels.</summary>
+        public string ProgrammingBrand { get; set; }
+
         /// <summary>Absolute channel logo URL (custom logoUrl, or the plugin's built-in PNG).</summary>
         public string LogoUrl { get; set; }
 
@@ -322,7 +331,10 @@ namespace RightBack.Jellyfin.Api
                     MinimumItemCount = c.MinimumItemCount,
                     MinimumRuntimeMinutes = c.MinimumRuntimeMinutes,
                     MatchingItemCount = c.ObservedItemCount,
-                    MatchingRuntimeMinutes = c.ObservedRuntimeMinutes
+                    MatchingRuntimeMinutes = c.ObservedRuntimeMinutes,
+                    FittingItemCount = schedules != null ? schedules.ContentCount(c.Id) : 0,
+                    ThinProgramming = ChannelProgrammingFit.AppliesTo(c) && (schedules != null ? schedules.ContentCount(c.Id) : 0) < ChannelProgrammingFit.ThinItemThreshold,
+                    ProgrammingBrand = ChannelProgrammingFit.Resolve(c).Brand
                 };
                 try
                 {

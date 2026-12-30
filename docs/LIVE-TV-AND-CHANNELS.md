@@ -4,6 +4,8 @@ Virtual channels play library episodes and movies. Saved `WBRB Break` marks beco
 
 The schedule is deterministic: each UTC day has its own program order, seeded by channel and date, so the M3U, guide, and stream agree. A program that starts before `00:00 UTC` finishes naturally, then the next day's order begins with no gap or overlap.
 
+Branded local, PBS, and cable channels only schedule shows that fit that channel. Primetime stays on its original network, first-run syndication may air on commercial channels, PBS stays public-television only, and streaming originals stay on the owning brand. PBS breaks use station IDs, promos, or underwriting instead of regular commercials. See [Channel programming fit](CHANNEL-PROGRAMMING-FIT.md).
+
 Related: [Getting started](GETTING-STARTED.md), [Third-party clients](THIRD-PARTY-CLIENTS.md), [CRT hardware guides](CRT-HARDWARE-GUIDES.md), [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md).
 
 ## Turn channels on

@@ -44,7 +44,7 @@ public class LiveTvGuideAndPlanPerfTests
         var nickPool = Pool(library, channels[1], 1);
         Assert.True(moviePool.Count + nickPool.Count >= 200);
         AssertPlan("movie-night", channels[0], moviePool, at);
-        AssertPlan("nickelodeon", channels[1], nickPool, at);
+        AssertPlan("nick-perf", channels[1], nickPool, at);
 
         VirtualChannelScheduler.InvalidateTimelineCache();
         var wide = Channel("wide-library");
@@ -103,7 +103,7 @@ public class LiveTvGuideAndPlanPerfTests
         var list = new List<VirtualChannelDefinition>();
         for (int i = 0; i < count; i++)
         {
-            var channel = Channel(i == 0 ? "movie-night" : i == 1 ? "nickelodeon" : "ch-" + i);
+            var channel = Channel(i == 0 ? "movie-night" : i == 1 ? "nick-perf" : "ch-" + i);
             channel.Number = (100 + i).ToString();
             channel.ContentType = i == 0 ? "Movie" : "Episode";
             channel.EnableBumpers = false;

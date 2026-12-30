@@ -109,6 +109,10 @@ namespace RightBack.Core.LiveTv
                 {
                     return new List<FillerClip>();
                 }
+                if (ChannelProgrammingFit.IsPbs(channel))
+                {
+                    return PbsFillerPlanner.BuildBreak(index, channel, breakIndex, target);
+                }
                 var seed = StableHash((channel.Id ?? string.Empty) + "#" + breakIndex.ToString(CultureInfo.InvariantCulture));
                 // v1.5: the scheduler hands over a per-schedule tracker (deterministic, spans every break of the build). Without one
                 // each break gets its own, as in v1.4.
@@ -144,6 +148,10 @@ namespace RightBack.Core.LiveTv
                 }
                 var random = new Random(key & 0x7fffffff);
                 var ctx = channel.BreakContext;
+                if (ChannelProgrammingFit.IsPbs(channel) && kind != FillerKind.SignOff)
+                {
+                    return PbsFillerPlanner.PickSlot(index, channel, key, kind);
+                }
                 var pick = SeasonalFillerPicker.Pick(pools.For(channel), ctx?.SeasonalKeywords, ctx?.BumperCooldown, idx => kind == FillerKind.SignOff
                     ? BumperSelector.SelectSignOff(idx, channel.StationAlias, channel.DecadeValue, null, random)
                     : BumperSelector.SelectIdent(idx, channel.StationAlias, channel.DecadeValue, null, random));
@@ -157,7 +165,7 @@ namespace RightBack.Core.LiveTv
 
         public List<BroadcastProgram> BuildSchedule(VirtualChannelDefinition channel, IList<LiveTvContentItem> items, DateTime fromUtc, DateTime toUtc)
         {
-            var candidates = CleanCandidates(items);
+            var candidates = ChannelProgrammingFit.FilterItems(channel, CleanCandidates(items));
             if (channel != null && channel.HasDayparts && channel.HasSourceScope)
             {
                 // v1.6: the host loads everything for a channel with dayparts; the collection / playlist source narrows it here.

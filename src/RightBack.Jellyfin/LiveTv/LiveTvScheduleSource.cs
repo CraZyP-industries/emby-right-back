@@ -521,7 +521,7 @@ namespace RightBack.Jellyfin.LiveTv
             List<LiveTvContentItem> chosen;
             if (channel.HasDayparts)
             {
-                chosen = all;
+                chosen = ChannelProgrammingFit.FilterItems(channel, all);
             }
             else
             {
@@ -531,6 +531,11 @@ namespace RightBack.Jellyfin.LiveTv
                     Plugin.Instance?.DebugLog.Info("livetv", filtered.Note);
                 }
                 chosen = filtered.Items;
+            }
+            var fit = ChannelProgrammingFit.Measure(channel, all, chosen);
+            if (fit.Thin && fit.Note != null)
+            {
+                Plugin.Instance?.DebugLog.Warn("livetv", fit.Note);
             }
             var chaptersStarted = DateTime.UtcNow;
             AttachBreakSeconds(chosen, library);
@@ -544,7 +549,7 @@ namespace RightBack.Jellyfin.LiveTv
             var all = LoadContentUncached(channel, config, library);
             if (channel != null && channel.HasDayparts)
             {
-                return all;
+                return ChannelProgrammingFit.FilterItems(channel, all);
             }
             return ChannelContentFilter.Apply(all, channel).Items;
         }
