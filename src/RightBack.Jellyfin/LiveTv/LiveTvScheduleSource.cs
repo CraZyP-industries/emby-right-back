@@ -191,7 +191,7 @@ namespace RightBack.Jellyfin.LiveTv
         /// </summary>
         public LineupSchedules TryNowSchedules(TimeSpan wait)
         {
-            TouchLibrarySnapshot();
+            BeginLibrarySnapshotRefresh();
             return RefreshingCacheCoordinator.TryGetPreferred(GuideCache, BuildGuideWindow, NowCache, () => BuildSchedules(NowHours + WindowMargin), wait);
         }
 
@@ -711,6 +711,27 @@ namespace RightBack.Jellyfin.LiveTv
         {
             var config = Plugin.Instance?.Configuration ?? new PluginConfiguration();
             GetLibrarySnapshot(config);
+        }
+
+        /// <summary>Starts a snapshot refresh without waiting, so a cached now lookup stays inside its time limit.</summary>
+        private void BeginLibrarySnapshotRefresh()
+        {
+            var config = Plugin.Instance?.Configuration ?? new PluginConfiguration();
+            var prefix = string.IsNullOrWhiteSpace(config?.BreakChapterLabel) ? BreakMark.DefaultLabel : config.BreakChapterLabel;
+            var refresh = LibraryRefresh.BeginSnapshotRefresh(prefix, () => HydrateSnapshot(config, new LibraryRead()));
+            refresh.ContinueWith(finished =>
+            {
+                if (!finished.IsFaulted)
+                {
+                    return;
+                }
+                var error = finished.Exception == null ? null : finished.Exception.GetBaseException();
+                Plugin.Instance?.DebugLog.Error("livetv", "Library snapshot refresh failed");
+                if (error != null)
+                {
+                    Plugin.Instance?.DebugLog.Error("livetv", error);
+                }
+            }, TaskContinuationOptions.ExecuteSynchronously);
         }
 
         private static List<LiveTvContentItem> CloneAll(List<LiveTvContentItem> items)

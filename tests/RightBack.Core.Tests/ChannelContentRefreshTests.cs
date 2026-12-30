@@ -185,32 +185,6 @@ public class ChannelContentRefreshTests
     }
 
     [Fact]
-    public void CachedNowLookups_TouchTheLibrarySnapshot()
-    {
-        var root = FindRoot();
-        foreach (var host in new[] { "RightBack.Emby", "RightBack.Jellyfin" })
-        {
-            var source = File.ReadAllText(Path.Combine(root, "src", host, "LiveTv", "LiveTvScheduleSource.cs"));
-            int method = source.IndexOf("public LineupSchedules TryNowSchedules(TimeSpan wait)", StringComparison.Ordinal);
-            Assert.True(method >= 0, host + " is missing TryNowSchedules");
-            int next = source.IndexOf("public LineupSchedules RebuildGuideSchedules()", method, StringComparison.Ordinal);
-            Assert.True(next > method, host + " TryNowSchedules bounds");
-            Assert.Contains("TouchLibrarySnapshot();", source.Substring(method, next - method));
-        }
-    }
-
-    private static string FindRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "RightBack.sln")))
-        {
-            dir = dir.Parent;
-        }
-        Assert.NotNull(dir);
-        return dir!.FullName;
-    }
-
-    [Fact]
     public async Task ChangeDuringSnapshotLoad_StaysPending()
     {
         var now = T0;

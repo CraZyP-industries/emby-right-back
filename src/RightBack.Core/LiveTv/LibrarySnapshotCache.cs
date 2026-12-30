@@ -106,6 +106,74 @@ namespace RightBack.Core.LiveTv
         }
 
         /// <summary>
+        /// Starts a snapshot load when one is needed and returns without waiting.
+        /// Concurrent callers share one in-flight load. A failed load leaves the previous snapshot,
+        /// or an empty cache, so a later call can retry. A load that began before <see cref="Invalidate"/>
+        /// does not replace the newer state.
+        /// </summary>
+        public Task<T> BeginRefresh(string key, Func<T> loader)
+        {
+            if (loader == null)
+            {
+                throw new ArgumentNullException(nameof(loader));
+            }
+
+            key = key ?? string.Empty;
+            TaskCompletionSource<T> mine = null;
+            Task<T> running = null;
+            T ready = null;
+            lock (_sync)
+            {
+                if (Usable(key))
+                {
+                    var age = Age();
+                    bool fresh = age < Ttl && !(_changed && age >= _changeDelay);
+                    if (fresh)
+                    {
+                        return Task.FromResult(_value);
+                    }
+                    if (age < Ttl + StaleWindow)
+                    {
+                        ready = _value;
+                        if (_running == null)
+                        {
+                            mine = StartLoad();
+                        }
+                        else
+                        {
+                            running = _running.Task;
+                        }
+                    }
+                }
+
+                if (ready == null && mine == null && running == null)
+                {
+                    if (_running != null)
+                    {
+                        running = _running.Task;
+                    }
+                    else
+                    {
+                        mine = StartLoad();
+                    }
+                }
+
+                if (mine != null)
+                {
+                    running = mine.Task;
+                }
+            }
+
+            if (mine != null)
+            {
+                var started = mine;
+                _runInBackground(() => Run(started, key, loader));
+            }
+
+            return running ?? Task.FromResult(ready);
+        }
+
+        /// <summary>
         /// Returns the cached snapshot for <paramref name="key"/>, loading at most once when several callers arrive together.
         /// </summary>
         public T Get(string key, Func<T> loader, out LibrarySnapshotCacheStatus status)

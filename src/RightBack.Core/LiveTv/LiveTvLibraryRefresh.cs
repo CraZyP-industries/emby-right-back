@@ -65,6 +65,27 @@ namespace RightBack.Core.LiveTv
             return snapshot;
         }
 
+        /// <summary>
+        /// Starts a snapshot refresh when one is needed and returns without waiting.
+        /// When a newer snapshot is already stored, channels, guide, and now data are marked once.
+        /// </summary>
+        public System.Threading.Tasks.Task<TSnapshot> BeginSnapshotRefresh(string key, Func<TSnapshot> loader)
+        {
+            var task = Snapshots.BeginRefresh(key, loader);
+            if (Snapshots.HasValue)
+            {
+                NoteSnapshotVersion();
+            }
+            task.ContinueWith(finished =>
+            {
+                if (finished.Status == System.Threading.Tasks.TaskStatus.RanToCompletion && Snapshots.HasValue)
+                {
+                    NoteSnapshotVersion();
+                }
+            }, System.Threading.Tasks.TaskContinuationOptions.ExecuteSynchronously);
+            return task;
+        }
+
         /// <summary>Channel list for one tune. Touches the snapshot first so a pending refresh can start.</summary>
         public System.Collections.Generic.List<LiveTvContentItem> GetChannel(
             string key,
