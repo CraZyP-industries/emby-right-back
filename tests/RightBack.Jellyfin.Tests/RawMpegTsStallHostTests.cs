@@ -15,6 +15,11 @@ namespace RightBack.Jellyfin.Tests;
 public class RawMpegTsStallHostTests
 {
     private static readonly TimeSpan TestStall = TimeSpan.FromSeconds(3);
+    // Cold Windows runners have taken up to 12.8 s for ffmpeg to emit the first MPEG-TS bytes.
+    // The plugin is already blocked in the stdout read during that wait. Survival is checked after data arrives.
+    // The clip is longer than that wait plus the survival window, so the stream is still open at the slot check.
+    private static readonly TimeSpan ColdSourceWait = TimeSpan.FromSeconds(30);
+    private const int ClipSeconds = 60;
 
     [Fact]
     public async Task StalledReader_ReleasesSlotOnce_AndKillsFfmpeg()
@@ -23,8 +28,8 @@ public class RawMpegTsStallHostTests
         await using var host = await HostHarness.StartAsync(TestStall);
         using var client = await host.ConnectAsync();
         Assert.Equal(1, LiveTvStreamLimiter.Active);
-        await Task.Delay(TestStall + TimeSpan.FromSeconds(3));
-        await host.WaitForSlotsAsync(0, TimeSpan.FromSeconds(8));
+        // A write cannot stall until ffmpeg has produced bytes. Cold start is included in this wait.
+        await host.WaitForSlotsAsync(0, ColdSourceWait + TestStall + TimeSpan.FromSeconds(8));
         Assert.Equal(0, LiveTvStreamLimiter.Active);
     }
 
@@ -34,16 +39,26 @@ public class RawMpegTsStallHostTests
         if (!await HostHarness.EnsureClipAsync()) return;
         await using var host = await HostHarness.StartAsync(TestStall);
         using var active = await host.ConnectAsync();
-        var activePump = host.PumpAsync(active, TimeSpan.FromSeconds(7), 0);
         using var slow = await host.ConnectAsync();
-        var slowPump = host.PumpAsync(slow, TimeSpan.FromSeconds(7), 40);
         using var paused = await host.ConnectAsync();
-        var pausedPump = host.PauseThenResumeAsync(paused, TimeSpan.FromSeconds(1.5), TimeSpan.FromSeconds(3));
-        await Task.WhenAll(activePump, slowPump, pausedPump);
-        Assert.True(await activePump > 0, "The active reader received no data. Slots still held: " + LiveTvStreamLimiter.Active + ".");
-        Assert.True(await slowPump > 0, "The slow reader received no data. Slots still held: " + LiveTvStreamLimiter.Active + ".");
-        Assert.True(await pausedPump > 0, "The paused reader received no data. Slots still held: " + LiveTvStreamLimiter.Active + ".");
+        var ready = await host.KeepReadingUntilEachHasDataAsync(new[] { active, slow, paused }, new[] { 0, 40, 0 }, ColdSourceWait);
+        using var stop = new CancellationTokenSource();
+        var activeBytes = new int[1];
+        var slowBytes = new int[1];
+        var pausedBytes = new int[1];
+        var activePump = host.PumpUntilStoppedAsync(active, stop.Token, 0, activeBytes);
+        var slowPump = host.PumpUntilStoppedAsync(slow, stop.Token, 40, slowBytes);
+        var pausedPump = host.PauseThenPumpUntilStoppedAsync(paused, TimeSpan.FromSeconds(1.5), stop.Token, pausedBytes);
+        await Task.Delay(TimeSpan.FromSeconds(7));
+        Assert.True(ready[0] > 0, "The active reader received no data. Slots still held: " + LiveTvStreamLimiter.Active + ".");
+        Assert.True(ready[1] > 0, "The slow reader received no data. Slots still held: " + LiveTvStreamLimiter.Active + ".");
+        Assert.True(ready[2] > 0, "The paused reader received no data. Slots still held: " + LiveTvStreamLimiter.Active + ".");
+        Assert.True(Volatile.Read(ref activeBytes[0]) > 0, "The active reader received no data. Slots still held: " + LiveTvStreamLimiter.Active + ".");
+        Assert.True(Volatile.Read(ref slowBytes[0]) > 0, "The slow reader received no data. Slots still held: " + LiveTvStreamLimiter.Active + ".");
+        Assert.True(Volatile.Read(ref pausedBytes[0]) > 0, "The paused reader received no data after the pause. Slots still held: " + LiveTvStreamLimiter.Active + ".");
         Assert.Equal(3, LiveTvStreamLimiter.Active);
+        stop.Cancel();
+        await Task.WhenAll(activePump, slowPump, pausedPump);
     }
 
     [Fact]
@@ -54,10 +69,9 @@ public class RawMpegTsStallHostTests
         using var a = await host.ConnectAsync();
         using var b = await host.ConnectAsync();
         Assert.Equal(2, LiveTvStreamLimiter.Active);
-        await Task.Delay(TestStall + TimeSpan.FromSeconds(4));
-        await host.WaitForSlotsAsync(0, TimeSpan.FromSeconds(8));
+        await host.WaitForSlotsAsync(0, ColdSourceWait + TestStall + TimeSpan.FromSeconds(8));
         using var admitted = await host.ConnectAsync();
-        Assert.True(await host.PumpAsync(admitted, TimeSpan.FromSeconds(2), 0) > 0);
+        Assert.True(await host.PumpUntilDataAsync(admitted, ColdSourceWait, 0) > 0);
         Assert.Equal(1, LiveTvStreamLimiter.Active);
 
         await using var busy = await HostHarness.StartAsync(TimeSpan.FromSeconds(30), cap: 2);
@@ -78,7 +92,7 @@ public class RawMpegTsStallHostTests
         if (!await HostHarness.EnsureClipAsync()) return;
         await using var host = await HostHarness.StartAsync(TestStall);
         using var client = await host.ConnectAsync();
-        Assert.True(await host.PumpAsync(client, TestStall + TimeSpan.FromSeconds(2), 0) > 0);
+        Assert.True(await host.PumpAfterFirstByteAsync(client, ColdSourceWait, TestStall + TimeSpan.FromSeconds(2), 0) > 0);
         Assert.Equal(1, LiveTvStreamLimiter.Active);
     }
 
@@ -224,7 +238,7 @@ public class RawMpegTsStallHostTests
             var psi = new ProcessStartInfo
             {
                 FileName = ffmpeg,
-                Arguments = "-hide_banner -loglevel error -y -f lavfi -i testsrc2=size=320x240:rate=24:duration=20 -f lavfi -i sine=frequency=440:duration=20 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -shortest \"" + clip + "\"",
+                Arguments = "-hide_banner -loglevel error -y -f lavfi -i testsrc2=size=320x240:rate=24:duration=" + ClipSeconds + " -f lavfi -i sine=frequency=440:duration=" + ClipSeconds + " -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -shortest \"" + clip + "\"",
                 UseShellExecute = false,
                 RedirectStandardError = true
             };
@@ -301,11 +315,112 @@ public class RawMpegTsStallHostTests
             return total;
         }
 
-        public async Task<int> PauseThenResumeAsync(Conn client, TimeSpan pause, TimeSpan after)
+        public async Task<int[]> KeepReadingUntilEachHasDataAsync(Conn[] clients, int[] delayMs, TimeSpan timeout)
         {
-            var first = await PumpAsync(client, TimeSpan.FromSeconds(1), 0);
-            await Task.Delay(pause);
-            return first + await PumpAsync(client, after, 0);
+            var totals = new int[clients.Length];
+            var ready = 0;
+            var tasks = new Task[clients.Length];
+            for (int i = 0; i < clients.Length; i++)
+            {
+                int index = i;
+                tasks[i] = Task.Run(async () =>
+                {
+                    var buf = new byte[16 * 1024];
+                    var until = DateTime.UtcNow + timeout;
+                    var counted = false;
+                    while (DateTime.UtcNow < until && Volatile.Read(ref ready) < clients.Length)
+                    {
+                        bool readable;
+                        try { readable = clients[index].Socket.Client.Poll(0, SelectMode.SelectRead); }
+                        catch (SocketException) { break; }
+                        catch (ObjectDisposedException) { break; }
+                        if (!readable)
+                        {
+                            await Task.Delay(20);
+                            continue;
+                        }
+                        int n;
+                        try { n = await clients[index].Stream.ReadAsync(buf); }
+                        catch (IOException) { break; }
+                        catch (ObjectDisposedException) { break; }
+                        if (n <= 0) break;
+                        totals[index] += n;
+                        if (!counted)
+                        {
+                            counted = true;
+                            Interlocked.Increment(ref ready);
+                        }
+                        if (delayMs[index] > 0) await Task.Delay(delayMs[index]);
+                    }
+                });
+            }
+            await Task.WhenAll(tasks);
+            return totals;
+        }
+
+        public async Task<int> PumpUntilDataAsync(Conn client, TimeSpan timeout, int delayMs)
+        {
+            var buf = new byte[16 * 1024];
+            int total = 0;
+            var until = DateTime.UtcNow + timeout;
+            while (DateTime.UtcNow < until && total == 0)
+            {
+                bool ready;
+                try { ready = client.Socket.Client.Poll(0, SelectMode.SelectRead); }
+                catch (SocketException) { break; }
+                catch (ObjectDisposedException) { break; }
+                if (!ready)
+                {
+                    await Task.Delay(20);
+                    continue;
+                }
+                int n;
+                try { n = await client.Stream.ReadAsync(buf); }
+                catch (IOException) { break; }
+                catch (ObjectDisposedException) { break; }
+                if (n <= 0) break;
+                total += n;
+                if (delayMs > 0) await Task.Delay(delayMs);
+            }
+            return total;
+        }
+
+        public async Task<int> PumpAfterFirstByteAsync(Conn client, TimeSpan firstByteWait, TimeSpan duration, int delayMs)
+        {
+            int first = await PumpUntilDataAsync(client, firstByteWait, delayMs);
+            if (first <= 0) return 0;
+            return first + await PumpAsync(client, duration, delayMs);
+        }
+
+        public async Task PauseThenPumpUntilStoppedAsync(Conn client, TimeSpan pause, CancellationToken stop, int[] bytes)
+        {
+            await Task.Delay(pause, stop);
+            await PumpUntilStoppedAsync(client, stop, 0, bytes);
+        }
+
+        public async Task PumpUntilStoppedAsync(Conn client, CancellationToken stop, int delayMs, int[] bytes)
+        {
+            var buf = new byte[16 * 1024];
+            while (!stop.IsCancellationRequested)
+            {
+                bool ready;
+                try { ready = client.Socket.Client.Poll(0, SelectMode.SelectRead); }
+                catch (SocketException) { break; }
+                catch (ObjectDisposedException) { break; }
+                if (!ready)
+                {
+                    try { await Task.Delay(20, stop); }
+                    catch (OperationCanceledException) { break; }
+                    continue;
+                }
+                int n;
+                try { n = await client.Stream.ReadAsync(buf); }
+                catch (IOException) { break; }
+                catch (ObjectDisposedException) { break; }
+                if (n <= 0) break;
+                Interlocked.Add(ref bytes[0], n);
+                if (delayMs > 0) await Task.Delay(delayMs);
+            }
         }
 
         public async Task WaitForSlotsAsync(int expected, TimeSpan timeout)
@@ -363,12 +478,12 @@ public class RawMpegTsStallHostTests
                     return;
                 }
 
-                var seg = new BroadcastSegment { Kind = SegmentKind.Content, MediaPath = _clip, DurationSeconds = 20 };
+                var seg = new BroadcastSegment { Kind = SegmentKind.Content, MediaPath = _clip, DurationSeconds = ClipSeconds };
                 var plan = new LivePlaybackPlan
                 {
                     ChannelId = "stall-test",
                     CurrentSegment = seg,
-                    CurrentSegmentRemainingSeconds = 20,
+                    CurrentSegmentRemainingSeconds = ClipSeconds,
                     Queue = new List<BroadcastSegment> { seg }
                 };
                 var mpeg = new LiveTvMpegTsStream(plan, FindFfmpeg() ?? "ffmpeg", CancellationToken.None, release, null);
@@ -391,7 +506,7 @@ public class RawMpegTsStallHostTests
             tcp.SendBufferSize = 1024;
         }
 
-        private static string ClipPath() => Path.Combine(Path.GetTempPath(), "wbrb-stall-clip-jf.mp4");
+        private static string ClipPath() => Path.Combine(Path.GetTempPath(), "wbrb-stall-clip-jf-60s.mp4");
 
         private static string? FindFfmpeg()
         {
