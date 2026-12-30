@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Xml.Serialization;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.TV;
@@ -20,16 +21,29 @@ internal sealed class EmbyHost : IDisposable
     public FakeChapters Chapters { get; } = new FakeChapters();
     public int ChapterSaves => Chapters.Saves;
 
-    public EmbyHost()
+    public int ConfigurationSaves => _xml.Saves;
+
+    private readonly Xml _xml = new Xml();
+
+    public EmbyHost(string? initialChannelsJson = null)
     {
         Root = Path.Combine(Path.GetTempPath(), "rb-emby-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Root);
-        Plugin = new Plugin(new Paths(Root), new Xml());
+        var configurations = Path.Combine(Root, "configurations");
+        Directory.CreateDirectory(configurations);
+        if (initialChannelsJson != null)
+        {
+            _xml.WriteInitial(Path.Combine(configurations, "RightBack.Emby.xml"),
+                new PluginConfiguration { LiveTvChannelsJson = initialChannelsJson });
+        }
+        Plugin = new Plugin(new Paths(Root), _xml);
         var flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         typeof(MediaBrowser.Common.Plugins.BasePlugin).GetProperty("AssemblyFilePath", flags)!
             .SetValue(Plugin, Path.Combine(Root, "RightBack.Emby.dll"), flags, null, null, null);
         typeof(MediaBrowser.Common.Plugins.BasePlugin).GetProperty("DataFolderPath", flags)!
             .SetValue(Plugin, Root, flags, null, null, null);
+        // Emby's ApplicationHost.LoadPlugin initializes this after constructing the plugin.
+        Plugin.SetStartupInfo(directory => Directory.CreateDirectory(directory));
         Plugin.Configuration.DryRunPreviewOnly = true;
         Plugin.Configuration.ScanEpisodes = true;
         Plugin.Configuration.ScanMovies = true;
@@ -112,7 +126,7 @@ internal sealed class EmbyHost : IDisposable
         public string DataPath => _root;
         public string VirtualDataPath => _root;
         public string PluginsPath => _root;
-        public string PluginConfigurationsPath => _root;
+        public string PluginConfigurationsPath => Path.Combine(_root, "configurations");
         public string TempUpdatePath => _root;
         public string LogDirectoryPath => _root;
         public string ConfigurationDirectoryPath => _root;
@@ -125,11 +139,37 @@ internal sealed class EmbyHost : IDisposable
 
     private sealed class Xml : IXmlSerializer
     {
-        public object DeserializeFromStream(Type type, Stream stream) => Activator.CreateInstance(type)!;
-        public void SerializeToStream(object obj, Stream stream) { }
-        public void SerializeToFile(object obj, string file) { }
-        public object DeserializeFromFile(Type type, string file) => Activator.CreateInstance(type)!;
-        public object DeserializeFromBytes(Type type, byte[] bytes) => Activator.CreateInstance(type)!;
+        private int _saves;
+        public int Saves => Volatile.Read(ref _saves);
+
+        public void WriteInitial(string file, PluginConfiguration configuration)
+        {
+            using var stream = File.Create(file);
+            SerializeToStream(configuration, stream);
+        }
+
+        public object DeserializeFromStream(Type type, Stream stream) => new XmlSerializer(type).Deserialize(stream)!;
+
+        public void SerializeToStream(object obj, Stream stream) => new XmlSerializer(obj.GetType()).Serialize(stream, obj);
+
+        public void SerializeToFile(object obj, string file)
+        {
+            using var stream = File.Create(file);
+            SerializeToStream(obj, stream);
+            Interlocked.Increment(ref _saves);
+        }
+
+        public object DeserializeFromFile(Type type, string file)
+        {
+            using var stream = File.OpenRead(file);
+            return DeserializeFromStream(type, stream);
+        }
+
+        public object DeserializeFromBytes(Type type, byte[] bytes)
+        {
+            using var stream = new MemoryStream(bytes);
+            return DeserializeFromStream(type, stream);
+        }
     }
 }
 
