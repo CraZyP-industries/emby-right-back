@@ -58,6 +58,9 @@ namespace RightBack.Jellyfin.LiveTv
         private const long MinHealthySegmentBytes = 64 * 1024;
         private bool _segmentProducedOutput;
         private long _segmentBytesRead;
+        private readonly int _coldViewer = ColdStallLog.Viewer.Value;
+        private bool _coldReadLogged;
+        private bool _coldFirstByteLogged;
 
         public LiveTvMpegTsStream(
             LivePlaybackPlan plan,
@@ -118,14 +121,25 @@ namespace RightBack.Jellyfin.LiveTv
                 int n;
                 try
                 {
+                    if (ColdStallLog.Enabled && !_coldReadLogged)
+                    {
+                        _coldReadLogged = true;
+                        ColdStallLog.Write(_coldViewer, "source-read-enter");
+                    }
                     n = _stdout.Read(buffer, offset, count);
                 }
-                catch (Exception)
+                catch (Exception ex)
                 {
+                    ColdStallLog.Write(_coldViewer, "source-read-exception " + ex.GetType().Name + " " + ex.Message);
                     n = 0;
                 }
                 if (n > 0)
                 {
+                    if (ColdStallLog.Enabled && !_coldFirstByteLogged)
+                    {
+                        _coldFirstByteLogged = true;
+                        ColdStallLog.Write(_coldViewer, "first-source-byte bytes=" + n);
+                    }
                     _segmentProducedOutput = true;
                     _segmentBytesRead += n;
                     _continuity.Rewrite(buffer, offset, n);
@@ -330,12 +344,16 @@ namespace RightBack.Jellyfin.LiveTv
                 _stdout = p.StandardOutput.BaseStream;
                 _segmentProducedOutput = false;
                 _segmentBytesRead = 0;
+                _coldReadLogged = false;
+                _coldFirstByteLogged = false;
                 _continuity.StartSegment();
                 StderrDrain.Start(p.StandardError, "encoder");
+                ColdStallLog.Write(_coldViewer, "source-start pid=" + p.Id + " path=" + _ffmpeg);
                 return true;
             }
             catch (Exception ex)
             {
+                ColdStallLog.Write(_coldViewer, "source-start-failed " + ex.GetType().Name + " " + ex.Message);
                 _log?.Warn("livetv", "Could not start ffmpeg: " + ex.Message);
                 _process = null;
                 _stdout = null;
@@ -353,6 +371,8 @@ namespace RightBack.Jellyfin.LiveTv
                 return null;
             }
             int? exitCode = null;
+            int pid = 0;
+            try { pid = p.Id; } catch (Exception) { }
             try
             {
                 if (waitForNaturalExit && !p.HasExited)
@@ -361,6 +381,7 @@ namespace RightBack.Jellyfin.LiveTv
                 }
                 if (!p.HasExited)
                 {
+                    ColdStallLog.Write(_coldViewer, "source-kill pid=" + pid);
                     p.Kill();
                 }
                 p.WaitForExit(3000);
@@ -369,9 +390,11 @@ namespace RightBack.Jellyfin.LiveTv
                     exitCode = p.ExitCode;
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                ColdStallLog.Write(_coldViewer, "source-stop-exception pid=" + pid + " " + ex.GetType().Name + " " + ex.Message);
             }
+            ColdStallLog.Write(_coldViewer, "source-exit pid=" + pid + " code=" + (exitCode.HasValue ? exitCode.Value.ToString() : "unknown"));
             try { p.Dispose(); } catch (Exception) { }
             return exitCode;
         }

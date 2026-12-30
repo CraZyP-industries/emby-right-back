@@ -2,9 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using RightBack.Jellyfin.LiveTv;
 
 namespace RightBack.Jellyfin.Api
 {
@@ -13,13 +15,21 @@ namespace RightBack.Jellyfin.Api
     {
         private readonly Stream _body;
         private readonly bool _flushEachChunk;
+        private readonly RightBack.Core.LiveTv.RawLiveStreamHandle _rawWatch;
 
-        public StreamingHttpResult(Stream body, string contentType, int status = 200, bool flushEachChunk = false)
+        public StreamingHttpResult(Stream body, string contentType, int status = 200, bool flushEachChunk = false, bool watchStalledReader = false)
         {
             _body = body;
             ContentType = contentType;
             Status = status;
             _flushEachChunk = flushEachChunk;
+            if (watchStalledReader && body != null)
+            {
+                _rawWatch = LiveTvStreamLimiter.WatchRawStream(() =>
+                {
+                    try { body.Dispose(); } catch (Exception) { }
+                });
+            }
         }
 
         public StreamingHttpResult(string text, string contentType, int status = 200)
@@ -45,6 +55,22 @@ namespace RightBack.Jellyfin.Api
 
             var buffer = new byte[32 * 1024];
             var cancellationToken = context.HttpContext.RequestAborted;
+            CancellationTokenSource linked = null;
+            var writeToken = cancellationToken;
+            if (_rawWatch != null)
+            {
+                linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                writeToken = linked.Token;
+                _rawWatch.AttachCancel(() =>
+                {
+                    try { linked.Cancel(); } catch (Exception) { }
+                });
+                _rawWatch.NoteBodyStarted();
+            }
+            int coldViewer = RightBack.Jellyfin.LiveTv.ColdStallLog.Viewer.Value;
+            bool coldFirstWrite = false;
+            bool coldFirstFlush = false;
+            RightBack.Jellyfin.LiveTv.ColdStallLog.Write(coldViewer, "body-started");
             try
             {
                 if (ShouldRewrite(ContentType) && _body.CanSeek)
@@ -53,32 +79,79 @@ namespace RightBack.Jellyfin.Api
                     {
                         var text = JellyfinApiKey.Rewrite(await reader.ReadToEndAsync().ConfigureAwait(false));
                         var bytes = Encoding.UTF8.GetBytes(text ?? string.Empty);
-                        await response.Body.WriteAsync(bytes, 0, bytes.Length, cancellationToken).ConfigureAwait(false);
+                        await response.Body.WriteAsync(bytes, 0, bytes.Length, writeToken).ConfigureAwait(false);
                     }
                 }
                 else
                 {
                     int n;
-                    while ((n = await _body.ReadAsync(buffer, 0, buffer.Length, cancellationToken).ConfigureAwait(false)) > 0)
+                    while ((n = await _body.ReadAsync(buffer, 0, buffer.Length, writeToken).ConfigureAwait(false)) > 0)
                     {
-                        await response.Body.WriteAsync(buffer, 0, n, cancellationToken).ConfigureAwait(false);
+                        if (_rawWatch != null)
+                        {
+                            _rawWatch.BeginWrite();
+                        }
+                        if (!coldFirstWrite)
+                        {
+                            RightBack.Jellyfin.LiveTv.ColdStallLog.Write(coldViewer, "first-write-start bytes=" + n);
+                        }
+                        await response.Body.WriteAsync(buffer, 0, n, writeToken).ConfigureAwait(false);
+                        if (!coldFirstWrite)
+                        {
+                            coldFirstWrite = true;
+                            RightBack.Jellyfin.LiveTv.ColdStallLog.Write(coldViewer, "first-write-end bytes=" + n);
+                        }
                         if (_flushEachChunk)
                         {
-                            await response.Body.FlushAsync(cancellationToken).ConfigureAwait(false);
+                            if (!coldFirstFlush)
+                            {
+                                RightBack.Jellyfin.LiveTv.ColdStallLog.Write(coldViewer, "first-flush-start");
+                            }
+                            await response.Body.FlushAsync(writeToken).ConfigureAwait(false);
+                            if (!coldFirstFlush)
+                            {
+                                coldFirstFlush = true;
+                                RightBack.Jellyfin.LiveTv.ColdStallLog.Write(coldViewer, "first-flush-end");
+                            }
+                        }
+                        if (_rawWatch != null)
+                        {
+                            _rawWatch.NoteProgress();
                         }
                     }
                 }
             }
             catch (OperationCanceledException)
             {
+                RightBack.Jellyfin.LiveTv.ColdStallLog.Write(coldViewer, "cancelled");
+                // Client disconnected, or the reader stopped taking data.
+            }
+            catch (IOException ex)
+            {
+                RightBack.Jellyfin.LiveTv.ColdStallLog.Write(coldViewer, "io-exception " + ex.Message);
                 // Client disconnected.
             }
-            catch (IOException)
+            catch (ObjectDisposedException)
             {
-                // Client disconnected.
+                RightBack.Jellyfin.LiveTv.ColdStallLog.Write(coldViewer, "disposed");
+                // Stall reclaim closed the body while this writer was blocked.
+            }
+            catch (Exception ex)
+            {
+                RightBack.Jellyfin.LiveTv.ColdStallLog.Write(coldViewer, "write-exception " + ex.GetType().Name + " " + ex.Message);
+                throw;
             }
             finally
             {
+                RightBack.Jellyfin.LiveTv.ColdStallLog.Write(coldViewer, "body-complete");
+                if (_rawWatch != null)
+                {
+                    _rawWatch.Complete();
+                }
+                if (linked != null)
+                {
+                    linked.Dispose();
+                }
                 _body.Dispose();
             }
         }

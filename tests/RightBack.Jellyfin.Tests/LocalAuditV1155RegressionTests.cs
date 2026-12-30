@@ -4,6 +4,7 @@ using RightBack.Jellyfin.Api;
 
 namespace RightBack.Jellyfin.Tests;
 
+[ColdStallOrder]
 public class LocalAuditV1155RegressionTests
 {
     private static string Root

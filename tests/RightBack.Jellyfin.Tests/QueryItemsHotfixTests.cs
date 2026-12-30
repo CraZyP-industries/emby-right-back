@@ -3,6 +3,7 @@ using MediaBrowser.Controller.Entities;
 
 namespace RightBack.Jellyfin.Tests;
 
+[ColdStallOrder]
 public class QueryItemsHotfixTests
 {
     [Fact]
