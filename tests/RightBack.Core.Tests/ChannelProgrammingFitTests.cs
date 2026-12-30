@@ -524,19 +524,21 @@ public class ChannelProgrammingFitTests
         Assert.True(pbs.Enabled);
         Assert.Equal("wnet", pbs.Id);
         Assert.Equal("13", pbs.Number);
-        Assert.True(pbs.HiddenForEmptyPbs);
-        Assert.False(ChannelMediaGate.IsLive(pbs));
+        Assert.False(pbs.HiddenForEmptyPbs);
+        Assert.True(pbs.StandbyScreen);
+        Assert.True(ChannelMediaGate.IsLive(pbs));
         Assert.Equal(ChannelMediaGate.ReasonNoFittingPbs, pbs.AvailabilityReason);
 
-        var xmltv = XmltvGuideBuilder.Build(new[] { pbs }, schedules.Programs);
-        Assert.DoesNotContain("WNET (PBS)", xmltv);
-        Assert.DoesNotContain("<programme ", xmltv);
+        var offAir = OffAirScreen.BuildGuide(pbs, from, from.AddHours(6));
+        var xmltv = XmltvGuideBuilder.Build(new[] { pbs }, new Dictionary<string, List<BroadcastProgram>> { [pbs.Id] = offAir });
+        Assert.Contains("WNET (PBS)", xmltv);
+        Assert.Contains("Off Air", xmltv);
         Assert.DoesNotContain("Hercules", xmltv);
         Assert.DoesNotContain("Star Trek", xmltv);
 
         var m3u = M3uPlaylistBuilder.Build(new[] { pbs }, "http://example.test");
-        Assert.DoesNotContain("WNET (PBS)", m3u);
-        Assert.DoesNotContain("/RightBack/LiveTv/stream/wnet", m3u);
+        Assert.Contains("WNET (PBS)", m3u);
+        Assert.Contains("/RightBack/LiveTv/stream/wnet", m3u);
     }
 
     [Fact]
@@ -554,16 +556,18 @@ public class ChannelProgrammingFitTests
             Assert.Empty(fitted);
             ChannelProgrammingFit.ApplyEmptyPbsHide(pbs, fitted.Count);
             Assert.True(pbs.Enabled);
-            Assert.False(ChannelMediaGate.IsLive(pbs));
+            Assert.True(ChannelMediaGate.IsLive(pbs));
+            Assert.True(pbs.StandbyScreen);
             Assert.Equal(ChannelMediaGate.ReasonNoFittingPbs, pbs.AvailabilityReason);
-            Assert.Null(FindLiveChannel(pbs));
+            Assert.NotNull(FindLiveChannel(pbs));
         }
 
         var disneyMiss = ChannelProgrammingFit.FilterItems(disney, new[] { Show("Hercules") });
         Assert.Empty(disneyMiss);
         ChannelProgrammingFit.ApplyEmptyProgrammingHide(disney, disneyMiss.Count);
-        Assert.True(disney.HiddenForEmptyPbs);
-        Assert.False(ChannelMediaGate.IsLive(disney));
+        Assert.False(disney.HiddenForEmptyPbs);
+        Assert.True(disney.StandbyScreen);
+        Assert.True(ChannelMediaGate.IsLive(disney));
         Assert.Equal(ChannelMediaGate.ReasonNoFittingProgramming, disney.AvailabilityReason);
 
         var disneyFit = ChannelProgrammingFit.FilterItems(disney, new[] { Show("DuckTales", year: 1987) });
@@ -585,6 +589,7 @@ public class ChannelProgrammingFitTests
         Assert.Single(restored);
         ChannelProgrammingFit.ApplyEmptyPbsHide(wnet, restored.Count);
         Assert.False(wnet.HiddenForEmptyPbs);
+        Assert.False(wnet.StandbyScreen);
         Assert.True(ChannelMediaGate.IsLive(wnet));
         Assert.Equal("wnet", wnet.Id);
         Assert.Equal("13", wnet.Number);
@@ -595,7 +600,7 @@ public class ChannelProgrammingFitTests
     }
 
     [Fact]
-    public void DirectTune_ToHiddenEmptyPbs_FailsCleanlyAndQuickly()
+    public void DirectTune_ToEmptyPbs_StaysListedAndReturnsQuickly()
     {
         var pbs = Local("wnet", "13", "WNET (PBS)", "pbs");
         ChannelProgrammingFit.ApplyEmptyPbsHide(pbs, 0);
@@ -603,10 +608,11 @@ public class ChannelProgrammingFitTests
         var live = FindLiveChannel(pbs);
         var plan = live == null
             ? null
-            : new VirtualChannelScheduler(zone: TimeZoneInfo.Utc).GetCurrentPlaybackPlan(pbs, OwnerLibrary(), DateTime.UtcNow, 600);
+            : OffAirScreen.BuildPlaybackPlan(pbs, DateTime.UtcNow);
         Assert.True((DateTime.UtcNow - started).TotalSeconds < 2);
-        Assert.Null(live);
-        Assert.Null(plan);
+        Assert.NotNull(live);
+        Assert.NotNull(plan);
+        Assert.True(OffAirScreen.IsOffAirPlan(plan));
     }
 
     private static VirtualChannelDefinition? FindLiveChannel(VirtualChannelDefinition channel)

@@ -485,21 +485,24 @@ define(['loading'], function (loading) {
             loading.hide();
             list.innerHTML = '';
             var rows = Array.isArray(resp) ? resp : ((resp && (resp.Channels || resp.channels)) || []);
-            var hidden = rows.filter(function (row) {
-                var live = row.EffectivelyEnabled;
-                if (live === undefined) live = row.effectivelyEnabled;
-                return live === false;
+            var empty = rows.filter(function (row) {
+                var reason = row.AvailabilityReason || row.availabilityReason;
+                var enabled = row.Enabled;
+                if (enabled === undefined) enabled = row.enabled;
+                return enabled !== false && !!reason && reason !== 'manually disabled';
             });
-            if (!hidden.length) {
-                list.textContent = 'No saved channel is hidden.';
+            if (!empty.length) {
+                list.textContent = 'No enabled channel is empty.';
                 return;
             }
-            hidden.forEach(function (row) {
+            empty.forEach(function (row) {
                 var line = document.createElement('div');
                 var number = row.Number || row.number || '';
                 var name = row.Name || row.name || '';
-                var reason = row.AvailabilityReason || row.availabilityReason || 'hidden';
-                line.textContent = number + ' ' + name + ' — hidden: ' + reason;
+                var reason = row.AvailabilityReason || row.availabilityReason || 'no fitting programming';
+                var live = row.EffectivelyEnabled;
+                if (live === undefined) live = row.effectivelyEnabled;
+                line.textContent = number + ' ' + name + ' — ' + reason + (live === false ? ' (hidden)' : ' (stand-by screen)');
                 list.appendChild(line);
             });
         }).catch(function () {
@@ -1489,6 +1492,7 @@ define(['loading'], function (loading) {
         page.querySelector('#txtFillerJobsStopHour').value = config.FillerJobsStopHour !== undefined ? config.FillerJobsStopHour : 7;
         page.querySelector('#txtFfprobePath').value = config.FfprobePath || '';
         page.querySelector('#chkEnableLiveTvChannels').checked = config.EnableLiveTvChannels !== false;
+        page.querySelector('#chkHideEmptyChannels').checked = config.HideEmptyChannels === true;
         page.querySelector('#chkLiveTvGuideAutoRefresh').checked = config.LiveTvGuideAutoRefresh !== false;
         page.querySelector('#txtLiveTvMaxConcurrentStreams').value = config.LiveTvMaxConcurrentStreams;
         page.querySelector('#chkEnableLiveTvTimeshift').checked = !!config.EnableLiveTvTimeshift;
@@ -1782,6 +1786,7 @@ define(['loading'], function (loading) {
                 config.FillerJobsStopHour = Math.max(0, Math.min(23, Math.round(num(page, '#txtFillerJobsStopHour', 7))));
                 config.FfprobePath = page.querySelector('#txtFfprobePath').value;
                 config.EnableLiveTvChannels = page.querySelector('#chkEnableLiveTvChannels').checked;
+                config.HideEmptyChannels = page.querySelector('#chkHideEmptyChannels').checked;
                 config.LiveTvGuideAutoRefresh = page.querySelector('#chkLiveTvGuideAutoRefresh').checked;
                 config.LiveTvMaxConcurrentStreams = Math.max(1, Math.min(16, Math.round(num(page, '#txtLiveTvMaxConcurrentStreams', config.LiveTvMaxConcurrentStreams))));
                 config.EnableLiveTvTimeshift = page.querySelector('#chkEnableLiveTvTimeshift').checked;

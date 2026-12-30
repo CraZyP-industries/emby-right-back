@@ -58,7 +58,8 @@ public class HolidayWizardAndMediaThresholdTests
 
         var created = rec.RecommendedChannels.Single(c => c.Id == "christmas");
         ChannelMediaGate.Apply(created, ChannelMediaGate.Measure(ThinChristmasLibrary()));
-        Assert.False(ChannelMediaGate.IsLive(created));
+        Assert.True(ChannelMediaGate.IsLive(created));
+        Assert.True(created.StandbyScreen);
         Assert.Equal(ChannelMediaGate.ReasonNeedsMoreMedia, created.AvailabilityReason);
     }
 
@@ -81,22 +82,33 @@ public class HolidayWizardAndMediaThresholdTests
     }
 
     [Fact]
-    public void Threshold_HidesChannelBelowItemOrRuntime_InM3uXmltvAndLookup()
+    public void Threshold_KeepsChannelBelowItemOrRuntime_ListedWithAStandbyScreen()
     {
         var channel = GatedChannel();
         ChannelMediaGate.Apply(channel, new ChannelMediaStats { UniqueItemCount = 3, RuntimeMinutes = 90 });
-        Assert.False(ChannelMediaGate.IsLive(channel));
+        Assert.True(ChannelMediaGate.IsLive(channel));
+        Assert.True(channel.StandbyScreen);
 
         var m3u = M3uPlaylistBuilder.Build(new[] { channel, LiveChannel() }, "http://emby");
-        Assert.DoesNotContain("wbrb.holiday-xmas", m3u);
+        Assert.Contains("wbrb.holiday-xmas", m3u);
         Assert.Contains("wbrb.classic-tv", m3u);
 
         var xml = XmltvGuideBuilder.Build(new[] { channel, LiveChannel() }, new Dictionary<string, List<BroadcastProgram>>());
-        Assert.DoesNotContain("wbrb.holiday-xmas", xml);
+        Assert.Contains("wbrb.holiday-xmas", xml);
         Assert.Contains("wbrb.classic-tv", xml);
 
         var live = new[] { channel, LiveChannel() }.Where(ChannelMediaGate.IsLive).Select(c => c.Id).ToList();
-        Assert.Equal(new[] { "classic-tv" }, live);
+        Assert.Equal(new[] { "holiday-xmas", "classic-tv" }, live);
+    }
+
+    [Fact]
+    public void Threshold_HideSetting_HidesChannelBelowMinimum()
+    {
+        var channel = GatedChannel();
+        channel.HideWhenEmpty = true;
+        ChannelMediaGate.Apply(channel, new ChannelMediaStats { UniqueItemCount = 3, RuntimeMinutes = 90 });
+        Assert.False(ChannelMediaGate.IsLive(channel));
+        Assert.DoesNotContain("wbrb.holiday-xmas", M3uPlaylistBuilder.Build(new[] { channel }, "http://emby"));
     }
 
     [Fact]
@@ -104,11 +116,13 @@ public class HolidayWizardAndMediaThresholdTests
     {
         var channel = GatedChannel();
         ChannelMediaGate.Apply(channel, ChannelMediaGate.Measure(ThinChristmasLibrary()));
-        Assert.False(ChannelMediaGate.IsLive(channel));
-        Assert.DoesNotContain("holiday-xmas", M3uPlaylistBuilder.Build(new[] { channel }, "http://emby"));
+        Assert.True(ChannelMediaGate.IsLive(channel));
+        Assert.True(channel.StandbyScreen);
+        Assert.Contains("wbrb.holiday-xmas", M3uPlaylistBuilder.Build(new[] { channel }, "http://emby"));
 
         ChannelMediaGate.Apply(channel, ChannelMediaGate.Measure(FullHolidayLibrary("christmas special", 8, 30)));
         Assert.True(ChannelMediaGate.IsLive(channel));
+        Assert.False(channel.StandbyScreen);
         Assert.Contains("wbrb.holiday-xmas", M3uPlaylistBuilder.Build(new[] { channel }, "http://emby"));
         Assert.Contains("wbrb.holiday-xmas", XmltvGuideBuilder.Build(new[] { channel }, new Dictionary<string, List<BroadcastProgram>>()));
     }

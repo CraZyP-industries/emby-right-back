@@ -327,7 +327,7 @@ namespace RightBack.Jellyfin.Api
                     HasImage = !string.IsNullOrWhiteSpace(logoUrl),
                     Enabled = c.Enabled,
                     EffectivelyEnabled = ChannelMediaGate.IsLive(c),
-                    AvailabilityReason = ChannelMediaGate.IsLive(c) ? null : (c.AvailabilityReason ?? (c.HiddenForEmptyPbs ? (ChannelProgrammingFit.IsPbs(c) ? ChannelMediaGate.ReasonNoFittingPbs : ChannelMediaGate.ReasonNoFittingProgramming) : ChannelMediaGate.ReasonNeedsMoreMedia)),
+                    AvailabilityReason = ChannelMediaGate.IsLive(c) && !c.StandbyScreen ? null : (c.AvailabilityReason ?? (c.HiddenForEmptyPbs || c.StandbyScreen ? (ChannelProgrammingFit.IsPbs(c) ? ChannelMediaGate.ReasonNoFittingPbs : ChannelMediaGate.ReasonNoFittingProgramming) : ChannelMediaGate.ReasonNeedsMoreMedia)),
                     MinimumItemCount = c.MinimumItemCount,
                     MinimumRuntimeMinutes = c.MinimumRuntimeMinutes,
                     MatchingItemCount = c.ObservedItemCount,
@@ -476,6 +476,11 @@ namespace RightBack.Jellyfin.Api
                 return new StreamingHttpResult("{\"error\":\"Unknown channel.\"}", "application/json", 404);
             }
 
+            var profile = LiveTvFfmpegArgs.ParseProfile(request.Profile);
+            if (channel.StandbyScreen)
+            {
+                return OpenOffAir(channel, profile);
+            }
             int max = Math.Max(1, config.LiveTvMaxConcurrentStreams);
             Action release;
             if (!LiveTvStreamLimiter.TryAcquire(max, out release, () => LiveTvHlsSessionManager.Instance.TryEvict(true, Plugin.Instance?.DebugLog)))
@@ -487,16 +492,19 @@ namespace RightBack.Jellyfin.Api
             try
             {
                 var source = new LiveTvScheduleSource(_libraryManager, _itemRepository);
-                var profile = LiveTvFfmpegArgs.ParseProfile(request.Profile);
                 var planStarted = DateTime.UtcNow;
                 var plan = LiveTvScheduleSource.IsSyntheticChannel(channel.Id)
                     ? source.BuildSyntheticPlaybackPlan(channel, config, profile, DateTime.UtcNow)
                     : source.GetLivePlaybackPlan(channel, config, DateTime.UtcNow, 6 * 3600);
                 Plugin.Instance?.DebugLog.Info("livetv", "Live stream plan ready for " + channel.Id + " in " + (int)(DateTime.UtcNow - planStarted).TotalMilliseconds + " ms");
-                if (plan.CurrentSegment == null || plan.Queue.Count == 0)
+                if (channel.StandbyScreen || plan.CurrentSegment == null || plan.Queue.Count == 0)
                 {
                     release();
-                    return new StreamingHttpResult("{\"error\":\"Nothing scheduled on this channel.\"}", "application/json", 404);
+                    if (channel.HideWhenEmpty)
+                    {
+                        return new StreamingHttpResult("{\"error\":\"Nothing scheduled on this channel.\"}", "application/json", 404);
+                    }
+                    return OpenOffAir(channel, profile);
                 }
                 var ffmpeg = new JellyfinFfmpegProber(_mediaEncoder, null, config.FfmpegPath, Plugin.Instance?.DebugLog).ResolveFfmpegPath();
                 var hwAccel = HardwareAccelProbe.Shared.Resolve(ffmpeg, config.LiveTvHardwareAccelMode, config.LiveTvVaapiDevicePath).WithHardwareDecode(config.LiveTvEnableHardwareDecode);
@@ -521,6 +529,19 @@ namespace RightBack.Jellyfin.Api
                 Plugin.Instance?.DebugLog.Error("livetv", ex);
                 throw;
             }
+        }
+
+        private StreamingHttpResult OpenOffAir(VirtualChannelDefinition channel, LiveTvStreamProfile profile)
+        {
+            var config = Config;
+            var ffmpeg = new JellyfinFfmpegProber(_mediaEncoder, null, config.FfmpegPath, Plugin.Instance?.DebugLog).ResolveFfmpegPath();
+            var path = OffAirMediaCache.EnsureTransportStream(OffAirMediaCache.CacheDirectory(Plugin.Instance?.DataFolderPath), ffmpeg, channel, profile);
+            if (path == null)
+            {
+                return new StreamingHttpResult("{\"error\":\"Stand-by screen is not ready.\"}", "application/json", 503);
+            }
+            var token = Call?.CancellationToken ?? CancellationToken.None;
+            return new StreamingHttpResult(new OffAirLoopStream(path, token), "video/mp2t", 200, flushEachChunk: true);
         }
     }
 }

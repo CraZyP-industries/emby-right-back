@@ -578,6 +578,14 @@
                     <div class="fieldDescription">On by default. Serves the M3U playlist, XMLTV guide and live MPEG-TS streams.</div>
                 </div>
 
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkHideEmptyChannels" />
+                        <span>Hide empty channels</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Empty channels, and channels below their minimum, stay in the lineup and play a stand-by screen. Turn this on to hide them instead.</div>
+                </div>
+
                 <div class="selectContainer">
                     <select is="emby-select" id="selLiveTvM3uStreamFormat" label="Default M3U stream format">
                         <option value="ts">MPEG-TS (default, /RightBack/LiveTv/stream/{channelId})</option>
@@ -674,8 +682,8 @@
                 </div>
 
                 <div class="inputContainer">
-                    <button is="emby-button" type="button" id="btnLoadHiddenChannels" class="raised button-submit">Show hidden channels</button>
-                    <div class="fieldDescription">Channels with nothing that fits stay saved here and are hidden from viewers until something fits.</div>
+                    <button is="emby-button" type="button" id="btnLoadHiddenChannels" class="raised button-submit">Show empty channels</button>
+                    <div class="fieldDescription">Lists each empty channel and why it is empty. By default those channels stay listed and play a stand-by screen until fitting content arrives.</div>
                     <div id="hiddenChannelList" class="fieldDescription"></div>
                 </div>
 

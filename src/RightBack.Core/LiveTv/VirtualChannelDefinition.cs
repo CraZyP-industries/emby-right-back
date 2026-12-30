@@ -325,6 +325,14 @@ namespace RightBack.Core.LiveTv
         [IgnoreDataMember]
         public bool HiddenForEmptyPbs { get; set; }
 
+        /// <summary>Runtime-only: true when this channel should play a stand-by screen instead of a program.</summary>
+        [IgnoreDataMember]
+        public bool StandbyScreen { get; set; }
+
+        /// <summary>Runtime-only: copied from the hide-empty setting for this rebuild.</summary>
+        [IgnoreDataMember]
+        public bool HideWhenEmpty { get; set; }
+
         /// <summary>True when the channel is manually enabled and any set media thresholds are met.</summary>
         public bool IsLive => ChannelMediaGate.IsLive(this);
 

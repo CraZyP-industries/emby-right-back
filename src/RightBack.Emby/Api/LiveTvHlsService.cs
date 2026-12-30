@@ -143,6 +143,10 @@ namespace RightBack.Emby.Api
             {
                 return Error("Unknown channel.", 404);
             }
+            if (channel.StandbyScreen)
+            {
+                return OffAirPlaylist(channel, profile, mark, segmentFolder);
+            }
 
             var log = Plugin.Instance?.DebugLog;
             var source = new LiveTvScheduleSource(_libraryManager, _itemRepository);
@@ -165,6 +169,10 @@ namespace RightBack.Emby.Api
                     // Build the plan once here: the session manager used to schedule the same channel again under its lock.
                     coldPlan = source.GetLivePlaybackPlan(channel, config, DateTime.UtcNow, 6 * 3600);
                     contentMs = timer.ElapsedMilliseconds;
+                    if (channel.StandbyScreen || OffAirScreen.IsOffAirPlan(coldPlan))
+                    {
+                        return OffAirPlaylist(channel, profile, mark, segmentFolder);
+                    }
                 }
                 status = LiveTvHlsSessionManager.Instance.GetOrStart(
                     channel.Id,
@@ -207,6 +215,11 @@ namespace RightBack.Emby.Api
                 case HlsStartStatus.TooManyStreams:
                     return Error("Too many live streams.", 503);
                 case HlsStartStatus.NothingScheduled:
+                    if (!channel.HideWhenEmpty)
+                    {
+                        channel.StandbyScreen = true;
+                        return OffAirPlaylist(channel, profile, mark, segmentFolder);
+                    }
                     return Error("Nothing scheduled on this channel.", 404);
                 case HlsStartStatus.Failed:
                     return Error("Could not start the HLS stream.", 500);
@@ -284,11 +297,31 @@ namespace RightBack.Emby.Api
             }
         }
 
+        private object OffAirPlaylist(VirtualChannelDefinition channel, LiveTvStreamProfile profile, HlsViewerMark mark, string segmentFolder)
+        {
+            var config = Config;
+            var ffmpeg = new EmbyFfmpegProber(_mediaEncoder, null, config.FfmpegPath, Plugin.Instance?.DebugLog).ResolveFfmpegPath();
+            var path = OffAirMediaCache.EnsureTransportStream(OffAirMediaCache.CacheDirectory(Plugin.Instance?.DataFolderPath), ffmpeg, channel, profile);
+            if (path == null)
+            {
+                return Error("Stand-by screen is not ready.", 503);
+            }
+            var apiKey = Request?.QueryString?["api_key"];
+            var text = OffAirMediaCache.BuildHlsPlaylist(OffAirScreen.HlsSegmentFileName, DateTime.UtcNow);
+            var result = new StreamingHttpResult(LiveTvHls.PrefixSegmentLines(LiveTvHls.PreparePlaylist(text, apiKey, LiveTvFfmpegArgs.ProfileQueryValue(profile), mark), segmentFolder), LiveTvHls.PlaylistContentType);
+            result.Headers["Cache-Control"] = "no-cache, no-store";
+            return result;
+        }
+
         private object GetSegment(string channelId, string file, LiveTvStreamProfile profile, HlsViewerMark mark)
         {
             if (!LiveTvHls.IsValidSegmentFileName(file))
             {
                 return Error("Invalid segment name.", 400);
+            }
+            if (string.Equals(file, OffAirScreen.HlsSegmentFileName, StringComparison.OrdinalIgnoreCase))
+            {
+                return OffAirSegment(channelId, profile);
             }
             var session = LiveTvHlsSessionManager.Instance.Find(channelId, profile, mark);
             if (session == null)
@@ -309,6 +342,23 @@ namespace RightBack.Emby.Api
             {
                 return Error("Segment not found.", 404);
             }
+        }
+
+        private object OffAirSegment(string channelId, LiveTvStreamProfile profile)
+        {
+            var config = Config;
+            var channel = new LiveTvScheduleSource(_libraryManager, _itemRepository).FindLiveChannel(config, channelId);
+            if (channel == null)
+            {
+                return Error("Unknown channel.", 404);
+            }
+            var ffmpeg = new EmbyFfmpegProber(_mediaEncoder, null, config.FfmpegPath, Plugin.Instance?.DebugLog).ResolveFfmpegPath();
+            var path = OffAirMediaCache.EnsureTransportStream(OffAirMediaCache.CacheDirectory(Plugin.Instance?.DataFolderPath), ffmpeg, channel, profile);
+            if (path == null || !File.Exists(path))
+            {
+                return Error("Segment not found.", 404);
+            }
+            return new StreamingHttpResult(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read), LiveTvHls.SegmentContentType);
         }
     }
 }

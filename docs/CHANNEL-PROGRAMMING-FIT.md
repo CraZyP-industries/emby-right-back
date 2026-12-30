@@ -31,14 +31,16 @@ Catalog lookup uses `ProductionYear` when a title was reused. *Teen Wolf* (2011)
 
 ### Zero fitting items
 
-A branded channel never borrows an unfitting show. A branded channel with zero fitting items is hidden from client surfaces until the library has at least one fitting title and the lineup refreshes. This includes PBS in every market, including `WNET (PBS)`, `KERA (PBS)`, and a custom-market `KXYZ (PBS)`, and other branded channels such as VH1. Hidden means:
+A branded channel never borrows an unfitting show. A branded channel with zero fitting items stays in the lineup and plays a stand-by screen until the library has at least one fitting title. This includes PBS in every market, including `WNET (PBS)`, `KERA (PBS)`, and a custom-market `KXYZ (PBS)`, and other branded channels such as VH1. The same rule covers era and streaming channels that are below their minimum.
 
-- The channel is left out of the M3U, XMLTV guide, Client/Lineup, HDHomeRun lineup, and Xtream catalog, so clients do not show it or offer a dead tune.
-- A direct MPEG-TS or HLS tune fails immediately with HTTP 404 `Unknown channel.`
-- The saved channel config is not deleted or disabled. The id, number, and other settings stay the same, and that number is not given to another channel.
-- `GET /RightBack/LiveTv/Channels` still lists the channel for an admin, with `Enabled` true, `EffectivelyEnabled` false, `FittingItemCount` 0, and `AvailabilityReason` `no fitting PBS programming` or `no fitting programming`. The plugin settings page keeps the channel in the saved Channels JSON and can list hidden channels with that reason.
+- The channel stays in the M3U, XMLTV guide, Client/Lineup, HDHomeRun lineup, and Xtream catalog.
+- The guide lists continuous `Off Air` entries, with no holes.
+- A tune plays a cached stand-by screen instead of HTTP 404. Modern, cable, PBS, and streaming channels show technical difficulties. Old-branding channels show an original off-air card. The screen includes the channel number and name, with silent audio.
+- `Hide empty channels` is off by default. When it is on, those channels are left out of client lineups, and a direct tune returns HTTP 404.
+- The saved channel config is not deleted or disabled. The id, number, and other settings stay the same.
+- `GET /RightBack/LiveTv/Channels` lists the channel with `Enabled` true, `FittingItemCount` 0, and `AvailabilityReason` `no fitting PBS programming`, `no fitting programming`, or `needs more media`. The settings page lists each empty channel and that reason.
 
-When a fitting title is added and the guide or channel list rebuilds, the same channel comes back on its original number.
+When enough fitting content arrives, the same channel returns to real programming on its original number, without a restart.
 
 ## PBS breaks
 

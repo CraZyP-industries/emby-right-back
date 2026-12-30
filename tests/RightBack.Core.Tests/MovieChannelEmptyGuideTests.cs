@@ -83,17 +83,18 @@ public class MovieChannelEmptyGuideTests
     }
 
     [Fact]
-    public void EmptyBrandedChannel_IsHiddenUntilSomethingFits_AndGenericChannelsStayListed()
+    public void EmptyBrandedChannel_StaysListedWithAStandbyScreen_UntilSomethingFits()
     {
         var vh1 = Vh1();
         var miss = ChannelProgrammingFit.FilterItems(vh1, new[] { Show("Hercules", year: 1995), Movie("Gremlins", 1984) });
         Assert.Empty(miss);
         ChannelProgrammingFit.ApplyEmptyProgrammingHide(vh1, miss.Count);
         Assert.True(vh1.Enabled);
-        Assert.True(vh1.HiddenForEmptyPbs);
-        Assert.False(ChannelMediaGate.IsLive(vh1));
+        Assert.False(vh1.HiddenForEmptyPbs);
+        Assert.True(vh1.StandbyScreen);
+        Assert.True(ChannelMediaGate.IsLive(vh1));
         Assert.Equal(ChannelMediaGate.ReasonNoFittingProgramming, vh1.AvailabilityReason);
-        Assert.DoesNotContain("VH1", M3uPlaylistBuilder.Build(LiveOnly(vh1), "http://example.test"));
+        Assert.Contains("VH1", M3uPlaylistBuilder.Build(LiveOnly(vh1), "http://example.test"));
 
         var vh1Show = Show("Behind the Music", year: 1998);
         ChannelMatchStore.Set(SeriesOriginResolver.MatchKey(vh1Show), "vh1", "Behind the Music");
@@ -101,6 +102,7 @@ public class MovieChannelEmptyGuideTests
         Assert.NotEmpty(restored);
         ChannelProgrammingFit.ApplyEmptyProgrammingHide(vh1, restored.Count);
         Assert.False(vh1.HiddenForEmptyPbs);
+        Assert.False(vh1.StandbyScreen);
         Assert.True(ChannelMediaGate.IsLive(vh1));
         Assert.Equal("vh1", vh1.Id);
         Assert.Equal("52", vh1.Number);
@@ -134,7 +136,8 @@ public class MovieChannelEmptyGuideTests
             {
                 if (ChannelProgrammingFit.AppliesTo(channel))
                 {
-                    Assert.False(ChannelMediaGate.IsLive(channel), channel.Name + " should be hidden when nothing fits.");
+                    Assert.True(ChannelMediaGate.IsLive(channel), channel.Name + " should stay listed when nothing fits.");
+                    Assert.True(channel.StandbyScreen, channel.Name + " should play a stand-by screen when nothing fits.");
                     Assert.Empty(scheduler.BuildGuide(channel, library, from, from.AddHours(6)));
                 }
                 continue;
@@ -154,7 +157,8 @@ public class MovieChannelEmptyGuideTests
 
         var vh1 = channels.Single(c => c.Id == "vh1");
         Assert.Empty(ChannelProgrammingFit.FilterItems(vh1, library));
-        Assert.False(ChannelMediaGate.IsLive(vh1));
+        Assert.True(ChannelMediaGate.IsLive(vh1));
+        Assert.True(vh1.StandbyScreen);
     }
 
     [Fact]

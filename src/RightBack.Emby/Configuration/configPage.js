@@ -485,21 +485,24 @@ define(['loading'], function (loading) {
             loading.hide();
             list.innerHTML = '';
             var rows = Array.isArray(resp) ? resp : ((resp && (resp.Channels || resp.channels)) || []);
-            var hidden = rows.filter(function (row) {
-                var live = row.EffectivelyEnabled;
-                if (live === undefined) live = row.effectivelyEnabled;
-                return live === false;
+            var empty = rows.filter(function (row) {
+                var reason = row.AvailabilityReason || row.availabilityReason;
+                var enabled = row.Enabled;
+                if (enabled === undefined) enabled = row.enabled;
+                return enabled !== false && !!reason && reason !== 'manually disabled';
             });
-            if (!hidden.length) {
-                list.textContent = 'No saved channel is hidden.';
+            if (!empty.length) {
+                list.textContent = 'No enabled channel is empty.';
                 return;
             }
-            hidden.forEach(function (row) {
+            empty.forEach(function (row) {
                 var line = document.createElement('div');
                 var number = row.Number || row.number || '';
                 var name = row.Name || row.name || '';
-                var reason = row.AvailabilityReason || row.availabilityReason || 'hidden';
-                line.textContent = number + ' ' + name + ' — hidden: ' + reason;
+                var reason = row.AvailabilityReason || row.availabilityReason || 'no fitting programming';
+                var live = row.EffectivelyEnabled;
+                if (live === undefined) live = row.effectivelyEnabled;
+                line.textContent = number + ' ' + name + ' — ' + reason + (live === false ? ' (hidden)' : ' (stand-by screen)');
                 list.appendChild(line);
             });
         }).catch(function () {
@@ -1596,6 +1599,7 @@ define(['loading'], function (loading) {
         page.querySelector('#txtFillerJobsStopHour').value = config.FillerJobsStopHour !== undefined ? config.FillerJobsStopHour : 7;
         page.querySelector('#txtFfprobePath').value = config.FfprobePath || '';
         page.querySelector('#chkEnableLiveTvChannels').checked = config.EnableLiveTvChannels !== false;
+        page.querySelector('#chkHideEmptyChannels').checked = config.HideEmptyChannels === true;
         page.querySelector('#chkEnableHdHomeRunEmulation').checked = config.EnableHdHomeRunEmulation === true;
         page.querySelector('#selLiveTvM3uStreamFormat').value = (config.LiveTvM3uStreamFormat || 'ts').toLowerCase() === 'hls' ? 'hls' : 'ts';
         page.querySelector('#chkLiveTvGuideAutoRefresh').checked = config.LiveTvGuideAutoRefresh !== false;
@@ -1985,6 +1989,7 @@ define(['loading'], function (loading) {
                 config.FillerJobsStopHour = Math.max(0, Math.min(23, Math.round(num(page, '#txtFillerJobsStopHour', 7))));
                 config.FfprobePath = page.querySelector('#txtFfprobePath').value;
                 config.EnableLiveTvChannels = page.querySelector('#chkEnableLiveTvChannels').checked;
+                config.HideEmptyChannels = page.querySelector('#chkHideEmptyChannels').checked;
                 config.EnableXtreamApi = page.querySelector('#chkEnableXtreamApi').checked;
                 config.XtreamUsername = page.querySelector('#txtXtreamUsername').value.trim();
                 config.XtreamNewPassword = page.querySelector('#txtXtreamPassword').value || null;

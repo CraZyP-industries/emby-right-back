@@ -149,7 +149,7 @@ namespace RightBack.Core.Onboarding
             };
 
             preview.Notes.Add("Themed holiday sub-channel presets stay off until selected. defaultSelected is false for every preset.");
-            preview.Notes.Add("A preset below 8 matching items or 240 minutes stays unchecked and hidden from the lineup.");
+            preview.Notes.Add("A preset below 8 matching items or 240 minutes stays unchecked and plays a stand-by screen until it meets the minimum.");
             preview.Notes.Add("Commercial breaks stay non-skippable. On Jellyfin, keep Commercial skip = None.");
             preview.Notes.Add("Dry-run preview only. Apply writes channel JSON; this preview does not.");
 

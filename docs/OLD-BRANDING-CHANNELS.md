@@ -36,7 +36,7 @@ Numbers 180–199 stay reserved so moved online channels and generated channels 
 - Fox 5+ is not channel 5 and not the FOX network. *The X-Files* stays on WNYW 5.
 - My9 uses the same era and threshold rules. A movies-only library is fine when it meets the threshold.
 
-A sub-channel stays hidden until it has at least 8 fitting items and 12 hours of runtime. It returns on the same number. The PBS rule is unchanged: a PBS channel needs at least one fitting title.
+A sub-channel stays in the lineup and plays a stand-by screen until it has at least 8 fitting items and 12 hours of runtime. It returns to real programming on the same number. A PBS channel with no fitting title does the same. `Hide empty channels` can hide them instead.
 
 ## Offer without rewriting
 

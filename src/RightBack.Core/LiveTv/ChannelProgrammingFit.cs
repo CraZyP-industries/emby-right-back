@@ -374,9 +374,11 @@ namespace RightBack.Core.LiveTv
         }
 
         /// <summary>
-        /// Hides a branded channel when nothing in the library fits it. The saved channel stays enabled,
-        /// keeps its id and number, and comes back on the next refresh after a fitting title is added.
-        /// Generic channels are left unchanged. Unfitting shows are never borrowed to fill the gap.
+        /// Marks a branded channel when nothing in the library fits it. By default the channel stays
+        /// listed and plays a stand-by screen. <see cref="VirtualChannelDefinition.HideWhenEmpty"/> hides it instead.
+        /// The saved channel stays enabled, keeps its id and number, and returns to real programming
+        /// on the next refresh after a fitting title is added. Generic channels are left unchanged.
+        /// Unfitting shows are never borrowed to fill the gap.
         /// </summary>
         public static void ApplyEmptyProgrammingHide(VirtualChannelDefinition channel, int fittingItemCount)
         {
@@ -387,6 +389,7 @@ namespace RightBack.Core.LiveTv
             channel.HiddenForEmptyPbs = false;
             if (!channel.Enabled)
             {
+                channel.StandbyScreen = false;
                 return;
             }
             if (fittingItemCount > 0)
@@ -395,13 +398,19 @@ namespace RightBack.Core.LiveTv
                 {
                     channel.AvailabilityReason = null;
                 }
+                if (!ChannelMediaGate.HasThreshold(channel) || channel.MediaThresholdSatisfied)
+                {
+                    channel.StandbyScreen = false;
+                }
                 return;
             }
             if (ChannelMediaGate.HasThreshold(channel) && channel.MediaGateEvaluated && !channel.MediaThresholdSatisfied)
             {
+                channel.StandbyScreen = true;
                 return;
             }
-            channel.HiddenForEmptyPbs = true;
+            channel.HiddenForEmptyPbs = channel.HideWhenEmpty;
+            channel.StandbyScreen = true;
             channel.MediaGateEvaluated = true;
             channel.AvailabilityReason = IsPbs(channel)
                 ? ChannelMediaGate.ReasonNoFittingPbs
