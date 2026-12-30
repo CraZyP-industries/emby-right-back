@@ -17,6 +17,18 @@
 - Locked **no commercial skip** rule in the user-facing docs: keep Jellyfin **Commercial skip = None**. Commercial breaks are never skippable.
 - **Opt-in on-demand live-style broadcast playback.** `EnableOnDemandBroadcast` (default `false`) plays one movie or episode as a finite live stream with era-matched filler at `WBRB Break` marks. Unscanned episodes get mid-roll fallback. Closing bumper is off by default. MPEG-TS, native HLS, and a one-item M3U are available to any logged-in user or API key. Sessions count toward `LiveTvMaxConcurrentStreams`. Pause is allowed. Commercial skip stays None.
 
+## 1.15.6 (2026-12-30)
+
+### Fixed
+- **Stuck live streams** ([PR #117](https://github.com/CraZyP-industries/emby-right-back/pull/117)). A live stream whose viewer stops taking video for 90 seconds is closed and its slot freed. A slow source never counts as a stalled viewer, including a slow cold start. Active, slow, and recently paused viewers keep their slots.
+- **Known limit:** a leftover connection that keeps pulling video is not fixed.
+
+## Jellyfin host 2.2.6 (2026-12-30)
+
+### Fixed
+- **Stuck live streams** ([PR #117](https://github.com/CraZyP-industries/emby-right-back/pull/117)). A live stream whose viewer stops taking video for 90 seconds is closed and its slot freed. A slow source never counts as a stalled viewer, including a slow cold start. Active, slow, and recently paused viewers keep their slots.
+- **Known limit:** a leftover connection that keeps pulling video is not fixed.
+
 ## 1.15.5 (2026-12-26)
 
 ### Security
