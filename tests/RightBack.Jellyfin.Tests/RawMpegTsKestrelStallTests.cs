@@ -1,7 +1,9 @@
+using System.Collections;
 using System.Diagnostics;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Reflection;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -44,10 +46,11 @@ public class RawMpegTsKestrelStallTests
         await host.WaitForStalledBodyAsync(stalled, ColdSourceWait);
         Assert.True(Volatile.Read(ref activeBytes[0]) > 0, "The active reader received no data before the stall.");
 
-        // Stop reading. The connection must stay up inside the stall window, then the sweep closes it.
-        var filled = await host.WaitForSendQueueAsync(stalled, TimeSpan.FromSeconds(20));
-        Assert.True(filled, "The stalled client never filled the server send queue. State: " + host.Describe(stalled));
-        await Task.Delay(TimeSpan.FromSeconds(1));
+        // A stable send queue is not a stall. The live source is paced, so the queue can sit still
+        // while the writer is waiting on ffmpeg and each later write still completes. The stall
+        // window starts only when this reader's write or flush has actually stayed pending.
+        var pending = await host.WaitForStalledWriteAsync(ColdSourceWait);
+        Assert.True(pending, "The stalled reader never blocked a write. State: " + host.Describe(stalled));
         Assert.False(await host.WaitUntilServerClosedAsync(stalled, TimeSpan.FromMilliseconds(200)), "The stalled connection closed before the stall window elapsed. State: " + host.Describe(stalled));
 
         var closed = await host.WaitUntilServerClosedAsync(stalled, TestStall + TimeSpan.FromSeconds(8));
@@ -167,25 +170,26 @@ sealed class KestrelHarness : IAsyncDisposable
         throw new TimeoutException("The stalled Kestrel stream produced no body bytes. " + Describe(client));
     }
 
-    public async Task<bool> WaitForSendQueueAsync(TcpClient client, TimeSpan timeout)
+    public async Task<bool> WaitForStalledWriteAsync(TimeSpan timeout)
     {
-        var remote = (IPEndPoint)client.Client.LocalEndPoint!;
         var until = DateTime.UtcNow + timeout;
-        long last = -1;
-        int stable = 0;
+        DateTime? seen = null;
         while (DateTime.UtcNow < until)
         {
-            var sendQueue = ServerSendQueue(remote.Port);
-            if (sendQueue > 32 * 1024 && sendQueue == last)
+            if (TryGetStalledWriteStart(out var started))
             {
-                stable++;
-                if (stable >= 3) return true;
+                // The same pending start on two samples means this write stayed blocked.
+                // A reader that is still taking data clears the pending start between writes.
+                if (seen == started) return true;
+                seen = started;
             }
-            else stable = 0;
-            last = sendQueue;
-            await Task.Delay(200);
+            else
+            {
+                seen = null;
+            }
+            await Task.Delay(50);
         }
-        return ServerSendQueue(remote.Port) > 32 * 1024;
+        return false;
     }
 
     public async Task<bool> WaitUntilServerClosedAsync(TcpClient client, TimeSpan timeout)
@@ -212,7 +216,58 @@ sealed class KestrelHarness : IAsyncDisposable
     public string Describe(TcpClient client)
     {
         var remote = (IPEndPoint)client.Client.LocalEndPoint!;
-        return "clientPort=" + remote.Port + " established=" + ServerEstablished(remote.Port) + " sendQueue=" + ServerSendQueue(remote.Port) + " slots=" + LiveTvStreamLimiter.Active;
+        return "clientPort=" + remote.Port + " established=" + ServerEstablished(remote.Port) + " sendQueue=" + ServerSendQueue(remote.Port) + " slots=" + LiveTvStreamLimiter.Active + " " + WatchState();
+    }
+
+    private static bool TryGetStalledWriteStart(out DateTime started)
+    {
+        started = default;
+        var pending = new List<DateTime>();
+        var recentProgress = 0;
+        var now = DateTime.UtcNow;
+        foreach (var handle in RawHandles())
+        {
+            var write = HandleField(handle, "_writeStartedUtc");
+            var progress = HandleField(handle, "_lastProgressUtc");
+            if (write is DateTime writeStarted)
+            {
+                pending.Add(writeStarted);
+            }
+            else if (progress is DateTime last && now - last < TimeSpan.FromSeconds(1))
+            {
+                recentProgress++;
+            }
+        }
+        // One reader is blocked in a write, and the other reader is still taking data.
+        if (pending.Count != 1 || recentProgress < 1) return false;
+        started = pending[0];
+        return true;
+    }
+
+    private static string WatchState()
+    {
+        var parts = new List<string>();
+        foreach (var handle in RawHandles())
+        {
+            var write = HandleField(handle, "_writeStartedUtc");
+            var pending = write is DateTime started ? (DateTime.UtcNow - started).TotalMilliseconds.ToString("0") + "ms" : "none";
+            parts.Add("pending=" + pending);
+        }
+        return "handles=" + parts.Count + " [" + string.Join("; ", parts) + "]";
+    }
+
+    private static List<object> RawHandles()
+    {
+        var registry = LiveTvStreamLimiter.RawStreams;
+        var handles = (IEnumerable)registry.GetType().GetField("_handles", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(registry)!;
+        var list = new List<object>();
+        foreach (var handle in handles) list.Add(handle);
+        return list;
+    }
+
+    private static object? HandleField(object handle, string name)
+    {
+        return handle.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(handle);
     }
 
     public async Task<(bool Closed, int Bytes)> DrainAsync(TcpClient client, TimeSpan timeout)
