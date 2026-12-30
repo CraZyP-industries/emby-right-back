@@ -31,7 +31,9 @@ namespace RightBack.Emby.LiveTv
         public static List<VirtualChannelDefinition> Channels(PluginConfiguration config)
         {
             ChannelMatchStore.LoadJson(config != null ? config.ChannelMatchOverridesJson : null);
-            return VirtualChannelStore.Parse(config?.LiveTvChannelsJson, config?.LiveTvDefaultBreakSeconds ?? 90);
+            var channels = VirtualChannelStore.Parse(config?.LiveTvChannelsJson, config?.LiveTvDefaultBreakSeconds ?? 90);
+            SavedChannelNumbers.EnsureMigrated(config, channels);
+            return channels;
         }
 
         /// <summary>v1.9.0: returns configured virtual channels plus any enabled synthetic channels (TV Guide, Local Weather).</summary>
@@ -58,6 +60,10 @@ namespace RightBack.Emby.LiveTv
                     match = c;
                     break;
                 }
+            }
+            if (match == null)
+            {
+                match = VirtualChannelNumbering.FindByIdOrNumber(ChannelsWithSynthetic(config), channelId);
             }
             if (match == null)
             {
@@ -94,6 +100,8 @@ namespace RightBack.Emby.LiveTv
                 {
                     continue;
                 }
+                c.HideWhenEmpty = config != null && config.HideEmptyChannels;
+                c.StandbyScreen = false;
                 if (!ChannelMediaGate.HasThreshold(c))
                 {
                     c.MediaGateEvaluated = true;
@@ -123,6 +131,31 @@ namespace RightBack.Emby.LiveTv
                     }
                 }
                 ApplyEmptyPbsHide(c, config, ref snapshot);
+                MarkGenericEmpty(c, config, ref snapshot);
+            }
+        }
+
+        private void MarkGenericEmpty(VirtualChannelDefinition channel, PluginConfiguration config, ref LibrarySnapshot snapshot)
+        {
+            if (channel == null || !channel.Enabled || channel.StandbyScreen || ChannelProgrammingFit.AppliesTo(channel) || ChannelMediaGate.HasThreshold(channel) || IsSyntheticChannel(channel.Id))
+            {
+                return;
+            }
+            try
+            {
+                if (snapshot == null)
+                {
+                    snapshot = GetLibrarySnapshot(config);
+                }
+                var items = LoadGateItems(channel, config, snapshot);
+                if (items == null || items.Count == 0)
+                {
+                    ChannelMediaGate.MarkEmptySchedule(channel);
+                }
+            }
+            catch (Exception)
+            {
+                ChannelMediaGate.MarkEmptySchedule(channel);
             }
         }
 
@@ -239,6 +272,11 @@ namespace RightBack.Emby.LiveTv
                     schedules.Set(c.Id, new List<BroadcastProgram>(), 0);
                     return;
                 }
+                if (c.StandbyScreen)
+                {
+                    schedules.Set(c.Id, OffAirScreen.GuideForChannel(c, null, fromUtc, toUtc), 0);
+                    return;
+                }
                 if (ChannelMediaGate.HasThreshold(c) && !IsSyntheticChannel(c.Id))
                 {
                     try
@@ -246,9 +284,9 @@ namespace RightBack.Emby.LiveTv
                         int gateChaptersMs = 0;
                         var gatedItems = LoadContentFiltered(c, config, library, ref gateChaptersMs);
                         ChannelMediaGate.Apply(c, ChannelMediaGate.Measure(gatedItems));
-                        if (!ChannelMediaGate.IsLive(c))
+                        if (!ChannelMediaGate.IsLive(c) || c.StandbyScreen)
                         {
-                            schedules.Set(c.Id, new List<BroadcastProgram>(), gatedItems.Count);
+                            schedules.Set(c.Id, OffAirScreen.GuideForChannel(c, null, fromUtc, toUtc), gatedItems.Count);
                             return;
                         }
                     }
@@ -257,7 +295,7 @@ namespace RightBack.Emby.LiveTv
                         ChannelMediaGate.Apply(c, new ChannelMediaStats());
                         DiagnosticsHost.Record("guide-m3u", ex, "/RightBack/LiveTv/guide.xmltv");
                         Plugin.Instance?.DebugLog.Warn("livetv", "Media threshold failed for " + c.Id + ": " + ex.Message);
-                        schedules.Set(c.Id, new List<BroadcastProgram>(), 0);
+                        schedules.Set(c.Id, OffAirScreen.GuideForChannel(c, null, fromUtc, toUtc), 0);
                         return;
                     }
                 }
@@ -272,7 +310,7 @@ namespace RightBack.Emby.LiveTv
                     ContentCache.Ttl = ContentTtl(config);
                     ContentCache.Store(ContentKey(c, config), items);
                     var scheduleStarted = DateTime.UtcNow;
-                    schedules.Set(c.Id, scheduler.BuildGuide(c, items, fromUtc, toUtc), items.Count);
+                    schedules.Set(c.Id, OffAirScreen.GuideForChannel(c, scheduler.BuildGuide(c, items, fromUtc, toUtc), fromUtc, toUtc), items.Count);
                     Interlocked.Add(ref scheduleMs[0], (int)(DateTime.UtcNow - scheduleStarted).TotalMilliseconds);
                 }
                 catch (Exception ex)
@@ -418,6 +456,13 @@ namespace RightBack.Emby.LiveTv
                 string nextTitle = "Up Next";
                 try
                 {
+                    if (c.StandbyScreen)
+                    {
+                        nowTitle = OffAirScreen.GuideTitle;
+                        nextTitle = OffAirScreen.GuideTitle;
+                    }
+                    else
+                    {
                     var items = LoadContent(c, config);
                     var sched = scheduler.BuildGuide(c, items, utcNow, utcNow.AddHours(3));
                     int idx = sched.FindIndex(p => p.StartUtc <= utcNow && utcNow < p.EndUtc);
@@ -430,6 +475,7 @@ namespace RightBack.Emby.LiveTv
                     {
                         nowTitle = sched[0].Title;
                         if (sched.Count > 1) nextTitle = sched[1].Title;
+                    }
                     }
                 }
                 catch (Exception)
@@ -471,6 +517,10 @@ namespace RightBack.Emby.LiveTv
             int scheduleMs = 0;
             int fillerMs = 0;
             nowUtc = nowUtc.Kind == DateTimeKind.Utc ? nowUtc : DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc);
+            if (channel.StandbyScreen)
+            {
+                return OffAirScreen.BuildPlaybackPlan(channel, nowUtc);
+            }
             var cached = TryGetCachedSchedules();
             List<BroadcastProgram> programs;
             if (cached != null
@@ -480,7 +530,7 @@ namespace RightBack.Emby.LiveTv
                 && programs.Count > 0)
             {
                 var cachedPlan = VirtualChannelScheduler.PlanFromSchedule(channel, programs, nowUtc);
-                if (cachedPlan.CurrentSegment != null && cachedPlan.Queue.Count > 0)
+                if (cachedPlan.CurrentSegment != null && cachedPlan.Queue.Count > 0 && !OffAirScreen.IsOffAirPlan(cachedPlan))
                 {
                     int cachedTotal = (int)(DateTime.UtcNow - started).TotalMilliseconds;
                     Plugin.Instance?.DebugLog.Info("livetv", "Live plan " + channel.Id + " cache=hit content_ms=0 chapters_ms=0 schedule_ms=0 filler_ms=0 total_ms=" + cachedTotal);
@@ -500,6 +550,12 @@ namespace RightBack.Emby.LiveTv
             scheduleMs = (int)(DateTime.UtcNow - scheduleStarted).TotalMilliseconds;
             int totalMs = (int)(DateTime.UtcNow - started).TotalMilliseconds;
             Plugin.Instance?.DebugLog.Info("livetv", "Live plan " + channel.Id + " cache=miss content_ms=" + contentMs + " chapters_ms=" + chaptersMs + " schedule_ms=" + scheduleMs + " filler_ms=" + fillerMs + " total_ms=" + totalMs);
+            if (plan == null || plan.CurrentSegment == null || plan.Queue == null || plan.Queue.Count == 0)
+            {
+                ChannelMediaGate.MarkEmptySchedule(channel);
+                return channel.HideWhenEmpty ? (plan ?? new LivePlaybackPlan()) : OffAirScreen.BuildPlaybackPlan(channel, nowUtc);
+            }
+            channel.StandbyScreen = false;
             return plan;
         }
 
@@ -567,7 +623,7 @@ namespace RightBack.Emby.LiveTv
         /// <summary>Channel items for media-threshold counts. Break chapters are not needed for the gate.</summary>
         private void ApplyEmptyPbsHide(VirtualChannelDefinition channel, PluginConfiguration config, ref LibrarySnapshot snapshot)
         {
-            if (channel == null || !channel.Enabled || !ChannelProgrammingFit.IsPbs(channel))
+            if (channel == null || !channel.Enabled || !ChannelProgrammingFit.AppliesTo(channel))
             {
                 return;
             }
@@ -874,7 +930,7 @@ namespace RightBack.Emby.LiveTv
                 var c = new LiveTvContentItem
                 {
                     ItemId = item.InternalId.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                    Title = item.Name,
+                    Title = GuideTitle.Choose(item.Name, item.OriginalTitle, (item as Episode)?.SeriesName, item.Name, item.Path),
                     Overview = item.Overview,
                     MediaPath = item.Path,
                     DurationSeconds = duration,

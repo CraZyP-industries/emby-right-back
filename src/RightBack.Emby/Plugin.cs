@@ -21,6 +21,14 @@ namespace RightBack.Emby
             Instance = this;
             RightBack.Core.LiveTv.DrawtextFontProvider.PreferredDirectory = DataFolderPath;
             ApplyDiagnosticsSettings();
+            try
+            {
+                LiveTv.LiveTvScheduleSource.Channels(Configuration);
+            }
+            catch (Exception ex)
+            {
+                DiagnosticsHost.Record("config", ex, "LetteredChannelNumbers");
+            }
         }
 
         public static Plugin Instance { get; private set; }

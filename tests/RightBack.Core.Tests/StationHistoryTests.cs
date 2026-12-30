@@ -142,10 +142,13 @@ public class StationHistoryTests
         Assert.Single(preview.Changes);
         Assert.Equal("WNEW-TV (IND)", preview.Changes[0].NewName);
         Assert.Equal("WNYW (FOX)", channels[0].Name);
+        Assert.Null(channels[0].StationYear);
 
         var applied = LineupYearApplier.Apply(channels, 501, 1985, false);
         Assert.False(applied.DryRun);
         Assert.Equal("WNEW-TV (IND)", channels[0].Name);
+        Assert.Equal(1985, channels[0].StationYear);
+        Assert.Null(channels[1].StationYear);
         Assert.Equal("WNYW (FOX)", channels[1].Name);
         Assert.Equal("fox", channels[0].StationAlias);
     }

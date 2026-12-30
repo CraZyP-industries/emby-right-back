@@ -40,6 +40,10 @@ namespace RightBack.Core.LiveTv
         [DataMember(Name = "decade", Order = 5, EmitDefaultValue = false)]
         public string Decade { get; set; }
 
+        /// <summary>Station year applied to this channel. Used by Automatic stand-by screens. Null when no year has been applied.</summary>
+        [DataMember(Name = "stationYear", Order = 46, EmitDefaultValue = false)]
+        public int? StationYear { get; set; }
+
         private int _breakTargetSeconds = 90;
         private bool _hasExplicitBreakTarget;
 
@@ -324,6 +328,14 @@ namespace RightBack.Core.LiveTv
         /// <summary>Runtime-only: true when a PBS channel has zero fitting library items and is hidden from clients.</summary>
         [IgnoreDataMember]
         public bool HiddenForEmptyPbs { get; set; }
+
+        /// <summary>Runtime-only: true when this channel should play a stand-by screen instead of a program.</summary>
+        [IgnoreDataMember]
+        public bool StandbyScreen { get; set; }
+
+        /// <summary>Runtime-only: copied from the hide-empty setting for this rebuild.</summary>
+        [IgnoreDataMember]
+        public bool HideWhenEmpty { get; set; }
 
         /// <summary>True when the channel is manually enabled and any set media thresholds are met.</summary>
         public bool IsLive => ChannelMediaGate.IsLive(this);

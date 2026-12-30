@@ -599,7 +599,7 @@ These candidates are unshipped. They stay optional and off until an admin opts i
 
 ### Optional Themed Holiday Sub-Channel Presets
 
-The setup wizard already offers dedicated holiday channels. Wizard-created holiday channels set `includeKeywords`, `minimumItemCount` `8`, and `minimumRuntimeMinutes` `240`. Below either threshold, the channel stays hidden from `channels.m3u`, `guide.xmltv`, `/RightBack/Client/Lineup`, schedules, and stream lookups.
+The setup wizard already offers dedicated holiday channels. Wizard-created holiday channels set `includeKeywords`, `minimumItemCount` `8`, and `minimumRuntimeMinutes` `240`. Below either threshold, the channel stays listed and plays a stand-by screen until the minimum is met. `Hide empty channels` can hide it instead.
 
 A later pass can add themed holiday **sub-channel** presets beside those holiday channels, plus an end-to-end channel setup flow so a user can turn a matching preset on from the wizard with no manual JSON editing. Every themed sub-channel preset in this list is **disabled by default** in the setup wizard (`defaultSelected` false). Each preset is gated by the existing optional `minimumItemCount` / `minimumRuntimeMinutes` auto-hide rules, so a preset appears only when the user's own library has matching media. Generated logos use short badge IDs and wrapped title rendering so channel logos stay fully visible. Commercial breaks stay non-skippable; clients keep Commercial skip set to **None**.
 

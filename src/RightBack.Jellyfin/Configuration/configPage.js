@@ -470,10 +470,46 @@ define(['loading'], function (loading) {
                 savedChannelsJson = resp.LiveTvChannelsJson;
                 page.querySelector('#txtLiveTvChannelsJson').value = savedChannelsJson;
             }
+            var migration = page.rightBackMigrationNotes || '';
+            if (migration) msg += ' ' + migration;
             if (status) status.textContent = msg;
         }).catch(function () {
             loading.hide();
             if (status) status.textContent = 'Could not load the old-branding channel offer (admin login required).';
+        });
+    }
+
+    function loadHiddenChannels(page) {
+        var list = page.querySelector('#hiddenChannelList');
+        if (!(ApiClient.getJSON && ApiClient.getUrl) || !list) return;
+        loading.show();
+        ApiClient.getJSON(ApiClient.getUrl('RightBack/LiveTv/Channels')).then(function (resp) {
+            loading.hide();
+            list.innerHTML = '';
+            var rows = Array.isArray(resp) ? resp : ((resp && (resp.Channels || resp.channels)) || []);
+            var empty = rows.filter(function (row) {
+                var reason = row.AvailabilityReason || row.availabilityReason;
+                var enabled = row.Enabled;
+                if (enabled === undefined) enabled = row.enabled;
+                return enabled !== false && !!reason && reason !== 'manually disabled';
+            });
+            if (!empty.length) {
+                list.textContent = 'No enabled channel is empty.';
+                return;
+            }
+            empty.forEach(function (row) {
+                var line = document.createElement('div');
+                var number = row.Number || row.number || '';
+                var name = row.Name || row.name || '';
+                var reason = row.AvailabilityReason || row.availabilityReason || 'no fitting programming';
+                var live = row.EffectivelyEnabled;
+                if (live === undefined) live = row.effectivelyEnabled;
+                line.textContent = number + ' ' + name + ' — ' + reason + (live === false ? ' (hidden)' : ' (stand-by screen)');
+                list.appendChild(line);
+            });
+        }).catch(function () {
+            loading.hide();
+            list.textContent = 'Could not load hidden channels.';
         });
     }
 
@@ -1354,6 +1390,11 @@ define(['loading'], function (loading) {
     }
 
     function load(page, config) {
+        page.rightBackMigrationNotes = config.LetteredChannelNumberMigrationNotes || '';
+        var eraStatus = page.querySelector('#eraChannelStatus');
+        if (eraStatus && page.rightBackMigrationNotes) {
+            eraStatus.textContent = page.rightBackMigrationNotes;
+        }
         page.querySelector('#txtFs42ConfDirectory').value = config.Fs42ConfDirectory || '';
         page.querySelector('#txtFs42ContentRoot').value = config.Fs42ContentRoot || 'content';
         page.querySelector('#txtFs42CommercialDir').value = config.Fs42CommercialDir || 'commercials';
@@ -1458,6 +1499,10 @@ define(['loading'], function (loading) {
         page.querySelector('#txtFillerJobsStopHour').value = config.FillerJobsStopHour !== undefined ? config.FillerJobsStopHour : 7;
         page.querySelector('#txtFfprobePath').value = config.FfprobePath || '';
         page.querySelector('#chkEnableLiveTvChannels').checked = config.EnableLiveTvChannels !== false;
+        page.querySelector('#chkHideEmptyChannels').checked = config.HideEmptyChannels === true;
+        var offAirStyle = (config.OffAirScreenStyle || 'automatic').toLowerCase();
+        var offAirSelect = page.querySelector('#selOffAirScreenStyle');
+        offAirSelect.value = offAirSelect.querySelector('option[value="' + offAirStyle + '"]') ? offAirStyle : 'automatic';
         page.querySelector('#chkLiveTvGuideAutoRefresh').checked = config.LiveTvGuideAutoRefresh !== false;
         page.querySelector('#txtLiveTvMaxConcurrentStreams').value = config.LiveTvMaxConcurrentStreams;
         page.querySelector('#chkEnableLiveTvTimeshift').checked = !!config.EnableLiveTvTimeshift;
@@ -1585,6 +1630,12 @@ define(['loading'], function (loading) {
         view.querySelector('#btnLoadChannelMatches').addEventListener('click', function () {
             loadChannelMatches(view);
         });
+        var hiddenButton = view.querySelector('#btnLoadHiddenChannels');
+        if (hiddenButton) {
+            hiddenButton.addEventListener('click', function () {
+                loadHiddenChannels(view);
+            });
+        }
 
         view.querySelector('#btnHolidayPresets').addEventListener('click', function () {
             applyHolidayPresets(view);
@@ -1745,6 +1796,8 @@ define(['loading'], function (loading) {
                 config.FillerJobsStopHour = Math.max(0, Math.min(23, Math.round(num(page, '#txtFillerJobsStopHour', 7))));
                 config.FfprobePath = page.querySelector('#txtFfprobePath').value;
                 config.EnableLiveTvChannels = page.querySelector('#chkEnableLiveTvChannels').checked;
+                config.HideEmptyChannels = page.querySelector('#chkHideEmptyChannels').checked;
+                config.OffAirScreenStyle = page.querySelector('#selOffAirScreenStyle').value || 'automatic';
                 config.LiveTvGuideAutoRefresh = page.querySelector('#chkLiveTvGuideAutoRefresh').checked;
                 config.LiveTvMaxConcurrentStreams = Math.max(1, Math.min(16, Math.round(num(page, '#txtLiveTvMaxConcurrentStreams', config.LiveTvMaxConcurrentStreams))));
                 config.EnableLiveTvTimeshift = page.querySelector('#chkEnableLiveTvTimeshift').checked;

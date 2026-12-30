@@ -271,6 +271,12 @@ namespace RightBack.Jellyfin
         /// <summary>Enables the virtual Live TV endpoints (channels, M3U, XMLTV guide, streams). Default true.</summary>
         public bool EnableLiveTvChannels { get; set; } = true;
 
+        /// <summary>Hide channels that have nothing fitting, or that are below their media minimum. Off by default, so those channels stay listed and play a stand-by screen.</summary>
+        public bool HideEmptyChannels { get; set; } = false;
+
+        /// <summary>Off-air screen style. automatic matches the channel age. Any look key forces that look for every channel.</summary>
+        public string OffAirScreenStyle { get; set; } = "automatic";
+
         /// <summary>
         /// Opt-in on-demand live-style broadcast playback for one movie or episode. Default false.
         /// When false, /RightBack/OnDemand routes return HTTP 404 and library play is unchanged.
@@ -350,6 +356,12 @@ namespace RightBack.Jellyfin
 
         /// <summary>Optional JSON array of virtual channel definitions. Blank uses the defaults (101 Classic TV, 102 Movie Night).</summary>
         public string LiveTvChannelsJson { get; set; } = string.Empty;
+
+        /// <summary>True after shipped lettered channel numbers have been rewritten to decimals once.</summary>
+        public bool LetteredChannelNumbersMigrated { get; set; }
+
+        /// <summary>Conflicts found while rewriting shipped lettered channel numbers. Blank when there were none.</summary>
+        public string LetteredChannelNumberMigrationNotes { get; set; } = string.Empty;
 
         /// <summary>
         /// Optional folder of user-supplied station logos (.png preferred, also .webp / .jpg). Blank (default) uses the built-in generated badges.

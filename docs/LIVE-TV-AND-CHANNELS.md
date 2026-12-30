@@ -4,7 +4,7 @@ Virtual channels play library episodes and movies. Saved `WBRB Break` marks beco
 
 The schedule is deterministic: each UTC day has its own program order, seeded by channel and date, so the M3U, guide, and stream agree. A program that starts before `00:00 UTC` finishes naturally, then the next day's order begins with no gap or overlap.
 
-Branded local, PBS, and cable channels only schedule shows that fit that channel. Primetime stays on its original network, first-run syndication may air on commercial channels, cable and premium originals stay off local broadcast channels, PBS stays public-television only, and streaming originals stay on the owning brand. In New York, UPN originals air on 9B UPN 9 and WB originals air on 11A WB11. Old-branding and streaming sub-channels are offered without rewriting saved channels. See [Old-branding and streaming channels](OLD-BRANDING-CHANNELS.md). A PBS channel with no fitting titles stays saved and is hidden from client lineups until a fitting title is added. PBS breaks use station IDs, promos, or underwriting instead of regular commercials. See [Channel programming fit](CHANNEL-PROGRAMMING-FIT.md).
+Branded local, PBS, and cable channels only schedule shows that fit that channel. Primetime stays on its original network, first-run syndication may air on commercial channels, cable and premium originals stay off local broadcast channels, PBS stays public-television only, and streaming originals stay on the owning brand. In New York, UPN originals air on 9.2 UPN 9 and WB originals air on 11.1 WB11. Old-branding and streaming sub-channels are offered without rewriting a number the owner typed. See [Old-branding and streaming channels](OLD-BRANDING-CHANNELS.md). A PBS channel with no fitting titles stays in the lineup and plays a stand-by screen until a fitting title is added. PBS breaks use station IDs, promos, or underwriting instead of regular commercials. See [Channel programming fit](CHANNEL-PROGRAMMING-FIT.md).
 
 Related: [Getting started](GETTING-STARTED.md), [Third-party clients](THIRD-PARTY-CLIENTS.md), [CRT hardware guides](CRT-HARDWARE-GUIDES.md), [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md).
 
@@ -60,7 +60,36 @@ Emby strips a `.xml` ending before matching routes. Use `/RightBack/LiveTv/guide
 
 `GET /RightBack/LiveTv/Channels` includes `CrtStreamPath` / `CrtStreamUrl`, `HdCrtStreamPath` / `HdCrtStreamUrl`, and on Emby `LowPowerStreamPath` / `LowPowerStreamUrl` / `LowPowerHlsPath` / `HlsPath`. Stream URLs in that JSON do not include an API key.
 
-`GET /RightBack/Capabilities` lists `StreamProfiles`: `default`, `crt`, `hd-crt`, `low-power`. Emby and Jellyfin both report `Features.LiveTvTimeshift` and `Features.LiveTvTimeshiftWindowMinutes` (0 when timeshift is off). `Features.OnDemandBroadcast` is true only when that setting is on. Endpoint paths for the on-demand routes are always listed. It is available to any logged-in user and contains no server paths or secrets.
+`GET /RightBack/Capabilities` lists `StreamProfiles`: `default`, `crt`, `hd-crt`, `low-power`. It also lists `OffAirLookQuery` (`offAirLook`) and `OffAirLookKeys`. `/RightBack/Client/Lineup` repeats those two fields. Emby and Jellyfin both report `Features.LiveTvTimeshift` and `Features.LiveTvTimeshiftWindowMinutes` (0 when timeshift is off). `Features.OnDemandBroadcast` is true only when that setting is on. Endpoint paths for the on-demand routes are always listed. It is available to any logged-in user and contains no server paths or secrets.
+
+## Stand-by screen looks
+
+An empty channel, or one still below its minimum, plays a cached stand-by screen. The screen is rendered once per channel, look, and stream profile, then reused. It does not take a normal live-stream slot. Audio is silent. The channel returns to real programming when enough fitting content arrives.
+
+Every look shows the channel number, including decimal numbers such as `9.3`, and the channel name. The looks are:
+
+| Key | Look |
+| --- | --- |
+| `test-card` | Monochrome test card with a center circle, corner circles, wedges, and gray-scale steps |
+| `stand-by-slide` | Warm slide with concentric curves and chunky lettering |
+| `color-bars` | Color bars with OFF AIR |
+| `character-generator` | Bulletin rows of blocky lettering on solid blue |
+| `digital-cable` | Gradient field with a light sweep and a lower-third channel bar |
+| `present-day` | Navy technical-difficulties card |
+| `listings-blue` | Listings grid with a header row and the channel in its own cell |
+| `cable-navy` | Beveled banner with a gold bar and a channel-number box |
+| `satellite-slate` | Yellow channel-number tile beside an information panel |
+| `recorder-indigo` | Stacked rounded cards, with the channel card outlined in gold |
+
+Which look is used, highest priority first:
+
+1. A known `offAirLook` query value on `/RightBack/LiveTv/stream/{channelId}` or `/RightBack/LiveTv/hls/{channelId}/live.m3u8`. An unknown or missing value is ignored. The playlist copies the resolved look onto each segment URL.
+2. The owner setting **Off-air screen style**. The default is Automatic. Any one look can be chosen for every channel.
+3. Automatic. An old-branding channel uses the start year of its branding range. A regular channel uses the station year stored when a year is applied. Every other channel uses `present-day`.
+
+Automatic year ranges: through 1969 `test-card` (including a branding start before 1950), 1970–1979 `stand-by-slide`, 1980–1989 `color-bars`, 1990–1999 `character-generator`, 2000–2009 `digital-cable`, 2010 and later `present-day`. If a branding range spans more than one of those periods, the start year decides the look for the whole range.
+
+Host apps and plain M3U clients cannot send a look, so they use the owner setting or Automatic. Two viewers who request different looks on the same channel get separate cache entries.
 
 ## Opt-in on-demand live-style broadcast
 
@@ -114,7 +143,7 @@ The setup wizard can also add dedicated holiday channels (`christmas`, `hallowee
 
 Optional themed holiday sub-channel presets (`xmas-movies`, `xmas-alt`, `xmas-sitcoms`, `creepmas`, `henson-xmas`, `rankin-bass`, `xmas-tv`) stay off by default. The wizard shows matched item count and runtime, leaves a thin preset unchecked, and can dry-run numbering, duplicate-cut selection, and optional seasonal ad-pool pairing. The global recommended minimum stays `8` items and `240` minutes; `xmas-alt` and `henson-xmas` use `minimumItemCount` `4` with the same runtime floor. `xmas-movies` stays movie-only. `henson-xmas` title keywords include `the christmas toy` and match that special whether the library stores it as a movie or an episode. `xmas-tv` is mixed so it can include broadcast-era holiday TV episodes and specials with seasonal ad-pool pairing. Halloween family / after-dark split presets stay staged and disabled. Preview: `GET /RightBack/HolidayPresets/Preview`. Apply: `POST /RightBack/HolidayPresets/Apply` (`DryRun` defaults to true).
 
-Optional channel fields `minimumItemCount` and `minimumRuntimeMinutes` default to null. When either is greater than 0, a library/guide rebuild counts unique matching items and runtime. Below either set threshold, the channel is hidden from `channels.m3u`, `guide.xmltv`, `/RightBack/Client/Lineup`, schedules, and stream lookups, the same way `enabled: false` hides a channel. When enough media arrives and the cache rebuilds, the channel becomes eligible again. Manual `enabled: false` still wins. `GET /RightBack/LiveTv/Channels` reports `EffectivelyEnabled`, `AvailabilityReason` (`needs more media` or `manually disabled`), and the observed counts.
+Optional channel fields `minimumItemCount` and `minimumRuntimeMinutes` default to null. When either is greater than 0, a library/guide rebuild counts unique matching items and runtime. Below either set threshold, the channel stays in `channels.m3u`, `guide.xmltv`, `/RightBack/Client/Lineup`, and stream lookups, and it plays a stand-by screen with continuous `Off Air` guide entries. When enough media arrives, the channel returns to real programming. `Hide empty channels` hides those channels instead, and it is off by default. Manual `enabled: false` still wins. `GET /RightBack/LiveTv/Channels` reports `EffectivelyEnabled`, `AvailabilityReason` (`needs more media`, `no fitting programming`, or `manually disabled`), and the observed counts.
 
 Dayparts use `LiveTvTimeZoneId`. `POST /RightBack/LiveTv/Dayparts/ApplyDefaults` (admin, optional `Overwrite`) adds classic blocks.
 
@@ -169,7 +198,7 @@ The Jellyfin 2.0 M3U endpoints currently take `IncludeToken` only. Native HLS pl
 
 HLS sessions use 2-second segments. A cold playlist waits until it has at least 3 segments (12-second safety timeout). Sessions count toward `LiveTvMaxConcurrentStreams`. Live playlists carry `#EXT-X-PROGRAM-DATE-TIME` in UTC.
 
-Standby players should send `rbviewer` (1–128 characters, no spaces) and `rbrole=standby` or `active` on `live.m3u8`. Both values are copied onto segment URLs. `POST /RightBack/LiveTv/hls/{channelId}/role` promotes or demotes a running player. When the stream cap is full, stalled raw MPEG-TS readers are closed first, then ended HLS sessions, then idle sessions (no request for 8 seconds), then a standby-only session. A raw reader counts as stalled only while a write or flush to that reader has been pending for 90 seconds. A response whose body never starts being written is released after the same 90 seconds. Waiting on ffmpeg or the channel source is not a reader stall, so a viewer who is ready to read stays connected while the source is silent. A session with a foreground viewer is never evicted. A request with no role is treated as foreground. A raw reader that is still taking data is never closed for being on the same channel as another viewer. An orphan connection that keeps draining looks like a viewer and is left alone.
+Standby players should send `rbviewer` (1–128 characters, no spaces) and `rbrole=standby` or `active` on `live.m3u8`. Both values are copied onto segment URLs. A stand-by playlist also copies the resolved `offAirLook` onto each segment URL. `POST /RightBack/LiveTv/hls/{channelId}/role` promotes or demotes a running player. When the stream cap is full, stalled raw MPEG-TS readers are closed first, then ended HLS sessions, then idle sessions (no request for 8 seconds), then a standby-only session. A raw reader counts as stalled only while a write or flush to that reader has been pending for 90 seconds. A response whose body never starts being written is released after the same 90 seconds. Waiting on ffmpeg or the channel source is not a reader stall, so a viewer who is ready to read stays connected while the source is silent. A session with a foreground viewer is never evicted. A request with no role is treated as foreground. A raw reader that is still taking data is never closed for being on the same channel as another viewer. An orphan connection that keeps draining looks like a viewer and is left alone.
 
 ## Schedule cache and Emby guide refresh
 

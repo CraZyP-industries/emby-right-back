@@ -31,7 +31,7 @@ namespace RightBack.Jellyfin.Api
 
         public object Get(GetRightBackEraChannels request)
         {
-            var existing = VirtualChannelStore.Parse(Config.LiveTvChannelsJson);
+            var existing = LiveTvScheduleSource.Channels(Config);
             return StationEraOffer.Preview(existing, request != null ? request.MarketCode : null);
         }
 
@@ -39,7 +39,7 @@ namespace RightBack.Jellyfin.Api
         {
             var plugin = Plugin.Instance;
             var config = plugin?.Configuration ?? new PluginConfiguration();
-            var existing = VirtualChannelStore.Parse(config.LiveTvChannelsJson);
+            var existing = LiveTvScheduleSource.Channels(config);
             var preview = StationEraOffer.Preview(existing, request != null ? request.MarketCode : null);
             bool dryRun = request == null || (request.DryRun ?? true);
             if (dryRun)

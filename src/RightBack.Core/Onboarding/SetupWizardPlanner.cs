@@ -451,7 +451,7 @@ namespace RightBack.Core.Onboarding
 
             rec.SummarySteps.Add("Lineup: " + (string.IsNullOrEmpty(rec.MarketName) ? "No local market selected" : rec.MarketName + " (ZIP " + rec.ZipCode + ")")
                 + " -> " + rec.LocalStationCount + " local + " + rec.CableChannelCount + " classic cable + " + rec.HolidayChannelCount + " holiday channels.");
-            rec.SummarySteps.Add("Holiday channels stay hidden until matching media reaches 8 items and 240 minutes. defaultSelected only sets the wizard checkbox.");
+            rec.SummarySteps.Add("Holiday channels play a stand-by screen until matching media reaches 8 items and 240 minutes. defaultSelected only sets the wizard checkbox.");
             rec.SummarySteps.Add("Themed holiday sub-channel presets stay off by default. Selected presets use conflict-free channel numbers and the same 8-item / 240-minute auto-hide gate.");
             rec.SummarySteps.Add("Display profile: " + rec.DisplayProfile
                 + " (recommended stream query: ?profile=" + rec.RecommendedStreamProfile + ", filler loudness normalization enabled).");

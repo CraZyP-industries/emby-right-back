@@ -48,6 +48,8 @@ namespace RightBack.Core.LiveTv
 
         public const string ReasonNoFittingPbs = "no fitting PBS programming";
 
+        public const string ReasonNoFittingProgramming = "no fitting programming";
+
         public static bool HasThreshold(VirtualChannelDefinition channel)
         {
             return channel != null
@@ -146,17 +148,23 @@ namespace RightBack.Core.LiveTv
             {
                 channel.MediaThresholdSatisfied = availability.EffectivelyEnabled;
             }
+            channel.StandbyScreen = channel.Enabled && HasThreshold(channel) && !channel.MediaThresholdSatisfied;
         }
 
         /// <summary>
         /// True when the channel should appear in M3U, XMLTV, Client/Lineup, schedules, and stream lookups.
-        /// Channels with thresholds that have not been evaluated yet stay hidden so a rebuild cannot leak them.
+        /// Empty and below-minimum channels stay listed unless <see cref="VirtualChannelDefinition.HideWhenEmpty"/> is on.
+        /// Manual <c>enabled: false</c> always wins. With hiding on, unevaluated threshold channels stay hidden.
         /// </summary>
         public static bool IsLive(VirtualChannelDefinition channel)
         {
             if (channel == null || !channel.Enabled)
             {
                 return false;
+            }
+            if (!channel.HideWhenEmpty)
+            {
+                return true;
             }
             if (channel.HiddenForEmptyPbs)
             {
@@ -167,6 +175,24 @@ namespace RightBack.Core.LiveTv
                 return true;
             }
             return channel.MediaGateEvaluated && channel.MediaThresholdSatisfied;
+        }
+
+        /// <summary>Marks an enabled channel that has no playable schedule so it can show a stand-by screen.</summary>
+        public static void MarkEmptySchedule(VirtualChannelDefinition channel)
+        {
+            if (channel == null || !channel.Enabled)
+            {
+                return;
+            }
+            channel.StandbyScreen = true;
+            if (string.IsNullOrWhiteSpace(channel.AvailabilityReason))
+            {
+                channel.AvailabilityReason = ReasonNoFittingProgramming;
+            }
+            if (channel.HideWhenEmpty)
+            {
+                channel.HiddenForEmptyPbs = true;
+            }
         }
 
         public static string NeedsMoreMediaLabel(int itemCount, double runtimeMinutes, int minimumItems, int minimumMinutes)

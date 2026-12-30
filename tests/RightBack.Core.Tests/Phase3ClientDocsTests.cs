@@ -141,6 +141,8 @@ public class Phase3ClientDocsTests
         var profiles = caps.GetProperty("StreamProfiles").EnumerateArray().Select(x => x.GetString()).ToArray();
         Assert.Contains("default", profiles);
         Assert.Contains("low-power", profiles);
+        Assert.Equal("offAirLook", caps.GetProperty("OffAirLookQuery").GetString());
+        Assert.Contains("listings-blue", caps.GetProperty("OffAirLookKeys").EnumerateArray().Select(x => x.GetString()));
         Assert.Equal("/Filler/Break", caps.GetProperty("Endpoints").GetProperty("FillerBreak").GetString());
     }
 

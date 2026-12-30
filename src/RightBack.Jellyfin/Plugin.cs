@@ -24,6 +24,13 @@ namespace RightBack.Jellyfin
         {
             Instance = this;
             RightBack.Core.LiveTv.DrawtextFontProvider.PreferredDirectory = DataFolderPath;
+            try
+            {
+                LiveTv.LiveTvScheduleSource.Channels(Configuration);
+            }
+            catch (Exception)
+            {
+            }
         }
 
         public static Plugin Instance { get; private set; }

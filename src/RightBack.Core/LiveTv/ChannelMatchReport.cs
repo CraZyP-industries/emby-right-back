@@ -108,7 +108,8 @@ namespace RightBack.Core.LiveTv
             }
 
             var fitting = FittingChannels(item, channels);
-            if (fitting.Count == 0 || origin.Kind == SeriesCarriageKind.Unknown)
+            bool unknownSeries = origin.Kind == SeriesCarriageKind.Unknown && (item == null || !item.IsMovie);
+            if (fitting.Count == 0 || unknownSeries)
             {
                 row.NeedsChannel = true;
                 row.Confidence = "low";
@@ -175,6 +176,10 @@ namespace RightBack.Core.LiveTv
             if (origin.Kind == SeriesCarriageKind.PublicTelevision)
             {
                 return "Public television, so it belongs on " + channel.Name + ".";
+            }
+            if (origin.Kind == SeriesCarriageKind.Unknown)
+            {
+                return "No first-aired network is listed, so this movie can air on " + channel.Name + ".";
             }
             return "Matched to " + channel.Name + " from the library metadata.";
         }

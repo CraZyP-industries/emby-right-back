@@ -246,7 +246,7 @@ namespace RightBack.Core.LiveTv
                 {
                     return true;
                 }
-                // UPN and WB originals now live on the old-branding channels 9B and 11A.
+                // UPN and WB originals now live on the old-branding channels 9.2 and 11.1.
                 return false;
             }
 
@@ -274,8 +274,41 @@ namespace RightBack.Core.LiveTv
                 return identity.IsCommercial;
             }
 
-            // Unknown titles stay off every branded channel until the owner picks one.
+            // Theatrical movies usually have no first-aired network. That is not a mismatch.
+            // They may air on movie channels and on independent channels that carry movies.
+            // They stay off network affiliates, PBS, kids, music, and streaming channels.
+            if (item.IsMovie && origin.Kind == SeriesCarriageKind.Unknown)
+            {
+                return UnknownMovieFits(identity, channel);
+            }
+
+            // Unknown series stay off every branded channel until the owner picks one.
             return false;
+        }
+
+        /// <summary>
+        /// Unknown-origin movies fit a movie-only channel, or an independent channel whose content type includes movies.
+        /// Network, PBS, kids, music, and streaming channels are excluded even when they are set to movies.
+        /// </summary>
+        private static bool UnknownMovieFits(ChannelProgrammingIdentity identity, VirtualChannelDefinition channel)
+        {
+            if (identity == null || channel == null || !channel.IncludesMovies)
+            {
+                return false;
+            }
+            if (identity.IsPbs || identity.Kind == "streaming" || identity.Kind == "broadcast")
+            {
+                return false;
+            }
+            if (identity.Kind == "cable" && IsBrandedKidsOrMusicCable(identity.Brand))
+            {
+                return false;
+            }
+            if (string.Equals((channel.ContentType ?? string.Empty).Trim(), "Movie", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+            return identity.Kind == "independent";
         }
 
         public static List<LiveTvContentItem> FilterItems(VirtualChannelDefinition channel, IList<LiveTvContentItem> items)
@@ -333,35 +366,62 @@ namespace RightBack.Core.LiveTv
         /// <summary>
         /// Hides a PBS channel from client lineups when the library has no fitting PBS title.
         /// The saved channel stays enabled, with the same id and number, and comes back on the next refresh
-        /// after a fitting title is added. Non-PBS channels are left unchanged.
+        /// after a fitting title is added. Other branded channels use the same hide rule.
         /// </summary>
         public static void ApplyEmptyPbsHide(VirtualChannelDefinition channel, int fittingItemCount)
         {
-            if (channel == null || !IsPbs(channel))
+            ApplyEmptyProgrammingHide(channel, fittingItemCount);
+        }
+
+        /// <summary>
+        /// Marks a branded channel when nothing in the library fits it. By default the channel stays
+        /// listed and plays a stand-by screen. <see cref="VirtualChannelDefinition.HideWhenEmpty"/> hides it instead.
+        /// The saved channel stays enabled, keeps its id and number, and returns to real programming
+        /// on the next refresh after a fitting title is added. Generic channels are left unchanged.
+        /// Unfitting shows are never borrowed to fill the gap.
+        /// </summary>
+        public static void ApplyEmptyProgrammingHide(VirtualChannelDefinition channel, int fittingItemCount)
+        {
+            if (channel == null || !AppliesTo(channel))
             {
                 return;
             }
             channel.HiddenForEmptyPbs = false;
             if (!channel.Enabled)
             {
+                channel.StandbyScreen = false;
                 return;
             }
             if (fittingItemCount > 0)
             {
-                if (string.Equals(channel.AvailabilityReason, ChannelMediaGate.ReasonNoFittingPbs, StringComparison.Ordinal))
+                if (IsEmptyProgrammingReason(channel.AvailabilityReason))
                 {
                     channel.AvailabilityReason = null;
+                }
+                if (!ChannelMediaGate.HasThreshold(channel) || channel.MediaThresholdSatisfied)
+                {
+                    channel.StandbyScreen = false;
                 }
                 return;
             }
             if (ChannelMediaGate.HasThreshold(channel) && channel.MediaGateEvaluated && !channel.MediaThresholdSatisfied)
             {
+                channel.StandbyScreen = true;
                 return;
             }
-            channel.HiddenForEmptyPbs = true;
+            channel.HiddenForEmptyPbs = channel.HideWhenEmpty;
+            channel.StandbyScreen = true;
             channel.MediaGateEvaluated = true;
-            channel.AvailabilityReason = ChannelMediaGate.ReasonNoFittingPbs;
+            channel.AvailabilityReason = IsPbs(channel)
+                ? ChannelMediaGate.ReasonNoFittingPbs
+                : ChannelMediaGate.ReasonNoFittingProgramming;
             channel.ObservedItemCount = 0;
+        }
+
+        private static bool IsEmptyProgrammingReason(string reason)
+        {
+            return string.Equals(reason, ChannelMediaGate.ReasonNoFittingPbs, StringComparison.Ordinal)
+                || string.Equals(reason, ChannelMediaGate.ReasonNoFittingProgramming, StringComparison.Ordinal);
         }
 
         public static string Signature(VirtualChannelDefinition channel)
@@ -584,8 +644,8 @@ namespace RightBack.Core.LiveTv
 
         /// <summary>
         /// UPN and The WB no longer exist. Their successor is The CW, which inherited both networks in 2006.
-        /// A CW affiliate may air UPN or WB originals. In New York, those originals air on 9B UPN 9
-        /// and 11A WB11.
+        /// A CW affiliate may air UPN or WB originals. In New York, those originals air on 9.2 UPN 9
+        /// and 11.1 WB11.
         /// </summary>
         public static string SuccessorBrand(string brand)
         {

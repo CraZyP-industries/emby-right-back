@@ -26,6 +26,8 @@ public class CapabilitiesTests
         Assert.True(c.Features.FillerFormatConvert);
         Assert.True(c.Features.LiveTvStreamProfiles);
         Assert.Equal(new[] { "default", "crt", "hd-crt", "low-power" }, c.StreamProfiles);
+        Assert.Equal("offAirLook", c.OffAirLookQuery);
+        Assert.Equal(RightBack.Core.LiveTv.OffAirLookCatalog.LookKeys, c.OffAirLookKeys);
 
         Assert.Equal("/RightBack/Capabilities", c.Endpoints.Capabilities);
         Assert.Equal("/Filler/Clips", c.Endpoints.FillerClips);
