@@ -34,15 +34,15 @@ public class RawMpegTsStallHostTests
         if (!await HostHarness.EnsureClipAsync()) return;
         await using var host = await HostHarness.StartAsync(TestStall);
         using var active = await host.ConnectAsync();
-        using var slow = await host.ConnectAsync();
-        using var paused = await host.ConnectAsync();
         var activePump = host.PumpAsync(active, TimeSpan.FromSeconds(7), 0);
+        using var slow = await host.ConnectAsync();
         var slowPump = host.PumpAsync(slow, TimeSpan.FromSeconds(7), 40);
+        using var paused = await host.ConnectAsync();
         var pausedPump = host.PauseThenResumeAsync(paused, TimeSpan.FromSeconds(1.5), TimeSpan.FromSeconds(3));
         await Task.WhenAll(activePump, slowPump, pausedPump);
-        Assert.True(await activePump > 0);
-        Assert.True(await slowPump > 0);
-        Assert.True(await pausedPump > 0);
+        Assert.True(await activePump > 0, "The active reader received no data.");
+        Assert.True(await slowPump > 0, "The slow reader received no data.");
+        Assert.True(await pausedPump > 0, "The paused reader received no data.");
         Assert.Equal(3, LiveTvStreamLimiter.Active);
     }
 
@@ -278,10 +278,17 @@ public class RawMpegTsStallHostTests
             var until = DateTime.UtcNow + duration;
             while (DateTime.UtcNow < until)
             {
-                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                // Do not cancel NetworkStream.ReadAsync. On Windows that can abort the socket,
+                // and a slow ffmpeg start would then look like a reader that received nothing.
+                if (!client.Stream.DataAvailable)
+                {
+                    await Task.Delay(20);
+                    continue;
+                }
                 int n;
-                try { n = await client.Stream.ReadAsync(buf, timeout.Token); }
-                catch (OperationCanceledException) { break; }
+                try { n = await client.Stream.ReadAsync(buf); }
+                catch (IOException) { break; }
+                catch (ObjectDisposedException) { break; }
                 if (n <= 0) break;
                 total += n;
                 if (delayMs > 0) await Task.Delay(delayMs);
