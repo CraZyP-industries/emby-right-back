@@ -408,6 +408,12 @@ namespace RightBack.Emby
         /// <summary>Optional JSON array of virtual channel definitions. Blank uses the defaults (101 Classic TV, 102 Movie Night).</summary>
         public string LiveTvChannelsJson { get; set; } = string.Empty;
 
+        /// <summary>True after shipped lettered channel numbers have been rewritten to decimals once.</summary>
+        public bool LetteredChannelNumbersMigrated { get; set; }
+
+        /// <summary>Conflicts found while rewriting shipped lettered channel numbers. Blank when there were none.</summary>
+        public string LetteredChannelNumberMigrationNotes { get; set; } = string.Empty;
+
         /// <summary>
         /// Optional folder of user-supplied station logos (.png preferred, also .webp / .jpg). Blank (default) uses the built-in generated badges.
         /// Drop files named by logo slug, callsign or channel number, for example local-wnbc-4-4.png, wnbc.png, 4.png, 9a.png, or local-wwor-9a.png.

@@ -31,7 +31,9 @@ namespace RightBack.Emby.LiveTv
         public static List<VirtualChannelDefinition> Channels(PluginConfiguration config)
         {
             ChannelMatchStore.LoadJson(config != null ? config.ChannelMatchOverridesJson : null);
-            return VirtualChannelStore.Parse(config?.LiveTvChannelsJson, config?.LiveTvDefaultBreakSeconds ?? 90);
+            var channels = VirtualChannelStore.Parse(config?.LiveTvChannelsJson, config?.LiveTvDefaultBreakSeconds ?? 90);
+            SavedChannelNumbers.EnsureMigrated(config, channels);
+            return channels;
         }
 
         /// <summary>v1.9.0: returns configured virtual channels plus any enabled synthetic channels (TV Guide, Local Weather).</summary>
@@ -58,6 +60,10 @@ namespace RightBack.Emby.LiveTv
                     match = c;
                     break;
                 }
+            }
+            if (match == null)
+            {
+                match = VirtualChannelNumbering.FindByIdOrNumber(ChannelsWithSynthetic(config), channelId);
             }
             if (match == null)
             {

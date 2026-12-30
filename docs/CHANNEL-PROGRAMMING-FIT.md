@@ -23,7 +23,7 @@ Generic channels such as `101 WBRB Classic TV` and `102 WBRB Movie Night` keep t
 
 UPN and The WB no longer exist. Their successor brand is **The CW**, which inherited both networks in 2006. A CW affiliate may air UPN originals (*Star Trek: Voyager*, *Star Trek: Enterprise*) and WB originals (*Superman: The Animated Series*).
 
-In New York, those originals air on the old-branding channels for the years those stations carried the networks: UPN originals on **9B UPN 9**, and WB originals on **11A WB11**. Present-day WPIX 11 is CW, so CW originals and the CW successor titles may air there, along with first-run syndication. Regular channel 9 stays **Fox 5+**, with **9A My9**, **9B UPN 9**, and **9C WOR-TV**. Fox 5+ and other independents do not inherit UPN or WB.
+In New York, those originals air on the old-branding channels for the years those stations carried the networks: UPN originals on **9.2 UPN 9**, and WB originals on **11.1 WB11**. Present-day WPIX 11 is CW, so CW originals and the CW successor titles may air there, along with first-run syndication. Regular channel 9 stays **Fox 5+**, with **9.1 My9**, **9.2 UPN 9**, and **9.3 WOR-TV**. Fox 5+ and other independents do not inherit UPN or WB.
 
 ### Year-ambiguous titles
 

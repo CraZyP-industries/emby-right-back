@@ -246,7 +246,7 @@ namespace RightBack.Core.LiveTv
                 {
                     return true;
                 }
-                // UPN and WB originals now live on the old-branding channels 9B and 11A.
+                // UPN and WB originals now live on the old-branding channels 9.2 and 11.1.
                 return false;
             }
 
@@ -644,8 +644,8 @@ namespace RightBack.Core.LiveTv
 
         /// <summary>
         /// UPN and The WB no longer exist. Their successor is The CW, which inherited both networks in 2006.
-        /// A CW affiliate may air UPN or WB originals. In New York, those originals air on 9B UPN 9
-        /// and 11A WB11.
+        /// A CW affiliate may air UPN or WB originals. In New York, those originals air on 9.2 UPN 9
+        /// and 11.1 WB11.
         /// </summary>
         public static string SuccessorBrand(string brand)
         {

@@ -470,6 +470,8 @@ define(['loading'], function (loading) {
                 savedChannelsJson = resp.LiveTvChannelsJson;
                 page.querySelector('#txtLiveTvChannelsJson').value = savedChannelsJson;
             }
+            var migration = page.rightBackMigrationNotes || '';
+            if (migration) msg += ' ' + migration;
             if (status) status.textContent = msg;
         }).catch(function () {
             loading.hide();
@@ -1485,6 +1487,11 @@ define(['loading'], function (loading) {
     }
 
     function load(page, config) {
+        page.rightBackMigrationNotes = config.LetteredChannelNumberMigrationNotes || '';
+        var eraStatus = page.querySelector('#eraChannelStatus');
+        if (eraStatus && page.rightBackMigrationNotes) {
+            eraStatus.textContent = page.rightBackMigrationNotes;
+        }
         page.querySelector('#txtFs42ConfDirectory').value = config.Fs42ConfDirectory || '';
         page.querySelector('#txtFs42ContentRoot').value = config.Fs42ContentRoot || 'content';
         page.querySelector('#txtFs42CommercialDir').value = config.Fs42CommercialDir || 'commercials';

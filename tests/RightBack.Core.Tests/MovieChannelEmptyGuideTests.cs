@@ -188,30 +188,30 @@ public class MovieChannelEmptyGuideTests
     }
 
     [Fact]
-    public void EmbyM3u_PublishesANumericLetterFallback_AndKeepsTheLetteredNumberInTheName()
+    public void EmbyM3u_PublishesTheDecimalNumber_AndLeavesTheChannelNameAlone()
     {
+        Assert.Equal("9.1", VirtualChannelNumbering.M3uChannelNumber("9.1"));
         Assert.Equal("9.1", VirtualChannelNumbering.M3uChannelNumber("9A"));
-        Assert.Equal("9.2", VirtualChannelNumbering.M3uChannelNumber("9B"));
-        Assert.Equal("9.3", VirtualChannelNumbering.M3uChannelNumber("9C"));
-        Assert.Equal("11.1", VirtualChannelNumbering.M3uChannelNumber("11A"));
         Assert.Equal("9", VirtualChannelNumbering.M3uChannelNumber("9"));
-        Assert.Equal("9A My9", VirtualChannelNumbering.M3uChannelName("9A", "My9"));
+        Assert.Equal("My9", VirtualChannelNumbering.M3uChannelName("9.1", "My9"));
 
         var nine = new VirtualChannelDefinition { Id = "wwor", Number = "9", Name = "Fox 5+", Enabled = true };
-        var nineA = new VirtualChannelDefinition { Id = "my9-9a", Number = "9A", Name = "My9", Enabled = true };
+        var nineA = new VirtualChannelDefinition { Id = "my9-9a", Number = "9.1", Name = "My9", Enabled = true };
         var m3u = M3uPlaylistBuilder.Build(new[] { nine, nineA }, "http://example.test");
         Assert.Contains("tvg-chno=\"9\"", m3u);
         Assert.Contains("tvg-chno=\"9.1\"", m3u);
-        Assert.Contains("tvg-name=\"9A My9\"", m3u);
-        Assert.Contains(",9A My9", m3u);
+        Assert.Contains("tvg-name=\"My9\"", m3u);
+        Assert.Contains(",My9", m3u);
+        Assert.DoesNotContain("9A My9", m3u);
         Assert.DoesNotContain("tvg-chno=\"9A\"", m3u);
 
         var xmltv = XmltvGuideBuilder.Build(new[] { nineA }, new Dictionary<string, List<BroadcastProgram>>());
-        Assert.Contains("<display-name>9A</display-name>", xmltv);
-        Assert.Equal("9A", nineA.Number);
+        Assert.Contains("<display-name>9.1</display-name>", xmltv);
+        Assert.Equal("9.1", nineA.Number);
+        Assert.Equal("my9-9a", nineA.Id);
+        Assert.Equal("wbrb.my9-9a", nineA.TvgId);
 
         var active = VirtualChannelNumbering.ActiveNumbers(new[] { nine, nineA });
-        Assert.Contains("9A", active);
         Assert.Contains("9.1", active);
     }
 

@@ -69,7 +69,21 @@ namespace RightBack.Core.HdHomeRun
                 t = t.Substring(1);
             }
             var number = Normalize(t);
-            return number == null ? null : Number(channels).Find(c => c.GuideNumber == number)?.Channel;
+            if (number == null)
+            {
+                number = Normalize(VirtualChannelNumbering.ToDecimal(t));
+            }
+            if (number == null)
+            {
+                return null;
+            }
+            var numbered = Number(channels);
+            var found = numbered.Find(c => c.GuideNumber == number)?.Channel;
+            if (found != null)
+            {
+                return found;
+            }
+            return numbered.Find(c => VirtualChannelNumbering.SameNumber(c.GuideNumber, number) || VirtualChannelNumbering.SameNumber(c.Channel.Number, t))?.Channel;
         }
 
         /// <param name="channels">All channels; disabled ones are left out.</param>

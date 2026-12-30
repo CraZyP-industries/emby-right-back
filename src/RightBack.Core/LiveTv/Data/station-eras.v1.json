@@ -6,10 +6,10 @@
   "minimumItemCount": 8,
   "minimumRuntimeMinutes": 720,
   "streaming": [
-    { "id": "paramount-plus-2a", "number": "2A", "name": "Paramount+", "brand": "paramount_plus", "parentNumber": "2", "parentCallSign": "WCBS", "kind": "streaming" },
-    { "id": "peacock-4a", "number": "4A", "name": "Peacock", "brand": "peacock", "parentNumber": "4", "parentCallSign": "WNBC", "kind": "streaming" },
-    { "id": "disney-plus-7a", "number": "7A", "name": "Disney+", "brand": "disney_plus", "parentNumber": "7", "parentCallSign": "WABC", "kind": "streaming" },
-    { "id": "hulu-7b", "number": "7B", "name": "Hulu", "brand": "hulu", "parentNumber": "7", "parentCallSign": "WABC", "kind": "streaming" },
+    { "id": "paramount-plus-2a", "number": "2.1", "shippedNumber": "2A", "name": "Paramount+", "brand": "paramount_plus", "parentNumber": "2", "parentCallSign": "WCBS", "kind": "streaming" },
+    { "id": "peacock-4a", "number": "4.1", "shippedNumber": "4A", "name": "Peacock", "brand": "peacock", "parentNumber": "4", "parentCallSign": "WNBC", "kind": "streaming" },
+    { "id": "disney-plus-7a", "number": "7.1", "shippedNumber": "7A", "name": "Disney+", "brand": "disney_plus", "parentNumber": "7", "parentCallSign": "WABC", "kind": "streaming" },
+    { "id": "hulu-7b", "number": "7.2", "shippedNumber": "7B", "name": "Hulu", "brand": "hulu", "parentNumber": "7", "parentCallSign": "WABC", "kind": "streaming" },
     { "id": "netflix-180", "number": "180", "name": "Netflix", "brand": "netflix", "kind": "streaming" },
     { "id": "apple-tv-181", "number": "181", "name": "Apple TV+", "brand": "apple_tv", "kind": "streaming" },
     { "id": "prime-video-182", "number": "182", "name": "Prime Video", "brand": "prime_video", "kind": "streaming" },
@@ -23,7 +23,8 @@
       "channels": [
         {
           "id": "wnew-tv-5a",
-          "number": "5A",
+          "number": "5.1",
+          "shippedNumber": "5A",
           "name": "WNEW-TV",
           "brand": "ind",
           "callSign": "WNEW-TV",
@@ -35,7 +36,8 @@
         },
         {
           "id": "my9-9a",
-          "number": "9A",
+          "number": "9.1",
+          "shippedNumber": "9A",
           "name": "My9",
           "brand": "mnt",
           "callSign": "WWOR",
@@ -47,7 +49,8 @@
         },
         {
           "id": "upn-9b",
-          "number": "9B",
+          "number": "9.2",
+          "shippedNumber": "9B",
           "name": "UPN 9",
           "brand": "upn",
           "callSign": "WWOR",
@@ -59,7 +62,8 @@
         },
         {
           "id": "wor-tv-9c",
-          "number": "9C",
+          "number": "9.3",
+          "shippedNumber": "9C",
           "name": "WOR-TV",
           "brand": "ind",
           "callSign": "WOR-TV",
@@ -71,7 +75,8 @@
         },
         {
           "id": "wb11-11a",
-          "number": "11A",
+          "number": "11.1",
+          "shippedNumber": "11A",
           "name": "WB11",
           "brand": "wb",
           "callSign": "WPIX",
@@ -83,7 +88,8 @@
         },
         {
           "id": "wpix-11b",
-          "number": "11B",
+          "number": "11.2",
+          "shippedNumber": "11B",
           "name": "WPIX",
           "brand": "ind",
           "callSign": "WPIX",

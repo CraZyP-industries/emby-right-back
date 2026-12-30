@@ -4,7 +4,7 @@ Virtual channels play library episodes and movies. Saved `WBRB Break` marks beco
 
 The schedule is deterministic: each UTC day has its own program order, seeded by channel and date, so the M3U, guide, and stream agree. A program that starts before `00:00 UTC` finishes naturally, then the next day's order begins with no gap or overlap.
 
-Branded local, PBS, and cable channels only schedule shows that fit that channel. Primetime stays on its original network, first-run syndication may air on commercial channels, cable and premium originals stay off local broadcast channels, PBS stays public-television only, and streaming originals stay on the owning brand. In New York, UPN originals air on 9B UPN 9 and WB originals air on 11A WB11. Old-branding and streaming sub-channels are offered without rewriting saved channels. See [Old-branding and streaming channels](OLD-BRANDING-CHANNELS.md). A PBS channel with no fitting titles stays in the lineup and plays a stand-by screen until a fitting title is added. PBS breaks use station IDs, promos, or underwriting instead of regular commercials. See [Channel programming fit](CHANNEL-PROGRAMMING-FIT.md).
+Branded local, PBS, and cable channels only schedule shows that fit that channel. Primetime stays on its original network, first-run syndication may air on commercial channels, cable and premium originals stay off local broadcast channels, PBS stays public-television only, and streaming originals stay on the owning brand. In New York, UPN originals air on 9.2 UPN 9 and WB originals air on 11.1 WB11. Old-branding and streaming sub-channels are offered without rewriting a number the owner typed. See [Old-branding and streaming channels](OLD-BRANDING-CHANNELS.md). A PBS channel with no fitting titles stays in the lineup and plays a stand-by screen until a fitting title is added. PBS breaks use station IDs, promos, or underwriting instead of regular commercials. See [Channel programming fit](CHANNEL-PROGRAMMING-FIT.md).
 
 Related: [Getting started](GETTING-STARTED.md), [Third-party clients](THIRD-PARTY-CLIENTS.md), [CRT hardware guides](CRT-HARDWARE-GUIDES.md), [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md).
 
@@ -66,7 +66,7 @@ Emby strips a `.xml` ending before matching routes. Use `/RightBack/LiveTv/guide
 
 An empty channel, or one still below its minimum, plays a cached stand-by screen. The screen is rendered once per channel, look, and stream profile, then reused. It does not take a normal live-stream slot. Audio is silent. The channel returns to real programming when enough fitting content arrives.
 
-Every look shows the channel number, including lettered numbers such as `9C`, and the channel name. The looks are:
+Every look shows the channel number, including decimal numbers such as `9.3`, and the channel name. The looks are:
 
 | Key | Look |
 | --- | --- |

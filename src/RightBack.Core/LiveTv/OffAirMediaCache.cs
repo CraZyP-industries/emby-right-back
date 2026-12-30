@@ -18,7 +18,7 @@ namespace RightBack.Core.LiveTv
         public const int MaxCacheFiles = 80;
 
         /// <summary>Bump when stand-by artwork changes so previously rendered cards are not reused.</summary>
-        public const string CardVersion = "5";
+        public const string CardVersion = "6";
 
         public static string EnsurePng(string cacheDirectory, string ffmpegPath, VirtualChannelDefinition channel, LiveTvStreamProfile profile)
         {

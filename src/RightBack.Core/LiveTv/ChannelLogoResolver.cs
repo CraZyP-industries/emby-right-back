@@ -39,8 +39,9 @@ namespace RightBack.Core.LiveTv
             var era = StationEraCatalog.FindForChannel(channel);
             if (era != null)
             {
-                var eraKey = ChannelLogoCatalog.LocalKey(era.CallSign ?? era.Name ?? era.Id, era.Number ?? channel.Number);
-                ChannelLogoCatalog.RememberLocalStyle(ChannelLogoCatalog.LocalStyle(era.CallSign ?? era.Name, era.Number ?? channel.Number, era.LogoNetwork ?? era.Brand));
+                var logoNumber = !string.IsNullOrWhiteSpace(era.ShippedNumber) ? era.ShippedNumber : (era.Number ?? channel.Number);
+                var eraKey = ChannelLogoCatalog.LocalKey(era.CallSign ?? era.Name ?? era.Id, logoNumber);
+                ChannelLogoCatalog.RememberLocalStyle(ChannelLogoCatalog.LocalStyle(era.CallSign ?? era.Name, logoNumber, era.LogoNetwork ?? era.Brand));
                 return eraKey;
             }
             if (string.Equals(channel.StationAlias, "fox5plus", StringComparison.OrdinalIgnoreCase)

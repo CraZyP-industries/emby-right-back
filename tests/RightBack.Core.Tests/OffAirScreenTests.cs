@@ -196,7 +196,7 @@ public class OffAirScreenTests
         var crtBlue = OffAirMediaCache.Key(channel, LiveTvStreamProfile.CrtNtsc, OffAirLookCatalog.ListingsBlue);
         Assert.NotEqual(blue, navy);
         Assert.NotEqual(blue, crtBlue);
-        Assert.Equal("5", OffAirMediaCache.CardVersion);
+        Assert.Equal("6", OffAirMediaCache.CardVersion);
         Assert.Equal(blue, OffAirMediaCache.Key(channel, LiveTvStreamProfile.Default, "listings-blue"));
 
         var playlist = OffAirMediaCache.BuildHlsPlaylist(OffAirScreen.HlsSegmentFileName, new DateTime(2026, 12, 30, 12, 0, 0, DateTimeKind.Utc));
@@ -217,13 +217,13 @@ public class OffAirScreenTests
     [Fact]
     public void EveryLook_DrawsTheChannelNumberAndName()
     {
-        var channel = Cable("vh1", "9C", "WOR-TV", "ind");
+        var channel = Cable("vh1", "9.3", "WOR-TV", "ind");
         foreach (var look in OffAirLookCatalog.LookKeys)
         {
             if (look == OffAirLookCatalog.ColorBars || look == OffAirLookCatalog.PresentDay)
             {
                 var filter = OffAirScreen.BuildFilter(channel, 640, 480, null, look);
-                Assert.Contains("9C", filter);
+                Assert.Contains("9.3", filter);
                 Assert.Contains("WOR-TV", filter);
                 continue;
             }

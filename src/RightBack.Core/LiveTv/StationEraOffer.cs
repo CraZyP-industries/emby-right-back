@@ -61,7 +61,24 @@ namespace RightBack.Core.LiveTv
             {
                 AddIfMissing(preview, saved, era);
             }
+            foreach (var note in LetteredChannelNumberMigration.Apply(Clone(saved)).Conflicts)
+            {
+                preview.Notes.Add(note);
+            }
             return preview;
+        }
+
+        private static List<VirtualChannelDefinition> Clone(List<VirtualChannelDefinition> saved)
+        {
+            var copy = new List<VirtualChannelDefinition>();
+            foreach (var channel in saved)
+            {
+                if (channel != null)
+                {
+                    copy.Add(new VirtualChannelDefinition { Id = channel.Id, EraId = channel.EraId, Number = channel.Number, Name = channel.Name });
+                }
+            }
+            return copy;
         }
 
         public static List<VirtualChannelDefinition> Apply(
@@ -173,7 +190,8 @@ namespace RightBack.Core.LiveTv
                 }
                 if (string.Equals(channel.Id, era.Id, StringComparison.OrdinalIgnoreCase)
                     || string.Equals(channel.EraId, era.Id, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(channel.Number, era.Number, StringComparison.OrdinalIgnoreCase))
+                    || VirtualChannelNumbering.SameNumber(channel.Number, era.Number)
+                    || (!string.IsNullOrWhiteSpace(era.ShippedNumber) && string.Equals(channel.Number, era.ShippedNumber, StringComparison.OrdinalIgnoreCase)))
                 {
                     return;
                 }
