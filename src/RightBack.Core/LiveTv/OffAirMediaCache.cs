@@ -15,30 +15,43 @@ namespace RightBack.Core.LiveTv
             return Path.Combine(root, "rightback-offair");
         }
 
+        public const int MaxCacheFiles = 80;
+
         public static string EnsurePng(string cacheDirectory, string ffmpegPath, VirtualChannelDefinition channel, LiveTvStreamProfile profile)
         {
-            var png = Path.Combine(cacheDirectory, Key(channel, profile) + ".png");
+            return EnsurePng(cacheDirectory, ffmpegPath, channel, profile, null);
+        }
+
+        public static string EnsurePng(string cacheDirectory, string ffmpegPath, VirtualChannelDefinition channel, LiveTvStreamProfile profile, string lookKey)
+        {
+            var png = Path.Combine(cacheDirectory, Key(channel, profile, lookKey) + ".png");
             if (File.Exists(png) && new FileInfo(png).Length > 0)
             {
                 return png;
             }
             Directory.CreateDirectory(cacheDirectory);
-            var args = OffAirScreen.BuildPngArguments(channel, profile, png, null);
+            var args = OffAirScreen.BuildPngArguments(channel, profile, png, null, lookKey);
             if (!RunFfmpeg(ffmpegPath, args) || !File.Exists(png))
             {
                 return null;
             }
+            TrimCache(cacheDirectory);
             return png;
         }
 
         public static string EnsureTransportStream(string cacheDirectory, string ffmpegPath, VirtualChannelDefinition channel, LiveTvStreamProfile profile)
         {
-            var ts = Path.Combine(cacheDirectory, Key(channel, profile) + ".ts");
+            return EnsureTransportStream(cacheDirectory, ffmpegPath, channel, profile, null);
+        }
+
+        public static string EnsureTransportStream(string cacheDirectory, string ffmpegPath, VirtualChannelDefinition channel, LiveTvStreamProfile profile, string lookKey)
+        {
+            var ts = Path.Combine(cacheDirectory, Key(channel, profile, lookKey) + ".ts");
             if (File.Exists(ts) && new FileInfo(ts).Length > 0)
             {
                 return ts;
             }
-            var png = EnsurePng(cacheDirectory, ffmpegPath, channel, profile);
+            var png = EnsurePng(cacheDirectory, ffmpegPath, channel, profile, lookKey);
             if (png == null)
             {
                 return null;
@@ -48,6 +61,7 @@ namespace RightBack.Core.LiveTv
             {
                 return null;
             }
+            TrimCache(cacheDirectory);
             return ts;
         }
 
@@ -67,8 +81,14 @@ namespace RightBack.Core.LiveTv
 
         public static string Key(VirtualChannelDefinition channel, LiveTvStreamProfile profile)
         {
+            return Key(channel, profile, null);
+        }
+
+        public static string Key(VirtualChannelDefinition channel, LiveTvStreamProfile profile, string lookKey)
+        {
+            string look = OffAirLookCatalog.TryParseLook(lookKey) ?? OffAirScreen.LookFor(channel);
             var raw = (channel != null ? channel.Id : "") + "|" + (channel != null ? channel.Number : "") + "|" + (channel != null ? channel.Name : "")
-                + "|" + OffAirScreen.LookFor(channel) + "|" + profile;
+                + "|" + look + "|" + profile;
             using (var sha = SHA256.Create())
             {
                 var hash = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(raw));
@@ -78,6 +98,31 @@ namespace RightBack.Core.LiveTv
                     sb.Append(hash[i].ToString("x2"));
                 }
                 return sb.ToString();
+            }
+        }
+
+        private static void TrimCache(string cacheDirectory)
+        {
+            try
+            {
+                if (!Directory.Exists(cacheDirectory))
+                {
+                    return;
+                }
+                var files = new DirectoryInfo(cacheDirectory).GetFiles();
+                if (files.Length <= MaxCacheFiles)
+                {
+                    return;
+                }
+                Array.Sort(files, (a, b) => a.LastWriteTimeUtc.CompareTo(b.LastWriteTimeUtc));
+                int remove = files.Length - MaxCacheFiles;
+                for (int i = 0; i < remove; i++)
+                {
+                    try { files[i].Delete(); } catch (Exception) { }
+                }
+            }
+            catch (Exception)
+            {
             }
         }
 

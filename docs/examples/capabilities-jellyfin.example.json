@@ -36,5 +36,18 @@
     "crt",
     "hd-crt",
     "low-power"
+  ],
+  "OffAirLookQuery": "offAirLook",
+  "OffAirLookKeys": [
+    "test-card",
+    "stand-by-slide",
+    "color-bars",
+    "character-generator",
+    "digital-cable",
+    "present-day",
+    "listings-blue",
+    "cable-navy",
+    "satellite-slate",
+    "recorder-indigo"
   ]
 }

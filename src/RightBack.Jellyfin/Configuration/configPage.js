@@ -1493,6 +1493,9 @@ define(['loading'], function (loading) {
         page.querySelector('#txtFfprobePath').value = config.FfprobePath || '';
         page.querySelector('#chkEnableLiveTvChannels').checked = config.EnableLiveTvChannels !== false;
         page.querySelector('#chkHideEmptyChannels').checked = config.HideEmptyChannels === true;
+        var offAirStyle = (config.OffAirScreenStyle || 'automatic').toLowerCase();
+        var offAirSelect = page.querySelector('#selOffAirScreenStyle');
+        offAirSelect.value = offAirSelect.querySelector('option[value="' + offAirStyle + '"]') ? offAirStyle : 'automatic';
         page.querySelector('#chkLiveTvGuideAutoRefresh').checked = config.LiveTvGuideAutoRefresh !== false;
         page.querySelector('#txtLiveTvMaxConcurrentStreams').value = config.LiveTvMaxConcurrentStreams;
         page.querySelector('#chkEnableLiveTvTimeshift').checked = !!config.EnableLiveTvTimeshift;
@@ -1787,6 +1790,7 @@ define(['loading'], function (loading) {
                 config.FfprobePath = page.querySelector('#txtFfprobePath').value;
                 config.EnableLiveTvChannels = page.querySelector('#chkEnableLiveTvChannels').checked;
                 config.HideEmptyChannels = page.querySelector('#chkHideEmptyChannels').checked;
+                config.OffAirScreenStyle = page.querySelector('#selOffAirScreenStyle').value || 'automatic';
                 config.LiveTvGuideAutoRefresh = page.querySelector('#chkLiveTvGuideAutoRefresh').checked;
                 config.LiveTvMaxConcurrentStreams = Math.max(1, Math.min(16, Math.round(num(page, '#txtLiveTvMaxConcurrentStreams', config.LiveTvMaxConcurrentStreams))));
                 config.EnableLiveTvTimeshift = page.querySelector('#chkEnableLiveTvTimeshift').checked;

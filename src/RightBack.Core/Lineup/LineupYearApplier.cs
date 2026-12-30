@@ -83,6 +83,10 @@ namespace RightBack.Core.Lineup
                     continue;
                 }
                 var newName = identity.CallSign + " (" + identity.Network + ")";
+                if (!dryRun)
+                {
+                    channel.StationYear = year;
+                }
                 if (string.Equals(channel.Name, newName, StringComparison.Ordinal))
                 {
                     continue;
@@ -99,6 +103,7 @@ namespace RightBack.Core.Lineup
                 if (!dryRun)
                 {
                     channel.Name = newName;
+                    channel.StationYear = year;
                 }
             }
 

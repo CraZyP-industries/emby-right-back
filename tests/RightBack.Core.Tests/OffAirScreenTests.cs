@@ -23,10 +23,10 @@ public class OffAirScreenTests
             Assert.Contains(channel.Name, M3uPlaylistBuilder.Build(new[] { channel }, "http://example.test"));
         }
 
-        Assert.Equal(OffAirLook.TechnicalDifficulties, OffAirScreen.LookFor(pbs));
-        Assert.Equal(OffAirLook.TechnicalDifficulties, OffAirScreen.LookFor(vh1));
-        Assert.Equal(OffAirLook.TechnicalDifficulties, OffAirScreen.LookFor(streaming));
-        Assert.Equal(OffAirLook.ClassicOffAir, OffAirScreen.LookFor(oldBranding));
+        Assert.Equal(OffAirLookCatalog.PresentDay, OffAirScreen.LookFor(pbs));
+        Assert.Equal(OffAirLookCatalog.PresentDay, OffAirScreen.LookFor(vh1));
+        Assert.Equal(OffAirLookCatalog.PresentDay, OffAirScreen.LookFor(streaming));
+        Assert.Equal(OffAirLookCatalog.CharacterGenerator, OffAirScreen.LookFor(oldBranding));
 
         var modern = OffAirScreen.BuildFilter(vh1, 1920, 1080, null);
         Assert.Contains("TECHNICAL DIFFICULTIES", modern);
@@ -35,9 +35,13 @@ public class OffAirScreenTests
         Assert.Contains("VH1", modern);
 
         var classic = OffAirScreen.BuildFilter(oldBranding, 640, 480, null);
-        Assert.Contains("OFF AIR", classic);
+        Assert.Contains("PLEASE STAND BY", classic);
         Assert.Contains(oldBranding.Number, classic);
         Assert.DoesNotContain("TECHNICAL DIFFICULTIES", classic);
+
+        var bars = OffAirScreen.BuildFilter(oldBranding, 640, 480, null, OffAirLookCatalog.ColorBars);
+        Assert.Contains("OFF AIR", bars);
+        Assert.Contains(oldBranding.Number, bars);
     }
 
     [Fact]
@@ -124,6 +128,102 @@ public class OffAirScreenTests
         Assert.Contains("anullsrc", args);
         Assert.Contains("setsar=8/9", args);
         Assert.DoesNotContain("sine", args);
+    }
+
+    [Theory]
+    [InlineData(1949, "test-card")]
+    [InlineData(1969, "test-card")]
+    [InlineData(1970, "stand-by-slide")]
+    [InlineData(1979, "stand-by-slide")]
+    [InlineData(1980, "color-bars")]
+    [InlineData(1989, "color-bars")]
+    [InlineData(1990, "character-generator")]
+    [InlineData(1999, "character-generator")]
+    [InlineData(2000, "digital-cable")]
+    [InlineData(2009, "digital-cable")]
+    [InlineData(2010, "present-day")]
+    [InlineData(2026, "present-day")]
+    public void AutomaticYearBoundaries_PickThePeriodLook(int year, string look)
+    {
+        Assert.Equal(look, OffAirLookCatalog.LookForYear(year));
+    }
+
+    [Fact]
+    public void Automatic_UsesOldBrandingStartYear_OrAppliedStationYear_ElsePresentDay()
+    {
+        var wor = StationEraOffer.CreateChannel(StationEraCatalog.FindById("wor-tv-9c"));
+        var wb = StationEraOffer.CreateChannel(StationEraCatalog.FindById("wb11-11a"));
+        var my9 = StationEraOffer.CreateChannel(StationEraCatalog.FindById("my9-9a"));
+        var wnew = StationEraOffer.CreateChannel(StationEraCatalog.FindById("wnew-tv-5a"));
+        Assert.Equal(OffAirLookCatalog.TestCard, OffAirLookCatalog.AutomaticLook(wor));
+        Assert.Equal(OffAirLookCatalog.CharacterGenerator, OffAirLookCatalog.AutomaticLook(wb));
+        Assert.Equal(OffAirLookCatalog.DigitalCable, OffAirLookCatalog.AutomaticLook(my9));
+        Assert.Equal(OffAirLookCatalog.TestCard, OffAirLookCatalog.AutomaticLook(wnew));
+
+        var decade = Cable("vh1", "52", "VH1", "vh1");
+        decade.StationYear = 1974;
+        Assert.Equal(OffAirLookCatalog.StandBySlide, OffAirLookCatalog.AutomaticLook(decade));
+        decade.StationYear = 1986;
+        Assert.Equal(OffAirLookCatalog.ColorBars, OffAirLookCatalog.AutomaticLook(decade));
+
+        var plain = Cable("vh1", "52", "VH1", "vh1");
+        Assert.Equal(OffAirLookCatalog.PresentDay, OffAirLookCatalog.AutomaticLook(plain));
+    }
+
+    [Fact]
+    public void LookPriority_ClientBeatsSetting_SettingBeatsAutomatic_UnknownQueryIsIgnored()
+    {
+        var channel = Cable("vh1", "52", "VH1", "vh1");
+        channel.StationYear = 1974;
+
+        Assert.Equal(OffAirLookCatalog.StandBySlide, OffAirLookCatalog.Resolve(channel, "automatic", null));
+        Assert.Equal(OffAirLookCatalog.StandBySlide, OffAirLookCatalog.Resolve(channel, null, ""));
+        Assert.Equal(OffAirLookCatalog.ListingsBlue, OffAirLookCatalog.Resolve(channel, "automatic", "listings-blue"));
+        Assert.Equal(OffAirLookCatalog.RecorderIndigo, OffAirLookCatalog.Resolve(channel, "present-day", "recorder-indigo"));
+        Assert.Equal(OffAirLookCatalog.CableNavy, OffAirLookCatalog.Resolve(channel, "cable-navy", null));
+        Assert.Equal(OffAirLookCatalog.CableNavy, OffAirLookCatalog.Resolve(channel, "cable-navy", "not-a-look"));
+        Assert.Equal(OffAirLookCatalog.StandBySlide, OffAirLookCatalog.Resolve(channel, "nope", "also-nope"));
+        Assert.Null(OffAirLookCatalog.TryParseLook("not-a-look"));
+        Assert.Equal(OffAirLookCatalog.Automatic, OffAirLookCatalog.NormalizeSetting("not-a-look"));
+        Assert.Equal(OffAirLookCatalog.SatelliteSlate, OffAirLookCatalog.TryParseLook("Satellite-Slate"));
+    }
+
+    [Fact]
+    public void CacheKeys_DifferByLook_AndPlaylistSegmentsCarryTheLook()
+    {
+        var channel = Cable("vh1", "52", "VH1", "vh1");
+        var blue = OffAirMediaCache.Key(channel, LiveTvStreamProfile.Default, OffAirLookCatalog.ListingsBlue);
+        var navy = OffAirMediaCache.Key(channel, LiveTvStreamProfile.Default, OffAirLookCatalog.CableNavy);
+        var crtBlue = OffAirMediaCache.Key(channel, LiveTvStreamProfile.CrtNtsc, OffAirLookCatalog.ListingsBlue);
+        Assert.NotEqual(blue, navy);
+        Assert.NotEqual(blue, crtBlue);
+        Assert.Equal(blue, OffAirMediaCache.Key(channel, LiveTvStreamProfile.Default, "listings-blue"));
+
+        var playlist = OffAirMediaCache.BuildHlsPlaylist(OffAirScreen.HlsSegmentFileName, new DateTime(2026, 12, 30, 12, 0, 0, DateTimeKind.Utc));
+        playlist = LiveTvHls.PreparePlaylist(playlist, "test-key", "crt", HlsViewerMark.Parse("viewer1", "active"));
+        playlist = LiveTvHls.AppendQueryToSegmentLines(playlist, OffAirLookCatalog.QueryName, OffAirLookCatalog.ListingsBlue);
+        Assert.Contains("offair.ts?", playlist);
+        Assert.Contains("offAirLook=listings-blue", playlist);
+        Assert.Contains("profile=crt", playlist);
+        foreach (var line in playlist.Split('\n'))
+        {
+            if (line.StartsWith("offair.ts", StringComparison.Ordinal))
+            {
+                Assert.Contains("offAirLook=listings-blue", line);
+            }
+        }
+    }
+
+    [Fact]
+    public void EveryLook_DrawsTheChannelNumberAndName()
+    {
+        var channel = Cable("vh1", "9C", "WOR-TV", "ind");
+        foreach (var look in OffAirLookCatalog.LookKeys)
+        {
+            var filter = OffAirScreen.BuildFilter(channel, 640, 480, null, look);
+            Assert.Contains("9C", filter);
+            Assert.Contains("WOR-TV", filter);
+        }
     }
 
     private static void AssertContinuousOffAir(List<BroadcastProgram> guide, DateTime from, DateTime to)

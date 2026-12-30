@@ -185,6 +185,10 @@ namespace RightBack.Jellyfin.Api
         public int LanguageExcluded { get; set; }
         public ChannelLanguageCountSummary LanguageCounts { get; set; }
         public bool TruncatedByMaxChannels { get; set; }
+        /// <summary>Query parameter a client may send on a tune to choose a stand-by screen look.</summary>
+        public string OffAirLookQuery { get; set; }
+        /// <summary>Stand-by screen look keys accepted by OffAirLookQuery.</summary>
+        public string[] OffAirLookKeys { get; set; }
         public List<ClientChannelDto> Channels { get; set; } = new List<ClientChannelDto>();
     }
 
@@ -745,7 +749,9 @@ namespace RightBack.Jellyfin.Api
                 OfflineExcluded = lineup.OfflineExcluded,
                 LanguageExcluded = lineup.LanguageExcluded,
                 LanguageCounts = lineup.LanguageCounts,
-                TruncatedByMaxChannels = lineup.TruncatedByMaxChannels
+                TruncatedByMaxChannels = lineup.TruncatedByMaxChannels,
+                OffAirLookQuery = OffAirLookCatalog.QueryName,
+                OffAirLookKeys = OffAirLookCatalog.LookKeys
             };
 
             foreach (var ch in lineup.Channels)

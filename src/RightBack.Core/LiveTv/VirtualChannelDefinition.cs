@@ -40,6 +40,10 @@ namespace RightBack.Core.LiveTv
         [DataMember(Name = "decade", Order = 5, EmitDefaultValue = false)]
         public string Decade { get; set; }
 
+        /// <summary>Station year applied to this channel. Used by Automatic stand-by screens. Null when no year has been applied.</summary>
+        [DataMember(Name = "stationYear", Order = 46, EmitDefaultValue = false)]
+        public int? StationYear { get; set; }
+
         private int _breakTargetSeconds = 90;
         private bool _hasExplicitBreakTarget;
 

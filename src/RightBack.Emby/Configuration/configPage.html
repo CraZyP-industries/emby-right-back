@@ -587,6 +587,23 @@
                 </div>
 
                 <div class="selectContainer">
+                    <select is="emby-select" id="selOffAirScreenStyle" label="Off-air screen style">
+                        <option value="automatic">Automatic (match the channel's age)</option>
+                        <option value="test-card">1950s-60s test card</option>
+                        <option value="stand-by-slide">1970s stand-by slide</option>
+                        <option value="color-bars">1980s color bars</option>
+                        <option value="character-generator">1990s character generator</option>
+                        <option value="digital-cable">2000s digital cable</option>
+                        <option value="present-day">Present day</option>
+                        <option value="listings-blue">listings-blue</option>
+                        <option value="cable-navy">cable-navy</option>
+                        <option value="satellite-slate">satellite-slate</option>
+                        <option value="recorder-indigo">recorder-indigo</option>
+                    </select>
+                    <div class="fieldDescription">Automatic is the default. A client may still request one look on a tune. Emby apps and plain M3U clients use this setting.</div>
+                </div>
+
+                <div class="selectContainer">
                     <select is="emby-select" id="selLiveTvM3uStreamFormat" label="Default M3U stream format">
                         <option value="ts">MPEG-TS (default, /RightBack/LiveTv/stream/{channelId})</option>
                         <option value="hls">HLS (/RightBack/LiveTv/hls/{channelId}/live.m3u8)</option>

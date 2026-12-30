@@ -32,6 +32,9 @@ namespace RightBack.Jellyfin.Api
 
         [ApiMember(Name = "RbRole", Description = "standby (muted pre-warm player, may be closed when a foreground stream needs the slot) or active. No role means active", DataType = "string", ParameterType = "query")]
         public string RbRole { get; set; }
+
+        [ApiMember(Name = "offAirLook", Description = "Optional stand-by screen look. Unknown or missing values are ignored.", DataType = "string", ParameterType = "query")]
+        public string OffAirLook { get; set; }
     }
 
     [Route("/RightBack/LiveTv/hls/{ChannelId}/role", "POST", Summary = "Promote or demote one running HLS player between active and standby without changing its URL")]
@@ -122,15 +125,20 @@ namespace RightBack.Jellyfin.Api
             }
             var profile = LiveTvFfmpegArgs.ParseProfile(request.Profile);
             var mark = HlsViewerMark.Parse(request.RbViewer, request.RbRole);
+            var requestedLook = request.OffAirLook;
+            if (string.IsNullOrWhiteSpace(requestedLook))
+            {
+                requestedLook = Call?.QueryString?[OffAirLookCatalog.QueryName] ?? Call?.QueryString?["OffAirLook"];
+            }
             var file = request.SegmentFile;
             if (string.IsNullOrEmpty(file) || LiveTvHls.IsPlaylistFileName(file))
             {
-                return GetPlaylist(channelId, config, profile, mark);
+                return GetPlaylist(channelId, config, profile, mark, requestedLook);
             }
-            return GetSegment(channelId, file, profile, mark);
+            return GetSegment(channelId, file, profile, mark, requestedLook);
         }
 
-        private object GetPlaylist(string channelId, PluginConfiguration config, LiveTvStreamProfile profile, HlsViewerMark mark)
+        private object GetPlaylist(string channelId, PluginConfiguration config, LiveTvStreamProfile profile, HlsViewerMark mark, string requestedLook)
         {
             var channel = new LiveTvScheduleSource(_libraryManager, _itemRepository).FindLiveChannel(config, channelId);
             if (channel == null)
@@ -139,7 +147,7 @@ namespace RightBack.Jellyfin.Api
             }
             if (channel.StandbyScreen)
             {
-                return OffAirPlaylist(channel, profile, mark);
+                return OffAirPlaylist(channel, profile, mark, requestedLook);
             }
 
             var log = Plugin.Instance?.DebugLog;
@@ -161,7 +169,7 @@ namespace RightBack.Jellyfin.Api
                     contentMs = timer.ElapsedMilliseconds;
                     if (channel.StandbyScreen || OffAirScreen.IsOffAirPlan(coldPlan))
                     {
-                        return OffAirPlaylist(channel, profile, mark);
+                        return OffAirPlaylist(channel, profile, mark, requestedLook);
                     }
                 }
                 status = LiveTvHlsSessionManager.Instance.GetOrStart(
@@ -202,7 +210,7 @@ namespace RightBack.Jellyfin.Api
                     if (!channel.HideWhenEmpty)
                     {
                         channel.StandbyScreen = true;
-                        return OffAirPlaylist(channel, profile, mark);
+                        return OffAirPlaylist(channel, profile, mark, requestedLook);
                     }
                     return Error("Nothing scheduled on this channel.", 404);
                 case HlsStartStatus.Failed:
@@ -281,23 +289,26 @@ namespace RightBack.Jellyfin.Api
             }
         }
 
-        private object OffAirPlaylist(VirtualChannelDefinition channel, LiveTvStreamProfile profile, HlsViewerMark mark)
+        private object OffAirPlaylist(VirtualChannelDefinition channel, LiveTvStreamProfile profile, HlsViewerMark mark, string requestedLook)
         {
             var config = Config;
+            var look = OffAirLookCatalog.Resolve(channel, config.OffAirScreenStyle, requestedLook);
             var ffmpeg = new JellyfinFfmpegProber(_mediaEncoder, null, config.FfmpegPath, Plugin.Instance?.DebugLog).ResolveFfmpegPath();
-            var path = OffAirMediaCache.EnsureTransportStream(OffAirMediaCache.CacheDirectory(Plugin.Instance?.DataFolderPath), ffmpeg, channel, profile);
+            var path = OffAirMediaCache.EnsureTransportStream(OffAirMediaCache.CacheDirectory(Plugin.Instance?.DataFolderPath), ffmpeg, channel, profile, look);
             if (path == null)
             {
                 return Error("Stand-by screen is not ready.", 503);
             }
             var apiKey = Call?.QueryString?["api_key"];
             var text = OffAirMediaCache.BuildHlsPlaylist(OffAirScreen.HlsSegmentFileName, DateTime.UtcNow);
-            var result = new StreamingHttpResult(LiveTvHls.PreparePlaylist(text, apiKey, LiveTvFfmpegArgs.ProfileQueryValue(profile), mark), LiveTvHls.PlaylistContentType);
+            text = LiveTvHls.PreparePlaylist(text, apiKey, LiveTvFfmpegArgs.ProfileQueryValue(profile), mark);
+            text = LiveTvHls.AppendQueryToSegmentLines(text, OffAirLookCatalog.QueryName, look);
+            var result = new StreamingHttpResult(text, LiveTvHls.PlaylistContentType);
             result.Headers["Cache-Control"] = "no-cache, no-store";
             return result;
         }
 
-        private object GetSegment(string channelId, string file, LiveTvStreamProfile profile, HlsViewerMark mark)
+        private object GetSegment(string channelId, string file, LiveTvStreamProfile profile, HlsViewerMark mark, string requestedLook)
         {
             if (!LiveTvHls.IsValidSegmentFileName(file))
             {
@@ -305,7 +316,7 @@ namespace RightBack.Jellyfin.Api
             }
             if (string.Equals(file, OffAirScreen.HlsSegmentFileName, StringComparison.OrdinalIgnoreCase))
             {
-                return OffAirSegment(channelId, profile);
+                return OffAirSegment(channelId, profile, requestedLook);
             }
             var session = LiveTvHlsSessionManager.Instance.Find(channelId, profile, mark);
             if (session == null)
@@ -328,7 +339,7 @@ namespace RightBack.Jellyfin.Api
             }
         }
 
-        private object OffAirSegment(string channelId, LiveTvStreamProfile profile)
+        private object OffAirSegment(string channelId, LiveTvStreamProfile profile, string requestedLook)
         {
             var config = Config;
             var channel = new LiveTvScheduleSource(_libraryManager, _itemRepository).FindLiveChannel(config, channelId);
@@ -336,8 +347,9 @@ namespace RightBack.Jellyfin.Api
             {
                 return Error("Unknown channel.", 404);
             }
+            var look = OffAirLookCatalog.Resolve(channel, config.OffAirScreenStyle, requestedLook);
             var ffmpeg = new JellyfinFfmpegProber(_mediaEncoder, null, config.FfmpegPath, Plugin.Instance?.DebugLog).ResolveFfmpegPath();
-            var path = OffAirMediaCache.EnsureTransportStream(OffAirMediaCache.CacheDirectory(Plugin.Instance?.DataFolderPath), ffmpeg, channel, profile);
+            var path = OffAirMediaCache.EnsureTransportStream(OffAirMediaCache.CacheDirectory(Plugin.Instance?.DataFolderPath), ffmpeg, channel, profile, look);
             if (path == null || !File.Exists(path))
             {
                 return Error("Segment not found.", 404);

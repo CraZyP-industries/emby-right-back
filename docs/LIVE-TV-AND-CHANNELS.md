@@ -60,7 +60,36 @@ Emby strips a `.xml` ending before matching routes. Use `/RightBack/LiveTv/guide
 
 `GET /RightBack/LiveTv/Channels` includes `CrtStreamPath` / `CrtStreamUrl`, `HdCrtStreamPath` / `HdCrtStreamUrl`, and on Emby `LowPowerStreamPath` / `LowPowerStreamUrl` / `LowPowerHlsPath` / `HlsPath`. Stream URLs in that JSON do not include an API key.
 
-`GET /RightBack/Capabilities` lists `StreamProfiles`: `default`, `crt`, `hd-crt`, `low-power`. Emby and Jellyfin both report `Features.LiveTvTimeshift` and `Features.LiveTvTimeshiftWindowMinutes` (0 when timeshift is off). `Features.OnDemandBroadcast` is true only when that setting is on. Endpoint paths for the on-demand routes are always listed. It is available to any logged-in user and contains no server paths or secrets.
+`GET /RightBack/Capabilities` lists `StreamProfiles`: `default`, `crt`, `hd-crt`, `low-power`. It also lists `OffAirLookQuery` (`offAirLook`) and `OffAirLookKeys`. `/RightBack/Client/Lineup` repeats those two fields. Emby and Jellyfin both report `Features.LiveTvTimeshift` and `Features.LiveTvTimeshiftWindowMinutes` (0 when timeshift is off). `Features.OnDemandBroadcast` is true only when that setting is on. Endpoint paths for the on-demand routes are always listed. It is available to any logged-in user and contains no server paths or secrets.
+
+## Stand-by screen looks
+
+An empty channel, or one still below its minimum, plays a cached stand-by screen. The screen is rendered once per channel, look, and stream profile, then reused. It does not take a normal live-stream slot. Audio is silent. The channel returns to real programming when enough fitting content arrives.
+
+Every look shows the channel number, including lettered numbers such as `9C`, and the channel name. The looks are:
+
+| Key | Look |
+| --- | --- |
+| `test-card` | Black-and-white geometric test card |
+| `stand-by-slide` | Warm slide that says PLEASE STAND BY |
+| `color-bars` | Color bars with OFF AIR |
+| `character-generator` | Blocky text on solid blue |
+| `digital-cable` | Early digital station graphics |
+| `present-day` | Navy technical-difficulties card |
+| `listings-blue` | Listings-style blue panel |
+| `cable-navy` | Navy panel with a gold edge |
+| `satellite-slate` | Slate cells with a yellow channel number |
+| `recorder-indigo` | Indigo rounded card |
+
+Which look is used, highest priority first:
+
+1. A known `offAirLook` query value on `/RightBack/LiveTv/stream/{channelId}` or `/RightBack/LiveTv/hls/{channelId}/live.m3u8`. An unknown or missing value is ignored. The playlist copies the resolved look onto each segment URL.
+2. The owner setting **Off-air screen style**. The default is Automatic. Any one look can be chosen for every channel.
+3. Automatic. An old-branding channel uses the start year of its branding range. A regular channel uses the station year stored when a year is applied. Every other channel uses `present-day`.
+
+Automatic year ranges: through 1969 `test-card` (including a branding start before 1950), 1970–1979 `stand-by-slide`, 1980–1989 `color-bars`, 1990–1999 `character-generator`, 2000–2009 `digital-cable`, 2010 and later `present-day`. If a branding range spans more than one of those periods, the start year decides the look for the whole range.
+
+Host apps and plain M3U clients cannot send a look, so they use the owner setting or Automatic. Two viewers who request different looks on the same channel get separate cache entries.
 
 ## Opt-in on-demand live-style broadcast
 
@@ -169,7 +198,7 @@ The Jellyfin 2.0 M3U endpoints currently take `IncludeToken` only. Native HLS pl
 
 HLS sessions use 2-second segments. A cold playlist waits until it has at least 3 segments (12-second safety timeout). Sessions count toward `LiveTvMaxConcurrentStreams`. Live playlists carry `#EXT-X-PROGRAM-DATE-TIME` in UTC.
 
-Standby players should send `rbviewer` (1–128 characters, no spaces) and `rbrole=standby` or `active` on `live.m3u8`. Both values are copied onto segment URLs. `POST /RightBack/LiveTv/hls/{channelId}/role` promotes or demotes a running player. When the stream cap is full, ended sessions go first, then idle sessions (no request for 8 seconds), then a standby-only session. A session with a foreground viewer is never evicted. A request with no role is treated as foreground.
+Standby players should send `rbviewer` (1–128 characters, no spaces) and `rbrole=standby` or `active` on `live.m3u8`. Both values are copied onto segment URLs. A stand-by playlist also copies the resolved `offAirLook` onto each segment URL. `POST /RightBack/LiveTv/hls/{channelId}/role` promotes or demotes a running player. When the stream cap is full, ended sessions go first, then idle sessions (no request for 8 seconds), then a standby-only session. A session with a foreground viewer is never evicted. A request with no role is treated as foreground.
 
 ## Schedule cache and Emby guide refresh
 

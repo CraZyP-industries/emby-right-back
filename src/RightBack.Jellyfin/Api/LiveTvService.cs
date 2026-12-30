@@ -66,6 +66,9 @@ namespace RightBack.Jellyfin.Api
         /// <summary>Optional output profile. Blank or "default": normal stream. "crt": 720x480 NTSC 4:3 29.97 fps feed for a CRT / analog RF board (Raspberry Pi Zero 2 W). "hd-crt" (alias "crt-hd"): 16:9 HD CRT feed, size set by HdCrtResolutionMode (1080i, 720p or 480p).</summary>
         [ApiMember(Name = "Profile", Description = "default, crt (720x480 NTSC 4:3, 29.97 fps, H.264 Main L3.1, AAC 48 kHz) or hd-crt (1080i / 720p / 480p 16:9, AAC 48 kHz 192 kbps)", DataType = "string", ParameterType = "query")]
         public string Profile { get; set; }
+
+        [ApiMember(Name = "offAirLook", Description = "Optional stand-by screen look. Unknown or missing values are ignored.", DataType = "string", ParameterType = "query")]
+        public string OffAirLook { get; set; }
     }
 
     public sealed class LiveTvNowPlaying
@@ -477,9 +480,14 @@ namespace RightBack.Jellyfin.Api
             }
 
             var profile = LiveTvFfmpegArgs.ParseProfile(request.Profile);
+            var requestedLook = request.OffAirLook;
+            if (string.IsNullOrWhiteSpace(requestedLook))
+            {
+                requestedLook = Call?.QueryString?[OffAirLookCatalog.QueryName] ?? Call?.QueryString?["OffAirLook"];
+            }
             if (channel.StandbyScreen)
             {
-                return OpenOffAir(channel, profile);
+                return OpenOffAir(channel, profile, requestedLook);
             }
             int max = Math.Max(1, config.LiveTvMaxConcurrentStreams);
             Action release;
@@ -504,7 +512,7 @@ namespace RightBack.Jellyfin.Api
                     {
                         return new StreamingHttpResult("{\"error\":\"Nothing scheduled on this channel.\"}", "application/json", 404);
                     }
-                    return OpenOffAir(channel, profile);
+                    return OpenOffAir(channel, profile, requestedLook);
                 }
                 var ffmpeg = new JellyfinFfmpegProber(_mediaEncoder, null, config.FfmpegPath, Plugin.Instance?.DebugLog).ResolveFfmpegPath();
                 var hwAccel = HardwareAccelProbe.Shared.Resolve(ffmpeg, config.LiveTvHardwareAccelMode, config.LiveTvVaapiDevicePath).WithHardwareDecode(config.LiveTvEnableHardwareDecode);
@@ -531,11 +539,12 @@ namespace RightBack.Jellyfin.Api
             }
         }
 
-        private StreamingHttpResult OpenOffAir(VirtualChannelDefinition channel, LiveTvStreamProfile profile)
+        private StreamingHttpResult OpenOffAir(VirtualChannelDefinition channel, LiveTvStreamProfile profile, string requestedLook)
         {
             var config = Config;
+            var look = OffAirLookCatalog.Resolve(channel, config.OffAirScreenStyle, requestedLook);
             var ffmpeg = new JellyfinFfmpegProber(_mediaEncoder, null, config.FfmpegPath, Plugin.Instance?.DebugLog).ResolveFfmpegPath();
-            var path = OffAirMediaCache.EnsureTransportStream(OffAirMediaCache.CacheDirectory(Plugin.Instance?.DataFolderPath), ffmpeg, channel, profile);
+            var path = OffAirMediaCache.EnsureTransportStream(OffAirMediaCache.CacheDirectory(Plugin.Instance?.DataFolderPath), ffmpeg, channel, profile, look);
             if (path == null)
             {
                 return new StreamingHttpResult("{\"error\":\"Stand-by screen is not ready.\"}", "application/json", 503);

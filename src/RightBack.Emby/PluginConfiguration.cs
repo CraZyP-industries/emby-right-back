@@ -293,6 +293,9 @@ namespace RightBack.Emby
         /// <summary>Hide channels that have nothing fitting, or that are below their media minimum. Off by default, so those channels stay listed and play a stand-by screen.</summary>
         public bool HideEmptyChannels { get; set; } = false;
 
+        /// <summary>Off-air screen style. automatic matches the channel age. Any look key forces that look for every channel.</summary>
+        public string OffAirScreenStyle { get; set; } = "automatic";
+
         /// <summary>
         /// Opt-in on-demand live-style broadcast playback for one movie or episode. Default false.
         /// When false, /RightBack/OnDemand routes return HTTP 404 and library play is unchanged.

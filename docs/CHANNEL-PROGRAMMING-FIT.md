@@ -35,7 +35,7 @@ A branded channel never borrows an unfitting show. A branded channel with zero f
 
 - The channel stays in the M3U, XMLTV guide, Client/Lineup, HDHomeRun lineup, and Xtream catalog.
 - The guide lists continuous `Off Air` entries, with no holes.
-- A tune plays a cached stand-by screen instead of HTTP 404. Modern, cable, PBS, and streaming channels show technical difficulties. Old-branding channels show an original off-air card. The screen includes the channel number and name, with silent audio.
+- A tune plays a cached stand-by screen instead of HTTP 404. The screen includes the channel number and name, with silent audio. Which look is drawn is described in [Live TV and channels](LIVE-TV-AND-CHANNELS.md).
 - `Hide empty channels` is off by default. When it is on, those channels are left out of client lineups, and a direct tune returns HTTP 404.
 - The saved channel config is not deleted or disabled. The id, number, and other settings stay the same.
 - `GET /RightBack/LiveTv/Channels` lists the channel with `Enabled` true, `FittingItemCount` 0, and `AvailabilityReason` `no fitting PBS programming`, `no fitting programming`, or `needs more media`. The settings page lists each empty channel and that reason.
