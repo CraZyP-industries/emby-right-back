@@ -207,6 +207,7 @@ namespace RightBack.Core.LiveTv
             var cursor = day;
             int breakCounter = 0;
             bool prevInSignOff = false;
+            bool lastOriginalFiller = false;
             var signOffDoneUntil = DateTime.MinValue;
             bool signOffSequence = _signOffSteps != null && channel.HasSignOffSequence;
             string timelineKey = null;
@@ -226,7 +227,7 @@ namespace RightBack.Core.LiveTv
                 ScheduleCheckpoint restored;
                 if (ScheduleTimelineStore.TryRestore(timelineKey, resumeDay, out restored))
                 {
-                    ApplyCheckpoint(restored, ref day, ref cursor, ref breakCounter, ref prevInSignOff, ref signOffDoneUntil, ref pendingKey, pending, ref cooldown, ref bumperCooldown, breakContext);
+                    ApplyCheckpoint(restored, ref day, ref cursor, ref breakCounter, ref prevInSignOff, ref lastOriginalFiller, ref signOffDoneUntil, ref pendingKey, pending, ref cooldown, ref bumperCooldown, breakContext);
                 }
                 else
                 {
@@ -242,16 +243,16 @@ namespace RightBack.Core.LiveTv
                         }
                         if (ScheduleTimelineStore.TryRestore(timelineKey, resumeDay, out restored))
                         {
-                            ApplyCheckpoint(restored, ref day, ref cursor, ref breakCounter, ref prevInSignOff, ref signOffDoneUntil, ref pendingKey, pending, ref cooldown, ref bumperCooldown, breakContext);
+                            ApplyCheckpoint(restored, ref day, ref cursor, ref breakCounter, ref prevInSignOff, ref lastOriginalFiller, ref signOffDoneUntil, ref pendingKey, pending, ref cooldown, ref bumperCooldown, breakContext);
                         }
                         else
                         {
-                            return BuildScheduleRange(channel, candidates, basePool, rulePools, holidayPools, dayparts, globalHolidays, holidaysPossible, needsLocal, signOffSequence, fromUtc, toUtc, timelineKey, day, cursor, breakCounter, prevInSignOff, signOffDoneUntil, pendingKey, pending, cooldown, bumperCooldown, breakContext, cutCache);
+                            return BuildScheduleRange(channel, candidates, basePool, rulePools, holidayPools, dayparts, globalHolidays, holidaysPossible, needsLocal, signOffSequence, fromUtc, toUtc, timelineKey, day, cursor, breakCounter, prevInSignOff, lastOriginalFiller, signOffDoneUntil, pendingKey, pending, cooldown, bumperCooldown, breakContext, cutCache);
                         }
                     }
                 }
             }
-            return BuildScheduleRange(channel, candidates, basePool, rulePools, holidayPools, dayparts, globalHolidays, holidaysPossible, needsLocal, signOffSequence, fromUtc, toUtc, timelineKey, day, cursor, breakCounter, prevInSignOff, signOffDoneUntil, pendingKey, pending, cooldown, bumperCooldown, breakContext, cutCache);
+            return BuildScheduleRange(channel, candidates, basePool, rulePools, holidayPools, dayparts, globalHolidays, holidaysPossible, needsLocal, signOffSequence, fromUtc, toUtc, timelineKey, day, cursor, breakCounter, prevInSignOff, lastOriginalFiller, signOffDoneUntil, pendingKey, pending, cooldown, bumperCooldown, breakContext, cutCache);
         }
 
         private static void ApplyCheckpoint(
@@ -260,6 +261,7 @@ namespace RightBack.Core.LiveTv
             ref DateTime cursor,
             ref int breakCounter,
             ref bool prevInSignOff,
+            ref bool lastOriginalFiller,
             ref DateTime signOffDoneUntil,
             ref string pendingKey,
             Queue<SequencedProgram> pending,
@@ -271,6 +273,7 @@ namespace RightBack.Core.LiveTv
             cursor = restored.Cursor;
             breakCounter = restored.BreakCounter;
             prevInSignOff = restored.PrevInSignOff;
+            lastOriginalFiller = restored.LastOriginalFiller;
             signOffDoneUntil = restored.SignOffDoneUntil;
             pendingKey = restored.PendingKey;
             pending.Clear();
@@ -308,6 +311,7 @@ namespace RightBack.Core.LiveTv
             DateTime cursor,
             int breakCounter,
             bool prevInSignOff,
+            bool lastOriginalFiller,
             DateTime signOffDoneUntil,
             string pendingKey,
             Queue<SequencedProgram> pending,
@@ -325,7 +329,7 @@ namespace RightBack.Core.LiveTv
             {
                 if (timelineKey != null && day >= fromUtc.Date.AddDays(-2))
                 {
-                    ScheduleTimelineStore.Store(timelineKey, CaptureCheckpoint(day, cursor, breakCounter, prevInSignOff, signOffDoneUntil, pendingKey, pending, cooldown, bumperCooldown));
+                    ScheduleTimelineStore.Store(timelineKey, CaptureCheckpoint(day, cursor, breakCounter, prevInSignOff, lastOriginalFiller, signOffDoneUntil, pendingKey, pending, cooldown, bumperCooldown));
                 }
                 var sequencers = new Dictionary<string, ProgramSequencer>(StringComparer.Ordinal);
                 var nextDay = day.AddDays(1);
@@ -354,6 +358,7 @@ namespace RightBack.Core.LiveTv
                             }
                             cursor = signOffPrograms[signOffPrograms.Count - 1].EndUtc;
                             prevInSignOff = true;
+                            lastOriginalFiller = false;
                             continue;
                         }
                     }
@@ -430,7 +435,20 @@ namespace RightBack.Core.LiveTv
                     breakChannel.BreakContext = breakContext;
 
                     bool keepSegments = cursor >= fromUtc.AddDays(-7);
-                    var program = BuildProgram(channel, breakChannel, sp, cursor, ref breakCounter, rule, slotKind, holiday, allowPad, cooldown, keepSegments, cutCache);
+                    bool nextOriginal = false;
+                    if (pending.Count > 0)
+                    {
+                        nextOriginal = OriginalFillerPolicy.Applies(pending.Peek().Item);
+                    }
+                    else
+                    {
+                        ProgramSequencer peekSeq;
+                        if (sequencers.TryGetValue(ctxKey, out peekSeq))
+                        {
+                            nextOriginal = OriginalFillerPolicy.Applies(peekSeq.PeekNextItem());
+                        }
+                    }
+                    var program = BuildProgram(channel, breakChannel, sp, cursor, ref breakCounter, rule, slotKind, holiday, allowPad, cooldown, keepSegments, cutCache, lastOriginalFiller, nextOriginal);
                     if (program.TotalDurationSeconds <= 0.5)
                     {
                         break;
@@ -439,6 +457,7 @@ namespace RightBack.Core.LiveTv
                     {
                         result.Add(program);
                     }
+                    lastOriginalFiller = OriginalFillerPolicy.Applies(sp.Item);
                     cursor = program.EndUtc;
                 }
                 if (cursor < nextDay)
@@ -485,7 +504,7 @@ namespace RightBack.Core.LiveTv
             return new DateTime((utc.Ticks / half + 1) * half, DateTimeKind.Utc);
         }
 
-        private BroadcastProgram BuildProgram(VirtualChannelDefinition channel, VirtualChannelDefinition breakChannel, SequencedProgram sp, DateTime start, ref int breakCounter, DaypartRule rule, FillerKind slotKind, HolidayOverrideRule holiday, bool allowPad, ScheduleCooldownTracker cooldown, bool keepSegments = true, Dictionary<string, List<double>> cutCache = null)
+        private BroadcastProgram BuildProgram(VirtualChannelDefinition channel, VirtualChannelDefinition breakChannel, SequencedProgram sp, DateTime start, ref int breakCounter, DaypartRule rule, FillerKind slotKind, HolidayOverrideRule holiday, bool allowPad, ScheduleCooldownTracker cooldown, bool keepSegments = true, Dictionary<string, List<double>> cutCache = null, bool previousOriginalFiller = false, bool nextOriginalFiller = false)
         {
             var item = sp.Item;
             BroadcastProgram p;
@@ -525,9 +544,15 @@ namespace RightBack.Core.LiveTv
                 };
             }
             double duration = item.DurationSeconds;
+            bool originalFiller = OriginalFillerPolicy.Applies(item);
             List<double> cuts;
             string cutKey = item.ItemId ?? string.Empty;
-            if (cutCache == null || !cutCache.TryGetValue(cutKey, out cuts))
+            if (originalFiller)
+            {
+                // Saved WBRB Break chapters stay on the item, but tagged files play as aired.
+                cuts = new List<double>();
+            }
+            else if (cutCache == null || !cutCache.TryGetValue(cutKey, out cuts))
             {
                 cuts = new List<double>();
                 if (item.BreakSeconds != null)
@@ -548,7 +573,7 @@ namespace RightBack.Core.LiveTv
             }
 
             // v1.5: an episode with no scanned break marks gets fixed-interval breaks when the fallback is on.
-            if (cuts.Count == 0 && !item.IsMovie && _filler != null)
+            if (!originalFiller && cuts.Count == 0 && !item.IsMovie && _filler != null)
             {
                 var fallback = UnscannedBreakFallback.Plan(duration, _options.ResolveFallbackIntervalMinutes(channel), _options.UnscannedFallbackMinDurationMinutes);
                 if (fallback.Count > 0)
@@ -562,7 +587,7 @@ namespace RightBack.Core.LiveTv
 
             // Between programs: a station ident, or the sign-off clip at the start of the sign-off window.
             // Part 2 of a multi-part episode follows part 1 directly, with no ident in between.
-            if (!sp.IsContinuation && _slotFiller != null && (slotKind == FillerKind.SignOff || channel.EnableIdents))
+            if (!originalFiller && !previousOriginalFiller && !sp.IsContinuation && _slotFiller != null && (slotKind == FillerKind.SignOff || channel.EnableIdents))
             {
                 int key = StableHash((channel.Id ?? string.Empty) + "|" + (item.ItemId ?? string.Empty) + "|slot|" + slotKind) & 0x7fffffff;
                 FillerClip slot = null;
@@ -581,7 +606,7 @@ namespace RightBack.Core.LiveTv
             }
 
             // Show-specific promo: a clip tagged for this program plays right before it (after the ident, if any).
-            if (!sp.IsContinuation && slotKind != FillerKind.SignOff && ShowPromoIndex != null)
+            if (!originalFiller && !previousOriginalFiller && !sp.IsContinuation && slotKind != FillerKind.SignOff && ShowPromoIndex != null)
             {
                 var promo = ShowPromoPicker.Pick(ShowPromoIndex, item, StableHash((channel.Id ?? string.Empty) + "|" + (item.ItemId ?? string.Empty) + "|showpromo"));
                 if (promo != null && promo.DurationSeconds > 0)
@@ -636,7 +661,7 @@ namespace RightBack.Core.LiveTv
             }
 
             // v1.5 clock-aligned pacing: fill the gap to the next :00 / :30 (or :15 / :60) line of the channel's local clock.
-            if (allowPad && _filler != null)
+            if (allowPad && _filler != null && !originalFiller && !nextOriginalFiller)
             {
                 int grid = _options.ResolveClockAlignMinutes(channel);
                 if (grid > 0)
@@ -1027,6 +1052,7 @@ namespace RightBack.Core.LiveTv
             DateTime cursor,
             int breakCounter,
             bool prevInSignOff,
+            bool lastOriginalFiller,
             DateTime signOffDoneUntil,
             string pendingKey,
             Queue<SequencedProgram> pending,
@@ -1039,6 +1065,7 @@ namespace RightBack.Core.LiveTv
                 Cursor = cursor,
                 BreakCounter = breakCounter,
                 PrevInSignOff = prevInSignOff,
+                LastOriginalFiller = lastOriginalFiller,
                 SignOffDoneUntil = signOffDoneUntil,
                 PendingKey = pendingKey,
                 Cooldown = cooldown != null ? cooldown.Clone() : null,

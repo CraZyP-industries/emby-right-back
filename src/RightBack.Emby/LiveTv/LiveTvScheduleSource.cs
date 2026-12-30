@@ -175,6 +175,7 @@ namespace RightBack.Emby.LiveTv
             GuideCache.MarkChanged();
             NowCache.MarkChanged();
             MarkLibraryChanged();
+            ContentCache.Clear();
             BreakChapterCache.Shared.Clear();
             VirtualChannelScheduler.InvalidateTimelineCache();
         }
@@ -865,7 +866,9 @@ namespace RightBack.Emby.LiveTv
                         c.SeriesTags = ToList(series.Tags);
                         c.SeriesStudios = ToList(series.Studios);
                     }
+                    c.SeasonTags = OriginalFillerHost.ToList(OriginalFillerHost.SeasonOf(ep)?.Tags);
                 }
+                OriginalFillerPolicy.Stamp(c);
                 c.ImagePath = ImagePathFor(item, ep, library);
                 snapshot.HostItems[c.ItemId] = item;
                 target.Add(c);

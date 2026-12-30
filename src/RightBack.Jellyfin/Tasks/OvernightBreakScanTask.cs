@@ -16,9 +16,11 @@ using MediaBrowser.Model.Tasks;
 using RightBack.Core.Chapters;
 using RightBack.Core.Detection;
 using RightBack.Core.Diagnostics;
+using RightBack.Core.LiveTv;
 using RightBack.Core.Models;
 using RightBack.Core.Snapshots;
 using RightBack.Jellyfin.Detection;
+using RightBack.Jellyfin.LiveTv;
 using RightBack.Jellyfin.Scanning;
 
 namespace RightBack.Jellyfin.Tasks
@@ -194,6 +196,14 @@ namespace RightBack.Jellyfin.Tasks
                 {
                     var chapters = chapterStore.GetChapters(itemId);
                     entry.ExistingChapters = Summarize(chapters);
+
+                    if (OriginalFillerHost.Applies(_libraryManager, item))
+                    {
+                        entry.Action = OriginalFillerPolicy.SkipReason;
+                        log.Info("scan", entry.Action, itemId);
+                        report.Items.Add(entry);
+                        continue;
+                    }
 
                     var snapshot = snapshots.Load(itemId);
                     if (snapshot != null && snapshot.Undone)

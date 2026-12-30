@@ -1,6 +1,6 @@
 # Live TV and channels
 
-Virtual channels play library episodes and movies. Saved `WBRB Break` marks become commercial breaks filled from the Filler library. Default channels are `101 WBRB Classic TV` (episodes) and `102 WBRB Movie Night` (movies) when `LiveTvChannelsJson` is blank. Library play of the original file stays seekable. On Jellyfin, keep **Commercial skip = None**. Commercial Media Segments are 1 ms markers, and commercial breaks are never skippable. Handheld notes: [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md).
+Virtual channels play library episodes and movies. Saved `WBRB Break` marks become commercial breaks filled from the Filler library. A file tagged `wbrb-original-filler` already has its original commercials, so the channel plays that file as one piece. See [Getting started](GETTING-STARTED.md). Default channels are `101 WBRB Classic TV` (episodes) and `102 WBRB Movie Night` (movies) when `LiveTvChannelsJson` is blank. Library play of the original file stays seekable. On Jellyfin, keep **Commercial skip = None**. Commercial Media Segments are 1 ms markers, and commercial breaks are never skippable. Handheld notes: [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md).
 
 The schedule is deterministic: each UTC day has its own program order, seeded by channel and date, so the M3U, guide, and stream agree. A program that starts before `00:00 UTC` finishes naturally, then the next day's order begins with no gap or overlap.
 
