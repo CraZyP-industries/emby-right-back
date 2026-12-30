@@ -559,7 +559,16 @@ public class ChannelProgrammingFitTests
             Assert.Null(FindLiveChannel(pbs));
         }
 
-        ChannelProgrammingFit.ApplyEmptyPbsHide(disney, ChannelProgrammingFit.FilterItems(disney, new[] { Show("Hercules") }).Count);
+        var disneyMiss = ChannelProgrammingFit.FilterItems(disney, new[] { Show("Hercules") });
+        Assert.Empty(disneyMiss);
+        ChannelProgrammingFit.ApplyEmptyProgrammingHide(disney, disneyMiss.Count);
+        Assert.True(disney.HiddenForEmptyPbs);
+        Assert.False(ChannelMediaGate.IsLive(disney));
+        Assert.Equal(ChannelMediaGate.ReasonNoFittingProgramming, disney.AvailabilityReason);
+
+        var disneyFit = ChannelProgrammingFit.FilterItems(disney, new[] { Show("DuckTales", year: 1987) });
+        Assert.NotEmpty(disneyFit);
+        ChannelProgrammingFit.ApplyEmptyProgrammingHide(disney, disneyFit.Count);
         Assert.False(disney.HiddenForEmptyPbs);
         Assert.True(ChannelMediaGate.IsLive(disney));
 

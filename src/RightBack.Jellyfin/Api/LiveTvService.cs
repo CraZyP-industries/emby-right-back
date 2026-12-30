@@ -327,7 +327,7 @@ namespace RightBack.Jellyfin.Api
                     HasImage = !string.IsNullOrWhiteSpace(logoUrl),
                     Enabled = c.Enabled,
                     EffectivelyEnabled = ChannelMediaGate.IsLive(c),
-                    AvailabilityReason = ChannelMediaGate.IsLive(c) ? null : (c.AvailabilityReason ?? (c.HiddenForEmptyPbs ? ChannelMediaGate.ReasonNoFittingPbs : ChannelMediaGate.ReasonNeedsMoreMedia)),
+                    AvailabilityReason = ChannelMediaGate.IsLive(c) ? null : (c.AvailabilityReason ?? (c.HiddenForEmptyPbs ? (ChannelProgrammingFit.IsPbs(c) ? ChannelMediaGate.ReasonNoFittingPbs : ChannelMediaGate.ReasonNoFittingProgramming) : ChannelMediaGate.ReasonNeedsMoreMedia)),
                     MinimumItemCount = c.MinimumItemCount,
                     MinimumRuntimeMinutes = c.MinimumRuntimeMinutes,
                     MatchingItemCount = c.ObservedItemCount,

@@ -69,6 +69,39 @@ namespace RightBack.Core.LiveTv
             return int.TryParse(s.Substring(0, letter == '\0' ? end : end - 1), NumberStyles.None, CultureInfo.InvariantCulture, out major);
         }
 
+        /// <summary>
+        /// Number written to tvg-chno. Emby's M3U parser keeps a channel number only when it parses as a number,
+        /// so a lettered number such as 9A is published as 9.1. The saved number and the client lineup stay 9A.
+        /// </summary>
+        public static string M3uChannelNumber(string number)
+        {
+            int major;
+            char letter;
+            if (!TryParse(number, out major, out letter) || letter == '\0')
+            {
+                return number;
+            }
+            return major.ToString(CultureInfo.InvariantCulture) + "." + LetterRank(letter).ToString(CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>Emby channel name that still shows the lettered number, for example "9A My9".</summary>
+        public static string M3uChannelName(string number, string name)
+        {
+            int major;
+            char letter;
+            if (!TryParse(number, out major, out letter) || letter == '\0')
+            {
+                return name;
+            }
+            var label = (number ?? string.Empty).Trim().ToUpperInvariant();
+            var title = name ?? string.Empty;
+            if (title.StartsWith(label + " ", StringComparison.OrdinalIgnoreCase) || string.Equals(title, label, StringComparison.OrdinalIgnoreCase))
+            {
+                return title;
+            }
+            return string.IsNullOrWhiteSpace(title) ? label : label + " " + title;
+        }
+
         /// <summary>Orders 9, then 9A, 9B, 9C, then 10. Unparsed numbers sort after parsed ones.</summary>
         public static int Compare(string left, string right)
         {
@@ -140,6 +173,11 @@ namespace RightBack.Core.LiveTv
                 if (keep && seen.Add(n))
                 {
                     result.Add(n);
+                }
+                var published = M3uChannelNumber(n);
+                if (keep && !string.IsNullOrWhiteSpace(published) && seen.Add(published))
+                {
+                    result.Add(published);
                 }
             }
             return result;

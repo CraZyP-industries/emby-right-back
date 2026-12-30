@@ -40,19 +40,19 @@ A sub-channel stays hidden until it has at least 8 fitting items and 12 hours of
 
 ## Offer without rewriting
 
-`GET /RightBack/LiveTv/EraChannels` previews the channels that are missing. `POST /RightBack/LiveTv/EraChannels/Apply` adds them. Dry run is the default. The settings page has Preview and Add buttons for the same offer. Saved channels keep their ids, numbers, and settings. A saved default My9 or `WWOR (IND)` name on channel 9 can be offered the name Fox 5+. A hand-typed name is not overwritten.
+`GET /RightBack/LiveTv/EraChannels` previews the channels that are missing. `POST /RightBack/LiveTv/EraChannels/Apply` adds them. Dry run is the default. The settings page has Preview and Add buttons for the same offer. Saved channels keep their ids, numbers, and settings. A saved default My9 or `WWOR (IND)` name on channel 9 can be offered the name Fox 5+. The plugin also recognizes the numbered labels it has shipped, including `WWOR 9 (My9)`. A hand-typed name is not overwritten.
 
 A network original with no year still airs on the matching old-branding network. First-run syndication still needs an episode air date or production year inside the era.
 
 ## Channel numbers and logos
 
-Lettered numbers such as `9A` are local channels. They sort as 9, 9A, 9B, 10 on the TV guide slides, M3U, XMLTV, and client endpoints. Each sub-channel has its own logo key, for example `local-wwor-9a`. Fox 5+ uses `fox-5-plus`. Built-in badges are original drawings, not real station logos.
+Lettered numbers such as `9A` are local channels. They sort as 9, 9A, 9B, 10 on the TV guide slides, XMLTV, HDHomeRun lineup, and client endpoints. Emby's M3U parser keeps `tvg-chno` only when the value is numeric, so a lettered number is published to Emby as a decimal beside the main channel: 9A as 9.1, 9B as 9.2, 9C as 9.3. The M3U name still starts with the lettered number, for example `9A My9`. The saved number and the plugin client lineup stay `9A`. Each sub-channel has its own logo key, for example `local-wwor-9a`. Fox 5+ uses `fox-5-plus`. Built-in badges are original drawings, not real station logos.
 
 `CustomLogoDirectory` can override a badge. File names may be the logo key, the call sign, or the channel number, for example `local-wwor-9a.png`, `9a.png`, `fox-5-plus.png`, or `180.png`.
 
 When the filler library has station IDs or commercials tagged with the period call sign, an independent old-branding channel prefers those clips. The scheduled program's year still steers the usual era weighting.
 
-Lettered numbers have not been tried in Emby. HDHomeRun guide numbers now keep a trailing letter. Xtream still publishes whole numbers, so a lettered channel may be given the next free whole number.
+HDHomeRun guide numbers keep a trailing letter. Xtream still publishes whole numbers, so a lettered channel may be given the next free whole number.
 
 ## After an upgrade
 

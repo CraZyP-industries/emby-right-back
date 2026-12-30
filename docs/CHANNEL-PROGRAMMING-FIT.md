@@ -31,16 +31,14 @@ Catalog lookup uses `ProductionYear` when a title was reused. *Teen Wolf* (2011)
 
 ### Zero fitting items
 
-A branded channel never borrows an unfitting show. Non-PBS channels with zero fitting items stay listed and publish an empty guide.
-
-A **PBS** channel with zero fitting items is hidden from client surfaces until the library has at least one fitting PBS title and the lineup refreshes. This applies in every market, including `WNET (PBS)`, `KERA (PBS)`, and a custom-market `KXYZ (PBS)`. Hidden means:
+A branded channel never borrows an unfitting show. A branded channel with zero fitting items is hidden from client surfaces until the library has at least one fitting title and the lineup refreshes. This includes PBS in every market, including `WNET (PBS)`, `KERA (PBS)`, and a custom-market `KXYZ (PBS)`, and other branded channels such as VH1. Hidden means:
 
 - The channel is left out of the M3U, XMLTV guide, Client/Lineup, HDHomeRun lineup, and Xtream catalog, so clients do not show it or offer a dead tune.
 - A direct MPEG-TS or HLS tune fails immediately with HTTP 404 `Unknown channel.`
 - The saved channel config is not deleted or disabled. The id, number, and other settings stay the same, and that number is not given to another channel.
-- `GET /RightBack/LiveTv/Channels` still lists the channel for an admin, with `Enabled` true, `EffectivelyEnabled` false, `FittingItemCount` 0, and `AvailabilityReason` `no fitting PBS programming`. The plugin settings page keeps the channel in the saved Channels JSON.
+- `GET /RightBack/LiveTv/Channels` still lists the channel for an admin, with `Enabled` true, `EffectivelyEnabled` false, `FittingItemCount` 0, and `AvailabilityReason` `no fitting PBS programming` or `no fitting programming`. The plugin settings page keeps the channel in the saved Channels JSON and can list hidden channels with that reason.
 
-When a fitting PBS title is added and the guide or channel list rebuilds, the same channel comes back on its original number.
+When a fitting title is added and the guide or channel list rebuilds, the same channel comes back on its original number.
 
 ## PBS breaks
 
@@ -61,7 +59,7 @@ Origin is resolved in this order:
 3. Every studio / network name together with the air year. List order is ignored. A network cannot be the origin if it did not exist at premiere.
 4. Unknown
 
-Unknown titles stay off every branded channel and appear on the needs-a-channel list. An owner choice wins and survives a rescan. See [Automatic channel matching](CHANNEL-MATCHING.md).
+An unknown series stays off every branded channel and appears on the needs-a-channel list. A theatrical movie usually has no first-aired network. That is not a mismatch. An unknown movie may air on a movie channel, and on an independent channel that carries movies, such as Fox 5+ set to Mixed. It does not fill a network affiliate, PBS, kids, music, or streaming channel for that reason. A TV movie or special with a known network still follows that network. A movie that now has a home is not listed as needing a channel. An owner choice wins and survives a rescan. See [Automatic channel matching](CHANNEL-MATCHING.md).
 
 A catalogued primetime, streaming, or PBS title stays classified even when studio metadata is missing.
 

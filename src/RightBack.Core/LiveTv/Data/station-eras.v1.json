@@ -100,7 +100,7 @@
         "name": "Fox 5+",
         "alias": "fox5plus",
         "from": "2026-09-28",
-        "defaultNames": [ "WWOR (IND)", "WWOR", "My9", "MY9", "My 9", "WWOR (My9)", "WWOR (MNT)" ]
+        "defaultNames": [ "WWOR (IND)", "WWOR", "My9", "MY9", "My 9", "WWOR (My9)", "WWOR (MNT)", "WWOR 9 (My9)", "WWOR 9 (MY9)", "WWOR 9 (IND)", "WWOR 9 (MNT)", "WWOR 9" ]
       }
     }
   ]

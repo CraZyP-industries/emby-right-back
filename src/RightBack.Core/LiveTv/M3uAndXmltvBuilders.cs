@@ -34,14 +34,14 @@ namespace RightBack.Core.LiveTv
                         continue;
                     }
 
-                    sb.Append("#EXTINF:-1 tvg-id=\"").Append(Attr(c.TvgId)).Append("\" tvg-name=\"").Append(Attr(c.Name))
-                      .Append("\" tvg-chno=\"").Append(Attr(c.Number)).Append("\"");
+                    sb.Append("#EXTINF:-1 tvg-id=\"").Append(Attr(c.TvgId)).Append("\" tvg-name=\"").Append(Attr(VirtualChannelNumbering.M3uChannelName(c.Number, c.Name)))
+                      .Append("\" tvg-chno=\"").Append(Attr(VirtualChannelNumbering.M3uChannelNumber(c.Number))).Append("\"");
                     var logo = new XmltvGuideOptions { BaseUrl = root }.ResolveUrl(ChannelLogoResolver.EffectiveLogoUrl(c));
                     if (!string.IsNullOrEmpty(logo))
                     {
                         sb.Append(" tvg-logo=\"").Append(Attr(logo)).Append("\"");
                     }
-                    sb.Append(" group-title=\"").Append(Attr(ChannelGroupResolver.Resolve(c))).Append("\",").Append(Text(c.Name)).Append('\n');
+                    sb.Append(" group-title=\"").Append(Attr(ChannelGroupResolver.Resolve(c))).Append("\",").Append(Text(VirtualChannelNumbering.M3uChannelName(c.Number, c.Name))).Append('\n');
                     sb.Append(M3uStreamFormats.BuildStreamUrl(root, c.Id, format, profile, token, includeToken));
                     sb.Append('\n');
                 }

@@ -415,11 +415,11 @@ namespace RightBack.Core.LiveTv
                 }
                 if (!string.IsNullOrWhiteSpace(c.Number))
                 {
-                    sb.Append(" tvg-chno=\"").Append(M3uEsc(c.Number)).Append('"');
+                    sb.Append(" tvg-chno=\"").Append(M3uEsc(VirtualChannelNumbering.M3uChannelNumber(c.Number))).Append('"');
                 }
-                if (!string.IsNullOrWhiteSpace(c.Name))
+                if (!string.IsNullOrWhiteSpace(c.Name) || !string.IsNullOrWhiteSpace(c.Number))
                 {
-                    sb.Append(" tvg-name=\"").Append(M3uEsc(c.Name)).Append('"');
+                    sb.Append(" tvg-name=\"").Append(M3uEsc(VirtualChannelNumbering.M3uChannelName(c.Number, c.Name))).Append('"');
                 }
                 if (!string.IsNullOrWhiteSpace(c.LogoUrl))
                 {
@@ -437,7 +437,7 @@ namespace RightBack.Core.LiveTv
                         sb.Append(" tvg-language=\"").Append(M3uEsc(language)).Append('"');
                     }
                 }
-                sb.Append(',').Append((c.Name ?? string.Empty).Replace('\r', ' ').Replace('\n', ' ')).Append('\n');
+                sb.Append(',').Append((VirtualChannelNumbering.M3uChannelName(c.Number, c.Name) ?? string.Empty).Replace('\r', ' ').Replace('\n', ' ')).Append('\n');
                 var streamUrl = c.StreamUrl.Trim();
                 if (c.IsWbrbVirtual)
                 {

@@ -567,7 +567,7 @@ namespace RightBack.Emby.LiveTv
         /// <summary>Channel items for media-threshold counts. Break chapters are not needed for the gate.</summary>
         private void ApplyEmptyPbsHide(VirtualChannelDefinition channel, PluginConfiguration config, ref LibrarySnapshot snapshot)
         {
-            if (channel == null || !channel.Enabled || !ChannelProgrammingFit.IsPbs(channel))
+            if (channel == null || !channel.Enabled || !ChannelProgrammingFit.AppliesTo(channel))
             {
                 return;
             }
@@ -874,7 +874,7 @@ namespace RightBack.Emby.LiveTv
                 var c = new LiveTvContentItem
                 {
                     ItemId = item.InternalId.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                    Title = item.Name,
+                    Title = GuideTitle.Choose(item.Name, item.OriginalTitle, (item as Episode)?.SeriesName, item.Name, item.Path),
                     Overview = item.Overview,
                     MediaPath = item.Path,
                     DurationSeconds = duration,

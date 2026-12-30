@@ -229,7 +229,44 @@ namespace RightBack.Core.LiveTv
                     return true;
                 }
             }
-            return false;
+            return IsShippedNumberedName(name, rename);
+        }
+
+        /// <summary>
+        /// Recognizes the "CALL NUMBER (BRAND)" form used for built-in station labels, such as "WWOR 9 (My9)".
+        /// A name the owner typed does not match this pattern.
+        /// </summary>
+        private static bool IsShippedNumberedName(string name, StationEraRename rename)
+        {
+            if (rename == null || string.IsNullOrWhiteSpace(rename.CallSign) || string.IsNullOrWhiteSpace(rename.Number))
+            {
+                return false;
+            }
+            var trimmed = name.Trim();
+            var prefix = rename.CallSign.Trim() + " " + rename.Number.Trim() + " (";
+            if (!trimmed.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || !trimmed.EndsWith(")", StringComparison.Ordinal))
+            {
+                return false;
+            }
+            var brand = trimmed.Substring(prefix.Length, trimmed.Length - prefix.Length - 1).Trim();
+            if (brand.Length == 0 || rename.DefaultNames == null)
+            {
+                return false;
+            }
+            foreach (var candidate in rename.DefaultNames)
+            {
+                if (candidate != null && candidate.IndexOf("(" + brand + ")", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    return true;
+                }
+                if (string.Equals(candidate, brand, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return string.Equals(brand, "My9", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(brand, "IND", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(brand, "MNT", StringComparison.OrdinalIgnoreCase);
         }
 
         private static bool IsDefaultName(string current, string expectedFrom)

@@ -48,6 +48,8 @@ namespace RightBack.Core.LiveTv
 
         public const string ReasonNoFittingPbs = "no fitting PBS programming";
 
+        public const string ReasonNoFittingProgramming = "no fitting programming";
+
         public static bool HasThreshold(VirtualChannelDefinition channel)
         {
             return channel != null

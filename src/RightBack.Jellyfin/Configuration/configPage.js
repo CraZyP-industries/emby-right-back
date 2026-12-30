@@ -477,6 +477,37 @@ define(['loading'], function (loading) {
         });
     }
 
+    function loadHiddenChannels(page) {
+        var list = page.querySelector('#hiddenChannelList');
+        if (!(ApiClient.getJSON && ApiClient.getUrl) || !list) return;
+        loading.show();
+        ApiClient.getJSON(ApiClient.getUrl('RightBack/LiveTv/Channels')).then(function (resp) {
+            loading.hide();
+            list.innerHTML = '';
+            var rows = Array.isArray(resp) ? resp : ((resp && (resp.Channels || resp.channels)) || []);
+            var hidden = rows.filter(function (row) {
+                var live = row.EffectivelyEnabled;
+                if (live === undefined) live = row.effectivelyEnabled;
+                return live === false;
+            });
+            if (!hidden.length) {
+                list.textContent = 'No saved channel is hidden.';
+                return;
+            }
+            hidden.forEach(function (row) {
+                var line = document.createElement('div');
+                var number = row.Number || row.number || '';
+                var name = row.Name || row.name || '';
+                var reason = row.AvailabilityReason || row.availabilityReason || 'hidden';
+                line.textContent = number + ' ' + name + ' — hidden: ' + reason;
+                list.appendChild(line);
+            });
+        }).catch(function () {
+            loading.hide();
+            list.textContent = 'Could not load hidden channels.';
+        });
+    }
+
     function loadChannelMatches(page) {
         var list = page.querySelector('#channelMatchList');
         if (!(ApiClient.getJSON && ApiClient.getUrl) || !list) return;
@@ -1585,6 +1616,12 @@ define(['loading'], function (loading) {
         view.querySelector('#btnLoadChannelMatches').addEventListener('click', function () {
             loadChannelMatches(view);
         });
+        var hiddenButton = view.querySelector('#btnLoadHiddenChannels');
+        if (hiddenButton) {
+            hiddenButton.addEventListener('click', function () {
+                loadHiddenChannels(view);
+            });
+        }
 
         view.querySelector('#btnHolidayPresets').addEventListener('click', function () {
             applyHolidayPresets(view);
