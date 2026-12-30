@@ -501,7 +501,7 @@ namespace RightBack.Jellyfin.Api
                         : source.GetLivePlaybackPlan(channel, latestConfig, nextUtc, 6 * 3600);
                 };
                 var stream = new LiveTvMpegTsStream(plan, ffmpeg, token, release, Plugin.Instance?.DebugLog, profile, hwAccel, channel.Bug, config.GetHdCrtSettings(), config.GetFillerLoudnessSettings(), trackOptions, LiveTvFfmpegArgs.DefaultBurstSeconds, refillPlan);
-                return new StreamingHttpResult(stream, "video/mp2t", 200, flushEachChunk: true);
+                return new StreamingHttpResult(stream, "video/mp2t", 200, flushEachChunk: true, watchStalledReader: true);
             }
             catch (Exception ex)
             {
