@@ -541,10 +541,10 @@ public class V170HdCrtAndGpuTests
     {
         Assert.Equal(new Version(1, 15, 5, 0), typeof(HdCrtProfile).Assembly.GetName().Version);
         var emby = Repo("src", "RightBack.Emby", "RightBack.Emby.csproj");
-        Assert.Contains("<Version>1.15.5</Version>", emby);
-        Assert.Contains("<AssemblyVersion>1.15.5.0</AssemblyVersion>", emby);
+        Assert.Contains("<Version>1.15.6</Version>", emby);
+        Assert.Contains("<AssemblyVersion>1.15.6.0</AssemblyVersion>", emby);
         var meta = Repo("meta", "emby-catalog-entry.json");
-        Assert.Contains("\"version\": \"1.15.5.0\"", meta);
+        Assert.Contains("\"version\": \"1.15.6.0\"", meta);
         Assert.Contains("hd-crt", meta);
         var readme = Repo("README.md");
         Assert.Contains("HdCrtResolutionMode", readme);
