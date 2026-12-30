@@ -225,6 +225,10 @@ namespace RightBack.Core.LiveTv
                     uhfLocals.Add(m);
                 }
             }
+            for (int reserved = StationEraCatalog.ReservedStreamingStart; reserved <= StationEraCatalog.ReservedStreamingEnd; reserved++)
+            {
+                reservedMajors.Add(reserved);
+            }
 
             var custom = NormalizeCustom(customNumbers);
             var taken = new HashSet<int>();

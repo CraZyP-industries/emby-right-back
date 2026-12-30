@@ -95,14 +95,7 @@ namespace RightBack.Core.LiveTv
                 }
             }
 
-            list.Sort((a, b) =>
-            {
-                int na, nb;
-                bool pa = int.TryParse(a.ChannelNumber, NumberStyles.Integer, CultureInfo.InvariantCulture, out na);
-                bool pb = int.TryParse(b.ChannelNumber, NumberStyles.Integer, CultureInfo.InvariantCulture, out nb);
-                if (pa && pb && na != nb) return na.CompareTo(nb);
-                return string.Compare(a.ChannelNumber, b.ChannelNumber, StringComparison.OrdinalIgnoreCase);
-            });
+            list.Sort((a, b) => VirtualChannelNumbering.Compare(a.ChannelNumber, b.ChannelNumber));
 
             if (maxRows > 0 && list.Count > maxRows)
             {

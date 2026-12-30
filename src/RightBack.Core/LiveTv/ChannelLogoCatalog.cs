@@ -252,7 +252,12 @@ namespace RightBack.Core.LiveTv
                 case "CW":
                 case "PBS":
                 case "ION":
+                case "UPN":
+                case "WB":
                     return n;
+                case "FOX5PLUS":
+                case "FOX 5+":
+                    return "FOX5PLUS";
                 case "MNT":
                 case "MY":
                 case "MYNET":
@@ -585,6 +590,10 @@ namespace RightBack.Core.LiveTv
                 case "NBC": br = 20; bg = 20; bb = 28; ar = 240; ag = 180; ab = 40; break;
                 case "ABC": br = 18; bg = 18; bb = 18; ar = 240; ag = 200; ab = 40; break;
                 case "FOX": br = 12; bg = 28; bb = 64; ar = 240; ag = 90; ab = 30; break;
+                case "FOX5PLUS":
+                case "FOX 5+": br = 16; bg = 24; bb = 56; ar = 255; ag = 196; ab = 64; break;
+                case "UPN": br = 18; bg = 48; bb = 28; ar = 180; ag = 230; ab = 70; break;
+                case "WB": br = 20; bg = 70; bb = 40; ar = 240; ag = 210; ab = 70; break;
                 case "CW": br = 10; bg = 70; bb = 40; ar = 80; ag = 220; ab = 90; break;
                 case "PBS": br = 16; bg = 48; bb = 96; ar = 80; ag = 170; ab = 230; break;
                 case "MNT":
@@ -601,6 +610,7 @@ namespace RightBack.Core.LiveTv
         {
             var n = NormalizeNetwork(network) ?? string.Empty;
             if (n == "MNT" || n == "MY") return "MYNETWORKTV";
+            if (n == "FOX5PLUS" || n == "FOX 5+") return "FOX 5+";
             if (n == "IND" || n.Length == 0) return "INDEPENDENT";
             return n;
         }
@@ -677,6 +687,10 @@ namespace RightBack.Core.LiveTv
                 if ((ch >= '0' && ch <= '9') || ch == '.')
                 {
                     sb.Append(ch);
+                }
+                else if ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z'))
+                {
+                    sb.Append(char.ToLowerInvariant(ch));
                 }
             }
             var t = sb.ToString().Trim('.');

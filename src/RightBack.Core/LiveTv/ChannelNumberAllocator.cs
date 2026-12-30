@@ -47,6 +47,7 @@ namespace RightBack.Core.LiveTv
             return new List<ChannelNumberRange>
             {
                 new ChannelNumberRange(1, 99),
+                new ChannelNumberRange(StationEraCatalog.ReservedStreamingStart, StationEraCatalog.ReservedStreamingEnd),
                 new ChannelNumberRange(5000, 5999)
             };
         }

@@ -658,7 +658,13 @@
 
                 <div class="inputContainer">
                     <input is="emby-input" type="text" id="txtCustomLogoDirectory" label="Custom channel logo folder (blank = built-in badges)" />
-                    <div class="fieldDescription">Optional. Drop your own station logos into a folder mounted in Emby. Name files by logo slug, callsign or channel number, for example <code>local-wnbc-4-4.png</code>, <code>wnbc.png</code> or <code>4.png</code>. PNG is preferred; <code>.webp</code> and <code>.jpg</code> also work. Leave blank to keep the built-in generated badges. The plugin does not ship network logos.</div>
+                    <div class="fieldDescription">Optional. Drop your own station logos into a folder mounted in Emby. Name files by logo slug, callsign or channel number, for example <code>local-wnbc-4-4.png</code>, <code>wnbc.png</code>, <code>4.png</code>, <code>9a.png</code> or <code>local-wwor-9a.png</code>. PNG is preferred; <code>.webp</code> and <code>.jpg</code> also work. Leave blank to keep the built-in generated badges. The plugin does not ship network logos.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <button is="emby-button" type="button" id="btnPreviewEraChannels" class="raised button-submit">Preview old-branding and streaming channels</button>
+                    <button is="emby-button" type="button" id="btnApplyEraChannels" class="raised button-submit">Add offered channels</button>
+                    <div class="fieldDescription" id="eraChannelStatus">Adds missing old-branding and streaming channels without rewriting saved channels. A hand-typed channel 9 name is left alone.</div>
                 </div>
 
                 <div class="inputContainer">

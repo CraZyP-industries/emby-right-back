@@ -132,6 +132,7 @@ namespace RightBack.Jellyfin.LiveTv
             {
                 list.Add(WeatherSlideRenderer.CreateChannelDefinition(config.WeatherChannelNumber, list));
             }
+            VirtualChannelNumbering.Sort(list);
             return list;
         }
 
@@ -870,6 +871,7 @@ namespace RightBack.Jellyfin.LiveTv
                     DateModifiedUtc = item.DateModified.Kind == DateTimeKind.Utc ? item.DateModified : DateTime.SpecifyKind(item.DateModified, DateTimeKind.Utc),
                     IsMovie = item is Movie,
                     ProductionYear = item.ProductionYear ?? item.PremiereDate?.Year,
+                    PremiereDate = item.PremiereDate,
                     OfficialRating = string.IsNullOrWhiteSpace(item.OfficialRating) ? null : item.OfficialRating
                 };
                 c.Genres = ToList(item.Genres);

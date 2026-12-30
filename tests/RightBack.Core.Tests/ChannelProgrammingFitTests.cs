@@ -292,7 +292,7 @@ public class ChannelProgrammingFitTests
         AssertOrigin("Star Trek: Deep Space Nine", null, SeriesCarriageKind.FirstRunSyndication, "syndication");
         AssertOrigin("Star Trek: The Animated Series", null, SeriesCarriageKind.NetworkPrimetime, "nbc");
         AssertOrigin("Star Trek: Discovery", null, SeriesCarriageKind.StreamingOriginal, "paramount_plus");
-        AssertOrigin("Star Trek: Prodigy", null, SeriesCarriageKind.CableOriginal, "nickelodeon");
+        AssertOrigin("Star Trek: Prodigy", null, SeriesCarriageKind.StreamingOriginal, "paramount_plus");
     }
 
     [Fact]
@@ -336,10 +336,10 @@ public class ChannelProgrammingFitTests
         Assert.True(ChannelProgrammingFit.Fits(cw, Show("Superman: The Animated Series")));
         Assert.False(ChannelProgrammingFit.Fits(indie, Show("Star Trek: Voyager")));
         Assert.False(ChannelProgrammingFit.Fits(indie, Show("Superman: The Animated Series")));
-        Assert.True(ChannelProgrammingFit.Fits(wwor, Show("Star Trek: Voyager")));
-        Assert.True(ChannelProgrammingFit.Fits(wwor, Show("Star Trek: Enterprise")));
+        Assert.False(ChannelProgrammingFit.Fits(wwor, Show("Star Trek: Voyager")));
+        Assert.False(ChannelProgrammingFit.Fits(wwor, Show("Star Trek: Enterprise")));
         Assert.False(ChannelProgrammingFit.Fits(wwor, Show("Superman: The Animated Series")));
-        Assert.True(ChannelProgrammingFit.Fits(wpix, Show("Superman: The Animated Series")));
+        Assert.False(ChannelProgrammingFit.Fits(wpix, Show("Superman: The Animated Series")));
         Assert.False(ChannelProgrammingFit.Fits(wpix, Show("Star Trek: Voyager")));
         Assert.False(ChannelProgrammingFit.Fits(wpix, Show("Star Trek: Enterprise")));
         Assert.Equal("cw", ChannelProgrammingFit.SuccessorBrand("upn"));
@@ -381,7 +381,7 @@ public class ChannelProgrammingFitTests
         Assert.True(ChannelProgrammingFit.Fits(Cable("hbo", "HBO", "hbo"), Show("Boardwalk Empire")));
         Assert.True(ChannelProgrammingFit.Fits(Cable("hbo", "HBO", "hbo"), Show("Tales from the Crypt")));
         Assert.True(ChannelProgrammingFit.Fits(Cable("mtv", "MTV", "mtv"), Show("Teen Wolf", year: 2011)));
-        Assert.True(ChannelProgrammingFit.Fits(Cable("nickelodeon", "Nickelodeon", "nickelodeon"), Show("Star Trek: Prodigy", year: 2021)));
+        Assert.False(ChannelProgrammingFit.Fits(Cable("nickelodeon", "Nickelodeon", "nickelodeon"), Show("Star Trek: Prodigy", year: 2021)));
         Assert.True(ChannelProgrammingFit.Fits(Cable("nickelodeon", "Nickelodeon", "nickelodeon"), Show("Nickelodeon Arcade")));
         Assert.True(ChannelProgrammingFit.Fits(Cable("cartoon-network", "Cartoon Network", "cartoon_network"), Show("Batman: The Brave and the Bold")));
         Assert.True(ChannelProgrammingFit.Fits(Cable("cartoon-network", "Cartoon Network", "cartoon_network"), Show("Neon Genesis Evangelion")));
@@ -401,12 +401,12 @@ public class ChannelProgrammingFitTests
         var wizardWwor = Local("wwor", "9", "WWOR (IND)", "ind");
         wizardWwor.StationAlias = "ind";
 
-        Assert.True(ChannelProgrammingFit.Fits(wwor, Show("Star Trek: Voyager", year: 1995)));
-        Assert.True(ChannelProgrammingFit.Fits(wwor, Show("Star Trek: Enterprise", year: 2001)));
-        Assert.True(ChannelProgrammingFit.Fits(wor, Show("Star Trek: Voyager", year: 1995)));
-        Assert.True(ChannelProgrammingFit.Fits(wizardWwor, Show("Star Trek: Enterprise", year: 2001)));
+        Assert.False(ChannelProgrammingFit.Fits(wwor, Show("Star Trek: Voyager", year: 1995)));
+        Assert.False(ChannelProgrammingFit.Fits(wwor, Show("Star Trek: Enterprise", year: 2001)));
+        Assert.False(ChannelProgrammingFit.Fits(wor, Show("Star Trek: Voyager", year: 1995)));
+        Assert.False(ChannelProgrammingFit.Fits(wizardWwor, Show("Star Trek: Enterprise", year: 2001)));
         Assert.False(ChannelProgrammingFit.Fits(wwor, Show("Superman: The Animated Series")));
-        Assert.True(ChannelProgrammingFit.Fits(wpix, Show("Superman: The Animated Series")));
+        Assert.False(ChannelProgrammingFit.Fits(wpix, Show("Superman: The Animated Series")));
         Assert.False(ChannelProgrammingFit.Fits(wpix, Show("Star Trek: Voyager", year: 1995)));
         Assert.True(ChannelProgrammingFit.Fits(wwor, Show("Hercules")));
         Assert.True(ChannelProgrammingFit.Fits(wpix, Show("Xena")));
@@ -694,8 +694,8 @@ public class ChannelProgrammingFitTests
                 "Roseanne", "Step by Step", "The Addams Family (1964)", "The Addams Family (1992)",
                 "The Adventures of Ozzie & Harriet",
                 "The Drew Carey Show"),
-            ["9"] = With("Star Trek: Enterprise (2001)", "Star Trek: Voyager (1995)"),
-            ["11"] = With("Superman: The Animated Series"),
+            ["9"] = With(),
+            ["11"] = With(),
             ["13"] = Array.Empty<string>()
         };
     }

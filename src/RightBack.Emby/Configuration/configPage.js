@@ -443,6 +443,40 @@ define(['loading'], function (loading) {
     }
 
 
+    function previewEraChannels(page, dryRun) {
+        var status = page.querySelector('#eraChannelStatus');
+        if (!(ApiClient.ajax && ApiClient.getUrl)) return;
+        loading.show();
+        ApiClient.ajax({
+            type: 'POST',
+            url: ApiClient.getUrl('RightBack/LiveTv/EraChannels/Apply'),
+            data: JSON.stringify({ DryRun: !!dryRun }),
+            contentType: 'application/json',
+            dataType: 'json'
+        }).then(function (resp) {
+            loading.hide();
+            var preview = resp.Preview || {};
+            var channels = preview.Channels || preview.channels || [];
+            var names = channels.map(function (c) { return (c.Number || c.number) + ' ' + (c.Name || c.name); });
+            var msg = dryRun
+                ? (names.length ? ('Would add: ' + names.join(', ') + '.') : 'No missing old-branding or streaming channels.')
+                : ('Added ' + (resp.ChannelsAdded || 0) + ' channel(s).');
+            if (preview.RenameTo || preview.renameTo) {
+                msg += ' Channel 9 can be renamed to ' + (preview.RenameTo || preview.renameTo) + '.';
+            }
+            var notes = preview.Notes || preview.notes || [];
+            if (notes.length) msg += ' ' + notes.join(' ');
+            if (!dryRun && resp.LiveTvChannelsJson) {
+                savedChannelsJson = resp.LiveTvChannelsJson;
+                page.querySelector('#txtLiveTvChannelsJson').value = savedChannelsJson;
+            }
+            if (status) status.textContent = msg;
+        }).catch(function () {
+            loading.hide();
+            if (status) status.textContent = 'Could not load the old-branding channel offer (admin login required).';
+        });
+    }
+
     // ---- v1.3: bumpers / idents toggles and daypart schedule editor ----
 
     var DAYPART_DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -1651,6 +1685,12 @@ define(['loading'], function (loading) {
         });
         view.querySelector('#btnApplyCablePresets').addEventListener('click', function () {
             applyCablePresets(view);
+        });
+        view.querySelector('#btnPreviewEraChannels').addEventListener('click', function () {
+            previewEraChannels(view, true);
+        });
+        view.querySelector('#btnApplyEraChannels').addEventListener('click', function () {
+            previewEraChannels(view, false);
         });
 
         view.querySelector('#btnHolidayPresets').addEventListener('click', function () {

@@ -49,6 +49,7 @@ namespace RightBack.Emby.LiveTv
                 DurationSeconds = duration,
                 IsMovie = item is Movie,
                 ProductionYear = item.ProductionYear ?? item.PremiereDate?.Year,
+                PremiereDate = item.PremiereDate?.UtcDateTime,
                 Studios = ToList(item.Studios)
             };
             var ep = item as Episode;

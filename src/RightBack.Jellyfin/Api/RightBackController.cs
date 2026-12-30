@@ -282,6 +282,21 @@ namespace RightBack.Jellyfin.Api
             return Write(svc.Post(await HostBinder.BindAsync<PostRightBackSetupWizardApply>(HttpContext).ConfigureAwait(false)), null);
         }
 
+        [HttpGet("/RightBack/LiveTv/EraChannels")]
+        public IActionResult EraChannelsPreview()
+        {
+            var svc = new StationEraService();
+            return Write(svc.Get(new GetRightBackEraChannels()), null);
+        }
+
+        [Authorize(Policy = Policies.RequiresElevation)]
+        [HttpPost("/RightBack/LiveTv/EraChannels/Apply")]
+        public async Task<IActionResult> EraChannelsApply()
+        {
+            var svc = new StationEraService();
+            return Write(svc.Post(await HostBinder.BindAsync<PostRightBackEraChannelsApply>(HttpContext).ConfigureAwait(false)), null);
+        }
+
         [HttpGet("/RightBack/HolidayPresets/Preview")]
         public async Task<IActionResult> HolidayPresetsPreview()
         {

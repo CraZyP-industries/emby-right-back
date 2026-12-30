@@ -32,6 +32,10 @@ namespace RightBack.Core.LiveTv
         [DataMember(Name = "stationAlias", Order = 4, EmitDefaultValue = false)]
         public string StationAlias { get; set; }
 
+        /// <summary>Era-table id for an old-branding or streaming sub-channel, for example "upn-9b".</summary>
+        [DataMember(Name = "eraId", Order = 45, EmitDefaultValue = false)]
+        public string EraId { get; set; }
+
         /// <summary>Optional decade, e.g. "1980" or "1980s".</summary>
         [DataMember(Name = "decade", Order = 5, EmitDefaultValue = false)]
         public string Decade { get; set; }

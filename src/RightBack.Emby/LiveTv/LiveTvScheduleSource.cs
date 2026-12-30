@@ -138,6 +138,7 @@ namespace RightBack.Emby.LiveTv
             {
                 list.Add(WeatherSlideRenderer.CreateChannelDefinition(config.WeatherChannelNumber, list));
             }
+            VirtualChannelNumbering.Sort(list);
             return list;
         }
 
@@ -878,6 +879,7 @@ namespace RightBack.Emby.LiveTv
                     DateModifiedUtc = item.DateModified.UtcDateTime,
                     IsMovie = item is Movie,
                     ProductionYear = item.ProductionYear ?? item.PremiereDate?.Year,
+                    PremiereDate = item.PremiereDate?.UtcDateTime,
                     OfficialRating = string.IsNullOrWhiteSpace(item.OfficialRating) ? null : item.OfficialRating
                 };
                 c.Genres = ToList(item.Genres);
