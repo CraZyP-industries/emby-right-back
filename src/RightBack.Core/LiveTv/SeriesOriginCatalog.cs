@@ -79,6 +79,10 @@ namespace RightBack.Core.LiveTv
             // Network series. Saturday-morning network cartoons use the same original-network rule.
             AddYears(SeriesCarriageKind.NetworkPrimetime, 1964, 1966, new[] { "abc" }, null,
                 "The Addams Family", "Addams Family");
+            // Hanna-Barbera animated series. ABC Saturday morning, September 12, 1992 – November 6, 1993;
+            // it stayed on ABC until January 1995. Not first-run syndication.
+            AddYears(SeriesCarriageKind.NetworkPrimetime, 1992, 1995, new[] { "abc" }, null,
+                "The Addams Family", "Addams Family");
             Add(SeriesCarriageKind.NetworkPrimetime, new[] { "abc" },
                 "Full House", "Roseanne", "The Drew Carey Show", "Drew Carey Show",
                 "The Adventures of Ozzie and Harriet", "Ozzie and Harriet", "Ozzie & Harriet",
@@ -151,8 +155,6 @@ namespace RightBack.Core.LiveTv
                 "Teenage Mutant Ninja Turtles", "TMNT", "Teenage Mutant Ninja Turtles 1987");
             AddYears(SeriesCarriageKind.FirstRunSyndication, 1986, 1990, new[] { "syndication" }, null,
                 "Teen Wolf");
-            AddYears(SeriesCarriageKind.FirstRunSyndication, 1992, 1994, new[] { "syndication" }, null,
-                "The Addams Family", "Addams Family");
             AddYears(SeriesCarriageKind.FirstRunSyndication, 1987, 1990, new[] { "syndication" }, new[] { "disney_channel" },
                 "DuckTales", "Duck Tales");
             AddYears(SeriesCarriageKind.CableOriginal, 2017, 2021, new[] { "disney_channel" }, new[] { "disney_xd" },

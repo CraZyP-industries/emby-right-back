@@ -27,7 +27,7 @@ In New York, those originals also go to the stations that carried the networks: 
 
 ### Year-ambiguous titles
 
-Catalog lookup uses `ProductionYear` when a title was reused. *Teen Wolf* (2011) is MTV; the 1986 animated series is first-run syndication. *The Addams Family* (1964) is ABC; the 1992 animated series is first-run syndication. *Muppet Babies* (1984) is CBS; the 2018 revival is Disney Channel. *DuckTales* (1987) is Disney Afternoon syndication and may also air on Disney Channel. If the year is missing, the earliest catalogued incarnation is used.
+Catalog lookup uses `ProductionYear` when a title was reused. *Teen Wolf* (2011) is MTV; the 1986 animated series is first-run syndication. *The Addams Family* (1964) and the 1992 animated series are both ABC. *Muppet Babies* (1984) is CBS; the 2018 revival is Disney Channel. *DuckTales* (1987) is Disney Afternoon syndication and may also air on Disney Channel. If the year is missing, the earliest catalogued incarnation is used.
 
 ### Zero fitting items
 

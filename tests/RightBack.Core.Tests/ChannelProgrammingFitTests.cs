@@ -278,7 +278,7 @@ public class ChannelProgrammingFitTests
         AssertOrigin("Star Trek: Voyager", null, SeriesCarriageKind.NetworkPrimetime, "upn");
         AssertOrigin("Star Trek: Enterprise", null, SeriesCarriageKind.NetworkPrimetime, "upn");
         AssertOrigin("The Addams Family", 1964, SeriesCarriageKind.NetworkPrimetime, "abc");
-        AssertOrigin("The Addams Family", 1992, SeriesCarriageKind.FirstRunSyndication, "syndication");
+        AssertOrigin("The Addams Family", 1992, SeriesCarriageKind.NetworkPrimetime, "abc");
         AssertOrigin("Superman: The Animated Series", null, SeriesCarriageKind.NetworkPrimetime, "wb");
         AssertOrigin("Adventures of the Gummi Bears", null, SeriesCarriageKind.FirstRunSyndication, "syndication", "nbc", "abc");
         AssertOrigin("DuckTales", 1987, SeriesCarriageKind.FirstRunSyndication, "syndication");
@@ -323,6 +323,13 @@ public class ChannelProgrammingFitTests
         Assert.True(ChannelProgrammingFit.Fits(nbc, Show("Star Trek", year: 1966)));
         Assert.False(ChannelProgrammingFit.Fits(abc, Show("Star Trek", year: 1966)));
         Assert.False(ChannelProgrammingFit.Fits(indie, Show("Star Trek", year: 1966)));
+
+        Assert.True(ChannelProgrammingFit.Fits(abc, Show("The Addams Family", year: 1992)));
+        Assert.False(ChannelProgrammingFit.Fits(cbs, Show("The Addams Family", year: 1992)));
+        Assert.False(ChannelProgrammingFit.Fits(nbc, Show("The Addams Family", year: 1992)));
+        Assert.False(ChannelProgrammingFit.Fits(fox, Show("The Addams Family", year: 1992)));
+        Assert.False(ChannelProgrammingFit.Fits(wwor, Show("The Addams Family", year: 1992)));
+        Assert.False(ChannelProgrammingFit.Fits(wpix, Show("The Addams Family", year: 1992)));
 
         Assert.True(ChannelProgrammingFit.Fits(cw, Show("Star Trek: Voyager")));
         Assert.True(ChannelProgrammingFit.Fits(cw, Show("Star Trek: Enterprise")));
@@ -668,7 +675,6 @@ public class ChannelProgrammingFitTests
             "Star Trek: Deep Space Nine (1993)",
             "Star Trek: The Next Generation (1987)",
             "Teenage Mutant Ninja Turtles (1987)",
-            "The Addams Family (1992)",
             "The Centurions",
             "Xena"
         };
@@ -685,7 +691,8 @@ public class ChannelProgrammingFitTests
             ["5"] = With("Power Rangers", "Teenage Mutant Ninja Turtles (2003)", "The X-Files"),
             ["7"] = With(
                 "Baby Talk", "Family Matters", "Full House", "Happy Days", "Kung Fu", "Leave It to Beaver",
-                "Roseanne", "Step by Step", "The Addams Family (1964)", "The Adventures of Ozzie & Harriet",
+                "Roseanne", "Step by Step", "The Addams Family (1964)", "The Addams Family (1992)",
+                "The Adventures of Ozzie & Harriet",
                 "The Drew Carey Show"),
             ["9"] = With("Star Trek: Enterprise (2001)", "Star Trek: Voyager (1995)"),
             ["11"] = With("Superman: The Animated Series"),
