@@ -91,6 +91,10 @@ namespace RightBack.Jellyfin.LiveTv
             bool standbyRequest;
             bool restart = false;
             LiveTvHlsSession deadExisting = null;
+            if (!_viewers.CountsAsStandby(key, mark))
+            {
+                StopSessions(HlsViewerHandoff.ReplacePreviousActive(_viewers, mark.Viewer, key), log, "replaced");
+            }
             lock (_sync)
             {
                 if (_disposed)
@@ -236,12 +240,48 @@ namespace RightBack.Jellyfin.LiveTv
             return true;
         }
 
+        private int StopSessions(List<string> keys, RollingDebugLog log, string reason)
+        {
+            if (keys == null || keys.Count == 0)
+            {
+                return 0;
+            }
+            var stopped = new List<LiveTvHlsSession>();
+            lock (_sync)
+            {
+                foreach (var key in keys)
+                {
+                    // Another viewer may have joined after this viewer was forgotten.
+                    if (_viewers.HasAnyViewer(key))
+                    {
+                        continue;
+                    }
+                    LiveTvHlsSession session;
+                    if (_sessions.TryGetValue(key, out session))
+                    {
+                        _sessions.Remove(key);
+                        stopped.Add(session);
+                    }
+                }
+            }
+            foreach (var session in stopped)
+            {
+                log?.Info("livetv-hls", "Stopped HLS session on " + session.ChannelId + " (" + reason + ")");
+                try { session.Dispose(); } catch (Exception) { }
+            }
+            return stopped.Count;
+        }
+
         /// <summary>
         /// Records an explicit promote / demote for one player. Returns true when the channel's session is still running.
         /// </summary>
         public bool SetViewerRole(string channelId, LiveTvStreamProfile profile, string viewer, bool standby)
         {
             var key = SessionKey(channelId, profile);
+            if (!standby)
+            {
+                StopSessions(HlsViewerHandoff.ReplacePreviousActive(_viewers, viewer, key), null, "replaced");
+            }
             lock (_sync)
             {
                 _viewers.SetRole(key, viewer, standby, DateTime.UtcNow);
@@ -253,6 +293,17 @@ namespace RightBack.Jellyfin.LiveTv
                 s.Touch();
                 return true;
             }
+        }
+
+        /// <summary>
+        /// Drops this viewer from one channel, or from every channel when <paramref name="channelId"/> is null.
+        /// Stops a session only when no other viewer is still attached. Returns how many sessions stopped.
+        /// </summary>
+        public int ReleaseViewer(string channelId, LiveTvStreamProfile profile, string viewer, RollingDebugLog log = null)
+        {
+            string key = string.IsNullOrEmpty(channelId) ? null : SessionKey(channelId, profile);
+            var stop = HlsViewerHandoff.ReleaseViewer(_viewers, viewer, key);
+            return StopSessions(stop, log, "released");
         }
 
         /// <summary>Marks a session as used by this viewer.</summary>

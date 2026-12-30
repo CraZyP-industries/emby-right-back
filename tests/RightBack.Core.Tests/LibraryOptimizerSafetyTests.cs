@@ -63,14 +63,19 @@ namespace RightBack.Core.Tests
             {
                 bool watching = true;
                 var frozen = new TaskCompletionSource<bool>();
-                var options = Pause(() => Volatile.Read(ref watching));
+                // MaxPause stays above the pause so a delayed test thread does not end the frozen process.
+                var options = Pause(() => Volatile.Read(ref watching), maxSeconds: 120);
                 options.OnChange = paused => { if (paused) frozen.TrySetResult(true); };
-                // About 3 s of work. The 5 s pause must not use up the 7 s timeout.
+                // About 3 s of work. The timeout has room for a slow runner, and the pause
+                // is longer than the timeout, so counting paused time still fails the test.
+                var timeout = TimeSpan.FromSeconds(20);
+                var pausedFor = TimeSpan.FromSeconds(21);
+                var wall = System.Diagnostics.Stopwatch.StartNew();
                 var run = LowPriorityProcess.RunAsync("/bin/sh", "-c \"i=0; while [ $i -lt 30 ]; do i=$((i+1)); echo $i >> '" + file + "'; sleep 0.1; done\"",
-                    TimeSpan.FromSeconds(7), false, CancellationToken.None, options);
+                    timeout, false, CancellationToken.None, options);
                 Assert.Same(frozen.Task, await Task.WhenAny(frozen.Task, run));
                 long frozenAt = new FileInfo(file).Length;
-                await Task.Delay(5000);
+                await Task.Delay(pausedFor);
                 Assert.Equal(frozenAt, new FileInfo(file).Length);
                 Assert.False(run.IsCompleted);
 
@@ -80,6 +85,7 @@ namespace RightBack.Core.Tests
                 Assert.Equal(0, result.ExitCode);
                 Assert.Equal(1, result.PauseCount);
                 Assert.Equal(30, File.ReadAllLines(file).Length);
+                Assert.True(wall.Elapsed > timeout, "wall time " + wall.ElapsedMilliseconds + " ms did not exceed the " + timeout.TotalSeconds + " s timeout");
             }
             finally
             {

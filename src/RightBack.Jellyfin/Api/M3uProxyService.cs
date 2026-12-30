@@ -312,7 +312,7 @@ namespace RightBack.Jellyfin.Api
             store.SetUserOverride(request.SourceId, request.Key, request.Language, DateTime.UtcNow);
             config.ProxyChannelLanguageTagsJson = ChannelLanguageTagStore.Serialize(store);
             plugin?.SaveConfiguration();
-            CombinedLiveTvService.ClientCache.InvalidateAll();
+            CombinedLiveTvService.InvalidateClientCache();
             return ListChannels(request.SourceId);
         }
 
@@ -446,7 +446,7 @@ namespace RightBack.Jellyfin.Api
             }
             config.ProxyChannelLanguageTagsJson = ChannelLanguageTagStore.Serialize(store);
             plugin?.SaveConfiguration();
-            CombinedLiveTvService.ClientCache.InvalidateAll();
+            CombinedLiveTvService.InvalidateClientCache();
             var listed = ListChannels(sourceId);
             response.Channels = listed.Channels;
             response.LanguageCounts = listed.LanguageCounts;

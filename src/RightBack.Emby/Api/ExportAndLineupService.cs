@@ -273,7 +273,7 @@ namespace RightBack.Emby.Api
             {
                 config.LiveTvChannelsJson = VirtualChannelStore.ToJson(channels);
                 plugin.SaveConfiguration();
-                CombinedLiveTvService.ClientCache.InvalidateAll();
+                CombinedLiveTvService.InvalidateClientCache();
                 RightBack.Emby.LiveTv.EmbyGuideSync.SettingsChanged();
             }
             plugin.DebugLog.Info("lineup", "ApplyYear year=" + request.Year.Value + " dma=" + lineup.DmaCode.Value + " dryRun=" + dryRun + " changes=" + result.Changes.Count);

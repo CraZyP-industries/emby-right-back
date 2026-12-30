@@ -142,7 +142,7 @@ namespace RightBack.Jellyfin.Api
                     if (!string.IsNullOrWhiteSpace(bs.WeatherThemeMode)) config.WeatherThemeMode = bs.WeatherThemeMode;
                 }
                 Plugin.Instance.SaveConfiguration();
-                CombinedLiveTvService.ClientCache.InvalidateAll();
+                CombinedLiveTvService.InvalidateClientCache();
                 RightBack.Jellyfin.LiveTv.JellyfinGuideSync.SettingsChanged();
                 Plugin.Instance.DebugLog.Info("channel-pack", "Imported channel pack (mode=" + mode + ", added=" + result.Added + ", updated=" + result.Updated + ", skipped=" + result.Skipped + ", total=" + result.ChannelsTotal + ")");
             }
