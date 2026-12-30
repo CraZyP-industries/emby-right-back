@@ -289,7 +289,7 @@ namespace RightBack.Emby.Api
             {
                 M3uProxyService.DetectAndTagAll(null);
             }
-            CombinedLiveTvService.ClientCache.InvalidateAll();
+            CombinedLiveTvService.InvalidateClientCache();
             RightBack.Emby.LiveTv.EmbyGuideSync.SettingsChanged();
             Plugin.Instance?.DebugLog.Info("wizard", "Setup wizard applied: profile=" + rec.DisplayProfile + ", zip=" + (rec.ZipCode ?? "") + ", added=" + addedCount + ", total=" + merged.Count);
 

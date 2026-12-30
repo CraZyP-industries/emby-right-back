@@ -48,7 +48,7 @@ namespace RightBack.Emby
                 }
             }
             base.UpdateConfiguration(configuration);
-            Api.CombinedLiveTvService.ClientCache.InvalidateAll();
+            Api.CombinedLiveTvService.InvalidateClientCache();
             LiveTv.EmbyGuideSync.SettingsChanged();
             ApplyDiagnosticsSettings();
         }

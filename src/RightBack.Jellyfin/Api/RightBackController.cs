@@ -228,6 +228,25 @@ namespace RightBack.Jellyfin.Api
             return Write(svc.Post(request), call);
         }
 
+        [HttpPost("/RightBack/LiveTv/hls/{channelId}/release")]
+        public async Task<IActionResult> HlsRelease(string channelId)
+        {
+            var call = HostCall.From(HttpContext);
+            var request = await HostBinder.BindAsync<PostRightBackLiveTvHlsRelease>(HttpContext).ConfigureAwait(false);
+            request.ChannelId = channelId;
+            var svc = new LiveTvHlsService(_libraryManager, _chapters, _mediaEncoder) { Call = call };
+            return Write(svc.Post(request), call);
+        }
+
+        [HttpPost("/RightBack/LiveTv/hls/release")]
+        public async Task<IActionResult> HlsReleaseAll()
+        {
+            var call = HostCall.From(HttpContext);
+            var request = await HostBinder.BindAsync<PostRightBackLiveTvHlsReleaseAll>(HttpContext).ConfigureAwait(false);
+            var svc = new LiveTvHlsService(_libraryManager, _chapters, _mediaEncoder) { Call = call };
+            return Write(svc.Post(request), call);
+        }
+
         [HttpGet("/RightBack/LiveTv/Combined/channels.m3u")]
         public async Task<IActionResult> CombinedM3u()
         {

@@ -62,6 +62,36 @@ namespace RightBack.Emby.Api
         public bool SessionActive { get; set; }
     }
 
+    [Route("/RightBack/LiveTv/hls/{ChannelId}/release", "POST", Summary = "Release this viewer's HLS stream on one channel")]
+    [Authenticated]
+    public class PostRightBackLiveTvHlsRelease : IReturn<LiveTvHlsReleaseResponse>
+    {
+        public string ChannelId { get; set; }
+
+        [ApiMember(Name = "Profile", Description = "Same value as the player's playlist URL; omit for default", DataType = "string", ParameterType = "query")]
+        public string Profile { get; set; }
+
+        [ApiMember(Name = "RbViewer", Description = "Same id as the player's playlist URL", DataType = "string", ParameterType = "query", IsRequired = true)]
+        public string RbViewer { get; set; }
+    }
+
+    [Route("/RightBack/LiveTv/hls/release", "POST", Summary = "Release every HLS stream held by this viewer")]
+    [Authenticated]
+    public class PostRightBackLiveTvHlsReleaseAll : IReturn<LiveTvHlsReleaseResponse>
+    {
+        [ApiMember(Name = "RbViewer", Description = "Same id as the player's playlist URL", DataType = "string", ParameterType = "query", IsRequired = true)]
+        public string RbViewer { get; set; }
+    }
+
+    public sealed class LiveTvHlsReleaseResponse
+    {
+        public string ChannelId { get; set; }
+        public string RbViewer { get; set; }
+
+        /// <summary>How many HLS sessions stopped because this viewer was the last one attached.</summary>
+        public int StoppedSessions { get; set; }
+    }
+
     public class LiveTvHlsService : IService, IRequiresRequest
     {
 
@@ -107,6 +137,44 @@ namespace RightBack.Emby.Api
                 RbViewer = mark.Viewer,
                 RbRole = mark.Role,
                 SessionActive = LiveTvHlsSessionManager.Instance.SetViewerRole(channelId, LiveTvFfmpegArgs.ParseProfile(request.Profile), mark.Viewer, mark.Standby)
+            };
+        }
+
+        public object Post(PostRightBackLiveTvHlsRelease request)
+        {
+            return Release(request?.ChannelId, request?.Profile, request?.RbViewer);
+        }
+
+        public object Post(PostRightBackLiveTvHlsReleaseAll request)
+        {
+            return Release(null, null, request?.RbViewer);
+        }
+
+        private object Release(string channelId, string profile, string viewer)
+        {
+            if (!Config.EnableLiveTvChannels)
+            {
+                return Error("Live TV channels are disabled.", 404);
+            }
+            var mark = HlsViewerMark.Parse(viewer, null);
+            if (mark.Viewer == null)
+            {
+                return Error("rbviewer is required.", 400);
+            }
+            string id = null;
+            if (!string.IsNullOrWhiteSpace(channelId))
+            {
+                id = channelId.Trim();
+                if (!LiveTvHls.IsValidChannelId(id))
+                {
+                    return Error("Unknown channel.", 404);
+                }
+            }
+            return new LiveTvHlsReleaseResponse
+            {
+                ChannelId = id,
+                RbViewer = mark.Viewer,
+                StoppedSessions = LiveTvHlsSessionManager.Instance.ReleaseViewer(id, LiveTvFfmpegArgs.ParseProfile(profile), mark.Viewer, Plugin.Instance?.DebugLog)
             };
         }
 

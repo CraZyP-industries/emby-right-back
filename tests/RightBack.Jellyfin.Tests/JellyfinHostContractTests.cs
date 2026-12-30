@@ -66,6 +66,8 @@ public class JellyfinHostContractTests
             "/RightBack/LiveTv/guide.xml",
             "/RightBack/LiveTv/stream/{channelId}",
             "/RightBack/LiveTv/hls/{channelId}/live.m3u8",
+            "/RightBack/LiveTv/hls/{channelId}/release",
+            "/RightBack/LiveTv/hls/release",
             "/RightBack/OnDemand/Sessions",
             "/RightBack/OnDemand/{sessionId}/stream",
             "/RightBack/OnDemand/{sessionId}/live.m3u8",
