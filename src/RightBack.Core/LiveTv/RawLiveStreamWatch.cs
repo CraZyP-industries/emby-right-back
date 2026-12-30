@@ -6,16 +6,19 @@ namespace RightBack.Core.LiveTv
 {
     /// <summary>
     /// When a raw MPEG-TS reader has stopped taking data, the connection is closed and its slot released.
-    /// A draining reader is left alone: write progress looks the same for a viewer and for an orphaned probe.
+    /// Waiting on ffmpeg or the source is not a reader stall. A draining reader is left alone: write progress
+    /// looks the same for a viewer and for an orphaned probe.
     /// </summary>
     public static class RawLiveStreamPolicy
     {
         /// <summary>
-        /// No successful write or flush for this long means the reader has stopped taking data.
+        /// A write or flush that stays pending this long means the reader has stopped taking data.
+        /// The same window releases a response whose body never starts being written.
         /// 90 seconds matches the HLS timeshift idle window. A 32 KiB flush at 16 kbit/s takes about 16 seconds,
         /// so a slow link still completes writes. A paused or rebuffering player that resumes inside this window
         /// is kept. The previous 8-second HLS eviction gap is too short for a live MPEG-TS pause, which fills the
-        /// TCP window and then stops accepting bytes.
+        /// TCP window and then stops accepting bytes. A slow ffmpeg cold start can exceed 90 seconds; that wait
+        /// is not treated as a reader stall.
         /// </summary>
         public static readonly TimeSpan DefaultStallTimeout = TimeSpan.FromSeconds(90);
 
@@ -183,8 +186,10 @@ namespace RightBack.Core.LiveTv
         private readonly RawLiveStreamRegistry _registry;
         private readonly Action _close;
         private Action _cancel;
+        private DateTime _registeredUtc;
         private DateTime _lastProgressUtc;
         private DateTime? _writeStartedUtc;
+        private bool _bodyStarted;
         private bool _closing;
         private bool _closed;
         private int _closeCount;
@@ -193,6 +198,7 @@ namespace RightBack.Core.LiveTv
         {
             _registry = registry;
             _close = close;
+            _registeredUtc = nowUtc;
             _lastProgressUtc = nowUtc;
         }
 
@@ -226,6 +232,19 @@ namespace RightBack.Core.LiveTv
             }
         }
 
+        /// <summary>The response writer has started. Later waits are on the source, not a missing body.</summary>
+        public void NoteBodyStarted()
+        {
+            lock (_sync)
+            {
+                if (_closed || _closing)
+                {
+                    return;
+                }
+                _bodyStarted = true;
+            }
+        }
+
         public void BeginWrite()
         {
             lock (_sync)
@@ -234,6 +253,7 @@ namespace RightBack.Core.LiveTv
                 {
                     return;
                 }
+                _bodyStarted = true;
                 _writeStartedUtc = _registry.UtcNow();
             }
         }
@@ -246,6 +266,7 @@ namespace RightBack.Core.LiveTv
                 {
                     return;
                 }
+                _bodyStarted = true;
                 _lastProgressUtc = _registry.UtcNow();
                 _writeStartedUtc = null;
             }
@@ -269,7 +290,18 @@ namespace RightBack.Core.LiveTv
         {
             lock (_sync)
             {
-                sinceUtc = _writeStartedUtc ?? _lastProgressUtc;
+                if (_writeStartedUtc.HasValue)
+                {
+                    sinceUtc = _writeStartedUtc.Value;
+                }
+                else if (!_bodyStarted)
+                {
+                    sinceUtc = _registeredUtc;
+                }
+                else
+                {
+                    sinceUtc = _lastProgressUtc;
+                }
                 return IsStalledUnlocked(nowUtc, stallTimeout);
             }
         }
@@ -319,7 +351,11 @@ namespace RightBack.Core.LiveTv
             {
                 return nowUtc - _writeStartedUtc.Value >= stallTimeout;
             }
-            return nowUtc - _lastProgressUtc >= stallTimeout;
+            if (!_bodyStarted)
+            {
+                return nowUtc - _registeredUtc >= stallTimeout;
+            }
+            return false;
         }
     }
 }

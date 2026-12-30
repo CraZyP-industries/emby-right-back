@@ -202,6 +202,63 @@ public class RawLiveStreamWatchTests
         Assert.True(handle.IsClosed);
     }
 
+    [Fact]
+    public void SilentSource_WithReadyReader_IsNotClosedOrReclaimed_ThenResumes()
+    {
+        var clock = new ManualClock(new DateTime(2026, 12, 30, 12, 0, 0, DateTimeKind.Utc));
+        using var registry = new RawLiveStreamRegistry(TimeSpan.FromSeconds(5), clock.Now, startTimer: false);
+        var limiter = new StreamSlotLimiter();
+        Assert.True(limiter.TryAcquire(1, out var release));
+        int closes = 0;
+        var handle = registry.Register(() =>
+        {
+            closes++;
+            release();
+        });
+        handle.NoteBodyStarted();
+        handle.BeginWrite();
+        handle.NoteProgress();
+        clock.Advance(TimeSpan.FromSeconds(6));
+
+        Assert.Equal(0, registry.SweepStalled(clock.Now(), TimeSpan.FromSeconds(5)));
+        Assert.False(registry.TryReclaimStalled(clock.Now(), TimeSpan.FromSeconds(5)));
+        Assert.False(limiter.TryAcquire(1, out _, () => registry.TryReclaimStalled(clock.Now(), TimeSpan.FromSeconds(5))));
+        Assert.Equal(0, closes);
+        Assert.Equal(1, limiter.Active);
+        Assert.Equal(1, registry.ActiveCount);
+
+        handle.BeginWrite();
+        handle.NoteProgress();
+        Assert.Equal(0, closes);
+        Assert.False(handle.IsClosed);
+        handle.Complete();
+        release();
+    }
+
+    [Fact]
+    public void PendingWrite_PastTimeout_IsClosedAndReclaimedAtTheCap()
+    {
+        var clock = new ManualClock(new DateTime(2026, 12, 30, 12, 0, 0, DateTimeKind.Utc));
+        using var registry = new RawLiveStreamRegistry(TimeSpan.FromSeconds(5), clock.Now, startTimer: false);
+        var limiter = new StreamSlotLimiter();
+        Assert.True(limiter.TryAcquire(1, out var release));
+        int closes = 0;
+        var handle = registry.Register(() =>
+        {
+            closes++;
+            release();
+        });
+        handle.NoteBodyStarted();
+        handle.BeginWrite();
+        clock.Advance(TimeSpan.FromSeconds(5));
+
+        Assert.True(limiter.TryAcquire(1, out var next, () => registry.TryReclaimStalled(clock.Now(), TimeSpan.FromSeconds(5))));
+        Assert.Equal(1, closes);
+        Assert.Equal(1, handle.CloseCount);
+        Assert.Equal(1, limiter.Active);
+        next();
+    }
+
     private sealed class ManualClock
     {
         private DateTime _now;

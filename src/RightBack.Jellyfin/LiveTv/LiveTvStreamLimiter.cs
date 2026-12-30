@@ -14,6 +14,7 @@ namespace RightBack.Jellyfin.LiveTv
         private static readonly object RawSync = new object();
         private static RawLiveStreamRegistry _rawStreams = new RawLiveStreamRegistry();
         private static TimeSpan _rawStallTimeout = RawLiveStreamPolicy.DefaultStallTimeout;
+        private static Func<DateTime> _rawClock = () => DateTime.UtcNow;
 
         public static int Active => Limiter.Active;
 
@@ -43,8 +44,27 @@ namespace RightBack.Jellyfin.LiveTv
                 lock (RawSync)
                 {
                     _rawStallTimeout = value < TimeSpan.Zero ? TimeSpan.Zero : value;
-                    try { _rawStreams.Dispose(); } catch (Exception) { }
-                    _rawStreams = new RawLiveStreamRegistry(_rawStallTimeout);
+                    ReplaceRawStreams();
+                }
+            }
+        }
+
+        /// <summary>Clock used by the raw-stream watch. Tests may replace it; production stays on UTC now.</summary>
+        public static Func<DateTime> RawClock
+        {
+            get
+            {
+                lock (RawSync)
+                {
+                    return _rawClock;
+                }
+            }
+            set
+            {
+                lock (RawSync)
+                {
+                    _rawClock = value ?? (() => DateTime.UtcNow);
+                    ReplaceRawStreams();
                 }
             }
         }
@@ -52,6 +72,12 @@ namespace RightBack.Jellyfin.LiveTv
         public static RawLiveStreamHandle WatchRawStream(Action close)
         {
             return RawStreams.Register(close);
+        }
+
+        private static void ReplaceRawStreams()
+        {
+            try { _rawStreams.Dispose(); } catch (Exception) { }
+            _rawStreams = new RawLiveStreamRegistry(_rawStallTimeout, _rawClock);
         }
 
         /// <summary>
@@ -62,7 +88,7 @@ namespace RightBack.Jellyfin.LiveTv
         {
             return Limiter.TryAcquire(max, out release, () =>
             {
-                if (RawStreams.TryReclaimStalled(DateTime.UtcNow, RawStallTimeout))
+                if (RawStreams.TryReclaimStalled(RawClock(), RawStallTimeout))
                 {
                     return true;
                 }

@@ -82,6 +82,120 @@ public class RawMpegTsStallHostTests
         Assert.Equal(1, LiveTvStreamLimiter.Active);
     }
 
+    [Fact]
+    public async Task SilentSource_ReadyReader_IsNotClosedOrReclaimed_ThenResumes()
+    {
+        var clock = new ManualClock(new DateTime(2026, 12, 30, 12, 0, 0, DateTimeKind.Utc));
+        var stall = TimeSpan.FromSeconds(5);
+        ResetClock(clock, stall);
+        try
+        {
+            Assert.True(LiveTvStreamLimiter.TryAcquire(1, out var release));
+            var body = new GateStream(release, new byte[] { 1, 2, 3, 4 });
+            var result = new StreamingHttpResult(body, "video/mp2t", 200, flushEachChunk: true, watchStalledReader: true);
+            var output = new MemoryStream();
+            var write = ExecuteAsync(result, output);
+            await WaitUntilAsync(() => body.ReadStarted, TimeSpan.FromSeconds(2));
+
+            clock.Advance(TimeSpan.FromSeconds(6));
+            Assert.Equal(0, LiveTvStreamLimiter.RawStreams.SweepStalled(clock.Now(), stall));
+            Assert.False(LiveTvStreamLimiter.TryAcquire(1, out _));
+            Assert.Equal(1, LiveTvStreamLimiter.Active);
+
+            body.Open();
+            await write.WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.Equal(4, output.Length);
+            Assert.Equal(0, LiveTvStreamLimiter.Active);
+        }
+        finally
+        {
+            RestoreClock();
+        }
+    }
+
+    [Fact]
+    public async Task PendingWrite_PastTimeout_IsClosedAndReclaimed()
+    {
+        var clock = new ManualClock(new DateTime(2026, 12, 30, 12, 0, 0, DateTimeKind.Utc));
+        var stall = TimeSpan.FromSeconds(5);
+        ResetClock(clock, stall);
+        try
+        {
+            Assert.True(LiveTvStreamLimiter.TryAcquire(1, out var release));
+            var body = new ImmediateStream(release, new byte[] { 9, 9, 9 });
+            var blocked = new BlockWriteStream();
+            var result = new StreamingHttpResult(body, "video/mp2t", 200, flushEachChunk: true, watchStalledReader: true);
+            var write = ExecuteAsync(result, blocked);
+            await WaitUntilAsync(() => blocked.WriteStarted, TimeSpan.FromSeconds(2));
+
+            clock.Advance(stall);
+            Assert.True(LiveTvStreamLimiter.TryAcquire(1, out var next));
+            await write.WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.Equal(0, LiveTvStreamLimiter.RawStreams.ActiveCount);
+            next();
+            Assert.Equal(0, LiveTvStreamLimiter.Active);
+        }
+        finally
+        {
+            RestoreClock();
+        }
+    }
+
+    [Fact]
+    public void NeverStartedBody_IsReleasedAfterStallTimeout()
+    {
+        var clock = new ManualClock(new DateTime(2026, 12, 30, 12, 0, 0, DateTimeKind.Utc));
+        var stall = TimeSpan.FromSeconds(5);
+        ResetClock(clock, stall);
+        try
+        {
+            Assert.True(LiveTvStreamLimiter.TryAcquire(1, out var release));
+            var body = new ImmediateStream(release, new byte[] { 1 });
+            _ = new StreamingHttpResult(body, "video/mp2t", 200, flushEachChunk: true, watchStalledReader: true);
+            Assert.Equal(1, LiveTvStreamLimiter.Active);
+
+            clock.Advance(stall);
+            Assert.Equal(1, LiveTvStreamLimiter.RawStreams.SweepStalled(clock.Now(), stall));
+            Assert.Equal(0, LiveTvStreamLimiter.Active);
+            Assert.Equal(0, LiveTvStreamLimiter.RawStreams.ActiveCount);
+        }
+        finally
+        {
+            RestoreClock();
+        }
+    }
+
+    private static void ResetClock(ManualClock clock, TimeSpan stall)
+    {
+        LiveTvStreamLimiter.RawClock = clock.Now;
+        LiveTvStreamLimiter.RawStallTimeout = stall;
+    }
+
+    private static void RestoreClock()
+    {
+        LiveTvStreamLimiter.RawClock = () => DateTime.UtcNow;
+        LiveTvStreamLimiter.RawStallTimeout = RawLiveStreamPolicy.DefaultStallTimeout;
+    }
+
+    private static async Task ExecuteAsync(StreamingHttpResult result, Stream output)
+    {
+        var context = new DefaultHttpContext();
+        context.Response.Body = output;
+        context.RequestAborted = CancellationToken.None;
+        await result.ExecuteResultAsync(new ActionContext(context, new RouteData(), new ActionDescriptor()));
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> ready, TimeSpan timeout)
+    {
+        var until = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < until)
+        {
+            if (ready()) return;
+            await Task.Delay(20);
+        }
+        Assert.True(ready(), "Timed out waiting for the host writer.");
+    }
+
     private sealed class HostHarness : IAsyncDisposable
     {
         private readonly TcpListener _listener;
@@ -121,6 +235,7 @@ public class RawMpegTsStallHostTests
 
         public static Task<HostHarness> StartAsync(TimeSpan stall, int cap = 4)
         {
+            LiveTvStreamLimiter.RawClock = () => DateTime.UtcNow;
             LiveTvStreamLimiter.RawStallTimeout = stall;
             var listener = new TcpListener(IPAddress.Loopback, 0);
             listener.Start();
@@ -145,9 +260,15 @@ public class RawMpegTsStallHostTests
             var ns = tcp.GetStream();
             await ns.WriteAsync(System.Text.Encoding.ASCII.GetBytes("GET /stream HTTP/1.1\r\nHost: localhost\r\n\r\n"));
             var buf = new byte[512];
+            var text = new System.Text.StringBuilder();
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            int n = await ns.ReadAsync(buf, timeout.Token);
-            return System.Text.Encoding.ASCII.GetString(buf, 0, Math.Max(n, 0));
+            while (text.ToString().IndexOf("Too many live streams", StringComparison.Ordinal) < 0)
+            {
+                int n = await ns.ReadAsync(buf, timeout.Token);
+                if (n <= 0) break;
+                text.Append(System.Text.Encoding.ASCII.GetString(buf, 0, n));
+            }
+            return text.ToString();
         }
 
         public async Task<int> PumpAsync(Conn client, TimeSpan duration, int delayMs)
@@ -190,6 +311,8 @@ public class RawMpegTsStallHostTests
             _cts.Cancel();
             _listener.Stop();
             try { await _server; } catch { }
+            await WaitForSlotsAsync(0, TimeSpan.FromSeconds(8));
+            LiveTvStreamLimiter.RawClock = () => DateTime.UtcNow;
             LiveTvStreamLimiter.RawStallTimeout = RawLiveStreamPolicy.DefaultStallTimeout;
         }
 
@@ -260,9 +383,24 @@ public class RawMpegTsStallHostTests
 
         private static string? FindFfmpeg()
         {
-            foreach (var p in new[] { "/usr/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/opt/homebrew/bin/ffmpeg" })
+            var named = Environment.GetEnvironmentVariable("WBRB_TEST_FFMPEG");
+            if (!string.IsNullOrEmpty(named) && File.Exists(named)) return named;
+            foreach (var p in new[]
+            {
+                "/usr/bin/ffmpeg",
+                "/usr/local/bin/ffmpeg",
+                "/opt/homebrew/bin/ffmpeg",
+                @"C:\ProgramData\chocolatey\bin\ffmpeg.exe"
+            })
             {
                 if (File.Exists(p)) return p;
+            }
+            var exe = OperatingSystem.IsWindows() ? "ffmpeg.exe" : "ffmpeg";
+            foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
+            {
+                if (string.IsNullOrWhiteSpace(dir)) continue;
+                var candidate = Path.Combine(dir.Trim(), exe);
+                if (File.Exists(candidate)) return candidate;
             }
             return null;
         }
@@ -311,4 +449,106 @@ public class RawMpegTsStallHostTests
 [CollectionDefinition("JellyfinRawLiveStreamHost", DisableParallelization = true)]
 public class JellyfinRawLiveStreamHostCollection
 {
+}
+
+sealed class ManualClock
+{
+    private DateTime _now;
+    public ManualClock(DateTime now) { _now = now; }
+    public DateTime Now() => _now;
+    public void Advance(TimeSpan delta) { _now += delta; }
+}
+
+sealed class GateStream : Stream
+{
+    private readonly TaskCompletionSource<bool> _open = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly Action _release;
+    private readonly byte[] _payload;
+    private int _sent;
+    public GateStream(Action release, byte[] payload) { _release = release; _payload = payload; }
+    public bool ReadStarted { get; private set; }
+    public void Open() => _open.TrySetResult(true);
+    public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+    {
+        ReadStarted = true;
+        await _open.Task.WaitAsync(cancellationToken);
+        if (_sent >= _payload.Length) return 0;
+        int n = Math.Min(count, _payload.Length - _sent);
+        Buffer.BlockCopy(_payload, _sent, buffer, offset, n);
+        _sent += n;
+        return n;
+    }
+    public override int Read(byte[] buffer, int offset, int count) => ReadAsync(buffer, offset, count).GetAwaiter().GetResult();
+    protected override void Dispose(bool disposing)
+    {
+        _open.TrySetCanceled();
+        try { _release(); } catch { }
+        base.Dispose(disposing);
+    }
+    public override bool CanRead => true;
+    public override bool CanSeek => false;
+    public override bool CanWrite => false;
+    public override long Length => throw new NotSupportedException();
+    public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+    public override void Flush() { }
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+    public override void SetLength(long value) => throw new NotSupportedException();
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+}
+
+sealed class ImmediateStream : Stream
+{
+    private readonly Action _release;
+    private readonly byte[] _payload;
+    private int _sent;
+    public ImmediateStream(Action release, byte[] payload) { _release = release; _payload = payload; }
+    public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+    {
+        if (_sent >= _payload.Length) return Task.FromResult(0);
+        int n = Math.Min(count, _payload.Length - _sent);
+        Buffer.BlockCopy(_payload, _sent, buffer, offset, n);
+        _sent += n;
+        return Task.FromResult(n);
+    }
+    public override int Read(byte[] buffer, int offset, int count) => ReadAsync(buffer, offset, count).GetAwaiter().GetResult();
+    protected override void Dispose(bool disposing)
+    {
+        try { _release(); } catch { }
+        base.Dispose(disposing);
+    }
+    public override bool CanRead => true;
+    public override bool CanSeek => false;
+    public override bool CanWrite => false;
+    public override long Length => throw new NotSupportedException();
+    public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+    public override void Flush() { }
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+    public override void SetLength(long value) => throw new NotSupportedException();
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+}
+
+sealed class BlockWriteStream : Stream
+{
+    private readonly TaskCompletionSource<bool> _open = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public bool WriteStarted { get; private set; }
+    public override async Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+    {
+        WriteStarted = true;
+        await _open.Task.WaitAsync(cancellationToken);
+    }
+    public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+    {
+        return new ValueTask(WriteAsync(buffer.ToArray(), 0, buffer.Length, cancellationToken));
+    }
+    public override void Write(byte[] buffer, int offset, int count) => WriteAsync(buffer, offset, count, CancellationToken.None).GetAwaiter().GetResult();
+    public override Task FlushAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public override bool CanRead => false;
+    public override bool CanSeek => false;
+    public override bool CanWrite => true;
+    public override long Length => 0;
+    public override long Position { get => 0; set { } }
+    public override void Flush() { }
+    public override int Read(byte[] buffer, int offset, int count) => 0;
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+    public override void SetLength(long value) { }
 }

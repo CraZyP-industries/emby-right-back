@@ -65,7 +65,7 @@ namespace RightBack.Jellyfin.Api
                 {
                     try { linked.Cancel(); } catch (Exception) { }
                 });
-                _rawWatch.NoteProgress();
+                _rawWatch.NoteBodyStarted();
             }
             try
             {

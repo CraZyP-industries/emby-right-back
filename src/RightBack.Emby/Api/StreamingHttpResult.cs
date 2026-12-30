@@ -82,7 +82,7 @@ namespace RightBack.Emby.Api
                 {
                     try { linked.Cancel(); } catch (Exception) { }
                 });
-                _rawWatch.NoteProgress();
+                _rawWatch.NoteBodyStarted();
             }
             try
             {
