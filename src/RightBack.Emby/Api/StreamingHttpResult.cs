@@ -81,6 +81,10 @@ namespace RightBack.Emby.Api
                 _rawWatch.AttachCancel(() =>
                 {
                     try { linked.Cancel(); } catch (Exception) { }
+                    if (!EmbyConnectionAbort.TryAbort(response))
+                    {
+                        EmbyConnectionAbort.LogMissingOnce(response);
+                    }
                 });
                 _rawWatch.NoteBodyStarted();
             }

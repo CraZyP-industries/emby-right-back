@@ -139,6 +139,18 @@ On Emby, admin debug routes (need `EnableDebugEndpoints = true`):
 
 While `DryRunPreviewOnly` is true, `DryRun=false` alone stays a dry run unless `ForceWrite=true`.
 
+## Files that already have the original commercials
+
+Some recordings still contain the commercials that aired with the show. Tag those files so We'll Be Right Back plays them as they are.
+
+Add the tag `wbrb-original-filler` to the episode, the movie, the season, or the series. The match is the whole tag. Case and extra spaces do not matter. A longer tag such as `wbrb-original-filler-extra` does not match.
+
+A tagged file plays as one piece. Live TV and on-demand playback do not insert plugin commercials, bumpers, idents, or show promos into it. The guide length is the file length. The overnight scan, a manual scan, and Repair skip the item and leave its chapters alone. The skip is not stored in the no-breaks list, so removing the tag lets a later scan run. Undo still restores the original chapters if you ask for it.
+
+If the file already has `WBRB Break` chapters when you add the tag, those chapters stay. Playback ignores them while the tag is present. Overlays and tickers are not filler, so they keep working. Audio, aspect, and re-encode behavior stay the same.
+
+Adding or removing the tag does not need a server restart. The next tune keeps the previous channel list and refreshes it in the background. The library snapshot can stay on the old tags for up to 2 minutes, and the guide rebuilds after that. A stream that is already playing finishes the queue it already started. The new tag takes effect on the next tune after that refresh, and on a long stream when that stream asks for the next block of programs.
+
 ## Uniform 5-minute chapters
 
 Emby can invent chapters every 5 minutes (`AutoChapterIntervalSeconds` default 300, tolerance `AutoChapterToleranceSeconds` default 2). The scanner treats a list as uniform auto-chapters when there are at least 3 plain chapters and the gaps match that interval. Those generated marks are ignored as break hints. Intro, credits, and real disc chapters are kept.
