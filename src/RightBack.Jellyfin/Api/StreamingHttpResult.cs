@@ -64,6 +64,7 @@ namespace RightBack.Jellyfin.Api
                 _rawWatch.AttachCancel(() =>
                 {
                     try { linked.Cancel(); } catch (Exception) { }
+                    try { context.HttpContext.Abort(); } catch (Exception) { }
                 });
                 _rawWatch.NoteBodyStarted();
             }
