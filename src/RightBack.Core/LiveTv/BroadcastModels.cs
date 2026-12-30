@@ -91,6 +91,9 @@ namespace RightBack.Core.LiveTv
         /// <summary>Episode or movie premiere / air date from the host library, when the host supplied one.</summary>
         public DateTime? PremiereDate { get; set; }
 
+        /// <summary>Host provider ids such as Tvdb or Imdb. Used only as a local match key.</summary>
+        public Dictionary<string, string> ProviderIds { get; set; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
         /// <summary>v1.6: official content rating for the guide, e.g. "TV-PG" or "PG-13". Blank = none.</summary>
         public string OfficialRating { get; set; }
 
@@ -129,6 +132,7 @@ namespace RightBack.Core.LiveTv
                 PlaylistIds = Copy(PlaylistIds),
                 ProductionYear = ProductionYear,
                 PremiereDate = PremiereDate,
+                ProviderIds = CopyMap(ProviderIds),
                 OfficialRating = OfficialRating,
                 ImagePath = ImagePath
             };
@@ -137,6 +141,23 @@ namespace RightBack.Core.LiveTv
         private static List<string> Copy(List<string> values)
         {
             return values == null ? new List<string>() : new List<string>(values);
+        }
+
+        private static Dictionary<string, string> CopyMap(Dictionary<string, string> values)
+        {
+            var copy = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (values == null)
+            {
+                return copy;
+            }
+            foreach (var kv in values)
+            {
+                if (!string.IsNullOrWhiteSpace(kv.Key) && !string.IsNullOrWhiteSpace(kv.Value))
+                {
+                    copy[kv.Key] = kv.Value;
+                }
+            }
+            return copy;
         }
     }
 

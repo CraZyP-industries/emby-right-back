@@ -106,6 +106,8 @@ A channel can set `decade` (for example `1980s`) and `minYear` / `maxYear` (for 
 
 Old-branding and streaming channels: `GET /RightBack/LiveTv/EraChannels` and `POST /RightBack/LiveTv/EraChannels/Apply` (admin, dry run by default). See [Old-branding and streaming channels](OLD-BRANDING-CHANNELS.md).
 
+Automatic channel matching: `GET /RightBack/LiveTv/ChannelMatches`, `POST /RightBack/LiveTv/ChannelMatches/Override`, and `POST /RightBack/LiveTv/ChannelMatches/Automatic`. See [Automatic channel matching](CHANNEL-MATCHING.md).
+
 Holiday rules live in `HolidayOverridesJson` or per channel (`holidayOverrides`, `useHolidayOverrides`). `EnableHolidayOverrides` defaults to true; nothing changes until rules exist. `GET /RightBack/LiveTv/Holidays` lists rules, presets, and the active holiday. `POST /RightBack/LiveTv/Holidays/ApplyDefaults` (admin, optional `Overwrite`) adds Halloween, Thanksgiving, Christmas, New Year's, and Fourth of July. Year-wrapping ranges such as Dec 24 to Jan 2 work. If nothing matches, the normal library plays.
 
 The setup wizard can also add dedicated holiday channels (`christmas`, `halloween`, `thanksgiving`, `valentines-day`, `new-years`, `easter`, and optional cultural entries). `defaultSelected` is the wizard checkbox default only. Wizard-created holiday channels set `includeKeywords`, `minimumItemCount` `8`, and `minimumRuntimeMinutes` `240`.

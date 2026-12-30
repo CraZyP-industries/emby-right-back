@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- **Automatic channel matching.** Catalog, provider ids, studio names, and air dates are read together. Studio-list order is ignored. A title with no clear home stays off branded channels and is listed as needing a channel. An owner choice wins and survives rescans. Matching stays on the server. Rules: [docs/CHANNEL-MATCHING.md](docs/CHANNEL-MATCHING.md).
 - **Old-branding and streaming sub-channels.** New York can add 5A WNEW-TV, 9A My9, 9B UPN 9, 9C WOR-TV, 11A WB11, and 11B WPIX, plus Paramount+, Peacock, Disney+, Hulu, Netflix, Apple TV+, Prime Video, and HBO Max. Lettered numbers sort as 9, 9A, 9B, 10. Each sub-channel has its own drawn badge and stays hidden until it has at least 8 items and 12 hours. Saved channels are not rewritten. A default channel 9 name can be offered as Fox 5+; a hand-typed name is left alone. Fox 5+ is not treated as channel 5 or the FOX network. Numbers 180–199 stay reserved for streaming services. Rules: [docs/OLD-BRANDING-CHANNELS.md](docs/OLD-BRANDING-CHANNELS.md).
 
 ### Fixed

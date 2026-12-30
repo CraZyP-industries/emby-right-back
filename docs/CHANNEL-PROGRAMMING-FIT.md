@@ -57,15 +57,11 @@ If none of those exist, the break is skipped and the program continues. That avo
 Origin is resolved in this order:
 
 1. Built-in title catalog, after normalizing punctuation (`Xena Warrior Princess` = `Xena: Warrior Princess`) and matching `ProductionYear` when the title is reused
-2. Studio / network names on the episode or series
-3. Unknown
+2. Provider ids, used only as a local match key
+3. Every studio / network name together with the air year. List order is ignored. A network cannot be the origin if it did not exist at premiere.
+4. Unknown
 
-Unknown titles:
-
-- **PBS:** rejected. A missing studio tag is not treated as public television.
-- **Disney Channel and other kids/music brands:** rejected, so an untagged sitcom cannot land on Disney.
-- **Network affiliates and independents:** allowed as possible syndication, unless the catalog or a studio name already identified a cable, premium, streaming, or non-US origin. A title is kept on local channels only when it had US broadcast or syndicated carriage, or when it is still unclassified.
-- **Genre cable** (TV Land, USA, and similar): allowed when the existing genre filter matches.
+Unknown titles stay off every branded channel and appear on the needs-a-channel list. An owner choice wins and survives a rescan. See [Automatic channel matching](CHANNEL-MATCHING.md).
 
 A catalogued primetime, streaming, or PBS title stays classified even when studio metadata is missing.
 

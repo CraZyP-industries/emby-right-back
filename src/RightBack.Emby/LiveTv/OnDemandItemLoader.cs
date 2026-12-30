@@ -50,7 +50,8 @@ namespace RightBack.Emby.LiveTv
                 IsMovie = item is Movie,
                 ProductionYear = item.ProductionYear ?? item.PremiereDate?.Year,
                 PremiereDate = item.PremiereDate?.UtcDateTime,
-                Studios = ToList(item.Studios)
+                Studios = ToList(item.Studios),
+                ProviderIds = CopyProviderIds(item.ProviderIds)
             };
             var ep = item as Episode;
             if (ep != null)
@@ -79,6 +80,23 @@ namespace RightBack.Emby.LiveTv
             {
             }
             return content;
+        }
+
+        private static Dictionary<string, string> CopyProviderIds(IDictionary<string, string> values)
+        {
+            var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (values == null)
+            {
+                return map;
+            }
+            foreach (var kv in values)
+            {
+                if (!string.IsNullOrWhiteSpace(kv.Key) && !string.IsNullOrWhiteSpace(kv.Value))
+                {
+                    map[kv.Key] = kv.Value;
+                }
+            }
+            return map;
         }
 
         private static List<string> ToList(IEnumerable<string> values)

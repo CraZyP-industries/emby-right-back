@@ -244,6 +244,9 @@ namespace RightBack.Core.LiveTv
             MapStudio("discovery", "discovery", "discovery channel");
             MapStudio("bbc", "bbc", "bbc america");
             MapStudio("syndication", "syndication", "first-run syndication", "first run syndication");
+            MapStudio("youtube", "youtube");
+            MapStudio("abc_family", "abc family", "freeform");
+            MapStudio("usa_network", "usa network", "usa");
         }
 
         public static SeriesOrigin FindByTitle(string seriesName, string title)

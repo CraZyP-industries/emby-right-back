@@ -18,7 +18,8 @@ public class DaypartSchedulerTests
         {
             ItemId = id, Title = id, SeriesName = movie ? null : "Show " + id, EpisodeTitle = movie ? null : "Ep " + id,
             Overview = "About " + id, MediaPath = "/m/" + id + ".mkv", DurationSeconds = seconds, IsMovie = movie,
-            Genres = new List<string> { genre }, BreakSeconds = breaks.ToList()
+            Genres = new List<string> { genre }, BreakSeconds = breaks.ToList(),
+            Studios = new List<string> { "Syndication" }, SeriesStudios = new List<string> { "Syndication" }
         };
     }
 
