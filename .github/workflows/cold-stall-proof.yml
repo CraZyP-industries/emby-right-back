@@ -75,11 +75,12 @@ jobs:
           # Same solution test command as official CI, once, with no warm-up.
           # The trx logger records whether the stall test ran. It does not change test order.
           set +e
-          dotnet test RightBack.sln -c Release --no-build --logger "console;verbosity=minimal" --logger "trx;LogFileName=cold.trx" --results-directory "${RUNNER_TEMP}/cold-stall" | tee "${RUNNER_TEMP}/cold-stall/test-output.txt"
+          # Prefix keeps one trx per test assembly. A shared file name is overwritten by the second project.
+          dotnet test RightBack.sln -c Release --no-build --logger "console;verbosity=minimal" --logger "trx;LogFilePrefix=cold" --results-directory "${RUNNER_TEMP}/cold-stall" | tee "${RUNNER_TEMP}/cold-stall/test-output.txt"
           status=${PIPESTATUS[0]}
           set -e
           echo "test-exit=${status}" | tee -a "${RUNNER_TEMP}/cold-stall/runner.txt"
-          python3 - <<'PY'
+          PYTHONUTF8=1 python3 - <<'PY'
           import glob
           import os
           import sys
@@ -92,7 +93,9 @@ jobs:
               sys.exit(1)
           ns = {"t": "http://microsoft.com/schemas/VisualStudio/TeamTest/2010"}
           rows = []
-          outcome = None
+          jellyfin = None
+          core = None
+          target = "RawMpegTsStallHostTests.ActiveSlowAndPausedReaders_SurviveTheStallWindow"
           for path in files:
               tree = ET.parse(path)
               for result in tree.findall(".//t:UnitTestResult", ns):
@@ -100,21 +103,30 @@ jobs:
                   start = result.attrib.get("startTime", "")
                   state = result.attrib.get("outcome", "")
                   rows.append((start, name, state))
-                  if name.endswith("RawMpegTsStallHostTests.ActiveSlowAndPausedReaders_SurviveTheStallWindow") and "Jellyfin" in name:
-                      outcome = state
+                  if name == "RightBack.Jellyfin.Tests." + target:
+                      jellyfin = state
+                  if name == "RightBack.Core.Tests." + target:
+                      core = state
           rows.sort()
           order_path = root + "/test-order.txt"
           with open(order_path, "w", encoding="utf-8") as handle:
               for index, (start, name, state) in enumerate(rows, 1):
                   handle.write(f"{index}:{start} {state} {name}\n")
-          print(open(order_path, encoding="utf-8").read())
-          if outcome is None:
-              print("ActiveSlowAndPausedReaders_SurviveTheStallWindow did not run.")
+          jellyfin_rows = [row for row in rows if row[1].startswith("RightBack.Jellyfin.Tests.")]
+          jellyfin_rows.sort()
+          print("Jellyfin tests recorded: " + str(len(jellyfin_rows)))
+          for index, (start, name, state) in enumerate(jellyfin_rows, 1):
+              print(f"jellyfin {index}:{start} {state} {name}")
+          if jellyfin is None:
+              print("Jellyfin ActiveSlowAndPausedReaders_SurviveTheStallWindow did not run.")
               sys.exit(1)
-          if outcome != "Passed":
-              print("ActiveSlowAndPausedReaders_SurviveTheStallWindow outcome: " + outcome)
+          if jellyfin != "Passed":
+              print("Jellyfin ActiveSlowAndPausedReaders_SurviveTheStallWindow outcome: " + jellyfin)
               sys.exit(1)
-          print("ActiveSlowAndPausedReaders_SurviveTheStallWindow ran and passed.")
+          if core != "Passed":
+              print("Core ActiveSlowAndPausedReaders_SurviveTheStallWindow outcome: " + str(core))
+              sys.exit(1)
+          print("ActiveSlowAndPausedReaders_SurviveTheStallWindow ran and passed in both hosts.")
           PY
           exit "${status}"
 
