@@ -558,7 +558,7 @@ namespace RightBack.Emby.Api
                         : source.GetLivePlaybackPlan(channel, latestConfig, nextUtc, 6 * 3600);
                 };
                 var stream = new LiveTvMpegTsStream(plan, ffmpeg, token, release, Plugin.Instance?.DebugLog, profile, hwAccel, channel.Bug, config.GetHdCrtSettings(), config.GetFillerLoudnessSettings(), trackOptions, LiveTvFfmpegArgs.DefaultBurstSeconds, overlaySettings, overlayGpu, weather, overlaySettings.Enabled ? EmbyLiveTvOverlays.CreateWorkDirectory() : null, config.DefaultZipCode, config.WeatherRefreshMinutes, refillPlan);
-                return new StreamingHttpResult(stream, "video/mp2t", 200, flushEachChunk: true);
+                return new StreamingHttpResult(stream, "video/mp2t", 200, flushEachChunk: true, watchStalledReader: true);
             }
             catch (Exception ex)
             {

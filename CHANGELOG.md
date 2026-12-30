@@ -7,6 +7,7 @@
 - **Old-branding and streaming sub-channels.** New York can add 5A WNEW-TV, 9A My9, 9B UPN 9, 9C WOR-TV, 11A WB11, and 11B WPIX, plus Paramount+, Peacock, Disney+, Hulu, Netflix, Apple TV+, Prime Video, and HBO Max. Lettered numbers sort as 9, 9A, 9B, 10. Each sub-channel has its own drawn badge and stays hidden until it has at least 8 items and 12 hours. Saved channels are not rewritten. A default channel 9 name can be offered as Fox 5+; a hand-typed name is left alone. Fox 5+ is not treated as channel 5 or the FOX network. Numbers 180–199 stay reserved for streaming services. Rules: [docs/OLD-BRANDING-CHANNELS.md](docs/OLD-BRANDING-CHANNELS.md).
 
 ### Fixed
+- **Stuck raw live streams no longer pin every `LiveTvMaxConcurrentStreams` slot.** A raw MPEG-TS reader is closed only while a write or flush to that reader has been pending for 90 seconds, or when the response body never starts being written. The ffmpeg child is killed and the slot is released once. Waiting on ffmpeg or the source is not a reader stall, including a slow cold start. When the cap is full, those stalled raw streams are reclaimed before a new viewer is refused. Active, slow, and recently paused readers keep their slots. A reader that is still draining is left alone, because that looks the same as a viewer. RightBack TV standby HLS protection is unchanged. On-demand broadcast pause is unchanged.
 - **Channel schedules now follow network, PBS, cable, and streaming-original fit.** Local wizard channels previously played the unfiltered library, and cable presets fell back to every title when a genre list missed, so PBS could air *Hercules* and Disney Channel could air *Star Trek: Lower Decks*. Primetime stays on its original network in every market, including shows that ran on more than one network. First-run syndication may air on commercial channels. Cable, premium, and streaming originals stay off local broadcast channels and can still run on a cable channel they fit. PBS is public-television only. Year distinguishes reused titles such as *Teen Wolf* and *The Addams Family*. UPN and WB originals follow The CW, and in New York they air on 9B UPN 9 and 11A WB11. PBS breaks use station IDs, promos, or underwriting instead of regular commercials. A PBS channel with zero fitting items is hidden from client lineups until a fitting PBS title is added; the saved channel keeps its id and number. Other branded channels with zero fitting items stay listed and publish an empty guide. Thin branded channels repeat fitting titles and are reported on `GET /RightBack/LiveTv/Channels`. Rules: [docs/CHANNEL-PROGRAMMING-FIT.md](docs/CHANNEL-PROGRAMMING-FIT.md).
 - **Weather and TV Guide slides render on hosts without system fonts.** Minimal Emby/Jellyfin Docker images (for example TrueNAS) have no fontconfig fonts, so FFmpeg `drawtext` failed with "Cannot find a valid font for the family Sans" and produced 0-byte streams. The plugin now embeds Liberation Sans Regular (SIL Open Font License 1.1, license text embedded alongside), extracts it once to `<plugin data folder>/rightback-fonts` (or the temp directory), and passes it as `drawtext=fontfile=...` for every Weather and TV Guide text overlay on both hosts. If the font cannot be extracted, the previous behavior is kept.
 
@@ -20,6 +21,18 @@
 - Client policy docs for Argosy / AYN Thor Max and Nostalgex: [docs/ARGOSY-AND-NOSTALGEX.md](docs/ARGOSY-AND-NOSTALGEX.md). Argosy on Thor Max is a best-effort handheld path behind Jellyfin Android TV and the stock Jellyfin app. Handheld Live TV starts with default HLS; `?profile=low-power` is documented when the default stream is too heavy. Nostalgex integration stays API-based in this repository, with stable JSON examples under `docs/examples/`.
 - Locked **no commercial skip** rule in the user-facing docs: keep Jellyfin **Commercial skip = None**. Commercial breaks are never skippable.
 - **Opt-in on-demand live-style broadcast playback.** `EnableOnDemandBroadcast` (default `false`) plays one movie or episode as a finite live stream with era-matched filler at `WBRB Break` marks. Unscanned episodes get mid-roll fallback. Closing bumper is off by default. MPEG-TS, native HLS, and a one-item M3U are available to any logged-in user or API key. Sessions count toward `LiveTvMaxConcurrentStreams`. Pause is allowed. Commercial skip stays None.
+
+## 1.15.6 (2026-12-30)
+
+### Fixed
+- **Stuck live streams** ([PR #117](https://github.com/CraZyP-industries/emby-right-back/pull/117)). A live stream whose viewer stops taking video for 90 seconds is closed and its slot freed. A slow source never counts as a stalled viewer, including a slow cold start. Active, slow, and recently paused viewers keep their slots.
+- **Known limit:** a leftover connection that keeps pulling video is not fixed.
+
+## Jellyfin host 2.2.6 (2026-12-30)
+
+### Fixed
+- **Stuck live streams** ([PR #117](https://github.com/CraZyP-industries/emby-right-back/pull/117)). A live stream whose viewer stops taking video for 90 seconds is closed and its slot freed. A slow source never counts as a stalled viewer, including a slow cold start. Active, slow, and recently paused viewers keep their slots.
+- **Known limit:** a leftover connection that keeps pulling video is not fixed.
 
 ## 1.15.5 (2026-12-26)
 
