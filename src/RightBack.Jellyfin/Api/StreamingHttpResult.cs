@@ -2,9 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using RightBack.Jellyfin.LiveTv;
 
 namespace RightBack.Jellyfin.Api
 {
@@ -13,13 +15,21 @@ namespace RightBack.Jellyfin.Api
     {
         private readonly Stream _body;
         private readonly bool _flushEachChunk;
+        private readonly RightBack.Core.LiveTv.RawLiveStreamHandle _rawWatch;
 
-        public StreamingHttpResult(Stream body, string contentType, int status = 200, bool flushEachChunk = false)
+        public StreamingHttpResult(Stream body, string contentType, int status = 200, bool flushEachChunk = false, bool watchStalledReader = false)
         {
             _body = body;
             ContentType = contentType;
             Status = status;
             _flushEachChunk = flushEachChunk;
+            if (watchStalledReader && body != null)
+            {
+                _rawWatch = LiveTvStreamLimiter.WatchRawStream(() =>
+                {
+                    try { body.Dispose(); } catch (Exception) { }
+                });
+            }
         }
 
         public StreamingHttpResult(string text, string contentType, int status = 200)
@@ -45,6 +55,18 @@ namespace RightBack.Jellyfin.Api
 
             var buffer = new byte[32 * 1024];
             var cancellationToken = context.HttpContext.RequestAborted;
+            CancellationTokenSource linked = null;
+            var writeToken = cancellationToken;
+            if (_rawWatch != null)
+            {
+                linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                writeToken = linked.Token;
+                _rawWatch.AttachCancel(() =>
+                {
+                    try { linked.Cancel(); } catch (Exception) { }
+                });
+                _rawWatch.NoteBodyStarted();
+            }
             try
             {
                 if (ShouldRewrite(ContentType) && _body.CanSeek)
@@ -53,32 +75,52 @@ namespace RightBack.Jellyfin.Api
                     {
                         var text = JellyfinApiKey.Rewrite(await reader.ReadToEndAsync().ConfigureAwait(false));
                         var bytes = Encoding.UTF8.GetBytes(text ?? string.Empty);
-                        await response.Body.WriteAsync(bytes, 0, bytes.Length, cancellationToken).ConfigureAwait(false);
+                        await response.Body.WriteAsync(bytes, 0, bytes.Length, writeToken).ConfigureAwait(false);
                     }
                 }
                 else
                 {
                     int n;
-                    while ((n = await _body.ReadAsync(buffer, 0, buffer.Length, cancellationToken).ConfigureAwait(false)) > 0)
+                    while ((n = await _body.ReadAsync(buffer, 0, buffer.Length, writeToken).ConfigureAwait(false)) > 0)
                     {
-                        await response.Body.WriteAsync(buffer, 0, n, cancellationToken).ConfigureAwait(false);
+                        if (_rawWatch != null)
+                        {
+                            _rawWatch.BeginWrite();
+                        }
+                        await response.Body.WriteAsync(buffer, 0, n, writeToken).ConfigureAwait(false);
                         if (_flushEachChunk)
                         {
-                            await response.Body.FlushAsync(cancellationToken).ConfigureAwait(false);
+                            await response.Body.FlushAsync(writeToken).ConfigureAwait(false);
+                        }
+                        if (_rawWatch != null)
+                        {
+                            _rawWatch.NoteProgress();
                         }
                     }
                 }
             }
             catch (OperationCanceledException)
             {
-                // Client disconnected.
+                // Client disconnected, or the reader stopped taking data.
             }
             catch (IOException)
             {
                 // Client disconnected.
             }
+            catch (ObjectDisposedException)
+            {
+                // Stall reclaim closed the body while this writer was blocked.
+            }
             finally
             {
+                if (_rawWatch != null)
+                {
+                    _rawWatch.Complete();
+                }
+                if (linked != null)
+                {
+                    linked.Dispose();
+                }
                 _body.Dispose();
             }
         }
