@@ -191,6 +191,7 @@ namespace RightBack.Jellyfin.LiveTv
         /// </summary>
         public LineupSchedules TryNowSchedules(TimeSpan wait)
         {
+            TouchLibrarySnapshot();
             return RefreshingCacheCoordinator.TryGetPreferred(GuideCache, BuildGuideWindow, NowCache, () => BuildSchedules(NowHours + WindowMargin), wait);
         }
 

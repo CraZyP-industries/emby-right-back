@@ -70,6 +70,11 @@ public class ChannelContentRefreshTests
             }, out _);
         }
 
+        public void TouchSnapshot()
+        {
+            Refresh.GetSnapshot("lib", LoadSnapshot, out _);
+        }
+
         public void Drain()
         {
             int guard = 0;
@@ -114,6 +119,31 @@ public class ChannelContentRefreshTests
     }
 
     [Fact]
+    public void AfterChangeDelay_CachedCallersStillStartOneSnapshotRefresh()
+    {
+        var h = new Harness();
+        h.Tune("a");
+        h.Guide();
+        h.Library.Tag = "wbrb-original-filler";
+        h.Refresh.MarkLibraryChanged();
+
+        h.Now = T0.AddMinutes(2);
+        int channelBefore = h.ChannelLoads;
+        h.TouchSnapshot();
+        Assert.Equal(1, h.SnapshotLoads);
+        Assert.Single(h.Work);
+        Assert.Empty(h.Tune("a")[0].Tags);
+        Assert.Equal(channelBefore, h.ChannelLoads);
+        h.Drain();
+        Assert.Equal(2, h.SnapshotLoads);
+        Assert.Equal(channelBefore, h.ChannelLoads);
+
+        h.TouchSnapshot();
+        h.Drain();
+        Assert.Equal(2, h.SnapshotLoads);
+    }
+
+    [Fact]
     public void AfterNewSnapshot_EachUsedChannelLoadsOnce_AndTagsArrive()
     {
         var h = new Harness();
@@ -152,6 +182,32 @@ public class ChannelContentRefreshTests
         h.Tune("a");
         h.Tune("b");
         Assert.Equal(channelAfterRemove, h.ChannelLoads);
+    }
+
+    [Fact]
+    public void CachedNowLookups_TouchTheLibrarySnapshot()
+    {
+        var root = FindRoot();
+        foreach (var host in new[] { "RightBack.Emby", "RightBack.Jellyfin" })
+        {
+            var source = File.ReadAllText(Path.Combine(root, "src", host, "LiveTv", "LiveTvScheduleSource.cs"));
+            int method = source.IndexOf("public LineupSchedules TryNowSchedules(TimeSpan wait)", StringComparison.Ordinal);
+            Assert.True(method >= 0, host + " is missing TryNowSchedules");
+            int next = source.IndexOf("public LineupSchedules RebuildGuideSchedules()", method, StringComparison.Ordinal);
+            Assert.True(next > method, host + " TryNowSchedules bounds");
+            Assert.Contains("TouchLibrarySnapshot();", source.Substring(method, next - method));
+        }
+    }
+
+    private static string FindRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "RightBack.sln")))
+        {
+            dir = dir.Parent;
+        }
+        Assert.NotNull(dir);
+        return dir!.FullName;
     }
 
     [Fact]

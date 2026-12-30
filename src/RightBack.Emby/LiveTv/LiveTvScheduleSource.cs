@@ -197,6 +197,7 @@ namespace RightBack.Emby.LiveTv
         /// </summary>
         public LineupSchedules TryNowSchedules(TimeSpan wait)
         {
+            TouchLibrarySnapshot();
             return RefreshingCacheCoordinator.TryGetPreferred(GuideCache, BuildGuideWindow, NowCache, () => BuildSchedules(NowHours + WindowMargin), wait);
         }
 
