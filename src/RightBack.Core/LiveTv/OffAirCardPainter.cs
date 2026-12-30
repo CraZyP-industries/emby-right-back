@@ -106,19 +106,25 @@ namespace RightBack.Core.LiveTv
 
             int steps = 8;
             int stepW = (w - safeX * 2) / steps;
+            int stripW = stepW * steps;
+            int outline = Math.Max(2, h / 180);
+            FillRect(px, w, h, safeX - outline, stepY - outline, stripW + outline * 2, stepH + outline * 2, 0x1A1A1A);
             for (int i = 0; i < steps; i++)
             {
-                int v = 16 + i * 30;
+                // Skip the card gray so no step disappears into the background.
+                int v = 16 + i * 32;
                 uint shade = (uint)((v << 16) | (v << 8) | v);
-                FillRect(px, w, h, safeX + i * stepW, stepY, stepW - 2, stepH, shade);
+                FillRect(px, w, h, safeX + i * stepW + 1, stepY, stepW - 2, stepH, shade);
             }
 
             FillRect(px, w, h, safeX, bandTop, w - safeX * 2, bandH, 0x1A1A1A);
             string station = string.IsNullOrEmpty(number) ? name : number + "  " + name;
+            int bandPad = Math.Max(12, h / 36);
             int gap = Math.Max(6, h / 60);
-            int mainBox = (bandH - gap) * 48 / 100;
-            OffAirLettering.DrawInBox(px, w, h, "PLEASE STAND BY", safeX + 8, bandTop + 4, w - safeX * 2 - 16, mainBox, Math.Max(4, h / 12), Math.Max(2, h / 36), OffAirLettering.Face.Period, 0xF2F2F2, 0x000000, 0);
-            OffAirLettering.DrawInBox(px, w, h, station, safeX + 8, bandTop + 4 + mainBox + gap, w - safeX * 2 - 16, bandH - mainBox - gap - 8, Math.Max(4, h / 12), Math.Max(2, h / 36), OffAirLettering.Face.Period, 0xF2F2F2, 0x000000, 0);
+            int innerH = bandH - bandPad * 2;
+            int mainBox = (innerH - gap) * 48 / 100;
+            OffAirLettering.DrawInBox(px, w, h, "PLEASE STAND BY", safeX + 8, bandTop + bandPad, w - safeX * 2 - 16, mainBox, Math.Max(4, h / 12), Math.Max(2, h / 36), OffAirLettering.Face.Period, 0xF2F2F2, 0x000000, 0);
+            OffAirLettering.DrawInBox(px, w, h, station, safeX + 8, bandTop + bandPad + mainBox + gap, w - safeX * 2 - 16, innerH - mainBox - gap, Math.Max(4, h / 12), Math.Max(2, h / 36), OffAirLettering.Face.Period, 0xF2F2F2, 0x000000, 0);
         }
 
         private static void DrawWedge(byte[] px, int w, int h, int edgeX, int cy, int maxBar, int wedgeH, int dir)
@@ -194,10 +200,15 @@ namespace RightBack.Core.LiveTv
                 FillRect(px, w, h, safeX, safeY + i * rowH + rowH - Math.Max(2, h / 160), w - safeX * 2, Math.Max(2, h / 160), 0x3A3AD0);
             }
             int shadow = Math.Max(2, h / 180);
-            OffAirLettering.DrawInBox(px, w, h, "PLEASE STAND BY", safeX + 6, safeY, w - safeX * 2 - 12, rowH, Math.Max(4, h / 12), Math.Max(2, h / 28), OffAirLettering.Face.Pixel, 0xFFFF55, 0x000000, shadow);
-            OffAirLettering.DrawInBox(px, w, h, string.IsNullOrEmpty(number) ? "--" : number, safeX + 6, safeY + rowH * 2, w - safeX * 2 - 12, rowH, Math.Max(4, h / 10), Math.Max(2, h / 24), OffAirLettering.Face.Pixel, 0xFFFFFF, 0x000000, shadow);
-            OffAirLettering.DrawInBox(px, w, h, name, safeX + 6, safeY + rowH * 3, w - safeX * 2 - 12, rowH, Math.Max(4, h / 11), Math.Max(2, h / 26), OffAirLettering.Face.Pixel, 0xFFFF55, 0x000000, shadow);
-            OffAirLettering.DrawInBox(px, w, h, "OFF AIR", safeX + 6, safeY + rowH * 5, w - safeX * 2 - 12, rowH, Math.Max(3, h / 14), Math.Max(2, h / 32), OffAirLettering.Face.Pixel, 0xFFFFFF, 0x000000, shadow);
+            int rule = Math.Max(2, h / 160);
+            int padX = Math.Max(12, w / 40);
+            int padY = Math.Max(6, rowH / 6);
+            int textW = w - safeX * 2 - padX * 2;
+            int textH = rowH - rule - padY * 2;
+            OffAirLettering.DrawInBox(px, w, h, "PLEASE STAND BY", safeX + padX, safeY + padY, textW, textH, Math.Max(4, h / 12), Math.Max(2, h / 28), OffAirLettering.Face.Pixel, 0xFFFF55, 0x000000, shadow);
+            OffAirLettering.DrawInBox(px, w, h, string.IsNullOrEmpty(number) ? "--" : number, safeX + padX, safeY + rowH * 2 + padY, textW, textH, Math.Max(4, h / 10), Math.Max(2, h / 24), OffAirLettering.Face.Pixel, 0xFFFFFF, 0x000000, shadow);
+            OffAirLettering.DrawInBox(px, w, h, name, safeX + padX, safeY + rowH * 3 + padY, textW, textH, Math.Max(4, h / 11), Math.Max(2, h / 26), OffAirLettering.Face.Pixel, 0xFFFF55, 0x000000, shadow);
+            OffAirLettering.DrawInBox(px, w, h, "OFF AIR", safeX + padX, safeY + rowH * 5 + padY, textW, textH, Math.Max(3, h / 14), Math.Max(2, h / 32), OffAirLettering.Face.Pixel, 0xFFFFFF, 0x000000, shadow);
         }
 
         private static void PaintDigital(byte[] px, int w, int h, string number, string name)
@@ -264,10 +275,13 @@ namespace RightBack.Core.LiveTv
             DrawCell(px, w, h, gridX + chW, gridY + headerH + rowH, gridW - chW, rowH, 0x0A1A7A);
             DrawCell(px, w, h, gridX + chW, gridY + headerH + rowH * 2, gridW - chW, rowH, 0x071257);
             int shadow = Math.Max(2, h / 160);
-            OffAirLettering.DrawInBox(px, w, h, "PLEASE STAND BY", gridX + 6, gridY, gridW - 12, headerH, Math.Max(3, h / 12), Math.Max(2, h / 28), OffAirLettering.Face.Pixel, 0xFFE347, 0x000000, shadow);
-            OffAirLettering.DrawInBox(px, w, h, string.IsNullOrEmpty(number) ? "--" : number, gridX + 4, gridY + headerH, chW - 8, rowH * 3, Math.Max(4, h / 8), Math.Max(2, h / 22), OffAirLettering.Face.Pixel, 0xFFE347, 0x000000, shadow);
-            OffAirLettering.DrawInBox(px, w, h, name, gridX + chW + 6, gridY + headerH, gridW - chW - 12, rowH, Math.Max(3, h / 11), Math.Max(2, h / 26), OffAirLettering.Face.Pixel, 0xFFE347, 0x000000, shadow);
-            OffAirLettering.DrawInBox(px, w, h, "OFF AIR", gridX + chW + 6, gridY + headerH + rowH * 2, gridW - chW - 12, rowH, Math.Max(3, h / 14), Math.Max(2, h / 32), OffAirLettering.Face.Pixel, 0xFFE347, 0x000000, shadow);
+            int border = 3;
+            int pad = Math.Max(10, h / 28);
+            int inset = border + pad;
+            OffAirLettering.DrawInBox(px, w, h, "PLEASE STAND BY", gridX + inset, gridY + inset, gridW - inset * 2, headerH - inset * 2, Math.Max(3, h / 12), Math.Max(2, h / 28), OffAirLettering.Face.Pixel, 0xFFE347, 0x000000, shadow);
+            OffAirLettering.DrawInBox(px, w, h, string.IsNullOrEmpty(number) ? "--" : number, gridX + inset, gridY + headerH + inset, chW - inset * 2, rowH * 3 - inset * 2, Math.Max(4, h / 8), Math.Max(2, h / 22), OffAirLettering.Face.Pixel, 0xFFE347, 0x000000, shadow);
+            OffAirLettering.DrawInBox(px, w, h, name, gridX + chW + inset, gridY + headerH + inset, gridW - chW - inset * 2, rowH - inset * 2, Math.Max(3, h / 11), Math.Max(2, h / 26), OffAirLettering.Face.Pixel, 0xFFE347, 0x000000, shadow);
+            OffAirLettering.DrawInBox(px, w, h, "OFF AIR", gridX + chW + inset, gridY + headerH + rowH * 2 + inset, gridW - chW - inset * 2, rowH - inset * 2, Math.Max(3, h / 14), Math.Max(2, h / 32), OffAirLettering.Face.Pixel, 0xFFE347, 0x000000, shadow);
         }
 
         private static void PaintCable(byte[] px, int w, int h, string number, string name)
@@ -289,7 +303,8 @@ namespace RightBack.Core.LiveTv
             int boxY = bannerY + bevel + goldH + (bannerH - bevel * 2 - goldH - box) / 2;
             Bevel(px, w, h, boxX, boxY, box, box, 0x08183C, 0xF2B01E, 0x040C22, Math.Max(4, h / 80));
             string num = string.IsNullOrEmpty(number) ? "--" : number;
-            OffAirLettering.DrawInBox(px, w, h, num, boxX + 6, boxY + 6, box - 12, box - 12, Math.Max(4, box / 5), Math.Max(2, box / 12), OffAirLettering.Face.Banner, 0xF2B01E, 0x000000, 0);
+            int numPad = Math.Max(14, box / 5);
+            OffAirLettering.DrawInBox(px, w, h, num, boxX + numPad, boxY + numPad, box - numPad * 2, box - numPad * 2, Math.Max(4, box / 5), Math.Max(2, box / 12), OffAirLettering.Face.Banner, 0xF2B01E, 0x000000, 0);
 
             int textX = boxX + box + Math.Max(10, w / 60);
             int textW = safeX + (w - safeX * 2) - bevel - textX - 8;
@@ -316,9 +331,12 @@ namespace RightBack.Core.LiveTv
             FillRect(px, w, h, panelX, safeY, panelW, Math.Max(4, h / 80), 0x4A6498);
 
             string num = string.IsNullOrEmpty(number) ? "--" : number;
-            OffAirLettering.DrawInBox(px, w, h, num, safeX + 6, safeY + 6, tileW - 12, tileH - 12, Math.Max(6, h / 5), Math.Max(3, h / 14), OffAirLettering.Face.Banner, 0x152238, 0x000000, 0);
-            OffAirLettering.DrawInBox(px, w, h, "PLEASE STAND BY", panelX + 8, safeY + 8, panelW - 16, tileH * 54 / 100, Math.Max(4, h / 8), Math.Max(2, h / 18), OffAirLettering.Face.Banner, 0xFFFFFF, 0x101828, 0);
-            OffAirLettering.DrawInBox(px, w, h, name, panelX + 8, safeY + tileH * 56 / 100, panelW - 16, tileH * 40 / 100, Math.Max(3, h / 12), Math.Max(2, h / 28), OffAirLettering.Face.Banner, 0xFFD21F, 0x101828, 0);
+            int tilePadX = Math.Max(16, tileW / 7);
+            int tilePadY = Math.Max(16, tileH / 10);
+            int panelPad = Math.Max(18, panelW / 10);
+            OffAirLettering.DrawInBox(px, w, h, num, safeX + tilePadX, safeY + tilePadY, tileW - tilePadX * 2, tileH - tilePadY * 2, Math.Max(6, h / 5), Math.Max(3, h / 14), OffAirLettering.Face.Banner, 0x152238, 0x000000, 0);
+            OffAirLettering.DrawInBox(px, w, h, "PLEASE STAND BY", panelX + panelPad, safeY + panelPad, panelW - panelPad * 2, tileH * 54 / 100, Math.Max(4, h / 8), Math.Max(2, h / 18), OffAirLettering.Face.Banner, 0xFFFFFF, 0x101828, 0);
+            OffAirLettering.DrawInBox(px, w, h, name, panelX + panelPad, safeY + tileH * 56 / 100, panelW - panelPad * 2, tileH * 40 / 100 - panelPad, Math.Max(3, h / 12), Math.Max(2, h / 28), OffAirLettering.Face.Banner, 0xFFD21F, 0x101828, 0);
         }
 
         private static void PaintRecorder(byte[] px, int w, int h, string number, string name)
@@ -339,12 +357,16 @@ namespace RightBack.Core.LiveTv
                     int t = Math.Max(4, h / 70);
                     Rounded(px, w, h, safeX, y, cardW, cardH, 0xF7C948);
                     Rounded(px, w, h, safeX + t, y + t, cardW - t * 2, cardH - t * 2, 0x2A2166);
-                    OffAirLettering.DrawInBox(px, w, h, lines[i], safeX + t + 8, y + t, cardW - t * 2 - 16, cardH - t * 2, Math.Max(4, cardH / 3), Math.Max(2, cardH / 8), OffAirLettering.Face.Rounded, colors[i], 0x120C30, 0);
+                    int padX = Math.Max(18, cardW / 14);
+                    int padY = Math.Max(10, cardH / 5);
+                    OffAirLettering.DrawInBox(px, w, h, lines[i], safeX + t + padX, y + t + padY, cardW - t * 2 - padX * 2, cardH - t * 2 - padY * 2, Math.Max(4, cardH / 3), Math.Max(2, cardH / 8), OffAirLettering.Face.Rounded, colors[i], 0x120C30, 0);
                 }
                 else
                 {
                     Rounded(px, w, h, safeX, y, cardW, cardH, 0x2A2166);
-                    OffAirLettering.DrawInBox(px, w, h, lines[i], safeX + 10, y, cardW - 20, cardH, Math.Max(4, cardH / 3), Math.Max(2, cardH / 8), OffAirLettering.Face.Rounded, colors[i], 0x120C30, 0);
+                    int padX = Math.Max(18, cardW / 14);
+                    int padY = Math.Max(10, cardH / 5);
+                    OffAirLettering.DrawInBox(px, w, h, lines[i], safeX + padX, y + padY, cardW - padX * 2, cardH - padY * 2, Math.Max(4, cardH / 3), Math.Max(2, cardH / 8), OffAirLettering.Face.Rounded, colors[i], 0x120C30, 0);
                 }
             }
         }
@@ -354,9 +376,12 @@ namespace RightBack.Core.LiveTv
             Fill(px, w, h, 0x101820);
             int safeX = SafeX(w);
             int safeY = SafeY(h);
-            OffAirLettering.DrawInBox(px, w, h, "PLEASE STAND BY", safeX, safeY, w - safeX * 2, (h - safeY * 2) / 3, Math.Max(4, h / 12), 2, OffAirLettering.Face.Banner, 0xFFFFFF, 0x000000, 0);
-            OffAirLettering.DrawInBox(px, w, h, string.IsNullOrEmpty(number) ? "--" : number, safeX, safeY + (h - safeY * 2) / 3, w - safeX * 2, (h - safeY * 2) / 3, Math.Max(4, h / 10), 2, OffAirLettering.Face.Banner, 0xFFE08A, 0x000000, 0);
-            OffAirLettering.DrawInBox(px, w, h, name, safeX, safeY + 2 * (h - safeY * 2) / 3, w - safeX * 2, (h - safeY * 2) / 3, Math.Max(3, h / 14), 2, OffAirLettering.Face.Banner, 0xFFFFFF, 0x000000, 0);
+            int gap = Math.Max(10, h / 28);
+            int band = ((h - safeY * 2) - gap * 2) / 3;
+            int textW = w - safeX * 2;
+            OffAirLettering.DrawInBox(px, w, h, "PLEASE STAND BY", safeX, safeY, textW, band, Math.Max(4, h / 14), 2, OffAirLettering.Face.Banner, 0xFFFFFF, 0x000000, 0);
+            OffAirLettering.DrawInBox(px, w, h, string.IsNullOrEmpty(number) ? "--" : number, safeX, safeY + band + gap, textW, band, Math.Max(4, h / 12), 2, OffAirLettering.Face.Banner, 0xFFE08A, 0x000000, 0);
+            OffAirLettering.DrawInBox(px, w, h, name, safeX, safeY + 2 * (band + gap), textW, band, Math.Max(3, h / 16), 2, OffAirLettering.Face.Banner, 0xFFFFFF, 0x000000, 0);
         }
 
         private static string Join(string number, string name)

@@ -196,7 +196,7 @@ public class OffAirScreenTests
         var crtBlue = OffAirMediaCache.Key(channel, LiveTvStreamProfile.CrtNtsc, OffAirLookCatalog.ListingsBlue);
         Assert.NotEqual(blue, navy);
         Assert.NotEqual(blue, crtBlue);
-        Assert.Equal("4", OffAirMediaCache.CardVersion);
+        Assert.Equal("5", OffAirMediaCache.CardVersion);
         Assert.Equal(blue, OffAirMediaCache.Key(channel, LiveTvStreamProfile.Default, "listings-blue"));
 
         var playlist = OffAirMediaCache.BuildHlsPlaylist(OffAirScreen.HlsSegmentFileName, new DateTime(2026, 12, 30, 12, 0, 0, DateTimeKind.Utc));
