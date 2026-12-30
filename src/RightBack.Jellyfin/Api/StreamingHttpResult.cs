@@ -67,6 +67,8 @@ namespace RightBack.Jellyfin.Api
                 });
                 _rawWatch.NoteBodyStarted();
             }
+            var diag = RightBack.Jellyfin.LiveTv.StallDiag.Enabled ? RightBack.Jellyfin.LiveTv.StallDiag.Current.Value : null;
+            if (diag != null) diag.BodyStartedUtc = DateTime.UtcNow;
             try
             {
                 if (ShouldRewrite(ContentType) && _body.CanSeek)
@@ -87,11 +89,27 @@ namespace RightBack.Jellyfin.Api
                         {
                             _rawWatch.BeginWrite();
                         }
+                        if (diag != null)
+                        {
+                            diag.WritePending = true;
+                            diag.WriteEnterUtc = DateTime.UtcNow;
+                        }
                         await response.Body.WriteAsync(buffer, 0, n, writeToken).ConfigureAwait(false);
+                        if (diag != null)
+                        {
+                            diag.SocketBytesWritten += n;
+                            diag.WriteDoneUtc = DateTime.UtcNow;
+                        }
                         if (_flushEachChunk)
                         {
                             await response.Body.FlushAsync(writeToken).ConfigureAwait(false);
+                            if (diag != null)
+                            {
+                                diag.SocketBytesFlushed += n;
+                                diag.FlushDoneUtc = DateTime.UtcNow;
+                            }
                         }
+                        if (diag != null) diag.WritePending = false;
                         if (_rawWatch != null)
                         {
                             _rawWatch.NoteProgress();

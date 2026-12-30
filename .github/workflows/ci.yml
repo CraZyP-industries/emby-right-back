@@ -127,6 +127,15 @@ jobs:
             dotnet --list-runtimes
           fi
           dotnet test RightBack.sln -c Release --no-build --logger "console;verbosity=minimal"
+          if [ "${RUNNER_OS}" = "Windows" ]; then
+            echo "STALLDIAG alongside-core start"
+            dotnet test tests/RightBack.Core.Tests/RightBack.Core.Tests.csproj -c Release --no-build --logger "console;verbosity=minimal" &
+            core_pid=$!
+            WBRB_STALL_DIAG=1 dotnet test tests/RightBack.Jellyfin.Tests/RightBack.Jellyfin.Tests.csproj -c Release --no-build --filter "FullyQualifiedName~StallWindowsDiagTests" --logger "console;verbosity=detailed"
+            wait "$core_pid"
+            echo "STALLDIAG jellyfin-alone start"
+            WBRB_STALL_DIAG=1 dotnet test tests/RightBack.Jellyfin.Tests/RightBack.Jellyfin.Tests.csproj -c Release --no-build --filter "FullyQualifiedName~StallWindowsDiagTests" --logger "console;verbosity=detailed"
+          fi
 
       - name: Verify RightBack.Core is host-free
         run: |

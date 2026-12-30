@@ -116,16 +116,33 @@ namespace RightBack.Jellyfin.LiveTv
                     return 0; // queue finished
                 }
                 int n;
+                var diag = StallDiag.Enabled ? StallDiag.Current.Value : null;
                 try
                 {
+                    if (diag != null)
+                    {
+                        diag.StdoutReadEnterUtc = DateTime.UtcNow;
+                        diag.StdoutReadBlocked = true;
+                    }
                     n = _stdout.Read(buffer, offset, count);
                 }
-                catch (Exception)
+                catch (Exception ex)
                 {
+                    if (diag != null) diag.LastError = ex.GetType().Name + ": " + ex.Message;
                     n = 0;
+                }
+                finally
+                {
+                    if (diag != null) diag.StdoutReadBlocked = false;
                 }
                 if (n > 0)
                 {
+                    if (diag != null)
+                    {
+                        diag.StdoutReads++;
+                        diag.StdoutBytes += n;
+                        if (!diag.FirstStdoutByteUtc.HasValue) diag.FirstStdoutByteUtc = DateTime.UtcNow;
+                    }
                     _segmentProducedOutput = true;
                     _segmentBytesRead += n;
                     _continuity.Rewrite(buffer, offset, n);
@@ -331,7 +348,32 @@ namespace RightBack.Jellyfin.LiveTv
                 _segmentProducedOutput = false;
                 _segmentBytesRead = 0;
                 _continuity.StartSegment();
-                StderrDrain.Start(p.StandardError, "encoder");
+                var diag = StallDiag.Enabled ? StallDiag.Current.Value : null;
+                if (diag != null)
+                {
+                    diag.FfmpegStartUtc = DateTime.UtcNow;
+                    diag.FfmpegPid = p.Id;
+                    diag.FfmpegPath = _ffmpeg;
+                    try { diag.FfmpegProcessName = p.ProcessName; } catch (Exception) { }
+                    var err = p.StandardError;
+                    var thread = new Thread(() =>
+                    {
+                        try
+                        {
+                            string line;
+                            while ((line = err.ReadLine()) != null)
+                            {
+                                lock (diag.Stderr) diag.Stderr.AppendLine(line);
+                            }
+                        }
+                        catch (Exception) { }
+                    }) { IsBackground = true, Name = "wbrb-stall-diag-stderr" };
+                    thread.Start();
+                }
+                else
+                {
+                    StderrDrain.Start(p.StandardError, "encoder");
+                }
                 return true;
             }
             catch (Exception ex)

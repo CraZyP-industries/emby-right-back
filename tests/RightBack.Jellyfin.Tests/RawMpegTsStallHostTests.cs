@@ -196,7 +196,7 @@ public class RawMpegTsStallHostTests
         Assert.True(ready(), "Timed out waiting for the host writer.");
     }
 
-    private sealed class HostHarness : IAsyncDisposable
+    internal sealed class HostHarness : IAsyncDisposable
     {
         private readonly TcpListener _listener;
         private readonly CancellationTokenSource _cts = new();
@@ -233,6 +233,11 @@ public class RawMpegTsStallHostTests
             return p.ExitCode == 0 && File.Exists(clip);
         }
 
+        public static bool WatchReaders = true;
+        public static bool UseSmallBuffers = true;
+        public static string? FfmpegOverride;
+        public readonly System.Collections.Concurrent.ConcurrentQueue<ViewerDiag> Viewers = new();
+
         public static Task<HostHarness> StartAsync(TimeSpan stall, int cap = 4)
         {
             LiveTvStreamLimiter.RawClock = () => DateTime.UtcNow;
@@ -244,13 +249,23 @@ public class RawMpegTsStallHostTests
 
         public async Task<Conn> ConnectAsync()
         {
+            var connected = DateTime.UtcNow;
             var tcp = new TcpClient();
             ShrinkBuffers(tcp);
             await tcp.ConnectAsync(IPAddress.Loopback, Port);
             var ns = tcp.GetStream();
             await ns.WriteAsync(System.Text.Encoding.ASCII.GetBytes("GET /stream HTTP/1.1\r\nHost: localhost\r\n\r\n"));
-            await ReadHeadersAsync(ns);
-            return new Conn(tcp, ns);
+            var headerBytes = await ReadHeadersAsync(ns);
+            var headersDone = DateTime.UtcNow;
+            int leftover = 0;
+            try { leftover = tcp.Available; } catch { }
+            return new Conn(tcp, ns)
+            {
+                ConnectedUtc = connected,
+                HeadersUtc = headersDone,
+                HeaderBytes = headerBytes,
+                LeftoverAfterHeaders = leftover
+            };
         }
 
         public async Task<string> TryConnectRawAsync()
@@ -371,8 +386,11 @@ public class RawMpegTsStallHostTests
                     CurrentSegmentRemainingSeconds = 20,
                     Queue = new List<BroadcastSegment> { seg }
                 };
-                var mpeg = new LiveTvMpegTsStream(plan, FindFfmpeg() ?? "ffmpeg", CancellationToken.None, release, null);
-                var result = new StreamingHttpResult(mpeg, "video/mp2t", 200, flushEachChunk: true, watchStalledReader: true);
+                var diag = new ViewerDiag { Name = "viewer" + (Viewers.Count + 1) };
+                Viewers.Enqueue(diag);
+                StallDiag.Current.Value = diag;
+                var mpeg = new LiveTvMpegTsStream(plan, FfmpegOverride ?? FindFfmpeg() ?? "ffmpeg", CancellationToken.None, release, null);
+                var result = new StreamingHttpResult(mpeg, "video/mp2t", 200, flushEachChunk: true, watchStalledReader: WatchReaders);
                 var preamble = System.Text.Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\nConnection: close\r\n\r\n");
                 await stream.WriteAsync(preamble);
 
@@ -387,11 +405,14 @@ public class RawMpegTsStallHostTests
         private static void ShrinkBuffers(TcpClient tcp)
         {
             tcp.NoDelay = true;
+            if (!UseSmallBuffers) return;
             tcp.ReceiveBufferSize = 1024;
             tcp.SendBufferSize = 1024;
         }
 
         private static string ClipPath() => Path.Combine(Path.GetTempPath(), "wbrb-stall-clip-jf.mp4");
+
+        public static string? FindFfmpegForDiag() => FindFfmpeg();
 
         private static string? FindFfmpeg()
         {
@@ -417,7 +438,7 @@ public class RawMpegTsStallHostTests
             return null;
         }
 
-        private static async Task ReadHeadersAsync(Stream stream)
+        private static async Task<int> ReadHeadersAsync(Stream stream)
         {
             var buf = new byte[1];
             int seen = 0;
@@ -425,7 +446,7 @@ public class RawMpegTsStallHostTests
             while (seen < 8192)
             {
                 int n = await stream.ReadAsync(buf);
-                if (n <= 0) return;
+                if (n <= 0) return seen;
                 seen++;
                 match = (match, buf[0]) switch
                 {
@@ -436,8 +457,9 @@ public class RawMpegTsStallHostTests
                     (_, 13) => 1,
                     _ => 0
                 };
-                if (match == 4) return;
+                if (match == 4) return seen;
             }
+            return seen;
         }
     }
 
@@ -445,6 +467,10 @@ public class RawMpegTsStallHostTests
     {
         public TcpClient Socket { get; }
         public NetworkStream Stream { get; }
+        public DateTime ConnectedUtc { get; set; }
+        public DateTime HeadersUtc { get; set; }
+        public int HeaderBytes { get; set; }
+        public int LeftoverAfterHeaders { get; set; }
         public Conn(TcpClient socket, NetworkStream stream)
         {
             Socket = socket;
