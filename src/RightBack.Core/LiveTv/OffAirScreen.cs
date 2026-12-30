@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Text;
 using RightBack.Core.Weather;
 
@@ -154,6 +155,52 @@ namespace RightBack.Core.LiveTv
             int height;
             SampleFrameSize(crt43, out width, out height);
             return BuildPngArguments(channel, width, height, outputPath, fontFile, lookKey);
+        }
+
+        /// <summary>Writes a preview PNG. Redesigned looks are painted directly. Color bars and present day still use ffmpeg.</summary>
+        public static bool TryWriteSamplePng(VirtualChannelDefinition channel, bool crt43, string outputPath, string lookKey, string ffmpegPath)
+        {
+            int width;
+            int height;
+            SampleFrameSize(crt43, out width, out height);
+            string look = OffAirLookCatalog.TryParseLook(lookKey) ?? LookFor(channel);
+            if (OffAirCardPainter.IsPaintedLook(look))
+            {
+                return OffAirCardPainter.TryWrite(outputPath, channel, width, height, look);
+            }
+            var args = BuildPngArguments(channel, width, height, outputPath, null, look);
+            return RunSampleFfmpeg(ffmpegPath, args) && File.Exists(outputPath);
+        }
+
+        private static bool RunSampleFfmpeg(string ffmpegPath, string arguments)
+        {
+            try
+            {
+                var start = new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = string.IsNullOrWhiteSpace(ffmpegPath) ? "ffmpeg" : ffmpegPath,
+                    Arguments = arguments,
+                    UseShellExecute = false,
+                    RedirectStandardError = true,
+                    RedirectStandardOutput = true,
+                    CreateNoWindow = true
+                };
+                using (var process = System.Diagnostics.Process.Start(start))
+                {
+                    if (process == null)
+                    {
+                        return false;
+                    }
+                    process.StandardError.ReadToEnd();
+                    process.StandardOutput.ReadToEnd();
+                    process.WaitForExit(20000);
+                    return process.ExitCode == 0;
+                }
+            }
+            catch (Exception)
+            {
+                return false;
+            }
         }
 
         public static string BuildPngArguments(VirtualChannelDefinition channel, int width, int height, string outputPath, string fontFile)

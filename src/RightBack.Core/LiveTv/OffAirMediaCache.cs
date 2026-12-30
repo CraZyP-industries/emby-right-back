@@ -17,6 +17,9 @@ namespace RightBack.Core.LiveTv
 
         public const int MaxCacheFiles = 80;
 
+        /// <summary>Bump when stand-by artwork changes so previously rendered cards are not reused.</summary>
+        public const string CardVersion = "4";
+
         public static string EnsurePng(string cacheDirectory, string ffmpegPath, VirtualChannelDefinition channel, LiveTvStreamProfile profile)
         {
             return EnsurePng(cacheDirectory, ffmpegPath, channel, profile, null);
@@ -30,10 +33,24 @@ namespace RightBack.Core.LiveTv
                 return png;
             }
             Directory.CreateDirectory(cacheDirectory);
-            var args = OffAirScreen.BuildPngArguments(channel, profile, png, null, lookKey);
-            if (!RunFfmpeg(ffmpegPath, args) || !File.Exists(png))
+            string look = OffAirLookCatalog.TryParseLook(lookKey) ?? OffAirScreen.LookFor(channel);
+            int width;
+            int height;
+            OffAirScreen.FrameSize(profile, out width, out height);
+            if (OffAirCardPainter.IsPaintedLook(look))
             {
-                return null;
+                if (!OffAirCardPainter.TryWrite(png, channel, width, height, look) || !File.Exists(png))
+                {
+                    return null;
+                }
+            }
+            else
+            {
+                var args = OffAirScreen.BuildPngArguments(channel, profile, png, null, look);
+                if (!RunFfmpeg(ffmpegPath, args) || !File.Exists(png))
+                {
+                    return null;
+                }
             }
             TrimCache(cacheDirectory);
             return png;
@@ -88,7 +105,7 @@ namespace RightBack.Core.LiveTv
         {
             string look = OffAirLookCatalog.TryParseLook(lookKey) ?? OffAirScreen.LookFor(channel);
             var raw = (channel != null ? channel.Id : "") + "|" + (channel != null ? channel.Number : "") + "|" + (channel != null ? channel.Name : "")
-                + "|" + look + "|" + profile;
+                + "|" + look + "|" + profile + "|card-" + CardVersion;
             using (var sha = SHA256.Create())
             {
                 var hash = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(raw));

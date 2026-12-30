@@ -70,16 +70,16 @@ Every look shows the channel number, including lettered numbers such as `9C`, an
 
 | Key | Look |
 | --- | --- |
-| `test-card` | Black-and-white geometric test card |
-| `stand-by-slide` | Warm slide that says PLEASE STAND BY |
+| `test-card` | Monochrome test card with a center circle, corner circles, wedges, and gray-scale steps |
+| `stand-by-slide` | Warm slide with concentric curves and chunky lettering |
 | `color-bars` | Color bars with OFF AIR |
-| `character-generator` | Blocky text on solid blue |
-| `digital-cable` | Early digital station graphics |
+| `character-generator` | Bulletin rows of blocky lettering on solid blue |
+| `digital-cable` | Gradient field with a light sweep and a lower-third channel bar |
 | `present-day` | Navy technical-difficulties card |
-| `listings-blue` | Listings-style blue panel |
-| `cable-navy` | Navy panel with a gold edge |
-| `satellite-slate` | Slate cells with a yellow channel number |
-| `recorder-indigo` | Indigo rounded card |
+| `listings-blue` | Listings grid with a header row and the channel in its own cell |
+| `cable-navy` | Beveled banner with a gold bar and a channel-number box |
+| `satellite-slate` | Yellow channel-number tile beside an information panel |
+| `recorder-indigo` | Stacked rounded cards, with the channel card outlined in gold |
 
 Which look is used, highest priority first:
 

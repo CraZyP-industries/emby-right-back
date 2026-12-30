@@ -34,10 +34,9 @@ public class OffAirScreenTests
         Assert.Contains("52", modern);
         Assert.Contains("VH1", modern);
 
-        var classic = OffAirScreen.BuildFilter(oldBranding, 640, 480, null);
-        Assert.Contains("PLEASE STAND BY", classic);
-        Assert.Contains(oldBranding.Number, classic);
-        Assert.DoesNotContain("TECHNICAL DIFFICULTIES", classic);
+        var painted = Path.Combine(Path.GetTempPath(), "offair-old-branding.png");
+        Assert.True(OffAirScreen.TryWriteSamplePng(oldBranding, true, painted, null, null));
+        Assert.True(new FileInfo(painted).Length > 0);
 
         var bars = OffAirScreen.BuildFilter(oldBranding, 640, 480, null, OffAirLookCatalog.ColorBars);
         Assert.Contains("OFF AIR", bars);
@@ -197,6 +196,7 @@ public class OffAirScreenTests
         var crtBlue = OffAirMediaCache.Key(channel, LiveTvStreamProfile.CrtNtsc, OffAirLookCatalog.ListingsBlue);
         Assert.NotEqual(blue, navy);
         Assert.NotEqual(blue, crtBlue);
+        Assert.Equal("4", OffAirMediaCache.CardVersion);
         Assert.Equal(blue, OffAirMediaCache.Key(channel, LiveTvStreamProfile.Default, "listings-blue"));
 
         var playlist = OffAirMediaCache.BuildHlsPlaylist(OffAirScreen.HlsSegmentFileName, new DateTime(2026, 12, 30, 12, 0, 0, DateTimeKind.Utc));
@@ -220,9 +220,16 @@ public class OffAirScreenTests
         var channel = Cable("vh1", "9C", "WOR-TV", "ind");
         foreach (var look in OffAirLookCatalog.LookKeys)
         {
-            var filter = OffAirScreen.BuildFilter(channel, 640, 480, null, look);
-            Assert.Contains("9C", filter);
-            Assert.Contains("WOR-TV", filter);
+            if (look == OffAirLookCatalog.ColorBars || look == OffAirLookCatalog.PresentDay)
+            {
+                var filter = OffAirScreen.BuildFilter(channel, 640, 480, null, look);
+                Assert.Contains("9C", filter);
+                Assert.Contains("WOR-TV", filter);
+                continue;
+            }
+            var path = Path.Combine(Path.GetTempPath(), "offair-" + look + ".png");
+            Assert.True(OffAirScreen.TryWriteSamplePng(channel, true, path, look, null), look);
+            Assert.True(new FileInfo(path).Length > 0, look);
         }
     }
 
