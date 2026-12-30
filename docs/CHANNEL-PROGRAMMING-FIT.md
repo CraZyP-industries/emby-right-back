@@ -10,13 +10,34 @@ Generic channels such as `101 WBRB Classic TV` and `102 WBRB Movie Night` keep t
 
 ## Rules
 
-1. **Network primetime** stays on the network that first aired it. *The X-Files* is FOX only. *Night Court* is NBC only. *Full House* is ABC only.
+1. **Network primetime** stays on the network that first aired it. *The X-Files* is FOX only. *Night Court* is NBC only. *Full House* is ABC only. *Star Trek* (1966) is NBC only. A show that originally ran on more than one network may air on each of those networks: *Leave It to Beaver* on CBS and ABC, *Family Matters* and *Step by Step* on ABC and CBS, *Alfred Hitchcock Presents* on CBS and NBC.
 2. **First-run syndication** (*Hercules*, *Xena*, *Star Trek: The Next Generation*) may air on any commercial channel: network affiliates, independents, and genre cable. It does not air on PBS.
 3. **PBS** airs only PBS-appropriate shows: titles in the public-television catalog, or items whose studio/network is PBS. Syndicated commercial shows and other networks' primetime shows are excluded.
 4. **Cable** keeps its genre filter and then applies brand fit. Kids and music brands (Disney Channel, Nickelodeon, Cartoon Network, MTV, VH1) play their own originals. Other cable channels may play fitting genre titles that are not another kids/music brand's exclusive.
 5. **Streaming originals** appear only on a channel of the owning brand. *Star Trek: Lower Decks* is a Paramount+ original and does not air on Disney Channel. Disney+ originals may air on Disney Channel.
 
 `fallbackToAllWhenEmpty` can still widen a genre miss, but programming fit then removes unfitting titles. A branded channel never borrows an unfitting show to fill time. If only a few fitting items exist, the scheduler repeats those items. `GET /RightBack/LiveTv/Channels` reports `FittingItemCount`, `ThinProgramming` (fewer than 8 fitting items), and `ProgrammingBrand`. The debug log also warns when a channel is thin.
+
+### UPN and The WB
+
+UPN and The WB no longer exist. Their successor brand is **The CW**, which inherited both networks in 2006. A CW affiliate may air UPN originals (*Star Trek: Voyager*, *Star Trek: Enterprise*) and WB originals (*Superman: The Animated Series*). Independents do not inherit those networks. The default New York lineup lists WWOR 9 and WPIX 11 as independents and has no CW station, so those titles do not qualify on the default New York locals.
+
+### Year-ambiguous titles
+
+Catalog lookup uses `ProductionYear` when a title was reused. *Teen Wolf* (2011) is MTV; the 1986 animated series is first-run syndication. *The Addams Family* (1964) is ABC; the 1992 animated series is first-run syndication. *Muppet Babies* (1984) is CBS; the 2018 revival is Disney Channel. *DuckTales* (1987) is Disney Afternoon syndication and may also air on Disney Channel. If the year is missing, the earliest catalogued incarnation is used.
+
+### Zero fitting items
+
+A branded channel never borrows an unfitting show. Non-PBS channels with zero fitting items stay listed and publish an empty guide.
+
+A **PBS** channel with zero fitting items is hidden from client surfaces until the library has at least one fitting PBS title and the lineup refreshes. This applies in every market, including `WNET (PBS)`, `KERA (PBS)`, and a custom-market `KXYZ (PBS)`. Hidden means:
+
+- The channel is left out of the M3U, XMLTV guide, Client/Lineup, HDHomeRun lineup, and Xtream catalog, so clients do not show it or offer a dead tune.
+- A direct MPEG-TS or HLS tune fails immediately with HTTP 404 `Unknown channel.`
+- The saved channel config is not deleted or disabled. The id, number, and other settings stay the same, and that number is not given to another channel.
+- `GET /RightBack/LiveTv/Channels` still lists the channel for an admin, with `Enabled` true, `EffectivelyEnabled` false, `FittingItemCount` 0, and `AvailabilityReason` `no fitting PBS programming`. The plugin settings page keeps the channel in the saved Channels JSON.
+
+When a fitting PBS title is added and the guide or channel list rebuilds, the same channel comes back on its original number.
 
 ## PBS breaks
 
@@ -32,7 +53,7 @@ If none of those exist, the break is skipped and the program continues. That avo
 
 Origin is resolved in this order:
 
-1. Built-in title catalog, after normalizing punctuation (`Xena Warrior Princess` = `Xena: Warrior Princess`)
+1. Built-in title catalog, after normalizing punctuation (`Xena Warrior Princess` = `Xena: Warrior Princess`) and matching `ProductionYear` when the title is reused
 2. Studio / network names on the episode or series
 3. Unknown
 

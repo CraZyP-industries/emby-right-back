@@ -51,7 +51,7 @@ namespace RightBack.Core.LiveTv
 
         private static readonly HashSet<string> BroadcastNetworks = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "abc", "nbc", "cbs", "fox", "cw"
+            "abc", "nbc", "cbs", "fox", "cw", "upn", "wb"
         };
 
         private static readonly HashSet<string> IndependentNetworks = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -162,7 +162,7 @@ namespace RightBack.Core.LiveTv
             {
                 return new SeriesOrigin { Kind = SeriesCarriageKind.Unknown, Source = "missing-item" };
             }
-            var catalog = SeriesOriginCatalog.FindByTitle(item.SeriesName, item.Title);
+            var catalog = SeriesOriginCatalog.FindByTitle(item.SeriesName, item.Title, item.ProductionYear);
             if (catalog != null)
             {
                 return catalog;
@@ -174,6 +174,7 @@ namespace RightBack.Core.LiveTv
                 {
                     Kind = KindForBrand(brand),
                     Brand = brand,
+                    Brands = new List<string> { brand },
                     Source = "studio"
                 };
             }
@@ -204,22 +205,26 @@ namespace RightBack.Core.LiveTv
                 return false;
             }
 
+            if (AlsoOnChannel(identity, origin))
+            {
+                return true;
+            }
+
             if (origin.Kind == SeriesCarriageKind.StreamingOriginal)
             {
-                return BrandFamilyContains(identity.Brand, origin.Brand);
+                return BrandFamilyContainsAny(identity.Brand, origin);
             }
 
             if (origin.Kind == SeriesCarriageKind.NetworkPrimetime)
             {
-                return identity.Kind == "broadcast"
-                    && string.Equals(identity.Brand, origin.Brand, StringComparison.OrdinalIgnoreCase);
+                return identity.Kind == "broadcast" && NetworkBrandFitsAny(identity.Brand, origin);
             }
 
             if (origin.Kind == SeriesCarriageKind.CableOriginal)
             {
                 if (identity.Kind == "cable")
                 {
-                    if (BrandFamilyContains(identity.Brand, origin.Brand))
+                    if (BrandFamilyContainsAny(identity.Brand, origin))
                     {
                         return true;
                     }
@@ -233,7 +238,7 @@ namespace RightBack.Core.LiveTv
             {
                 if (identity.Kind == "cable" && IsBrandedKidsOrMusicCable(identity.Brand))
                 {
-                    return BrandFamilyContains(identity.Brand, origin.Brand);
+                    return BrandFamilyContainsAny(identity.Brand, origin);
                 }
                 return identity.IsCommercial;
             }
@@ -302,6 +307,40 @@ namespace RightBack.Core.LiveTv
                     + "; repeating fitting content instead of borrowing unfitting shows.";
             }
             return report;
+        }
+
+        /// <summary>
+        /// Hides a PBS channel from client lineups when the library has no fitting PBS title.
+        /// The saved channel stays enabled, with the same id and number, and comes back on the next refresh
+        /// after a fitting title is added. Non-PBS channels are left unchanged.
+        /// </summary>
+        public static void ApplyEmptyPbsHide(VirtualChannelDefinition channel, int fittingItemCount)
+        {
+            if (channel == null || !IsPbs(channel))
+            {
+                return;
+            }
+            channel.HiddenForEmptyPbs = false;
+            if (!channel.Enabled)
+            {
+                return;
+            }
+            if (fittingItemCount > 0)
+            {
+                if (string.Equals(channel.AvailabilityReason, ChannelMediaGate.ReasonNoFittingPbs, StringComparison.Ordinal))
+                {
+                    channel.AvailabilityReason = null;
+                }
+                return;
+            }
+            if (ChannelMediaGate.HasThreshold(channel) && channel.MediaGateEvaluated && !channel.MediaThresholdSatisfied)
+            {
+                return;
+            }
+            channel.HiddenForEmptyPbs = true;
+            channel.MediaGateEvaluated = true;
+            channel.AvailabilityReason = ChannelMediaGate.ReasonNoFittingPbs;
+            channel.ObservedItemCount = 0;
         }
 
         public static string Signature(VirtualChannelDefinition channel)
@@ -449,6 +488,96 @@ namespace RightBack.Core.LiveTv
         private static bool GenreCableAllowsUnknownBrand(string channelBrand)
         {
             return !IsBrandedKidsOrMusicCable(channelBrand);
+        }
+
+        private static bool AlsoOnChannel(ChannelProgrammingIdentity identity, SeriesOrigin origin)
+        {
+            if (identity == null || origin == null || origin.AlsoOnBrands == null)
+            {
+                return false;
+            }
+            foreach (var brand in origin.AlsoOnBrands)
+            {
+                if (BrandFamilyContains(identity.Brand, brand) || NetworkBrandFits(identity.Brand, brand))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static bool BrandFamilyContainsAny(string channelBrand, SeriesOrigin origin)
+        {
+            if (origin == null)
+            {
+                return false;
+            }
+            if (BrandFamilyContains(channelBrand, origin.Brand))
+            {
+                return true;
+            }
+            if (origin.Brands != null)
+            {
+                foreach (var brand in origin.Brands)
+                {
+                    if (BrandFamilyContains(channelBrand, brand))
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private static bool NetworkBrandFitsAny(string channelBrand, SeriesOrigin origin)
+        {
+            if (origin == null)
+            {
+                return false;
+            }
+            if (NetworkBrandFits(channelBrand, origin.Brand))
+            {
+                return true;
+            }
+            if (origin.Brands != null)
+            {
+                foreach (var brand in origin.Brands)
+                {
+                    if (NetworkBrandFits(channelBrand, brand))
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// UPN and The WB no longer exist. Their successor is The CW, which inherited both networks in 2006.
+        /// A CW affiliate may air UPN or WB originals. Independents do not inherit those networks.
+        /// </summary>
+        public static string SuccessorBrand(string brand)
+        {
+            if (string.Equals(brand, "upn", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(brand, "wb", StringComparison.OrdinalIgnoreCase))
+            {
+                return "cw";
+            }
+            return brand;
+        }
+
+        private static bool NetworkBrandFits(string channelBrand, string originBrand)
+        {
+            if (string.IsNullOrWhiteSpace(channelBrand) || string.IsNullOrWhiteSpace(originBrand))
+            {
+                return false;
+            }
+            if (string.Equals(channelBrand, originBrand, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+            return string.Equals(channelBrand, "cw", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(SuccessorBrand(originBrand), "cw", StringComparison.OrdinalIgnoreCase);
         }
 
         private static bool BrandFamilyContains(string channelBrand, string originBrand)

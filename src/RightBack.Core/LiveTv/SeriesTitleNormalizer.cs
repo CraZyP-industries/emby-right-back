@@ -42,12 +42,37 @@ namespace RightBack.Core.LiveTv
                     pendingSpace = true;
                 }
             }
-            var normalized = sb.ToString().Trim();
+            var normalized = CollapseSpaces(sb.ToString());
             if (normalized.StartsWith("the ", System.StringComparison.Ordinal))
             {
                 normalized = normalized.Substring(4);
             }
             return normalized;
+        }
+
+        private static string CollapseSpaces(string value)
+        {
+            if (string.IsNullOrEmpty(value))
+            {
+                return string.Empty;
+            }
+            var sb = new StringBuilder(value.Length);
+            bool pendingSpace = false;
+            foreach (var ch in value)
+            {
+                if (ch == ' ')
+                {
+                    pendingSpace = sb.Length > 0;
+                    continue;
+                }
+                if (pendingSpace)
+                {
+                    sb.Append(' ');
+                    pendingSpace = false;
+                }
+                sb.Append(ch);
+            }
+            return sb.ToString();
         }
     }
 }

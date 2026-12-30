@@ -92,25 +92,30 @@ namespace RightBack.Jellyfin.LiveTv
                     c.MediaGateEvaluated = true;
                     c.MediaThresholdSatisfied = c.Enabled;
                     c.AvailabilityReason = c.Enabled ? null : ChannelMediaGate.ReasonManuallyDisabled;
-                    continue;
+                    c.HiddenForEmptyPbs = false;
                 }
-                if (!c.Enabled)
+                else if (!c.Enabled)
                 {
                     ChannelMediaGate.Apply(c, new ChannelMediaStats());
+                    c.HiddenForEmptyPbs = false;
                     continue;
                 }
-                try
+                else
                 {
-                    if (snapshot == null)
+                    try
                     {
-                        snapshot = GetLibrarySnapshot(config);
+                        if (snapshot == null)
+                        {
+                            snapshot = GetLibrarySnapshot(config);
+                        }
+                        ChannelMediaGate.Apply(c, ChannelMediaGate.Measure(LoadGateItems(c, config, snapshot)));
                     }
-                    ChannelMediaGate.Apply(c, ChannelMediaGate.Measure(LoadGateItems(c, config, snapshot)));
+                    catch (Exception)
+                    {
+                        ChannelMediaGate.Apply(c, new ChannelMediaStats());
+                    }
                 }
-                catch (Exception)
-                {
-                    ChannelMediaGate.Apply(c, new ChannelMediaStats());
-                }
+                ApplyEmptyPbsHide(c, config, ref snapshot);
             }
         }
 
@@ -205,6 +210,7 @@ namespace RightBack.Jellyfin.LiveTv
             var started = DateTime.UtcNow;
             var config = Plugin.Instance?.Configuration ?? new PluginConfiguration();
             var channels = ChannelsWithSynthetic(config);
+            ApplyMediaGates(channels, config);
             var fromUtc = DateTime.UtcNow;
             var toUtc = fromUtc + length;
             var schedules = new LineupSchedules(channels, fromUtc, toUtc);
@@ -220,6 +226,11 @@ namespace RightBack.Jellyfin.LiveTv
             Parallel.ForEach(channels, parallelOptions, c =>
             {
                 if (c == null || !c.Enabled) return;
+                if (!ChannelMediaGate.IsLive(c))
+                {
+                    schedules.Set(c.Id, new List<BroadcastProgram>(), 0);
+                    return;
+                }
                 if (ChannelMediaGate.HasThreshold(c) && !IsSyntheticChannel(c.Id))
                 {
                     try
@@ -544,6 +555,27 @@ namespace RightBack.Jellyfin.LiveTv
         }
 
         /// <summary>Channel items for media-threshold counts. Break chapters are not needed for the gate.</summary>
+        private void ApplyEmptyPbsHide(VirtualChannelDefinition channel, PluginConfiguration config, ref LibrarySnapshot snapshot)
+        {
+            if (channel == null || !channel.Enabled || !ChannelProgrammingFit.IsPbs(channel))
+            {
+                return;
+            }
+            try
+            {
+                if (snapshot == null)
+                {
+                    snapshot = GetLibrarySnapshot(config);
+                }
+                var fitting = LoadGateItems(channel, config, snapshot);
+                ChannelProgrammingFit.ApplyEmptyPbsHide(channel, fitting != null ? fitting.Count : 0);
+            }
+            catch (Exception)
+            {
+                ChannelProgrammingFit.ApplyEmptyPbsHide(channel, 0);
+            }
+        }
+
         private List<LiveTvContentItem> LoadGateItems(VirtualChannelDefinition channel, PluginConfiguration config, LibrarySnapshot library)
         {
             var all = LoadContentUncached(channel, config, library);
