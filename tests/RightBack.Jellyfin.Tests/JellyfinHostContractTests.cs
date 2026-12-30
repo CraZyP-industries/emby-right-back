@@ -7,6 +7,7 @@ using RightBack.Jellyfin.MediaSegments;
 
 namespace RightBack.Jellyfin.Tests;
 
+[ColdStallOrder]
 public class JellyfinHostContractTests
 {
     private static string Root

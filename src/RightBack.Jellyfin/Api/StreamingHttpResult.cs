@@ -67,6 +67,10 @@ namespace RightBack.Jellyfin.Api
                 });
                 _rawWatch.NoteBodyStarted();
             }
+            int coldViewer = RightBack.Jellyfin.LiveTv.ColdStallLog.Viewer.Value;
+            bool coldFirstWrite = false;
+            bool coldFirstFlush = false;
+            RightBack.Jellyfin.LiveTv.ColdStallLog.Write(coldViewer, "body-started");
             try
             {
                 if (ShouldRewrite(ContentType) && _body.CanSeek)
@@ -87,10 +91,28 @@ namespace RightBack.Jellyfin.Api
                         {
                             _rawWatch.BeginWrite();
                         }
+                        if (!coldFirstWrite)
+                        {
+                            RightBack.Jellyfin.LiveTv.ColdStallLog.Write(coldViewer, "first-write-start bytes=" + n);
+                        }
                         await response.Body.WriteAsync(buffer, 0, n, writeToken).ConfigureAwait(false);
+                        if (!coldFirstWrite)
+                        {
+                            coldFirstWrite = true;
+                            RightBack.Jellyfin.LiveTv.ColdStallLog.Write(coldViewer, "first-write-end bytes=" + n);
+                        }
                         if (_flushEachChunk)
                         {
+                            if (!coldFirstFlush)
+                            {
+                                RightBack.Jellyfin.LiveTv.ColdStallLog.Write(coldViewer, "first-flush-start");
+                            }
                             await response.Body.FlushAsync(writeToken).ConfigureAwait(false);
+                            if (!coldFirstFlush)
+                            {
+                                coldFirstFlush = true;
+                                RightBack.Jellyfin.LiveTv.ColdStallLog.Write(coldViewer, "first-flush-end");
+                            }
                         }
                         if (_rawWatch != null)
                         {
@@ -101,18 +123,27 @@ namespace RightBack.Jellyfin.Api
             }
             catch (OperationCanceledException)
             {
+                RightBack.Jellyfin.LiveTv.ColdStallLog.Write(coldViewer, "cancelled");
                 // Client disconnected, or the reader stopped taking data.
             }
-            catch (IOException)
+            catch (IOException ex)
             {
+                RightBack.Jellyfin.LiveTv.ColdStallLog.Write(coldViewer, "io-exception " + ex.Message);
                 // Client disconnected.
             }
             catch (ObjectDisposedException)
             {
+                RightBack.Jellyfin.LiveTv.ColdStallLog.Write(coldViewer, "disposed");
                 // Stall reclaim closed the body while this writer was blocked.
+            }
+            catch (Exception ex)
+            {
+                RightBack.Jellyfin.LiveTv.ColdStallLog.Write(coldViewer, "write-exception " + ex.GetType().Name + " " + ex.Message);
+                throw;
             }
             finally
             {
+                RightBack.Jellyfin.LiveTv.ColdStallLog.Write(coldViewer, "body-complete");
                 if (_rawWatch != null)
                 {
                     _rawWatch.Complete();

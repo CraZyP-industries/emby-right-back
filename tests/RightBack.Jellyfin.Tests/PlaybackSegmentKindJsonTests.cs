@@ -4,6 +4,7 @@ using RightBack.Jellyfin.Api;
 
 namespace RightBack.Jellyfin.Tests;
 
+[ColdStallOrder]
 public class PlaybackSegmentKindJsonTests
 {
     [Fact]

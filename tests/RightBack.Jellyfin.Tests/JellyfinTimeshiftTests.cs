@@ -5,6 +5,7 @@ using RightBack.Jellyfin.LiveTv;
 
 namespace RightBack.Jellyfin.Tests;
 
+[ColdStallOrder]
 public class JellyfinTimeshiftTests
 {
     private static string Root

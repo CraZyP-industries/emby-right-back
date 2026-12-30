@@ -12,6 +12,7 @@ using RightBack.Jellyfin.LiveTv;
 namespace RightBack.Jellyfin.Tests;
 
 [Collection("JellyfinRawLiveStreamHost")]
+[ColdStallOrder]
 public class RawMpegTsStallHostTests
 {
     private static readonly TimeSpan TestStall = TimeSpan.FromSeconds(3);
@@ -31,7 +32,11 @@ public class RawMpegTsStallHostTests
     [Fact]
     public async Task ActiveSlowAndPausedReaders_SurviveTheStallWindow()
     {
-        if (!await HostHarness.EnsureClipAsync()) return;
+        if (!await HostHarness.EnsureClipAsync())
+        {
+            ColdStallLog.Write("ensure-clip skipped");
+            return;
+        }
         await using var host = await HostHarness.StartAsync(TestStall);
         using var active = await host.ConnectAsync();
         var activePump = host.PumpAsync(active, TimeSpan.FromSeconds(7), 0);
@@ -40,6 +45,7 @@ public class RawMpegTsStallHostTests
         using var paused = await host.ConnectAsync();
         var pausedPump = host.PauseThenResumeAsync(paused, TimeSpan.FromSeconds(1.5), TimeSpan.FromSeconds(3));
         await Task.WhenAll(activePump, slowPump, pausedPump);
+        ColdStallLog.Write("pump-bytes active=" + await activePump + " slow=" + await slowPump + " paused=" + await pausedPump + " slots=" + LiveTvStreamLimiter.Active);
         Assert.True(await activePump > 0, "The active reader received no data. Slots still held: " + LiveTvStreamLimiter.Active + ".");
         Assert.True(await slowPump > 0, "The slow reader received no data. Slots still held: " + LiveTvStreamLimiter.Active + ".");
         Assert.True(await pausedPump > 0, "The paused reader received no data. Slots still held: " + LiveTvStreamLimiter.Active + ".");
@@ -217,9 +223,18 @@ public class RawMpegTsStallHostTests
         public static async Task<bool> EnsureClipAsync()
         {
             var ffmpeg = FindFfmpeg();
-            if (ffmpeg == null) return false;
+            if (ffmpeg == null)
+            {
+                ColdStallLog.Write("ensure-clip skipped");
+                return false;
+            }
             var clip = ClipPath();
-            if (File.Exists(clip) && new FileInfo(clip).Length > 0) return true;
+            if (File.Exists(clip) && new FileInfo(clip).Length > 0)
+            {
+                ColdStallLog.Write("ensure-clip reused");
+                return true;
+            }
+            ColdStallLog.Write("ensure-clip start path=" + ffmpeg);
             Directory.CreateDirectory(Path.GetDirectoryName(clip)!);
             var psi = new ProcessStartInfo
             {
@@ -229,8 +244,12 @@ public class RawMpegTsStallHostTests
                 RedirectStandardError = true
             };
             using var p = Process.Start(psi)!;
+            ColdStallLog.Write("ensure-clip pid=" + p.Id);
             await p.WaitForExitAsync();
-            return p.ExitCode == 0 && File.Exists(clip);
+            bool ok = p.ExitCode == 0 && File.Exists(clip);
+            ColdStallLog.Write("ensure-clip exit=" + p.ExitCode + " ok=" + ok);
+            if (!ok) ColdStallLog.Write("ensure-clip skipped");
+            return ok;
         }
 
         public static Task<HostHarness> StartAsync(TimeSpan stall, int cap = 4)
@@ -246,10 +265,12 @@ public class RawMpegTsStallHostTests
         {
             var tcp = new TcpClient();
             ShrinkBuffers(tcp);
+            ColdStallLog.Write("client-connect-start port=" + Port);
             await tcp.ConnectAsync(IPAddress.Loopback, Port);
             var ns = tcp.GetStream();
             await ns.WriteAsync(System.Text.Encoding.ASCII.GetBytes("GET /stream HTTP/1.1\r\nHost: localhost\r\n\r\n"));
             await ReadHeadersAsync(ns);
+            ColdStallLog.Write("client-headers port=" + Port);
             return new Conn(tcp, ns);
         }
 
@@ -295,6 +316,7 @@ public class RawMpegTsStallHostTests
                 catch (IOException) { break; }
                 catch (ObjectDisposedException) { break; }
                 if (n <= 0) break;
+                if (total == 0) ColdStallLog.Write("first-client-byte bytes=" + n);
                 total += n;
                 if (delayMs > 0) await Task.Delay(delayMs);
             }
@@ -316,6 +338,7 @@ public class RawMpegTsStallHostTests
                 if (LiveTvStreamLimiter.Active == expected) return;
                 await Task.Delay(100);
             }
+            ColdStallLog.Write("timeout slots expected=" + expected + " actual=" + LiveTvStreamLimiter.Active);
         }
 
         public async ValueTask DisposeAsync()
@@ -356,12 +379,23 @@ public class RawMpegTsStallHostTests
                 await ReadHeadersAsync(stream);
                 if (!LiveTvStreamLimiter.TryAcquire(_cap, out var release))
                 {
+                    ColdStallLog.Write("slot-refused");
                     var body = System.Text.Encoding.UTF8.GetBytes("{\"error\":\"Too many live streams.\"}");
                     var hdr = System.Text.Encoding.ASCII.GetBytes("HTTP/1.1 503 Service Unavailable\r\nContent-Type: application/json\r\nContent-Length: " + body.Length + "\r\nConnection: close\r\n\r\n");
                     await stream.WriteAsync(hdr);
                     await stream.WriteAsync(body);
                     return;
                 }
+
+                int viewer = ColdStallLog.NextViewer();
+                ColdStallLog.Viewer.Value = viewer;
+                ColdStallLog.Write(viewer, "slot-acquired slots=" + LiveTvStreamLimiter.Active);
+                Action releaseSlot = release;
+                release = () =>
+                {
+                    ColdStallLog.Write(viewer, "slot-release slots=" + LiveTvStreamLimiter.Active);
+                    releaseSlot();
+                };
 
                 var seg = new BroadcastSegment { Kind = SegmentKind.Content, MediaPath = _clip, DurationSeconds = 20 };
                 var plan = new LivePlaybackPlan
@@ -375,12 +409,21 @@ public class RawMpegTsStallHostTests
                 var result = new StreamingHttpResult(mpeg, "video/mp2t", 200, flushEachChunk: true, watchStalledReader: true);
                 var preamble = System.Text.Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\nConnection: close\r\n\r\n");
                 await stream.WriteAsync(preamble);
+                ColdStallLog.Write(viewer, "headers-sent");
 
                 var context = new DefaultHttpContext();
                 context.Response.Body = stream;
                 context.RequestAborted = CancellationToken.None;
                 var actionContext = new ActionContext(context, new RouteData(), new ActionDescriptor());
-                await result.ExecuteResultAsync(actionContext);
+                try
+                {
+                    await result.ExecuteResultAsync(actionContext);
+                }
+                catch (Exception ex)
+                {
+                    ColdStallLog.Write(viewer, "handler-exception " + ex.GetType().Name + " " + ex.Message);
+                    throw;
+                }
             }
         }
 

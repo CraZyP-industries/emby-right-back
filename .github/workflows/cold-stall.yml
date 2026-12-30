@@ -1,0 +1,104 @@
+name: Cold Windows stall capture
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1"
+
+jobs:
+  cold:
+    name: Cold Jellyfin stall (${{ matrix.n }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install .NET SDKs
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+            11.0.x
+
+      - name: Install ffmpeg
+        run: |
+          set -euo pipefail
+          choco install ffmpeg -y --no-progress
+          echo "/c/ProgramData/chocolatey/bin" >> "${GITHUB_PATH}"
+          export PATH="/c/ProgramData/chocolatey/bin:${PATH}"
+          command -v ffmpeg
+          ffmpeg -version | head -n 1
+
+      - name: Restore
+        run: dotnet restore RightBack.sln
+
+      - name: Build Release
+        run: |
+          set -euo pipefail
+          log="${RUNNER_TEMP}/build-cold.log"
+          dotnet build RightBack.sln -c Release --no-restore | tee "$log"
+          if grep -E -q '[[:space:]]warning[[:space:]][A-Z]+[0-9]+' "$log"; then
+            echo "Release build emitted compiler or NuGet warnings:"
+            grep -E '[[:space:]]warning[[:space:]][A-Z]+[0-9]+' "$log" || true
+            exit 1
+          fi
+          if ! grep -E -q '0 Warning\(s\)' "$log"; then
+            echo "Expected the Release build summary to report 0 Warning(s)."
+            cat "$log"
+            exit 1
+          fi
+
+      - name: Test Release once
+        run: |
+          set -euo pipefail
+          mkdir -p "${RUNNER_TEMP}/cold-stall"
+          export WBRB_COLD_STALL_LOG="${RUNNER_TEMP}/cold-stall/cold-stall.log"
+          echo "runner=${RUNNER_NAME} machine=${COMPUTERNAME:-unknown} started=$(date -u +%Y-%m-%dT%H:%M:%SZ)" | tee "${RUNNER_TEMP}/cold-stall/runner.txt"
+          echo "command=dotnet test RightBack.sln -c Release --no-build --logger console;verbosity=minimal" | tee -a "${RUNNER_TEMP}/cold-stall/runner.txt"
+          # Same solution test command as official CI, once, with no warm-up.
+          # The trx logger records whether the stall test ran. It does not change test order.
+          set +e
+          dotnet test RightBack.sln -c Release --no-build --logger "console;verbosity=minimal" --logger "trx;LogFileName=${RUNNER_TEMP}/cold-stall/cold.trx" --results-directory "${RUNNER_TEMP}/cold-stall" | tee "${RUNNER_TEMP}/cold-stall/test-output.txt"
+          status=${PIPESTATUS[0]}
+          set -e
+          echo "test-exit=${status}" | tee -a "${RUNNER_TEMP}/cold-stall/runner.txt"
+          if [ -f "${WBRB_COLD_STALL_LOG}" ]; then
+            grep -n "test-start" "${WBRB_COLD_STALL_LOG}" | tee "${RUNNER_TEMP}/cold-stall/test-order.txt" || true
+          else
+            echo "cold stall log was not written" | tee "${RUNNER_TEMP}/cold-stall/test-order.txt"
+          fi
+          if ! grep -q "RawMpegTsStallHostTests.ActiveSlowAndPausedReaders_SurviveTheStallWindow" "${RUNNER_TEMP}/cold-stall/test-order.txt"; then
+            echo "ActiveSlowAndPausedReaders_SurviveTheStallWindow did not run."
+            exit 1
+          fi
+          if grep -q "ensure-clip skipped" "${WBRB_COLD_STALL_LOG}"; then
+            echo "The stall test returned before streaming."
+            exit 1
+          fi
+          exit "${status}"
+
+      - name: Upload cold stall logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: cold-stall-${{ matrix.n }}
+          path: ${{ runner.temp }}/cold-stall
+          if-no-files-found: warn
+          retention-days: 7
