@@ -30,24 +30,26 @@ Decade and era virtual channels keep their saved names until an admin applies a 
 | --- | --- |
 | 2 | WCBW (1941–1945) → WCBS (1946–) |
 | 4 | WNBT (1941–1954) → WRCA-TV (1954–1960) → WNBC (1960–) |
-| 5 | WABD / DuMont (1944–1958) → WNEW-TV / IND (1958–1985) → WNYW / FOX (1986–) |
+| 5 | WABD / IND (1944–1945) → WABD / DuMont (1946–1955) → WABD / IND (1956–1957) → WNEW-TV / IND (1958–1985) → WNYW / FOX (1986–) |
 | 7 | WJZ-TV (1948–1953) → WABC (1953–) |
 | 9 | WOR-TV (1949–1986) → WWOR (1987–) |
-| 11 | WPIX IND (1948–1994) → WB (1995–2005) → CW (2006–2024) → IND (2025–) |
-| 13 | WNDT (1962–1970) → WNET / PBS (1970–) |
+| 11 | WPIX IND (1948–1994) → WB (1995–2005) → CW (2006–) |
+| 13 | WNDT / NET (1962–1970) → WNET / PBS (1970–) |
+
+Network labels include `NET` (National Educational Television), `Paramount` (Paramount Television Network), and `MHz Worldview`. `NET` and `MHz Worldview` are public television.
 
 ## Other built-in markets
 
-History for the remaining 11 markets uses the same schema. Current `GET /RightBack/Lineup?Zip=...` lookups without `Year` still return the built-in present-day call signs. Pre-CDBS calls and affiliation-switch years that were not confirmed from FCC records are omitted.
+History for the remaining 11 markets uses the same schema. Current `GET /RightBack/Lineup?Zip=...` lookups without `Year` still return the built-in present-day call signs and the corrected current affiliations. Pre-CDBS calls that were already omitted stay omitted. Affiliation years follow the bundled public station records.
 
 ### Los Angeles, CA
 
 | Channel | Timeline |
 | --- | --- |
-| 2 | KTSL / CBS (1950–1960) → KNXT / CBS (1961–1983) → KCBS / CBS (1984–) |
+| 2 | KTSL / DuMont (1950–1950) → KNXT / CBS (1951–1983) → KCBS / CBS (1984–) |
 | 4 | KRCA / NBC (1954–1961) → KNBC / NBC (1962–) |
 | 9 | KHJ-TV / IND (1948–1988) → KCAL / IND (1989–) |
-| 11 | KTTV / IND (–1985) → KTTV / FOX (1986–) |
+| 11 | KTTV / CBS (–1950) → KTTV / DuMont (1951–1953) → KTTV / IND (1954–1985) → KTTV / FOX (1986–) |
 
 ### Chicago, IL
 
@@ -59,9 +61,9 @@ History for the remaining 11 markets uses the same schema. Current `GET /RightBa
 
 | Channel | Timeline |
 | --- | --- |
-| 3 | KYW / CBS (1965–) |
-| 29 | WTAF / IND (–1987) → WTXF / FOX (1988–) |
-| 35 | WYBE / PBS (1984–) |
+| 3 | KYW / NBC (1965–1994) → KYW / CBS (1995–) |
+| 29 | WTAF / IND (–1985) → WTAF / FOX (1986–1987) → WTXF / FOX (1988–) |
+| 35 | WYBE / PBS (1984–1995) → WYBE / IND (1996–2017) → WYBE / MHz Worldview (2018–2019) → WYBE / PBS (2020–) |
 
 ### Dallas-Ft. Worth, TX
 
@@ -71,51 +73,51 @@ History for the remaining 11 markets uses the same schema. Current `GET /RightBa
 
 ### San Francisco-Oakland-San Jose, CA
 
-Current built-in calls stay in the catalog. Historical affiliation years for KTVU, KRON, and KNTV were not split.
+Current built-in calls stay in the catalog. KTVU, KRON, and KNTV affiliation years are split in the bundled history. KRON is CW.
 
 ### Washington, DC
 
 | Channel | Timeline |
 | --- | --- |
-| 5 | WTTG / IND (–1985) → WTTG / FOX (1986–) |
+| 5 | WTTG / DuMont (–1955) → WTTG / IND (1956–1985) → WTTG / FOX (1986–) |
 | 9 | WTOP-TV / CBS (–1977) → WDVM-TV / CBS (1978–1985) → WUSA / CBS (1986–) |
 
 ### Houston, TX
 
 | Channel | Timeline |
 | --- | --- |
-| 20 | KEON / IND (1980) → KTXH / MNT (1981–) |
+| 20 | KEON / IND (1980–1980) → KTXH / IND (1981–1994) → KTXH / UPN (1995–2005) → KTXH / MNT (2006–) |
 | 26 | KRIV / IND (–1985) → KRIV / FOX (1986–) |
 
 ### Boston, MA
 
 | Channel | Timeline |
 | --- | --- |
-| 7 | WNAC-TV / CBS (–1981) → WNEV-TV / CBS (1982–1989) → WHDH / IND (1990–) |
+| 7 | WNAC-TV / CBS (–1981) → WNEV-TV / CBS (1982–1989) → WHDH / CBS (1990–1994) → WHDH / NBC (1995–2016) → WHDH / IND (2017–) |
 | 25 | WXNE / IND (–1986) → WFXT / FOX (1987–) |
 
 ### Atlanta, GA
 
 | Channel | Timeline |
 | --- | --- |
-| 17 | WTCG / IND (–1978) → WTBS / IND (1979–2006) → WPCH / IND (2007–) |
-| 46 | WANX / IND (–1983) → WGNX / IND (1984–1999) → WGCL / CBS (2000–) |
+| 17 | WTCG / IND (–1978) → WTBS / IND (1979–2006) → WPCH / IND (2007–2022) → WPCH / CW (2023–) |
+| 46 | WANX / IND (–1983) → WGNX / IND (1984–1993) → WGNX / CBS (1994–1999) → WGCL / CBS (2000–2024) → WGCL / IND (2025–) |
 
 ### Detroit, MI
 
 | Channel | Timeline |
 | --- | --- |
 | 4 | WWJ-TV / NBC (–1977) → WDIV / NBC (1978–) |
-| 20 | WXON / IND (–1996) → WDWB / IND (1997–2005) → WMYD / MNT (2006–) |
+| 20 | WXON / IND (–1994) → WXON / WB (1995–1996) → WDWB / WB (1997–2005) → WMYD / MNT (2006–2020) → WMYD / IND (2021–2022) → WMYD / CW (2023–2023) → WMYD / IND (2024–) |
 | 62 | WGPR / IND (–1994) → WWJ / CBS (1995–) |
 
 ### Miami-Ft. Lauderdale, FL
 
 | Channel | Timeline |
 | --- | --- |
-| 4 | WTVJ / NBC (–1994) → WFOR / CBS (1995–) |
-| 6 | WCIX / IND (–1994) → WTVJ / NBC (1995–) |
-| 7 | WCKT / NBC (–1982) → WSVN / FOX (1983–) |
-| 33 | WBFS / MNT (1983–) |
+| 4 | WTVJ / CBS (–1988) → WTVJ / NBC (1989–1994) → WFOR / CBS (1995–) |
+| 6 | WCIX / IND (–1985) → WCIX / FOX (1986–1988) → WCIX / CBS (1989–1994) → WTVJ / NBC (1995–) |
+| 7 | WCKT / NBC (–1982) → WSVN / NBC (1983–1988) → WSVN / FOX (1989–) |
+| 33 | WBFS / IND (1983–1994) → WBFS / UPN (1995–2005) → WBFS / MNT (2006–2021) → WBFS / IND (2022–2023) → WBFS / CW (2024–) |
 
 Years are inclusive calendar years. `endYear: null` means current.

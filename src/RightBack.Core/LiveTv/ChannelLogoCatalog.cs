@@ -98,6 +98,13 @@ namespace RightBack.Core.LiveTv
             string parsedNumber;
             if (TryParseLocalKey(key, out parsedCall, out parsedNumber))
             {
+                ChannelLogoStyle remembered;
+                var normalized = NormalizeKey(key);
+                if (normalized != null && RememberedLocalStyles.TryGetValue(normalized, out remembered))
+                {
+                    return Clone(remembered);
+                }
+
                 LocalStation station;
                 if (TryFindStation(parsedCall, out station))
                 {
@@ -109,12 +116,6 @@ namespace RightBack.Core.LiveTv
                     return LocalStyle(station.CallSign, number, station.Network);
                 }
 
-                ChannelLogoStyle remembered;
-                var normalized = NormalizeKey(key);
-                if (normalized != null && RememberedLocalStyles.TryGetValue(normalized, out remembered))
-                {
-                    return Clone(remembered);
-                }
                 var canonical = LocalKey(parsedCall, parsedNumber);
                 if (RememberedLocalStyles.TryGetValue(canonical, out remembered))
                 {
@@ -251,6 +252,9 @@ namespace RightBack.Core.LiveTv
                 case "FOX":
                 case "CW":
                 case "PBS":
+                case "NET":
+                case "PARAMOUNT":
+                case "DUMONT":
                 case "ION":
                 case "UPN":
                 case "WB":
@@ -270,6 +274,9 @@ namespace RightBack.Core.LiveTv
                 case "ME TV":
                 case "ME":
                     return "METV";
+                case "MHZ WORLDVIEW":
+                case "MHZWORLDVIEW":
+                    return "MHZ WORLDVIEW";
                 case "IND":
                 case "INDEPENDENT":
                 case "INDIE":
@@ -283,6 +290,7 @@ namespace RightBack.Core.LiveTv
         {
             var n = NormalizeNetwork(network);
             return n == "CBS" || n == "NBC" || n == "ABC" || n == "FOX" || n == "CW" || n == "PBS"
+                || n == "NET" || n == "PARAMOUNT" || n == "DUMONT" || n == "MHZ WORLDVIEW"
                 || n == "MNT" || n == "IND" || n == "ION" || n == "METV";
         }
 
@@ -595,7 +603,11 @@ namespace RightBack.Core.LiveTv
                 case "UPN": br = 18; bg = 48; bb = 28; ar = 180; ag = 230; ab = 70; break;
                 case "WB": br = 20; bg = 70; bb = 40; ar = 240; ag = 210; ab = 70; break;
                 case "CW": br = 10; bg = 70; bb = 40; ar = 80; ag = 220; ab = 90; break;
-                case "PBS": br = 16; bg = 48; bb = 96; ar = 80; ag = 170; ab = 230; break;
+                case "PBS":
+                case "NET":
+                case "MHZ WORLDVIEW": br = 16; bg = 48; bb = 96; ar = 80; ag = 170; ab = 230; break;
+                case "PARAMOUNT": br = 12; bg = 36; bb = 84; ar = 80; ag = 160; ab = 255; break;
+                case "DUMONT": br = 48; bg = 24; bb = 16; ar = 230; ag = 180; ab = 70; break;
                 case "MNT":
                 case "MY":
                 case "MYNETWORKTV": br = 20; bg = 70; bb = 40; ar = 180; ag = 220; ab = 40; break;

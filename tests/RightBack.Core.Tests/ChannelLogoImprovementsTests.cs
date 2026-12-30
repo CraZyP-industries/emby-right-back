@@ -45,7 +45,7 @@ public class ChannelLogoImprovementsTests
     [InlineData("WNYW", "5", "FOX")]
     [InlineData("WABC", "7", "ABC")]
     [InlineData("WWOR", "9", "IND")]
-    [InlineData("WPIX", "11", "IND")]
+    [InlineData("WPIX", "11", "CW")]
     [InlineData("WNET", "13", "PBS")]
     public void NycAffiliates_ResolveToCatalogNetwork(string callSign, string number, string network)
     {

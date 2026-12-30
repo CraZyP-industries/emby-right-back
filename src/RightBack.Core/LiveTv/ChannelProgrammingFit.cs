@@ -51,7 +51,7 @@ namespace RightBack.Core.LiveTv
 
         private static readonly HashSet<string> BroadcastNetworks = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "abc", "nbc", "cbs", "fox", "cw", "upn", "wb"
+            "abc", "nbc", "cbs", "fox", "cw", "upn", "wb", "dumont", "paramount"
         };
 
         private static readonly HashSet<string> IndependentNetworks = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -126,10 +126,10 @@ namespace RightBack.Core.LiveTv
                 ?? BrandFromCallSign(FirstToken(channel.Name))
                 ?? BrandFromCallSign(channel.Id);
 
-            if (string.Equals(brand, "pbs", StringComparison.OrdinalIgnoreCase))
+            if (IsPublicTelevisionBrand(brand))
             {
                 identity.Kind = "pbs";
-                identity.Brand = "pbs";
+                identity.Brand = string.Equals(brand, "pbs", StringComparison.OrdinalIgnoreCase) ? "pbs" : brand;
                 identity.ApplyFit = true;
                 return Remember(cacheKey, identity);
             }
@@ -374,6 +374,14 @@ namespace RightBack.Core.LiveTv
             return "fit=1;kind=" + (identity.Kind ?? string.Empty) + ";brand=" + (identity.Brand ?? string.Empty);
         }
 
+        /// <summary>PBS, NET, and MHz Worldview are public television: no ordinary commercials or network shows.</summary>
+        public static bool IsPublicTelevisionBrand(string brand)
+        {
+            return string.Equals(brand, "pbs", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(brand, "net", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(brand, "mhz_worldview", StringComparison.OrdinalIgnoreCase);
+        }
+
         public static string CanonicalBrand(string value)
         {
             if (string.IsNullOrWhiteSpace(value))
@@ -382,7 +390,8 @@ namespace RightBack.Core.LiveTv
             }
             var canonical = ChannelAliasMatcher.Canonical(value) ?? value.Trim().ToLowerInvariant();
             canonical = canonical.Replace("-", "_").Replace(" ", "_");
-            if (canonical == "pbs" || BroadcastNetworks.Contains(canonical) || IndependentNetworks.Contains(canonical) || IsCableBrand(canonical))
+            if (canonical == "pbs" || canonical == "net" || canonical == "mhz_worldview"
+                || BroadcastNetworks.Contains(canonical) || IndependentNetworks.Contains(canonical) || IsCableBrand(canonical))
             {
                 return canonical == "nick" ? "nickelodeon" : canonical;
             }
@@ -720,7 +729,7 @@ namespace RightBack.Core.LiveTv
             if (BroadcastNetworks.Contains(brand)
                 || IndependentNetworks.Contains(brand)
                 || string.Equals(brand, "syndication", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(brand, "pbs", StringComparison.OrdinalIgnoreCase))
+                || IsPublicTelevisionBrand(brand))
             {
                 return false;
             }

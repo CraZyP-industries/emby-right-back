@@ -56,6 +56,7 @@ namespace RightBack.Emby.Api
             }
             config.ChannelMatchOverridesJson = ChannelMatchStore.ToJson();
             plugin?.SaveConfiguration();
+            CombinedLiveTvService.ClientCache.InvalidateAll();
             LiveTvScheduleSource.MarkSchedulesChanged();
             return Build();
         }
@@ -71,6 +72,7 @@ namespace RightBack.Emby.Api
             }
             config.ChannelMatchOverridesJson = ChannelMatchStore.ToJson();
             plugin?.SaveConfiguration();
+            CombinedLiveTvService.ClientCache.InvalidateAll();
             LiveTvScheduleSource.MarkSchedulesChanged();
             return Build();
         }

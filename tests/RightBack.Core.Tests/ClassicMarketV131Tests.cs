@@ -145,7 +145,7 @@ public class ClassicMarketV131Tests
         Assert.Equal(("4", "NBC"), map["WDIV"]);
         Assert.Equal(("7", "ABC"), map["WXYZ"]);
         Assert.Equal(("62", "CBS"), map["WWJ"]);
-        Assert.Equal(("20", "MNT"), map["WMYD"]);
+        Assert.Equal(("20", "IND"), map["WMYD"]);
         Assert.Equal(("56", "PBS"), map["WTVS"]);
     }
 
@@ -157,9 +157,9 @@ public class ClassicMarketV131Tests
         Assert.Equal(("4", "CBS"), map["WFOR"]);
         Assert.Equal(("6", "NBC"), map["WTVJ"]);
         Assert.Equal(("7", "FOX"), map["WSVN"]);
-        Assert.Equal(("10", "ABC"), map["WPLG"]);
+        Assert.Equal(("10", "IND"), map["WPLG"]);
         Assert.Equal(("2", "PBS"), map["WPBT"]);
-        Assert.Equal(("33", "MNT"), map["WBFS"]);
+        Assert.Equal(("33", "CW"), map["WBFS"]);
     }
 
     [Theory]
