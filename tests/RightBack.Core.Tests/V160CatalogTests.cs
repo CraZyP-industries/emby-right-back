@@ -52,7 +52,7 @@ public class V160CatalogTests
             Assert.Contains("<FileVersion>1.15.6.0</FileVersion>", text);
         }
         var typed = typeof(RightBack.Core.LiveTv.VirtualChannelDefinition).Assembly.GetName().Version!;
-        Assert.Equal(new Version(1, 15, 5, 0), typed);
+        Assert.Equal(new Version(1, 15, 6, 0), typed);
         Assert.StartsWith("## 1.15.6", Regex.Match(Read("CHANGELOG.md"), @"^## \d.*$", RegexOptions.Multiline).Value);
     }
 

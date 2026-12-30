@@ -539,7 +539,7 @@ public class V170HdCrtAndGpuTests
     [Fact]
     public void VersionAndDocs_MatchTheRelease()
     {
-        Assert.Equal(new Version(1, 15, 5, 0), typeof(HdCrtProfile).Assembly.GetName().Version);
+        Assert.Equal(new Version(1, 15, 6, 0), typeof(HdCrtProfile).Assembly.GetName().Version);
         var emby = Repo("src", "RightBack.Emby", "RightBack.Emby.csproj");
         Assert.Contains("<Version>1.15.6</Version>", emby);
         Assert.Contains("<AssemblyVersion>1.15.6.0</AssemblyVersion>", emby);
