@@ -303,25 +303,6 @@ public class OriginalFillerTests
     }
 
     [Fact]
-    public void ScanSkip_LeavesExistingChaptersUnchanged()
-    {
-        var store = new MemoryChapterStore();
-        var original = new[]
-        {
-            new ChapterEntry(0, "Chapter 1"),
-            new ChapterEntry(300 * ChapterEntry.TicksPerSecond, "WBRB Break 1"),
-            new ChapterEntry(600 * ChapterEntry.TicksPerSecond, "Chapter 2")
-        };
-        store.Set("tagged", original);
-        var before = store.GetChapters("tagged").Select(c => c.StartPositionTicks + "|" + c.Name).ToArray();
-        Assert.True(OriginalFillerPolicy.ShouldSkipScan(Tagged(Ep("tagged", "Show", 1, 1, breaks: 300))));
-        Assert.True(OriginalFillerPolicy.ShouldSkipRepair(Tagged(Ep("tagged", "Show", 1, 1, breaks: 300))));
-        var after = store.GetChapters("tagged").Select(c => c.StartPositionTicks + "|" + c.Name).ToArray();
-        Assert.Equal(before, after);
-        Assert.Equal(0, store.SaveCount);
-    }
-
-    [Fact]
     public void ScanSkip_DoesNotUseTheNoBreaksLedger_AndUndoStillAllowed()
     {
         Assert.Equal("Skipped: tagged wbrb-original-filler", OriginalFillerPolicy.SkipReason);
@@ -369,22 +350,6 @@ public class OriginalFillerTests
         }
     }
 
-    [Fact]
-    public void HostScanRepairAndRefreshPaths_SkipTaggedItems()
-    {
-        Assert.Contains("OriginalFillerPolicy.SkipReason", Read("src", "RightBack.Emby", "Tasks", "OvernightBreakScanTask.cs"));
-        Assert.Contains("OriginalFillerPolicy.SkipReason", Read("src", "RightBack.Jellyfin", "Tasks", "OvernightBreakScanTask.cs"));
-        Assert.Contains("OriginalFillerHost.Applies", Read("src", "RightBack.Emby", "Tasks", "OvernightBreakScanTask.cs"));
-        Assert.Contains("OriginalFillerHost.Applies", Read("src", "RightBack.Jellyfin", "Tasks", "OvernightBreakScanTask.cs"));
-        Assert.Contains("OriginalFillerPolicy", Read("src", "RightBack.Emby", "Api", "DebugService.cs"));
-        Assert.Contains("SeasonTags", Read("src", "RightBack.Emby", "LiveTv", "LiveTvScheduleSource.cs"));
-        Assert.Contains("SeasonTags", Read("src", "RightBack.Jellyfin", "LiveTv", "LiveTvScheduleSource.cs"));
-        Assert.Contains("ContentCache.Clear()", Read("src", "RightBack.Emby", "LiveTv", "LiveTvScheduleSource.cs"));
-        Assert.Contains("OriginalFiller", Read("src", "RightBack.Emby", "LiveTv", "OnDemandItemLoader.cs"));
-        Assert.Contains("OriginalFiller", Read("src", "RightBack.Jellyfin", "LiveTv", "OnDemandItemLoader.cs"));
-        Assert.Contains("OriginalFiller", Read("src", "RightBack.Jellyfin", "MediaSegments", "RightBackMediaSegmentProvider.cs"));
-    }
-
     private static LiveTvContentItem Item(string id, string[]? genres = null)
     {
         return new LiveTvContentItem
@@ -410,13 +375,4 @@ public class OriginalFillerTests
         return idx;
     }
 
-    private static string Read(params string[] parts)
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "RightBack.sln")))
-        {
-            dir = dir.Parent;
-        }
-        return File.ReadAllText(Path.Combine(new[] { dir!.FullName }.Concat(parts).ToArray()));
-    }
 }

@@ -200,7 +200,7 @@ namespace RightBack.Emby.Tasks
                     var chapters = chapterStore.GetChapters(itemId);
                     entry.ExistingChapters = Summarize(chapters);
 
-                    if (OriginalFillerHost.Applies(_libraryManager, item))
+                    if (OriginalFillerScanRunner.ShouldSkipScan(OriginalFillerHost.ToScanItem(_libraryManager, item)))
                     {
                         entry.Action = OriginalFillerPolicy.SkipReason;
                         log.Info("scan", entry.Action, itemId);

@@ -67,6 +67,18 @@ namespace RightBack.Core.LiveTv
         /// <summary>How long after the TTL a snapshot may still be returned while one background refresh runs.</summary>
         public TimeSpan StaleWindow { get; set; }
 
+        /// <summary>True after <see cref="MarkChanged"/> until a later load replaces the snapshot.</summary>
+        public bool ChangePending
+        {
+            get
+            {
+                lock (_sync)
+                {
+                    return _changed;
+                }
+            }
+        }
+
         /// <summary>True when a snapshot is stored.</summary>
         public bool HasValue
         {

@@ -19,6 +19,10 @@ namespace RightBack.Core.LiveTv
             public List<LiveTvContentItem> Items;
             public DateTime LoadedUtc;
             public bool Refreshing;
+            public bool Changed;
+            public long Generation;
+            public Func<List<LiveTvContentItem>> Loader;
+            public Func<bool> Incomplete;
         }
 
         private readonly object _mapSync = new object();
@@ -63,6 +67,16 @@ namespace RightBack.Core.LiveTv
         /// <param name="loader">Runs the library query.</param>
         public List<LiveTvContentItem> GetOrLoad(string key, Func<List<LiveTvContentItem>> loader)
         {
+            return GetOrLoad(key, loader, null);
+        }
+
+        /// <summary>
+        /// Same as <see cref="GetOrLoad(string, Func{List{LiveTvContentItem}})"/>.
+        /// When <paramref name="incomplete"/> returns true after a load, the list is kept but stays marked changed,
+        /// so a later refresh can replace data that came from a library snapshot that had not caught up yet.
+        /// </summary>
+        public List<LiveTvContentItem> GetOrLoad(string key, Func<List<LiveTvContentItem>> loader, Func<bool> incomplete)
+        {
             if (loader == null)
             {
                 throw new ArgumentNullException(nameof(loader));
@@ -84,32 +98,65 @@ namespace RightBack.Core.LiveTv
 
             lock (entry.Sync)
             {
+                entry.Loader = loader;
+                entry.Incomplete = incomplete;
                 var now = _clock();
                 if (entry.Items != null && now >= entry.LoadedUtc)
                 {
                     var age = now - entry.LoadedUtc;
-                    if (age < Ttl)
+                    bool withinStale = age < Ttl + StaleWindow;
+                    if (!entry.Changed && age < Ttl)
                     {
                         return new List<LiveTvContentItem>(entry.Items);
                     }
-                    if (age < Ttl + StaleWindow)
+                    if (withinStale && StaleWindow > TimeSpan.Zero)
                     {
-                        if (!entry.Refreshing)
-                        {
-                            entry.Refreshing = true;
-                            _runInBackground(() => Refresh(entry, loader));
-                        }
+                        StartRefreshLocked(entry);
                         return new List<LiveTvContentItem>(entry.Items);
                     }
                 }
                 var loaded = loader() ?? new List<LiveTvContentItem>();
                 entry.Items = new List<LiveTvContentItem>(loaded);
                 entry.LoadedUtc = _clock();
+                entry.Changed = incomplete != null && incomplete();
                 return loaded;
             }
         }
 
-        private void Refresh(Entry entry, Func<List<LiveTvContentItem>> loader)
+        /// <summary>
+        /// Library items changed. Cached lists stay usable. The next caller gets the old list at once
+        /// and one background load replaces it, unless the entry is already past its stale window.
+        /// </summary>
+        public void MarkChanged()
+        {
+            List<Entry> entries;
+            lock (_mapSync)
+            {
+                entries = new List<Entry>(_entries.Values);
+            }
+            foreach (var entry in entries)
+            {
+                lock (entry.Sync)
+                {
+                    entry.Generation++;
+                    entry.Changed = true;
+                }
+            }
+        }
+
+        private void StartRefreshLocked(Entry entry)
+        {
+            if (entry.Refreshing || entry.Loader == null)
+            {
+                return;
+            }
+            entry.Refreshing = true;
+            var loader = entry.Loader;
+            var generation = entry.Generation;
+            _runInBackground(() => Refresh(entry, loader, generation));
+        }
+
+        private void Refresh(Entry entry, Func<List<LiveTvContentItem>> loader, long generation)
         {
             List<LiveTvContentItem> loaded = null;
             try
@@ -122,12 +169,26 @@ namespace RightBack.Core.LiveTv
             }
             lock (entry.Sync)
             {
+                bool changedDuringRefresh = entry.Generation != generation;
                 if (loaded != null)
                 {
                     entry.Items = loaded;
                     entry.LoadedUtc = _clock();
+                    entry.Changed = changedDuringRefresh || (entry.Incomplete != null && entry.Incomplete());
                 }
                 entry.Refreshing = false;
+                if (changedDuringRefresh && entry.Items != null)
+                {
+                    var age = _clock() - entry.LoadedUtc;
+                    if (age < TimeSpan.Zero)
+                    {
+                        age = TimeSpan.Zero;
+                    }
+                    if (StaleWindow > TimeSpan.Zero && age < Ttl + StaleWindow)
+                    {
+                        StartRefreshLocked(entry);
+                    }
+                }
             }
         }
 

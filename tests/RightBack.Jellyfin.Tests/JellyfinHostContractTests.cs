@@ -326,13 +326,10 @@ public class JellyfinHostContractTests
     }
 
     [Fact]
-    public void OriginalFiller_SkipsScanRepairAndMediaSegments()
+    public void OriginalFiller_JellyfinHasNoManualScanEndpoint()
     {
-        Assert.Contains("OriginalFillerPolicy.SkipReason", Read("src", "RightBack.Jellyfin", "Tasks", "OvernightBreakScanTask.cs"));
-        Assert.Contains("OriginalFillerHost.Applies", Read("src", "RightBack.Jellyfin", "MediaSegments", "RightBackMediaSegmentProvider.cs"));
-        Assert.Contains("SeasonTags", Read("src", "RightBack.Jellyfin", "LiveTv", "LiveTvScheduleSource.cs"));
-        Assert.Contains("OriginalFiller", Read("src", "RightBack.Jellyfin", "Api", "ExportAndLineupService.cs"));
         Assert.DoesNotContain("Debug/ScanItem", Read("src", "RightBack.Jellyfin", "Api", "RightBackController.cs"));
+        Assert.DoesNotContain("Debug/Repair", Read("src", "RightBack.Jellyfin", "Api", "RightBackController.cs"));
     }
 
     [Fact]

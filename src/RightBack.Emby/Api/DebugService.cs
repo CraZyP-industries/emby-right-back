@@ -476,7 +476,7 @@ namespace RightBack.Emby.Api
         {
             var plugin = P;
             var config = plugin.Configuration;
-            if (OriginalFillerHost.Applies(_libraryManager, item))
+            if (OriginalFillerScanRunner.ShouldSkipScan(OriginalFillerHost.ToScanItem(_libraryManager, item)))
             {
                 var skipped = new DebugScanItemResponse
                 {
@@ -684,7 +684,7 @@ namespace RightBack.Emby.Api
                 return NotFound("Item not found: " + requestedId);
             }
             var itemId = IdOf(item);
-            if (action == "repair" && OriginalFillerHost.Applies(_libraryManager, item))
+            if (action == "repair" && OriginalFillerScanRunner.ShouldSkipRepair(OriginalFillerHost.ToScanItem(_libraryManager, item)))
             {
                 var skippedStore = new EmbyChapterStore(_itemRepository, _libraryManager, Log);
                 var skippedChapters = skippedStore.GetChapters(itemId);

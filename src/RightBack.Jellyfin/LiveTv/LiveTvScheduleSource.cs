@@ -169,7 +169,7 @@ namespace RightBack.Jellyfin.LiveTv
             GuideCache.MarkChanged();
             NowCache.MarkChanged();
             MarkLibraryChanged();
-            ContentCache.Clear();
+            ContentCache.MarkChanged();
             BreakChapterCache.Shared.Clear();
             VirtualChannelScheduler.InvalidateTimelineCache();
         }
@@ -264,6 +264,7 @@ namespace RightBack.Jellyfin.LiveTv
             });
             int totalMs = (int)(DateTime.UtcNow - started).TotalMilliseconds;
             Plugin.Instance?.DebugLog.Info("livetv", "Guide build channels=" + channels.Count + " content_ms=" + contentMs + " chapters_ms=" + chaptersMs[0] + " schedule_ms=" + scheduleMs[0] + " filler_ms=" + fillerMs + " total_ms=" + totalMs);
+            NoteSnapshotStillPending();
             return schedules;
         }
 
@@ -436,7 +437,7 @@ namespace RightBack.Jellyfin.LiveTv
         {
             ContentCache.Ttl = ContentTtl(config);
             int chaptersMs = 0;
-            return ContentCache.GetOrLoad(ContentKey(channel, config), () => LoadContentFiltered(channel, config, GetLibrarySnapshot(config), ref chaptersMs));
+            return ContentCache.GetOrLoad(ContentKey(channel, config), () => LoadContentFiltered(channel, config, GetLibrarySnapshot(config), ref chaptersMs), SnapshotChangePending);
         }
 
         /// <summary>
@@ -470,7 +471,8 @@ namespace RightBack.Jellyfin.LiveTv
 
             var contentStarted = DateTime.UtcNow;
             ContentCache.Ttl = ContentTtl(config);
-            var items = ContentCache.GetOrLoad(ContentKey(channel, config), () => LoadContentFiltered(channel, config, GetLibrarySnapshot(config), ref chaptersMs));
+            var items = ContentCache.GetOrLoad(ContentKey(channel, config), () => LoadContentFiltered(channel, config, GetLibrarySnapshot(config), ref chaptersMs), SnapshotChangePending);
+            NoteSnapshotStillPending();
             contentMs = (int)(DateTime.UtcNow - contentStarted).TotalMilliseconds;
             var fillerStarted = DateTime.UtcNow;
             var scheduler = CreateScheduler();
@@ -699,6 +701,26 @@ namespace RightBack.Jellyfin.LiveTv
         private static void MarkLibraryChanged()
         {
             LibrarySnapshots.MarkChanged();
+        }
+
+        /// <summary>
+        /// A channel or guide load can finish while the library snapshot is still the old one.
+        /// Keep the caches marked changed so the next refresh reads the snapshot after it catches up.
+        /// </summary>
+        private static bool SnapshotChangePending()
+        {
+            return LibrarySnapshots.ChangePending;
+        }
+
+        private static void NoteSnapshotStillPending()
+        {
+            if (!LibrarySnapshots.ChangePending)
+            {
+                return;
+            }
+            ContentCache.MarkChanged();
+            GuideCache.MarkChanged();
+            NowCache.MarkChanged();
         }
 
         private static List<LiveTvContentItem> CloneAll(List<LiveTvContentItem> items)

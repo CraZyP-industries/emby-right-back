@@ -10,6 +10,23 @@ namespace RightBack.Jellyfin.LiveTv
     /// <summary>Reads item, series, and season tags for <see cref="OriginalFillerPolicy"/>.</summary>
     internal static class OriginalFillerHost
     {
+        public static OriginalFillerScanItem ToScanItem(ILibraryManager library, BaseItem item)
+        {
+            var scan = new OriginalFillerScanItem();
+            if (item == null)
+            {
+                return scan;
+            }
+            scan.Tags = ToList(item.Tags);
+            var episode = item as Episode;
+            if (episode != null)
+            {
+                scan.SeriesTags = TagsOf(SeriesOf(library, episode));
+                scan.SeasonTags = TagsOf(SeasonOf(episode));
+            }
+            return scan;
+        }
+
         public static bool Applies(ILibraryManager library, BaseItem item)
         {
             if (item == null)

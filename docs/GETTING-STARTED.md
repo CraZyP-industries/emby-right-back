@@ -149,7 +149,7 @@ A tagged file plays as one piece. Live TV and on-demand playback do not insert p
 
 If the file already has `WBRB Break` chapters when you add the tag, those chapters stay. Playback ignores them while the tag is present. Overlays and tickers are not filler, so they keep working. Audio, aspect, and re-encode behavior stay the same.
 
-Adding or removing the tag does not need a server restart. The library change refreshes the cached schedule and guide. A stream that is already playing finishes the queue it already started. The new tag takes effect on the next tune, and on a long stream when that stream asks for the next block of programs.
+Adding or removing the tag does not need a server restart. The next tune keeps the previous channel list and refreshes it in the background. The library snapshot can stay on the old tags for up to 2 minutes, and the guide rebuilds after that. A stream that is already playing finishes the queue it already started. The new tag takes effect on the next tune after that refresh, and on a long stream when that stream asks for the next block of programs.
 
 ## Uniform 5-minute chapters
 
