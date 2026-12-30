@@ -163,7 +163,7 @@ The Jellyfin 2.0 M3U endpoints currently take `IncludeToken` only. Native HLS pl
 
 HLS sessions use 2-second segments. A cold playlist waits until it has at least 3 segments (12-second safety timeout). Sessions count toward `LiveTvMaxConcurrentStreams`. Live playlists carry `#EXT-X-PROGRAM-DATE-TIME` in UTC.
 
-Standby players should send `rbviewer` (1–128 characters, no spaces) and `rbrole=standby` or `active` on `live.m3u8`. Both values are copied onto segment URLs. `POST /RightBack/LiveTv/hls/{channelId}/role` promotes or demotes a running player. When the stream cap is full, ended sessions go first, then idle sessions (no request for 8 seconds), then a standby-only session. A session with a foreground viewer is never evicted. A request with no role is treated as foreground.
+Standby players should send `rbviewer` (1–128 characters, no spaces) and `rbrole=standby` or `active` on `live.m3u8`. Both values are copied onto segment URLs. `POST /RightBack/LiveTv/hls/{channelId}/role` promotes or demotes a running player. When the stream cap is full, stalled raw MPEG-TS readers (no bytes accepted for 90 seconds) are closed first, then ended HLS sessions, then idle sessions (no request for 8 seconds), then a standby-only session. A session with a foreground viewer is never evicted. A request with no role is treated as foreground. A raw reader that is still taking data is never closed for being on the same channel as another viewer.
 
 ## Schedule cache and Emby guide refresh
 

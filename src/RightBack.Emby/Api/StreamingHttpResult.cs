@@ -20,14 +20,22 @@ namespace RightBack.Emby.Api
     {
         private readonly Stream _body;
         private readonly bool _flushEachChunk;
+        private readonly RightBack.Core.LiveTv.RawLiveStreamHandle _rawWatch;
 
-        public StreamingHttpResult(Stream body, string contentType, int status = 200, bool flushEachChunk = false)
+        public StreamingHttpResult(Stream body, string contentType, int status = 200, bool flushEachChunk = false, bool watchStalledReader = false)
         {
             _body = body;
             ContentType = contentType;
             Status = status;
             StatusCode = (HttpStatusCode)status;
             _flushEachChunk = flushEachChunk;
+            if (watchStalledReader && body != null)
+            {
+                _rawWatch = LiveTv.LiveTvStreamLimiter.WatchRawStream(() =>
+                {
+                    try { body.Dispose(); } catch (Exception) { }
+                });
+            }
         }
 
         public StreamingHttpResult(string text, string contentType, int status = 200)
@@ -64,37 +72,69 @@ namespace RightBack.Emby.Api
             }
             var writeAsync = FindWriteAsync(writer.GetType());
             var buffer = new byte[32 * 1024];
+            CancellationTokenSource linked = null;
+            var writeToken = cancellationToken;
+            if (_rawWatch != null)
+            {
+                linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                writeToken = linked.Token;
+                _rawWatch.AttachCancel(() =>
+                {
+                    try { linked.Cancel(); } catch (Exception) { }
+                });
+                _rawWatch.NoteProgress();
+            }
             try
             {
                 int n;
-                while ((n = await _body.ReadAsync(buffer, 0, buffer.Length, cancellationToken).ConfigureAwait(false)) > 0)
+                while ((n = await _body.ReadAsync(buffer, 0, buffer.Length, writeToken).ConfigureAwait(false)) > 0)
                 {
                     if (writeAsync == null)
                     {
                         throw new InvalidOperationException("Response writer does not support WriteAsync.");
                     }
                     object memory = CreateMemory(writeAsync.GetParameters()[0].ParameterType, buffer, n);
-                    await InvokeAsync(writeAsync, writer, new[] { memory, (object)cancellationToken }).ConfigureAwait(false);
+                    if (_rawWatch != null)
+                    {
+                        _rawWatch.BeginWrite();
+                    }
+                    await InvokeAsync(writeAsync, writer, new[] { memory, (object)writeToken }).ConfigureAwait(false);
                     if (_flushEachChunk)
                     {
                         var flush = writer.GetType().GetMethod("FlushAsync", new[] { typeof(CancellationToken) });
                         if (flush != null)
                         {
-                            await InvokeAsync(flush, writer, new object[] { cancellationToken }).ConfigureAwait(false);
+                            await InvokeAsync(flush, writer, new object[] { writeToken }).ConfigureAwait(false);
                         }
+                    }
+                    if (_rawWatch != null)
+                    {
+                        _rawWatch.NoteProgress();
                     }
                 }
             }
             catch (OperationCanceledException)
             {
-                // Client disconnected.
+                // Client disconnected, or the reader stopped taking data.
             }
             catch (IOException)
             {
                 // Client disconnected.
             }
+            catch (ObjectDisposedException)
+            {
+                // Stall reclaim closed the body while this writer was blocked.
+            }
             finally
             {
+                if (_rawWatch != null)
+                {
+                    _rawWatch.Complete();
+                }
+                if (linked != null)
+                {
+                    linked.Dispose();
+                }
                 _body.Dispose();
             }
         }

@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Fixed
+- **Stuck raw live streams no longer pin every `LiveTvMaxConcurrentStreams` slot.** A raw MPEG-TS reader that stops taking data for 90 seconds is closed, its ffmpeg child is killed, and its slot is released once. When the cap is full, those stalled raw streams are reclaimed before a new viewer is refused. Active, slow, and recently paused readers keep their slots. A reader that is still draining is left alone, because that looks the same as a viewer. RightBack TV standby HLS protection is unchanged. On-demand broadcast pause is unchanged.
 - **Weather and TV Guide slides render on hosts without system fonts.** Minimal Emby/Jellyfin Docker images (for example TrueNAS) have no fontconfig fonts, so FFmpeg `drawtext` failed with "Cannot find a valid font for the family Sans" and produced 0-byte streams. The plugin now embeds Liberation Sans Regular (SIL Open Font License 1.1, license text embedded alongside), extracts it once to `<plugin data folder>/rightback-fonts` (or the temp directory), and passes it as `drawtext=fontfile=...` for every Weather and TV Guide text overlay on both hosts. If the font cannot be extracted, the previous behavior is kept.
 
 ### Changed
