@@ -200,7 +200,7 @@ public class StationHistoryTests
     [InlineData(506, 1987, "25", "WFXT", "FOX")]
     [InlineData(505, 1977, "4", "WWJ-TV", "NBC")]
     [InlineData(505, 1978, "4", "WDIV", "NBC")]
-    [InlineData(528, 1978, "4", "WTVJ", "NBC")]
+    [InlineData(528, 1978, "4", "WTVJ", "CBS")]
     [InlineData(528, 1978, "6", "WCIX", "IND")]
     [InlineData(528, 1995, "4", "WFOR", "CBS")]
     [InlineData(528, 1995, "6", "WTVJ", "NBC")]
@@ -258,6 +258,100 @@ public class StationHistoryTests
         Assert.Equal(505, catalog.FindStationByCallSign("WWJ")!.MarketCode);
         Assert.Equal("6", catalog.FindStationByCallSign("WCIX")!.VirtualChannel);
         Assert.Equal("4", catalog.FindStationByCallSign("WWJ-TV")!.VirtualChannel);
+    }
+
+    [Theory]
+    [InlineData(504, 1965, "3", "KYW", "NBC")]
+    [InlineData(504, 1994, "3", "KYW", "NBC")]
+    [InlineData(504, 1995, "3", "KYW", "CBS")]
+    [InlineData(506, 1989, "7", "WNEV-TV", "CBS")]
+    [InlineData(506, 1990, "7", "WHDH", "CBS")]
+    [InlineData(506, 1994, "7", "WHDH", "CBS")]
+    [InlineData(506, 1995, "7", "WHDH", "NBC")]
+    [InlineData(506, 2016, "7", "WHDH", "NBC")]
+    [InlineData(506, 2017, "7", "WHDH", "IND")]
+    [InlineData(528, 1982, "7", "WCKT", "NBC")]
+    [InlineData(528, 1983, "7", "WSVN", "NBC")]
+    [InlineData(528, 1988, "7", "WSVN", "NBC")]
+    [InlineData(528, 1989, "7", "WSVN", "FOX")]
+    [InlineData(602, 1994, "9", "WGN", "IND")]
+    [InlineData(602, 1995, "9", "WGN", "WB")]
+    [InlineData(602, 2005, "9", "WGN", "WB")]
+    [InlineData(602, 2006, "9", "WGN", "CW")]
+    [InlineData(602, 2015, "9", "WGN", "CW")]
+    [InlineData(602, 2016, "9", "WGN", "IND")]
+    [InlineData(602, 2023, "9", "WGN", "IND")]
+    [InlineData(602, 2024, "9", "WGN", "CW")]
+    [InlineData(501, 1994, "9", "WWOR", "IND")]
+    [InlineData(501, 1995, "9", "WWOR", "UPN")]
+    [InlineData(501, 2005, "9", "WWOR", "UPN")]
+    [InlineData(501, 2006, "9", "WWOR", "MNT")]
+    [InlineData(501, 2027, "9", "WWOR", "IND")]
+    [InlineData(501, 2024, "11", "WPIX", "CW")]
+    [InlineData(501, 2025, "11", "WPIX", "CW")]
+    [InlineData(501, 2026, "11", "WPIX", "CW")]
+    [InlineData(528, 1978, "4", "WTVJ", "CBS")]
+    [InlineData(528, 1989, "4", "WTVJ", "NBC")]
+    [InlineData(528, 1995, "4", "WFOR", "CBS")]
+    [InlineData(528, 1986, "6", "WCIX", "FOX")]
+    [InlineData(528, 1995, "6", "WTVJ", "NBC")]
+    [InlineData(807, 2001, "11", "KNTV", "WB")]
+    [InlineData(807, 2002, "11", "KNTV", "NBC")]
+    [InlineData(501, 1969, "13", "WNDT", "NET")]
+    [InlineData(501, 1970, "13", "WNET", "PBS")]
+    public void CorrectedHistory_ResolvesCallSignAndNetwork(int market, int year, string channel, string call, string network)
+    {
+        var identity = StationHistoryCatalog.Default.Resolve(market, channel, year);
+        Assert.NotNull(identity);
+        Assert.Equal(call, identity!.CallSign);
+        Assert.Equal(network, identity.Network);
+    }
+
+    [Fact]
+    public void BuiltInLineup_MatchesCurrentHistoryAffiliations()
+    {
+        foreach (var market in LineupResolver.AllBuiltInStations())
+        {
+            foreach (var station in market.Value)
+            {
+                var record = StationHistoryCatalog.Default.Document.Stations!.Single(s => s.MarketCode == market.Key && s.VirtualChannel == station.ChannelNumber);
+                var current = record.History![record.History.Count - 1];
+                Assert.Equal(station.CallSign, current.CallSign);
+                Assert.Equal(station.Network, current.Network);
+            }
+        }
+
+        var nyc = new LineupResolver().Resolve("10001");
+        Assert.Equal("CW", nyc.Stations.Single(s => s.ChannelNumber == "11").Network);
+        Assert.Equal("IND", nyc.Stations.Single(s => s.ChannelNumber == "9").Network);
+    }
+
+    [Fact]
+    public void GeneratorSources_ReproduceBundledStationHistory()
+    {
+        var spans = File.ReadAllText(Path.Combine(Root, "tools", "station_history_spans.py"));
+        var generator = File.ReadAllText(Path.Combine(Root, "tools", "generate-zip-market-map.py"));
+        Assert.DoesNotContain("(\"11\", \"WPIX\", \"IND\")", generator);
+        Assert.Contains("(\"11\", \"WPIX\", \"CW\")", generator);
+        Assert.Contains("(\"46\", \"WGCL\", \"IND\")", generator);
+        Assert.DoesNotContain("Current built-in lineup lists WPIX as IND.", generator);
+
+        foreach (var station in StationHistoryCatalog.Default.Document.Stations!)
+        {
+            var source = station.MarketCode == 501 ? generator : spans;
+            foreach (var span in station.History!)
+            {
+                var signature = "\"callSign\": \"" + span.CallSign + "\", \"network\": \"" + span.Network
+                    + "\", \"startYear\": " + YearLiteral(span.StartYear)
+                    + ", \"endYear\": " + YearLiteral(span.EndYear);
+                Assert.Contains(signature, source);
+            }
+        }
+    }
+
+    private static string YearLiteral(int? year)
+    {
+        return year.HasValue ? year.Value.ToString() : "None";
     }
 
     [Fact]

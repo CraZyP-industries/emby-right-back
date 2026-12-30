@@ -200,11 +200,11 @@ namespace RightBack.Core.LiveTv
 
         private static string PreferNetwork(string parsed, string stationNetwork)
         {
-            if (!string.IsNullOrWhiteSpace(stationNetwork))
+            if (!string.IsNullOrWhiteSpace(parsed))
             {
-                return stationNetwork;
+                return parsed;
             }
-            return parsed;
+            return stationNetwork;
         }
 
         private static bool LooksLikeCallSign(string value)

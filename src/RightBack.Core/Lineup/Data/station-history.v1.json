@@ -128,11 +128,27 @@
       "history": [
         {
           "callSign": "WABD",
-          "network": "DuMont",
+          "network": "IND",
           "startYear": 1944,
-          "endYear": 1958,
+          "endYear": 1945,
           "source": "project-authored",
-          "notes": "Channel 5 New York, DuMont flagship."
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WNYW"
+        },
+        {
+          "callSign": "WABD",
+          "network": "DuMont",
+          "startYear": 1946,
+          "endYear": 1955,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WNYW"
+        },
+        {
+          "callSign": "WABD",
+          "network": "IND",
+          "startYear": 1956,
+          "endYear": 1957,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WNYW"
         },
         {
           "callSign": "WNEW-TV",
@@ -248,17 +264,9 @@
           "callSign": "WPIX",
           "network": "CW",
           "startYear": 2006,
-          "endYear": 2024,
-          "source": "project-authored",
-          "notes": "CW affiliation span."
-        },
-        {
-          "callSign": "WPIX",
-          "network": "IND",
-          "startYear": 2025,
           "endYear": null,
           "source": "project-authored",
-          "notes": "Current built-in lineup lists WPIX as IND."
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WPIX"
         }
       ]
     },
@@ -271,11 +279,11 @@
       "history": [
         {
           "callSign": "WNDT",
-          "network": "IND",
+          "network": "NET",
           "startYear": 1962,
           "endYear": 1970,
           "source": "project-authored",
-          "notes": "Educational independent before the WNET call and PBS."
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WNET"
         },
         {
           "callSign": "WNET",
@@ -295,19 +303,19 @@
       "history": [
         {
           "callSign": "KTSL",
-          "network": "CBS",
+          "network": "DuMont",
           "startYear": 1950,
-          "endYear": 1960,
+          "endYear": 1950,
           "source": "project-authored",
-          "notes": "FCC history cards: first commercial operation as KTSL on 1950-10-09."
+          "notes": "FCC history cards: first commercial operation as KTSL on 1950-10-09. Historical call sign and network facts: https://en.wikipedia.org/wiki/KCBS-TV"
         },
         {
           "callSign": "KNXT",
           "network": "CBS",
-          "startYear": 1961,
+          "startYear": 1951,
           "endYear": 1983,
           "source": "project-authored",
-          "notes": "FCC CDBS lists KNXT before KCBS-TV. FCC significantly viewed list: KCBS-TV formerly KNXT."
+          "notes": "FCC significantly viewed list: KCBS-TV formerly KNXT. FCC CDBS lists KNXT before KCBS-TV. Historical call sign and network facts: https://en.wikipedia.org/wiki/KCBS-TV"
         },
         {
           "callSign": "KCBS",
@@ -352,11 +360,43 @@
       "history": [
         {
           "callSign": "KTLA",
-          "network": "CW",
+          "network": "DuMont",
           "startYear": null,
+          "endYear": 1947,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/KTLA"
+        },
+        {
+          "callSign": "KTLA",
+          "network": "Paramount",
+          "startYear": 1948,
+          "endYear": 1954,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/KTLA"
+        },
+        {
+          "callSign": "KTLA",
+          "network": "IND",
+          "startYear": 1955,
+          "endYear": 1994,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/KTLA"
+        },
+        {
+          "callSign": "KTLA",
+          "network": "WB",
+          "startYear": 1995,
+          "endYear": 2005,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/KTLA"
+        },
+        {
+          "callSign": "KTLA",
+          "network": "CW",
+          "startYear": 2006,
           "endYear": null,
-          "source": "fcc-lms",
-          "notes": "Current built-in lineup call sign. WB and earlier independent years were not split."
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/KTLA"
         }
       ]
     },
@@ -411,10 +451,27 @@
       "history": [
         {
           "callSign": "KTTV",
-          "network": "IND",
+          "network": "CBS",
           "startYear": null,
+          "endYear": 1950,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/KTTV"
+        },
+        {
+          "callSign": "KTTV",
+          "network": "DuMont",
+          "startYear": 1951,
+          "endYear": 1953,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/KTTV"
+        },
+        {
+          "callSign": "KTTV",
+          "network": "IND",
+          "startYear": 1954,
           "endYear": 1985,
-          "source": "project-authored"
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/KTTV"
         },
         {
           "callSign": "KTTV",
@@ -435,11 +492,27 @@
       "history": [
         {
           "callSign": "KCOP",
-          "network": "MNT",
+          "network": "IND",
           "startYear": null,
+          "endYear": 1994,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/KCOP-TV"
+        },
+        {
+          "callSign": "KCOP",
+          "network": "UPN",
+          "startYear": 1995,
+          "endYear": 2005,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/KCOP-TV"
+        },
+        {
+          "callSign": "KCOP",
+          "network": "MNT",
+          "startYear": 2006,
           "endYear": null,
-          "source": "fcc-lms",
-          "notes": "Current built-in lineup call sign. UPN years were not split."
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/KCOP-TV"
         }
       ]
     },
@@ -452,11 +525,27 @@
       "history": [
         {
           "callSign": "WBBM",
-          "network": "CBS",
+          "network": "IND",
           "startYear": null,
+          "endYear": 1948,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WBBM-TV"
+        },
+        {
+          "callSign": "WBBM",
+          "network": "Paramount",
+          "startYear": 1949,
+          "endYear": 1952,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WBBM-TV"
+        },
+        {
+          "callSign": "WBBM",
+          "network": "CBS",
+          "startYear": 1953,
           "endYear": null,
-          "source": "fcc-lms",
-          "notes": "Current built-in lineup call sign."
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WBBM-TV"
         }
       ]
     },
@@ -505,9 +594,41 @@
           "callSign": "WGN",
           "network": "IND",
           "startYear": null,
+          "endYear": 1994,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WGN-TV"
+        },
+        {
+          "callSign": "WGN",
+          "network": "WB",
+          "startYear": 1995,
+          "endYear": 2005,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WGN-TV"
+        },
+        {
+          "callSign": "WGN",
+          "network": "CW",
+          "startYear": 2006,
+          "endYear": 2015,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WGN-TV"
+        },
+        {
+          "callSign": "WGN",
+          "network": "IND",
+          "startYear": 2016,
+          "endYear": 2023,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WGN-TV"
+        },
+        {
+          "callSign": "WGN",
+          "network": "CW",
+          "startYear": 2024,
           "endYear": null,
-          "source": "fcc-lms",
-          "notes": "Current built-in lineup lists WGN as IND. Later CW years were not split."
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WGN-TV"
         }
       ]
     },
@@ -520,11 +641,19 @@
       "history": [
         {
           "callSign": "WTTW",
-          "network": "PBS",
+          "network": "NET",
           "startYear": null,
+          "endYear": 1969,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WTTW"
+        },
+        {
+          "callSign": "WTTW",
+          "network": "PBS",
+          "startYear": 1970,
           "endYear": null,
-          "source": "fcc-lms",
-          "notes": "Current built-in lineup call sign."
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WTTW"
         }
       ]
     },
@@ -561,11 +690,19 @@
       "history": [
         {
           "callSign": "KYW",
-          "network": "CBS",
+          "network": "NBC",
           "startYear": 1965,
+          "endYear": 1994,
+          "source": "project-authored",
+          "notes": "FCC history cards: Westinghouse Philadelphia KYW-TV effective 1965-06-19. Historical call sign and network facts: https://en.wikipedia.org/wiki/KYW-TV"
+        },
+        {
+          "callSign": "KYW",
+          "network": "CBS",
+          "startYear": 1995,
           "endYear": null,
-          "source": "fcc-lms",
-          "notes": "FCC history cards: Westinghouse Philadelphia KYW-TV effective 1965-06-19. Pre-1965 WRCV-TV years and the 1995 NBC/CBS affiliation swap year were not added."
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/KYW-TV"
         }
       ]
     },
@@ -595,11 +732,19 @@
       "history": [
         {
           "callSign": "WCAU",
-          "network": "NBC",
+          "network": "CBS",
           "startYear": null,
+          "endYear": 1994,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WCAU"
+        },
+        {
+          "callSign": "WCAU",
+          "network": "NBC",
+          "startYear": 1995,
           "endYear": null,
-          "source": "fcc-lms",
-          "notes": "Current built-in lineup call sign. The 1995 CBS/NBC affiliation swap year was not added."
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WCAU"
         }
       ]
     },
@@ -612,11 +757,35 @@
       "history": [
         {
           "callSign": "WPHL",
-          "network": "MNT",
+          "network": "IND",
           "startYear": null,
+          "endYear": 1994,
+          "source": "project-authored",
+          "notes": "Station was off the air for much of 1962\u20131965. Historical call sign and network facts: https://en.wikipedia.org/wiki/WPHL-TV"
+        },
+        {
+          "callSign": "WPHL",
+          "network": "WB",
+          "startYear": 1995,
+          "endYear": 2005,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WPHL-TV"
+        },
+        {
+          "callSign": "WPHL",
+          "network": "MNT",
+          "startYear": 2006,
+          "endYear": 2022,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WPHL-TV"
+        },
+        {
+          "callSign": "WPHL",
+          "network": "CW",
+          "startYear": 2023,
           "endYear": null,
-          "source": "fcc-lms",
-          "notes": "Current built-in lineup lists WPHL as MNT. WB years were not split."
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WPHL-TV"
         }
       ]
     },
@@ -631,9 +800,17 @@
           "callSign": "WTAF",
           "network": "IND",
           "startYear": null,
+          "endYear": 1985,
+          "source": "project-authored",
+          "notes": "FCC CDBS/LMS WTXF from 1988-04-25. Historical call sign and network facts: https://en.wikipedia.org/wiki/WTXF-TV"
+        },
+        {
+          "callSign": "WTAF",
+          "network": "FOX",
+          "startYear": 1986,
           "endYear": 1987,
           "source": "project-authored",
-          "notes": "FCC CDBS/LMS WTXF from 1988-04-25. WTAF start year was not added."
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WTXF-TV"
         },
         {
           "callSign": "WTXF",
@@ -656,9 +833,33 @@
           "callSign": "WYBE",
           "network": "PBS",
           "startYear": 1984,
+          "endYear": 1995,
+          "source": "project-authored",
+          "notes": "FCC LMS WYBE from 1984-02-08. Historical call sign and network facts: https://en.wikipedia.org/wiki/WPPT_%28TV%29"
+        },
+        {
+          "callSign": "WYBE",
+          "network": "IND",
+          "startYear": 1996,
+          "endYear": 2017,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WPPT_%28TV%29"
+        },
+        {
+          "callSign": "WYBE",
+          "network": "MHz Worldview",
+          "startYear": 2018,
+          "endYear": 2019,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WPPT_%28TV%29"
+        },
+        {
+          "callSign": "WYBE",
+          "network": "PBS",
+          "startYear": 2020,
           "endYear": null,
           "source": "project-authored",
-          "notes": "FCC LMS WYBE from 1984-02-08. Built-in lineup still lists WYBE; later WPPT call is omitted so current lookups stay unchanged."
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WPPT_%28TV%29"
         }
       ]
     },
@@ -671,11 +872,19 @@
       "history": [
         {
           "callSign": "KDFW",
-          "network": "FOX",
+          "network": "CBS",
           "startYear": null,
+          "endYear": 1994,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/KDFW"
+        },
+        {
+          "callSign": "KDFW",
+          "network": "FOX",
+          "startYear": 1995,
           "endYear": null,
-          "source": "fcc-lms",
-          "notes": "Current built-in lineup call sign. Pre-CDBS KRLD-TV years and the CBS/Fox affiliation-switch year were not added."
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/KDFW"
         }
       ]
     },
@@ -712,11 +921,27 @@
       "history": [
         {
           "callSign": "WFAA",
-          "network": "ABC",
+          "network": "DuMont",
           "startYear": null,
+          "endYear": 1949,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WFAA"
+        },
+        {
+          "callSign": "WFAA",
+          "network": "NBC",
+          "startYear": 1950,
+          "endYear": 1956,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WFAA"
+        },
+        {
+          "callSign": "WFAA",
+          "network": "ABC",
+          "startYear": 1957,
           "endYear": null,
-          "source": "fcc-lms",
-          "notes": "Current built-in lineup call sign."
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WFAA"
         }
       ]
     },
@@ -729,11 +954,19 @@
       "history": [
         {
           "callSign": "KTVT",
-          "network": "CBS",
+          "network": "IND",
           "startYear": null,
+          "endYear": 1994,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/KTVT"
+        },
+        {
+          "callSign": "KTVT",
+          "network": "CBS",
+          "startYear": 1995,
           "endYear": null,
-          "source": "fcc-lms",
-          "notes": "Current built-in lineup call sign. Independent years before CBS were not split."
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/KTVT"
         }
       ]
     },
@@ -746,11 +979,19 @@
       "history": [
         {
           "callSign": "KERA",
-          "network": "PBS",
+          "network": "NET",
           "startYear": null,
+          "endYear": 1969,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/KERA-TV"
+        },
+        {
+          "callSign": "KERA",
+          "network": "PBS",
+          "startYear": 1970,
           "endYear": null,
-          "source": "fcc-lms",
-          "notes": "Current built-in lineup call sign."
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/KERA-TV"
         }
       ]
     },
@@ -763,11 +1004,19 @@
       "history": [
         {
           "callSign": "KTVU",
-          "network": "FOX",
+          "network": "IND",
           "startYear": null,
+          "endYear": 1985,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/KTVU"
+        },
+        {
+          "callSign": "KTVU",
+          "network": "FOX",
+          "startYear": 1986,
           "endYear": null,
-          "source": "fcc-lms",
-          "notes": "Current built-in lineup lists KTVU as FOX. Independent years were not split."
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/KTVU"
         }
       ]
     },
@@ -780,11 +1029,35 @@
       "history": [
         {
           "callSign": "KRON",
-          "network": "MNT",
+          "network": "NBC",
           "startYear": null,
+          "endYear": 2000,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/KRON-TV"
+        },
+        {
+          "callSign": "KRON",
+          "network": "IND",
+          "startYear": 2001,
+          "endYear": 2005,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/KRON-TV"
+        },
+        {
+          "callSign": "KRON",
+          "network": "MNT",
+          "startYear": 2006,
+          "endYear": 2022,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/KRON-TV"
+        },
+        {
+          "callSign": "KRON",
+          "network": "CW",
+          "startYear": 2023,
           "endYear": null,
-          "source": "fcc-lms",
-          "notes": "Current built-in lineup lists KRON as MNT. NBC and later independent years were not split."
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/KRON-TV"
         }
       ]
     },
@@ -848,11 +1121,35 @@
       "history": [
         {
           "callSign": "KNTV",
-          "network": "NBC",
+          "network": "IND",
           "startYear": null,
+          "endYear": 1959,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/KNTV"
+        },
+        {
+          "callSign": "KNTV",
+          "network": "ABC",
+          "startYear": 1960,
+          "endYear": 1999,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/KNTV"
+        },
+        {
+          "callSign": "KNTV",
+          "network": "WB",
+          "startYear": 2000,
+          "endYear": 2001,
+          "source": "project-authored",
+          "notes": "KNTV joined NBC at 11:35 p.m. on December 31, 2001; this yearly table keeps 2001 with The WB. Historical call sign and network facts: https://en.wikipedia.org/wiki/KNTV"
+        },
+        {
+          "callSign": "KNTV",
+          "network": "NBC",
+          "startYear": 2002,
           "endYear": null,
-          "source": "fcc-lms",
-          "notes": "Current built-in lineup call sign. Earlier ABC years were not split."
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/KNTV"
         }
       ]
     },
@@ -882,10 +1179,19 @@
       "history": [
         {
           "callSign": "WTTG",
-          "network": "IND",
+          "network": "DuMont",
           "startYear": null,
+          "endYear": 1955,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WTTG"
+        },
+        {
+          "callSign": "WTTG",
+          "network": "IND",
+          "startYear": 1956,
           "endYear": 1985,
-          "source": "project-authored"
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WTTG"
         },
         {
           "callSign": "WTTG",
@@ -906,11 +1212,19 @@
       "history": [
         {
           "callSign": "WJLA",
-          "network": "ABC",
+          "network": "CBS",
           "startYear": null,
+          "endYear": 1947,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WJLA-TV"
+        },
+        {
+          "callSign": "WJLA",
+          "network": "ABC",
+          "startYear": 1948,
           "endYear": null,
-          "source": "fcc-lms",
-          "notes": "Current built-in lineup call sign. Pre-CDBS WMAL-TV years were not added."
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WJLA-TV"
         }
       ]
     },
@@ -955,11 +1269,27 @@
       "history": [
         {
           "callSign": "WDCA",
-          "network": "MNT",
+          "network": "IND",
           "startYear": null,
+          "endYear": 1994,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WDCA"
+        },
+        {
+          "callSign": "WDCA",
+          "network": "UPN",
+          "startYear": 1995,
+          "endYear": 2005,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WDCA"
+        },
+        {
+          "callSign": "WDCA",
+          "network": "MNT",
+          "startYear": 2006,
           "endYear": null,
-          "source": "fcc-lms",
-          "notes": "Current built-in lineup lists WDCA as MNT. Earlier independent and UPN years were not split."
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WDCA"
         }
       ]
     },
@@ -972,11 +1302,19 @@
       "history": [
         {
           "callSign": "WETA",
-          "network": "PBS",
+          "network": "NET",
           "startYear": null,
+          "endYear": 1969,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WETA-TV"
+        },
+        {
+          "callSign": "WETA",
+          "network": "PBS",
+          "startYear": 1970,
           "endYear": null,
-          "source": "fcc-lms",
-          "notes": "Current built-in lineup call sign."
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WETA-TV"
         }
       ]
     },
@@ -1006,11 +1344,19 @@
       "history": [
         {
           "callSign": "KUHT",
-          "network": "PBS",
+          "network": "NET",
           "startYear": null,
+          "endYear": 1969,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/KUHT"
+        },
+        {
+          "callSign": "KUHT",
+          "network": "PBS",
+          "startYear": 1970,
           "endYear": null,
-          "source": "fcc-lms",
-          "notes": "Current built-in lineup call sign."
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/KUHT"
         }
       ]
     },
@@ -1065,11 +1411,27 @@
         },
         {
           "callSign": "KTXH",
-          "network": "MNT",
+          "network": "IND",
           "startYear": 1981,
+          "endYear": 1994,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/KTXH"
+        },
+        {
+          "callSign": "KTXH",
+          "network": "UPN",
+          "startYear": 1995,
+          "endYear": 2005,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/KTXH"
+        },
+        {
+          "callSign": "KTXH",
+          "network": "MNT",
+          "startYear": 2006,
           "endYear": null,
-          "source": "fcc-lms",
-          "notes": "Current built-in lineup lists KTXH as MNT. Independent and UPN years were not split."
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/KTXH"
         }
       ]
     },
@@ -1106,11 +1468,19 @@
       "history": [
         {
           "callSign": "WBZ",
-          "network": "CBS",
+          "network": "NBC",
           "startYear": null,
+          "endYear": 1994,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WBZ-TV"
+        },
+        {
+          "callSign": "WBZ",
+          "network": "CBS",
+          "startYear": 1995,
           "endYear": null,
-          "source": "fcc-lms",
-          "notes": "Current built-in lineup call sign."
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WBZ-TV"
         }
       ]
     },
@@ -1155,11 +1525,27 @@
         },
         {
           "callSign": "WHDH",
-          "network": "IND",
+          "network": "CBS",
           "startYear": 1990,
+          "endYear": 1994,
+          "source": "project-authored",
+          "notes": "FCC LMS WHDH-TV from 1990-03-12. Historical call sign and network facts: https://en.wikipedia.org/wiki/WHDH_%28TV%29"
+        },
+        {
+          "callSign": "WHDH",
+          "network": "NBC",
+          "startYear": 1995,
+          "endYear": 2016,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WHDH_%28TV%29"
+        },
+        {
+          "callSign": "WHDH",
+          "network": "IND",
+          "startYear": 2017,
           "endYear": null,
-          "source": "fcc-lms",
-          "notes": "FCC LMS WHDH-TV from 1990-03-12. Current built-in lineup lists WHDH as IND. CBS-to-NBC and NBC-to-IND years were not split."
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WHDH_%28TV%29"
         }
       ]
     },
@@ -1196,11 +1582,43 @@
       "history": [
         {
           "callSign": "WSBK",
-          "network": "MNT",
+          "network": "IND",
           "startYear": null,
+          "endYear": 1994,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WSBK-TV"
+        },
+        {
+          "callSign": "WSBK",
+          "network": "UPN",
+          "startYear": 1995,
+          "endYear": 2005,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WSBK-TV"
+        },
+        {
+          "callSign": "WSBK",
+          "network": "IND",
+          "startYear": 2006,
+          "endYear": 2010,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WSBK-TV"
+        },
+        {
+          "callSign": "WSBK",
+          "network": "MNT",
+          "startYear": 2011,
+          "endYear": 2021,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WSBK-TV"
+        },
+        {
+          "callSign": "WSBK",
+          "network": "IND",
+          "startYear": 2022,
           "endYear": null,
-          "source": "fcc-lms",
-          "notes": "Current built-in lineup lists WSBK as MNT. Independent and UPN years were not split."
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WSBK-TV"
         }
       ]
     },
@@ -1213,11 +1631,19 @@
       "history": [
         {
           "callSign": "WGBX",
-          "network": "PBS",
+          "network": "NET",
           "startYear": null,
+          "endYear": 1969,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WGBX-TV"
+        },
+        {
+          "callSign": "WGBX",
+          "network": "PBS",
+          "startYear": 1970,
           "endYear": null,
-          "source": "fcc-lms",
-          "notes": "Current built-in lineup call sign."
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WGBX-TV"
         }
       ]
     },
@@ -1230,11 +1656,19 @@
       "history": [
         {
           "callSign": "WSB",
-          "network": "ABC",
+          "network": "NBC",
           "startYear": null,
+          "endYear": 1979,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WSB-TV"
+        },
+        {
+          "callSign": "WSB",
+          "network": "ABC",
+          "startYear": 1980,
           "endYear": null,
-          "source": "fcc-lms",
-          "notes": "Current built-in lineup call sign."
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WSB-TV"
         }
       ]
     },
@@ -1247,11 +1681,19 @@
       "history": [
         {
           "callSign": "WAGA",
-          "network": "FOX",
+          "network": "CBS",
           "startYear": null,
+          "endYear": 1993,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WAGA-TV"
+        },
+        {
+          "callSign": "WAGA",
+          "network": "FOX",
+          "startYear": 1994,
           "endYear": null,
-          "source": "fcc-lms",
-          "notes": "Current built-in lineup call sign. CBS years before Fox were not split."
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WAGA-TV"
         }
       ]
     },
@@ -1264,11 +1706,19 @@
       "history": [
         {
           "callSign": "WGTV",
-          "network": "PBS",
+          "network": "NET",
           "startYear": null,
+          "endYear": 1969,
+          "source": "project-authored",
+          "notes": "FCC LMS shows a brief WPBS call in March 1984; that same-month change is omitted. Historical call sign and network facts: https://en.wikipedia.org/wiki/WGTV"
+        },
+        {
+          "callSign": "WGTV",
+          "network": "PBS",
+          "startYear": 1970,
           "endYear": null,
-          "source": "fcc-lms",
-          "notes": "FCC LMS shows a brief WPBS call in March 1984; that same-month change is omitted."
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WGTV"
         }
       ]
     },
@@ -1281,11 +1731,19 @@
       "history": [
         {
           "callSign": "WXIA",
-          "network": "NBC",
+          "network": "ABC",
           "startYear": null,
+          "endYear": 1979,
+          "source": "project-authored",
+          "notes": "FCC significantly viewed list notes WXIA-TV formerly WQXI. Historical call sign and network facts: https://en.wikipedia.org/wiki/WXIA-TV"
+        },
+        {
+          "callSign": "WXIA",
+          "network": "NBC",
+          "startYear": 1980,
           "endYear": null,
-          "source": "fcc-lms",
-          "notes": "FCC significantly viewed list notes WXIA-TV formerly WQXI. WQXI years were not added."
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WXIA-TV"
         }
       ]
     },
@@ -1315,9 +1773,17 @@
           "callSign": "WPCH",
           "network": "IND",
           "startYear": 2007,
+          "endYear": 2022,
+          "source": "project-authored",
+          "notes": "FCC LMS WPCH-TV from 2007-10-01. Historical call sign and network facts: https://en.wikipedia.org/wiki/WPCH-TV"
+        },
+        {
+          "callSign": "WPCH",
+          "network": "CW",
+          "startYear": 2023,
           "endYear": null,
-          "source": "fcc-lms",
-          "notes": "FCC LMS WPCH-TV from 2007-10-01. Current built-in lineup lists WPCH as IND."
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WPCH-TV"
         }
       ]
     },
@@ -1340,17 +1806,33 @@
           "callSign": "WGNX",
           "network": "IND",
           "startYear": 1984,
+          "endYear": 1993,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WANF"
+        },
+        {
+          "callSign": "WGNX",
+          "network": "CBS",
+          "startYear": 1994,
           "endYear": 1999,
           "source": "project-authored",
-          "notes": "CBS affiliation year for WGNX was not split."
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WANF"
         },
         {
           "callSign": "WGCL",
           "network": "CBS",
           "startYear": 2000,
+          "endYear": 2024,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WANF"
+        },
+        {
+          "callSign": "WGCL",
+          "network": "IND",
+          "startYear": 2025,
           "endYear": null,
           "source": "project-authored",
-          "notes": "Current built-in lineup lists WGCL. Later FCC call WANF is omitted so current lookups stay unchanged."
+          "notes": "WGCL display call retained from the existing lineup; the station has used WANF since 2022. Historical call sign and network facts: https://en.wikipedia.org/wiki/WANF"
         }
       ]
     },
@@ -1363,11 +1845,19 @@
       "history": [
         {
           "callSign": "WJBK",
-          "network": "FOX",
+          "network": "CBS",
           "startYear": null,
+          "endYear": 1993,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WJBK"
+        },
+        {
+          "callSign": "WJBK",
+          "network": "FOX",
+          "startYear": 1994,
           "endYear": null,
-          "source": "fcc-lms",
-          "notes": "Current built-in lineup call sign. CBS years before Fox were not split."
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WJBK"
         }
       ]
     },
@@ -1423,25 +1913,57 @@
           "callSign": "WXON",
           "network": "IND",
           "startYear": null,
+          "endYear": 1994,
+          "source": "project-authored",
+          "notes": "FCC CDBS/LMS WDWB from 1997-08-15; WMYD from 2006-05-07. Historical call sign and network facts: https://en.wikipedia.org/wiki/WMYD"
+        },
+        {
+          "callSign": "WXON",
+          "network": "WB",
+          "startYear": 1995,
           "endYear": 1996,
           "source": "project-authored",
-          "notes": "FCC CDBS/LMS WDWB from 1997-08-15; WMYD from 2006-05-07."
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WMYD"
         },
         {
           "callSign": "WDWB",
-          "network": "IND",
+          "network": "WB",
           "startYear": 1997,
           "endYear": 2005,
           "source": "project-authored",
-          "notes": "FCC CDBS/LMS WDWB from 1997-08-15. WB affiliation years were not split."
+          "notes": "FCC CDBS/LMS WDWB from 1997-08-15. Historical call sign and network facts: https://en.wikipedia.org/wiki/WMYD"
         },
         {
           "callSign": "WMYD",
           "network": "MNT",
           "startYear": 2006,
+          "endYear": 2020,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WMYD"
+        },
+        {
+          "callSign": "WMYD",
+          "network": "IND",
+          "startYear": 2021,
+          "endYear": 2022,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WMYD"
+        },
+        {
+          "callSign": "WMYD",
+          "network": "CW",
+          "startYear": 2023,
+          "endYear": 2023,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WMYD"
+        },
+        {
+          "callSign": "WMYD",
+          "network": "IND",
+          "startYear": 2024,
           "endYear": null,
-          "source": "fcc-lms",
-          "notes": "Current built-in lineup lists WMYD as MNT."
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WMYD"
         }
       ]
     },
@@ -1454,11 +1976,19 @@
       "history": [
         {
           "callSign": "WTVS",
-          "network": "PBS",
+          "network": "NET",
           "startYear": null,
+          "endYear": 1969,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WTVS"
+        },
+        {
+          "callSign": "WTVS",
+          "network": "PBS",
+          "startYear": 1970,
           "endYear": null,
-          "source": "fcc-lms",
-          "notes": "Current built-in lineup call sign."
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WTVS"
         }
       ]
     },
@@ -1496,11 +2026,19 @@
       "history": [
         {
           "callSign": "WPBT",
-          "network": "PBS",
+          "network": "NET",
           "startYear": null,
+          "endYear": 1969,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WPBT"
+        },
+        {
+          "callSign": "WPBT",
+          "network": "PBS",
+          "startYear": 1970,
           "endYear": null,
-          "source": "fcc-lms",
-          "notes": "Current built-in lineup call sign."
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WPBT"
         }
       ]
     },
@@ -1513,11 +2051,19 @@
       "history": [
         {
           "callSign": "WTVJ",
-          "network": "NBC",
+          "network": "CBS",
           "startYear": null,
+          "endYear": 1988,
+          "source": "project-authored",
+          "notes": "FCC CDBS/LMS: channel 4 facility 47902 was WTVJ, then WFOR-TV on 1995-09-12. Historical call sign and network facts: https://en.wikipedia.org/wiki/WTVJ"
+        },
+        {
+          "callSign": "WTVJ",
+          "network": "NBC",
+          "startYear": 1989,
           "endYear": 1994,
           "source": "project-authored",
-          "notes": "FCC CDBS/LMS: channel 4 facility 47902 was WTVJ, then WFOR-TV on 1995-09-12."
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WTVJ"
         },
         {
           "callSign": "WFOR",
@@ -1540,9 +2086,25 @@
           "callSign": "WCIX",
           "network": "IND",
           "startYear": null,
+          "endYear": 1985,
+          "source": "project-authored",
+          "notes": "FCC CDBS/LMS WCIX, then WTVJ on 1995-09-12. Historical call sign and network facts: https://en.wikipedia.org/wiki/WFOR-TV"
+        },
+        {
+          "callSign": "WCIX",
+          "network": "FOX",
+          "startYear": 1986,
+          "endYear": 1988,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WFOR-TV"
+        },
+        {
+          "callSign": "WCIX",
+          "network": "CBS",
+          "startYear": 1989,
           "endYear": 1994,
           "source": "project-authored",
-          "notes": "FCC CDBS/LMS WCIX, then WTVJ on 1995-09-12. Intermediate Fox/CBS years on WCIX were not split."
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WFOR-TV"
         },
         {
           "callSign": "WTVJ",
@@ -1571,11 +2133,19 @@
         },
         {
           "callSign": "WSVN",
-          "network": "FOX",
+          "network": "NBC",
           "startYear": 1983,
+          "endYear": 1988,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WSVN"
+        },
+        {
+          "callSign": "WSVN",
+          "network": "FOX",
+          "startYear": 1989,
           "endYear": null,
-          "source": "fcc-lms",
-          "notes": "Current built-in lineup lists WSVN as FOX. NBC years after the 1983 call change were not split."
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WSVN"
         }
       ]
     },
@@ -1590,9 +2160,17 @@
           "callSign": "WPLG",
           "network": "ABC",
           "startYear": null,
+          "endYear": 2024,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WPLG"
+        },
+        {
+          "callSign": "WPLG",
+          "network": "IND",
+          "startYear": 2025,
           "endYear": null,
-          "source": "fcc-lms",
-          "notes": "Current built-in lineup call sign. Pre-CDBS WLBW-TV years were not added."
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WPLG"
         }
       ]
     },
@@ -1605,11 +2183,43 @@
       "history": [
         {
           "callSign": "WBFS",
-          "network": "MNT",
+          "network": "IND",
           "startYear": 1983,
+          "endYear": 1994,
+          "source": "project-authored",
+          "notes": "FCC CDBS/LMS WBFS-TV from 1983-02-02. Call letters assigned in 1983; broadcasting began in 1984. Historical call sign and network facts: https://en.wikipedia.org/wiki/WBFS-TV"
+        },
+        {
+          "callSign": "WBFS",
+          "network": "UPN",
+          "startYear": 1995,
+          "endYear": 2005,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WBFS-TV"
+        },
+        {
+          "callSign": "WBFS",
+          "network": "MNT",
+          "startYear": 2006,
+          "endYear": 2021,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WBFS-TV"
+        },
+        {
+          "callSign": "WBFS",
+          "network": "IND",
+          "startYear": 2022,
+          "endYear": 2023,
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WBFS-TV"
+        },
+        {
+          "callSign": "WBFS",
+          "network": "CW",
+          "startYear": 2024,
           "endYear": null,
-          "source": "fcc-lms",
-          "notes": "FCC CDBS/LMS WBFS-TV from 1983-02-02. Current built-in lineup lists WBFS as MNT. Independent and UPN years were not split."
+          "source": "project-authored",
+          "notes": "Historical call sign and network facts: https://en.wikipedia.org/wiki/WBFS-TV"
         }
       ]
     }

@@ -46,6 +46,7 @@ namespace RightBack.Jellyfin.Api
             }
             config.ChannelMatchOverridesJson = ChannelMatchStore.ToJson();
             plugin?.SaveConfiguration();
+            CombinedLiveTvService.ClientCache.InvalidateAll();
             LiveTvScheduleSource.MarkSchedulesChanged();
             return Build();
         }
@@ -61,6 +62,7 @@ namespace RightBack.Jellyfin.Api
             }
             config.ChannelMatchOverridesJson = ChannelMatchStore.ToJson();
             plugin?.SaveConfiguration();
+            CombinedLiveTvService.ClientCache.InvalidateAll();
             LiveTvScheduleSource.MarkSchedulesChanged();
             return Build();
         }
