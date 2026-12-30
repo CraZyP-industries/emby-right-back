@@ -56,7 +56,7 @@ namespace RightBack.Jellyfin.LiveTv
                 {
                     content.SeriesTags = ToList(series.Tags);
                 }
-                content.SeasonTags = ToList(OriginalFillerHost.SeasonOf(ep)?.Tags);
+                content.SeasonTags = ToList(OriginalFillerHost.SeasonOf(library, ep)?.Tags);
             }
             OriginalFillerPolicy.Stamp(content);
             var prefix = string.IsNullOrWhiteSpace(breakLabel) ? BreakMark.DefaultLabel : breakLabel.Trim();

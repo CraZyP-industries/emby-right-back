@@ -22,7 +22,7 @@ namespace RightBack.Jellyfin.LiveTv
             if (episode != null)
             {
                 scan.SeriesTags = TagsOf(SeriesOf(library, episode));
-                scan.SeasonTags = TagsOf(SeasonOf(episode));
+                scan.SeasonTags = TagsOf(SeasonOf(library, episode));
             }
             return scan;
         }
@@ -39,7 +39,7 @@ namespace RightBack.Jellyfin.LiveTv
             if (episode != null)
             {
                 seriesTags = TagsOf(SeriesOf(library, episode));
-                seasonTags = TagsOf(SeasonOf(episode));
+                seasonTags = TagsOf(SeasonOf(library, episode));
             }
             return OriginalFillerPolicy.Applies(ToList(item.Tags), seriesTags, seasonTags);
         }
@@ -88,18 +88,37 @@ namespace RightBack.Jellyfin.LiveTv
 
         public static BaseItem SeasonOf(Episode episode)
         {
+            return SeasonOf(null, episode);
+        }
+
+        public static BaseItem SeasonOf(ILibraryManager library, Episode episode)
+        {
             if (episode == null)
             {
                 return null;
             }
             try
             {
-                return episode.Season;
+                var season = episode.Season;
+                if (season != null)
+                {
+                    return season;
+                }
             }
             catch (Exception)
             {
-                return null;
             }
+            try
+            {
+                if (library != null && episode.SeasonId != Guid.Empty)
+                {
+                    return library.GetItemById(episode.SeasonId);
+                }
+            }
+            catch (Exception)
+            {
+            }
+            return null;
         }
 
         public static List<string> ToList(IEnumerable<string> values)

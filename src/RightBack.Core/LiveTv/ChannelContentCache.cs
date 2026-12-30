@@ -22,7 +22,7 @@ namespace RightBack.Core.LiveTv
             public bool Changed;
             public long Generation;
             public Func<List<LiveTvContentItem>> Loader;
-            public Func<bool> Incomplete;
+            public long SnapshotVersion;
         }
 
         private readonly object _mapSync = new object();
@@ -67,15 +67,15 @@ namespace RightBack.Core.LiveTv
         /// <param name="loader">Runs the library query.</param>
         public List<LiveTvContentItem> GetOrLoad(string key, Func<List<LiveTvContentItem>> loader)
         {
-            return GetOrLoad(key, loader, null);
+            return GetOrLoad(key, loader, 0, false);
         }
 
         /// <summary>
         /// Same as <see cref="GetOrLoad(string, Func{List{LiveTvContentItem}})"/>.
-        /// When <paramref name="incomplete"/> returns true after a load, the list is kept but stays marked changed,
-        /// so a later refresh can replace data that came from a library snapshot that had not caught up yet.
+        /// While <paramref name="holdReload"/> is true and the entry was built from <paramref name="snapshotVersion"/>,
+        /// the old list is returned and no reload starts. A newer snapshot version reloads the channel once.
         /// </summary>
-        public List<LiveTvContentItem> GetOrLoad(string key, Func<List<LiveTvContentItem>> loader, Func<bool> incomplete)
+        public List<LiveTvContentItem> GetOrLoad(string key, Func<List<LiveTvContentItem>> loader, long snapshotVersion, bool holdReload)
         {
             if (loader == null)
             {
@@ -99,26 +99,31 @@ namespace RightBack.Core.LiveTv
             lock (entry.Sync)
             {
                 entry.Loader = loader;
-                entry.Incomplete = incomplete;
                 var now = _clock();
                 if (entry.Items != null && now >= entry.LoadedUtc)
                 {
+                    bool versionBehind = snapshotVersion != 0 && entry.SnapshotVersion != snapshotVersion;
+                    if (holdReload && !versionBehind && !entry.Changed)
+                    {
+                        return new List<LiveTvContentItem>(entry.Items);
+                    }
                     var age = now - entry.LoadedUtc;
                     bool withinStale = age < Ttl + StaleWindow;
-                    if (!entry.Changed && age < Ttl)
+                    if (!entry.Changed && !versionBehind && age < Ttl)
                     {
                         return new List<LiveTvContentItem>(entry.Items);
                     }
                     if (withinStale && StaleWindow > TimeSpan.Zero)
                     {
-                        StartRefreshLocked(entry);
+                        StartRefreshLocked(entry, snapshotVersion);
                         return new List<LiveTvContentItem>(entry.Items);
                     }
                 }
                 var loaded = loader() ?? new List<LiveTvContentItem>();
                 entry.Items = new List<LiveTvContentItem>(loaded);
                 entry.LoadedUtc = _clock();
-                entry.Changed = incomplete != null && incomplete();
+                entry.Changed = false;
+                entry.SnapshotVersion = snapshotVersion;
                 return loaded;
             }
         }
@@ -128,6 +133,12 @@ namespace RightBack.Core.LiveTv
         /// and one background load replaces it, unless the entry is already past its stale window.
         /// </summary>
         public void MarkChanged()
+        {
+            MarkSnapshotReplaced();
+        }
+
+        /// <summary>A newer library snapshot was stored. Each cached channel reloads once on its next use.</summary>
+        public void MarkSnapshotReplaced()
         {
             List<Entry> entries;
             lock (_mapSync)
@@ -144,7 +155,7 @@ namespace RightBack.Core.LiveTv
             }
         }
 
-        private void StartRefreshLocked(Entry entry)
+        private void StartRefreshLocked(Entry entry, long snapshotVersion)
         {
             if (entry.Refreshing || entry.Loader == null)
             {
@@ -153,10 +164,10 @@ namespace RightBack.Core.LiveTv
             entry.Refreshing = true;
             var loader = entry.Loader;
             var generation = entry.Generation;
-            _runInBackground(() => Refresh(entry, loader, generation));
+            _runInBackground(() => Refresh(entry, loader, generation, snapshotVersion));
         }
 
-        private void Refresh(Entry entry, Func<List<LiveTvContentItem>> loader, long generation)
+        private void Refresh(Entry entry, Func<List<LiveTvContentItem>> loader, long generation, long snapshotVersion)
         {
             List<LiveTvContentItem> loaded = null;
             try
@@ -174,7 +185,8 @@ namespace RightBack.Core.LiveTv
                 {
                     entry.Items = loaded;
                     entry.LoadedUtc = _clock();
-                    entry.Changed = changedDuringRefresh || (entry.Incomplete != null && entry.Incomplete());
+                    entry.SnapshotVersion = snapshotVersion;
+                    entry.Changed = changedDuringRefresh;
                 }
                 entry.Refreshing = false;
                 if (changedDuringRefresh && entry.Items != null)
@@ -186,7 +198,7 @@ namespace RightBack.Core.LiveTv
                     }
                     if (StaleWindow > TimeSpan.Zero && age < Ttl + StaleWindow)
                     {
-                        StartRefreshLocked(entry);
+                        StartRefreshLocked(entry, snapshotVersion);
                     }
                 }
             }
@@ -195,13 +207,19 @@ namespace RightBack.Core.LiveTv
         /// <summary>Keeps a list that was just loaded elsewhere, so the next tune plays from the same items as the guide.</summary>
         public void Store(string key, List<LiveTvContentItem> items)
         {
+            Store(key, items, 0);
+        }
+
+        /// <summary>Keeps a list built from <paramref name="snapshotVersion"/>.</summary>
+        public void Store(string key, List<LiveTvContentItem> items, long snapshotVersion)
+        {
             if (Ttl <= TimeSpan.Zero || string.IsNullOrEmpty(key) || items == null)
             {
                 return;
             }
             lock (_mapSync)
             {
-                _entries[key] = new Entry { Items = new List<LiveTvContentItem>(items), LoadedUtc = _clock() };
+                _entries[key] = new Entry { Items = new List<LiveTvContentItem>(items), LoadedUtc = _clock(), SnapshotVersion = snapshotVersion };
             }
         }
 

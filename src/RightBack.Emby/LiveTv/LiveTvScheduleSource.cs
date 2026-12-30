@@ -172,10 +172,7 @@ namespace RightBack.Emby.LiveTv
         /// <summary>The library or break marks changed: cached schedules are replaced soon.</summary>
         public static void MarkSchedulesChanged()
         {
-            GuideCache.MarkChanged();
-            NowCache.MarkChanged();
             MarkLibraryChanged();
-            ContentCache.MarkChanged();
             BreakChapterCache.Shared.Clear();
             VirtualChannelScheduler.InvalidateTimelineCache();
         }
@@ -183,12 +180,14 @@ namespace RightBack.Emby.LiveTv
         /// <summary>Schedules from now to at least <see cref="GuideHours"/> ahead, normally from the cache.</summary>
         public LineupSchedules GuideSchedules(out ClientCacheStatus status)
         {
+            TouchLibrarySnapshot();
             return GuideCache.Get(BuildGuideWindow, out status);
         }
 
         /// <summary>Schedules from now to at least 6 hours ahead, normally from the cache.</summary>
         public LineupSchedules NowSchedules(out ClientCacheStatus status)
         {
+            TouchLibrarySnapshot();
             return RefreshingCacheCoordinator.GetPreferred(GuideCache, BuildGuideWindow, NowCache, () => BuildSchedules(NowHours + WindowMargin), out status);
         }
 
@@ -258,7 +257,7 @@ namespace RightBack.Emby.LiveTv
                     }
                     var items = LoadContentFiltered(c, config, library, ref chaptersMs[0]);
                     ContentCache.Ttl = ContentTtl(config);
-                    ContentCache.Store(ContentKey(c, config), items);
+                    LibraryRefresh.StoreChannel(ContentKey(c, config), items);
                     var scheduleStarted = DateTime.UtcNow;
                     schedules.Set(c.Id, scheduler.BuildGuide(c, items, fromUtc, toUtc), items.Count);
                     Interlocked.Add(ref scheduleMs[0], (int)(DateTime.UtcNow - scheduleStarted).TotalMilliseconds);
@@ -272,7 +271,6 @@ namespace RightBack.Emby.LiveTv
             });
             int totalMs = (int)(DateTime.UtcNow - started).TotalMilliseconds;
             Plugin.Instance?.DebugLog.Info("livetv", "Guide build channels=" + channels.Count + " content_ms=" + contentMs + " chapters_ms=" + chaptersMs[0] + " schedule_ms=" + scheduleMs[0] + " filler_ms=" + fillerMs + " total_ms=" + totalMs);
-            NoteSnapshotStillPending();
             return schedules;
         }
 
@@ -445,7 +443,8 @@ namespace RightBack.Emby.LiveTv
         {
             ContentCache.Ttl = ContentTtl(config);
             int chaptersMs = 0;
-            return ContentCache.GetOrLoad(ContentKey(channel, config), () => LoadContentFiltered(channel, config, GetLibrarySnapshot(config), ref chaptersMs), SnapshotChangePending);
+            var prefix = string.IsNullOrWhiteSpace(config?.BreakChapterLabel) ? BreakMark.DefaultLabel : config.BreakChapterLabel;
+            return LibraryRefresh.GetChannel(ContentKey(channel, config), prefix, () => HydrateSnapshot(config, new LibraryRead()), snapshot => LoadContentFiltered(channel, config, snapshot, ref chaptersMs));
         }
 
         /// <summary>
@@ -460,6 +459,7 @@ namespace RightBack.Emby.LiveTv
             int scheduleMs = 0;
             int fillerMs = 0;
             nowUtc = nowUtc.Kind == DateTimeKind.Utc ? nowUtc : DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc);
+            TouchLibrarySnapshot();
             var cached = TryGetCachedSchedules();
             List<BroadcastProgram> programs;
             if (cached != null
@@ -479,8 +479,8 @@ namespace RightBack.Emby.LiveTv
 
             var contentStarted = DateTime.UtcNow;
             ContentCache.Ttl = ContentTtl(config);
-            var items = ContentCache.GetOrLoad(ContentKey(channel, config), () => LoadContentFiltered(channel, config, GetLibrarySnapshot(config), ref chaptersMs), SnapshotChangePending);
-            NoteSnapshotStillPending();
+            var prefix = string.IsNullOrWhiteSpace(config?.BreakChapterLabel) ? BreakMark.DefaultLabel : config.BreakChapterLabel;
+            var items = LibraryRefresh.GetChannel(ContentKey(channel, config), prefix, () => HydrateSnapshot(config, new LibraryRead()), snapshot => LoadContentFiltered(channel, config, snapshot, ref chaptersMs));
             contentMs = (int)(DateTime.UtcNow - contentStarted).TotalMilliseconds;
             var fillerStarted = DateTime.UtcNow;
             var scheduler = CreateScheduler();
@@ -689,11 +689,14 @@ namespace RightBack.Emby.LiveTv
         /// <summary>Shared 20-minute library snapshot. Longer than the per-channel content cache so Live TV requests reuse one hydrate.</summary>
         private static readonly LibrarySnapshotCache<LibrarySnapshot> LibrarySnapshots = new LibrarySnapshotCache<LibrarySnapshot>();
 
+        /// <summary>Same snapshot, channel, guide, and now wiring the tests exercise.</summary>
+        private static readonly LiveTvLibraryRefresh<LibrarySnapshot> LibraryRefresh = new LiveTvLibraryRefresh<LibrarySnapshot>(LibrarySnapshots, ContentCache, GuideCache, NowCache);
+
         private LibrarySnapshot GetLibrarySnapshot(PluginConfiguration config)
         {
             var prefix = string.IsNullOrWhiteSpace(config?.BreakChapterLabel) ? BreakMark.DefaultLabel : config.BreakChapterLabel;
             LibrarySnapshotCacheStatus status;
-            var snapshot = LibrarySnapshots.Get(prefix, () => HydrateSnapshot(config, new LibraryRead()), out status);
+            var snapshot = LibraryRefresh.GetSnapshot(prefix, () => HydrateSnapshot(config, new LibraryRead()), out status);
             if (status != LibrarySnapshotCacheStatus.Miss)
             {
                 Plugin.Instance?.DebugLog.Info("livetv", "Library snapshot " + status.ToString().ToLowerInvariant() + " " + (snapshot != null ? snapshot.Mixed.Count : 0) + " items");
@@ -703,32 +706,18 @@ namespace RightBack.Emby.LiveTv
 
         private static void InvalidateLibrarySnapshot()
         {
-            LibrarySnapshots.Invalidate();
+            LibraryRefresh.Invalidate();
         }
 
         private static void MarkLibraryChanged()
         {
-            LibrarySnapshots.MarkChanged();
+            LibraryRefresh.MarkLibraryChanged();
         }
 
-        /// <summary>
-        /// A channel or guide load can finish while the library snapshot is still the old one.
-        /// Keep the caches marked changed so the next refresh reads the snapshot after it catches up.
-        /// </summary>
-        private static bool SnapshotChangePending()
+        private void TouchLibrarySnapshot()
         {
-            return LibrarySnapshots.ChangePending;
-        }
-
-        private static void NoteSnapshotStillPending()
-        {
-            if (!LibrarySnapshots.ChangePending)
-            {
-                return;
-            }
-            ContentCache.MarkChanged();
-            GuideCache.MarkChanged();
-            NowCache.MarkChanged();
+            var config = Plugin.Instance?.Configuration ?? new PluginConfiguration();
+            GetLibrarySnapshot(config);
         }
 
         private static List<LiveTvContentItem> CloneAll(List<LiveTvContentItem> items)

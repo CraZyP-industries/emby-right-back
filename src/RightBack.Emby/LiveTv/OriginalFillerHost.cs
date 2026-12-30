@@ -87,12 +87,26 @@ namespace RightBack.Emby.LiveTv
             }
             try
             {
-                return episode.Season;
+                var season = episode.Season;
+                if (season != null)
+                {
+                    return season;
+                }
             }
             catch (Exception)
             {
-                return null;
             }
+            try
+            {
+                if (episode.SeasonFolder != null)
+                {
+                    return episode.SeasonFolder;
+                }
+            }
+            catch (Exception)
+            {
+            }
+            return episode.Parent as Season;
         }
 
         public static List<string> ToList(IEnumerable<string> values)
