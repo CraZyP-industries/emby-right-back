@@ -103,6 +103,7 @@ namespace RightBack.Core.LiveTv
                         if (item == null) continue;
                         hash = hash * 31 + VirtualChannelScheduler.StableHash(item.ItemId);
                         hash = hash * 31 + (int)Math.Round(item.DurationSeconds);
+                        hash = hash * 31 + (OriginalFillerPolicy.Applies(item) ? 1 : 0);
                         hash = hash * 31 + (item.BreakSeconds == null ? 0 : item.BreakSeconds.Count);
                         if (item.BreakSeconds != null && item.BreakSeconds.Count > 0)
                         {
@@ -321,6 +322,7 @@ namespace RightBack.Core.LiveTv
         public DateTime Cursor;
         public int BreakCounter;
         public bool PrevInSignOff;
+        public bool LastOriginalFiller;
         public DateTime SignOffDoneUntil;
         public string PendingKey;
         public List<SequencedProgram> Pending = new List<SequencedProgram>();
@@ -335,6 +337,7 @@ namespace RightBack.Core.LiveTv
                 Cursor = Cursor,
                 BreakCounter = BreakCounter,
                 PrevInSignOff = PrevInSignOff,
+                LastOriginalFiller = LastOriginalFiller,
                 SignOffDoneUntil = SignOffDoneUntil,
                 PendingKey = PendingKey,
                 Cooldown = Cooldown != null ? Cooldown.Clone() : null,

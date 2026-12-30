@@ -131,6 +131,11 @@ namespace RightBack.Core.Bridge
                     manifest.Skipped.Add(itemId + ": media path unknown" + (lookupError != null ? " (" + lookupError + ")" : info == null ? " (item not found in library)" : " (item has no path)"));
                     continue;
                 }
+                if (info.OriginalFiller)
+                {
+                    manifest.Skipped.Add(itemId + ": tagged wbrb-original-filler");
+                    continue;
+                }
 
                 var entry = new Fs42BreakExportEntry
                 {
