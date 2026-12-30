@@ -38,6 +38,22 @@ public class ChannelProgrammingFitTests
         };
     }
 
+    private static VirtualChannelDefinition Cable(string id, string name, string alias)
+    {
+        return new VirtualChannelDefinition
+        {
+            Id = id,
+            Number = "200",
+            Name = name,
+            StationAlias = alias,
+            Tier = "cable",
+            ContentType = "Episode",
+            FallbackToAllWhenEmpty = true,
+            EnableBumpers = false,
+            EnableIdents = false
+        };
+    }
+
     private static VirtualChannelDefinition Disney()
     {
         return new VirtualChannelDefinition
@@ -266,7 +282,10 @@ public class ChannelProgrammingFitTests
         AssertOrigin("Superman: The Animated Series", null, SeriesCarriageKind.NetworkPrimetime, "wb");
         AssertOrigin("Adventures of the Gummi Bears", null, SeriesCarriageKind.FirstRunSyndication, "syndication", "nbc", "abc");
         AssertOrigin("DuckTales", 1987, SeriesCarriageKind.FirstRunSyndication, "syndication");
-        AssertOrigin("Top Gear", 2002, SeriesCarriageKind.Unknown, "bbc");
+        AssertOrigin("Top Gear", 2002, SeriesCarriageKind.CableOriginal, "discovery");
+        AssertOrigin("Lucky Luke", null, SeriesCarriageKind.FirstRunSyndication, "syndication");
+        AssertOrigin("Dominion Tank Police", null, SeriesCarriageKind.CableOriginal, "syfy");
+        AssertOrigin("Neon Genesis Evangelion", null, SeriesCarriageKind.CableOriginal, "cartoon_network");
         AssertOrigin("Teenage Mutant Ninja Turtles", 1987, SeriesCarriageKind.FirstRunSyndication, "syndication");
         AssertOrigin("Teenage Mutant Ninja Turtles", 2003, SeriesCarriageKind.NetworkPrimetime, "fox", "cw");
         AssertOrigin("Star Trek: The Next Generation", null, SeriesCarriageKind.FirstRunSyndication, "syndication");
@@ -283,7 +302,9 @@ public class ChannelProgrammingFitTests
         var nbc = Local("wnbc", "4", "WNBC (NBC)", "nbc");
         var abc = Local("wabc", "7", "WABC (ABC)", "abc");
         var fox = Local("wnyw", "5", "WNYW (FOX)", "fox");
-        var indie = Local("wpix", "11", "WPIX (IND)", "ind");
+        var indie = Local("kxyz", "9", "KXYZ (IND)", "ind");
+        var wwor = Local("wwor", "9", "WWOR (IND)", "ind");
+        var wpix = Local("wpix", "11", "WPIX (IND)", "ind");
         var cw = Local("ktla", "5", "KTLA (CW)", "cw");
 
         Assert.True(ChannelProgrammingFit.Fits(cbs, Show("Leave It to Beaver")));
@@ -308,8 +329,82 @@ public class ChannelProgrammingFitTests
         Assert.True(ChannelProgrammingFit.Fits(cw, Show("Superman: The Animated Series")));
         Assert.False(ChannelProgrammingFit.Fits(indie, Show("Star Trek: Voyager")));
         Assert.False(ChannelProgrammingFit.Fits(indie, Show("Superman: The Animated Series")));
+        Assert.True(ChannelProgrammingFit.Fits(wwor, Show("Star Trek: Voyager")));
+        Assert.True(ChannelProgrammingFit.Fits(wwor, Show("Star Trek: Enterprise")));
+        Assert.False(ChannelProgrammingFit.Fits(wwor, Show("Superman: The Animated Series")));
+        Assert.True(ChannelProgrammingFit.Fits(wpix, Show("Superman: The Animated Series")));
+        Assert.False(ChannelProgrammingFit.Fits(wpix, Show("Star Trek: Voyager")));
+        Assert.False(ChannelProgrammingFit.Fits(wpix, Show("Star Trek: Enterprise")));
         Assert.Equal("cw", ChannelProgrammingFit.SuccessorBrand("upn"));
         Assert.Equal("cw", ChannelProgrammingFit.SuccessorBrand("wb"));
+    }
+
+    [Fact]
+    public void CablePremiumAndStreamingOriginals_StayOffLocalBroadcastChannels()
+    {
+        var locals = NewYorkLocals();
+        var cableOnly = new[]
+        {
+            Show("Boardwalk Empire"),
+            Show("Tales from the Crypt"),
+            Show("Teen Wolf", year: 2011),
+            Show("Star Trek: Prodigy", year: 2021),
+            Show("Nickelodeon Arcade"),
+            Show("Batman: The Brave and the Bold"),
+            Show("Dominion Tank Police"),
+            Show("Neon Genesis Evangelion"),
+            Show("Top Gear", year: 2002),
+            Show("Star Trek: Lower Decks", year: 2020)
+        };
+        foreach (var channel in locals)
+        {
+            foreach (var item in cableOnly)
+            {
+                Assert.False(ChannelProgrammingFit.Fits(channel, item), item.SeriesName + " on " + channel.Name);
+            }
+            if (ChannelProgrammingFit.IsPbs(channel))
+            {
+                Assert.False(ChannelProgrammingFit.Fits(channel, Show("Hercules")));
+                continue;
+            }
+            Assert.True(ChannelProgrammingFit.Fits(channel, Show("Hercules")), "Hercules on " + channel.Name);
+            Assert.True(ChannelProgrammingFit.Fits(channel, Show("Lucky Luke")), "Lucky Luke on " + channel.Name);
+        }
+
+        Assert.True(ChannelProgrammingFit.Fits(Cable("hbo", "HBO", "hbo"), Show("Boardwalk Empire")));
+        Assert.True(ChannelProgrammingFit.Fits(Cable("hbo", "HBO", "hbo"), Show("Tales from the Crypt")));
+        Assert.True(ChannelProgrammingFit.Fits(Cable("mtv", "MTV", "mtv"), Show("Teen Wolf", year: 2011)));
+        Assert.True(ChannelProgrammingFit.Fits(Cable("nickelodeon", "Nickelodeon", "nickelodeon"), Show("Star Trek: Prodigy", year: 2021)));
+        Assert.True(ChannelProgrammingFit.Fits(Cable("nickelodeon", "Nickelodeon", "nickelodeon"), Show("Nickelodeon Arcade")));
+        Assert.True(ChannelProgrammingFit.Fits(Cable("cartoon-network", "Cartoon Network", "cartoon_network"), Show("Batman: The Brave and the Bold")));
+        Assert.True(ChannelProgrammingFit.Fits(Cable("cartoon-network", "Cartoon Network", "cartoon_network"), Show("Neon Genesis Evangelion")));
+        Assert.True(ChannelProgrammingFit.Fits(Cable("syfy", "Sci-Fi (Syfy)", "syfy"), Show("Dominion Tank Police")));
+        Assert.True(ChannelProgrammingFit.Fits(Cable("discovery", "Discovery Channel", "discovery"), Show("Top Gear", year: 2002)));
+        Assert.False(ChannelProgrammingFit.Fits(Disney(), Show("Star Trek: Lower Decks", year: 2020)));
+        Assert.True(ChannelProgrammingFit.Fits(Disney(), Show("DuckTales", year: 1987)));
+        Assert.True(ChannelProgrammingFit.Fits(Disney(), Show("Adventures of the Gummi Bears")));
+    }
+
+    [Fact]
+    public void NewYorkUpnAndWbStations_CarryTheirOwnNetworkOriginals()
+    {
+        var wwor = Local("wwor", "9", "WWOR (IND)", "ind");
+        var wor = Local("wor", "9", "WOR-TV (IND)", "ind");
+        var wpix = Local("wpix", "11", "WPIX (IND)", "ind");
+        var wizardWwor = Local("wwor", "9", "WWOR (IND)", "ind");
+        wizardWwor.StationAlias = "ind";
+
+        Assert.True(ChannelProgrammingFit.Fits(wwor, Show("Star Trek: Voyager", year: 1995)));
+        Assert.True(ChannelProgrammingFit.Fits(wwor, Show("Star Trek: Enterprise", year: 2001)));
+        Assert.True(ChannelProgrammingFit.Fits(wor, Show("Star Trek: Voyager", year: 1995)));
+        Assert.True(ChannelProgrammingFit.Fits(wizardWwor, Show("Star Trek: Enterprise", year: 2001)));
+        Assert.False(ChannelProgrammingFit.Fits(wwor, Show("Superman: The Animated Series")));
+        Assert.True(ChannelProgrammingFit.Fits(wpix, Show("Superman: The Animated Series")));
+        Assert.False(ChannelProgrammingFit.Fits(wpix, Show("Star Trek: Voyager", year: 1995)));
+        Assert.True(ChannelProgrammingFit.Fits(wwor, Show("Hercules")));
+        Assert.True(ChannelProgrammingFit.Fits(wpix, Show("Xena")));
+        Assert.False(ChannelProgrammingFit.Fits(Local("wcbs", "2", "WCBS (CBS)", "cbs"), Show("Star Trek: Voyager")));
+        Assert.False(ChannelProgrammingFit.Fits(Local("wabc", "7", "WABC (ABC)", "abc"), Show("Superman: The Animated Series")));
     }
 
     [Fact]
@@ -566,24 +661,15 @@ public class ChannelProgrammingFitTests
             "Adventures of the Gummi Bears",
             "American Gladiators",
             "Atom Man vs. Superman",
-            "Batman: The Brave and the Bold",
-            "Boardwalk Empire",
-            "Dominion Tank Police",
             "DuckTales (1987)",
             "G.I. Joe",
             "Hercules",
             "Lucky Luke",
-            "Neon Genesis Evangelion",
-            "Nickelodeon Arcade",
             "Star Trek: Deep Space Nine (1993)",
-            "Star Trek: Prodigy (2021)",
             "Star Trek: The Next Generation (1987)",
-            "Tales from the Crypt",
-            "Teen Wolf (2011)",
             "Teenage Mutant Ninja Turtles (1987)",
             "The Addams Family (1992)",
             "The Centurions",
-            "Top Gear (2002)",
             "Xena"
         };
         string[] With(params string[] extra) => commercialShared.Concat(extra).OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToArray();
@@ -601,8 +687,8 @@ public class ChannelProgrammingFitTests
                 "Baby Talk", "Family Matters", "Full House", "Happy Days", "Kung Fu", "Leave It to Beaver",
                 "Roseanne", "Step by Step", "The Addams Family (1964)", "The Adventures of Ozzie & Harriet",
                 "The Drew Carey Show"),
-            ["9"] = With(),
-            ["11"] = With(),
+            ["9"] = With("Star Trek: Enterprise (2001)", "Star Trek: Voyager (1995)"),
+            ["11"] = With("Superman: The Animated Series"),
             ["13"] = Array.Empty<string>()
         };
     }

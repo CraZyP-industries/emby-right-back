@@ -217,7 +217,13 @@ namespace RightBack.Core.LiveTv
 
             if (origin.Kind == SeriesCarriageKind.NetworkPrimetime)
             {
-                return identity.Kind == "broadcast" && NetworkBrandFitsAny(identity.Brand, origin);
+                if (identity.Kind == "broadcast" && NetworkBrandFitsAny(identity.Brand, origin))
+                {
+                    return true;
+                }
+                // Present-day New York lists WWOR and WPIX as independents. WWOR was the UPN station
+                // and WPIX was The WB station, so those originals still belong on those channels.
+                return HistoricalNewYorkNetworkFits(channel, origin);
             }
 
             if (origin.Kind == SeriesCarriageKind.CableOriginal)
@@ -231,7 +237,8 @@ namespace RightBack.Core.LiveTv
                     // Genre cable (TV Land, USA, ...) may carry another cable brand's show when it is not a kids/music exclusive.
                     return GenreCableAllowsUnknownBrand(identity.Brand) && !IsKidsOrMusicBrand(origin.Brand);
                 }
-                return identity.IsCommercial;
+                // Cable and premium originals stay off local broadcast channels.
+                return false;
             }
 
             if (origin.Kind == SeriesCarriageKind.FirstRunSyndication)
@@ -246,8 +253,13 @@ namespace RightBack.Core.LiveTv
             // Unknown / missing network metadata.
             if (identity.Kind == "broadcast" || identity.Kind == "independent")
             {
-                // Safer for commercial locals: treat unknown as possible syndication so a missing studio tag
-                // does not empty the channel. Catalogued primetime / streaming / PBS titles are already handled.
+                // A known cable, premium, streaming, or non-US brand is not local broadcast fare.
+                if (HasNonLocalBrand(origin))
+                {
+                    return false;
+                }
+                // Safer for commercial locals: treat a truly unknown title as possible syndication so a
+                // missing studio tag does not empty the channel. Catalogued titles are already handled.
                 return true;
             }
             if (identity.Kind == "cable" && IsBrandedKidsOrMusicCable(identity.Brand))
@@ -554,7 +566,8 @@ namespace RightBack.Core.LiveTv
 
         /// <summary>
         /// UPN and The WB no longer exist. Their successor is The CW, which inherited both networks in 2006.
-        /// A CW affiliate may air UPN or WB originals. Independents do not inherit those networks.
+        /// A CW affiliate may air UPN or WB originals. In New York, UPN originals also air on WWOR
+        /// and WB originals also air on WPIX.
         /// </summary>
         public static string SuccessorBrand(string brand)
         {
@@ -564,6 +577,104 @@ namespace RightBack.Core.LiveTv
                 return "cw";
             }
             return brand;
+        }
+
+        private static bool HistoricalNewYorkNetworkFits(VirtualChannelDefinition channel, SeriesOrigin origin)
+        {
+            var callSign = StationCallSign(channel);
+            if (callSign == null || origin == null)
+            {
+                return false;
+            }
+            if (string.Equals(callSign, "wwor", StringComparison.OrdinalIgnoreCase) && OriginHasBrand(origin, "upn"))
+            {
+                return true;
+            }
+            return string.Equals(callSign, "wpix", StringComparison.OrdinalIgnoreCase) && OriginHasBrand(origin, "wb");
+        }
+
+        private static bool OriginHasBrand(SeriesOrigin origin, string brand)
+        {
+            if (origin.MatchesBrand(brand))
+            {
+                return true;
+            }
+            return string.Equals(origin.Brand, brand, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string StationCallSign(VirtualChannelDefinition channel)
+        {
+            if (channel == null)
+            {
+                return null;
+            }
+            foreach (var candidate in new[] { channel.Id, FirstToken(channel.Name), channel.StationAlias })
+            {
+                var token = NormalizeCallSign(candidate);
+                if (token == "wwor" || token == "wor")
+                {
+                    return "wwor";
+                }
+                if (token == "wpix")
+                {
+                    return "wpix";
+                }
+            }
+            return null;
+        }
+
+        private static string NormalizeCallSign(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return null;
+            }
+            var token = value.Trim().ToLowerInvariant().Replace("-", string.Empty).Replace(" ", string.Empty);
+            if (token.EndsWith("tv", StringComparison.Ordinal) && token.Length > 2)
+            {
+                token = token.Substring(0, token.Length - 2);
+            }
+            return token;
+        }
+
+        private static bool HasNonLocalBrand(SeriesOrigin origin)
+        {
+            if (origin == null)
+            {
+                return false;
+            }
+            if (IsNonLocalBrand(origin.Brand))
+            {
+                return true;
+            }
+            if (origin.Brands == null)
+            {
+                return false;
+            }
+            foreach (var brand in origin.Brands)
+            {
+                if (IsNonLocalBrand(brand))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static bool IsNonLocalBrand(string brand)
+        {
+            if (string.IsNullOrWhiteSpace(brand))
+            {
+                return false;
+            }
+            if (BroadcastNetworks.Contains(brand)
+                || IndependentNetworks.Contains(brand)
+                || string.Equals(brand, "syndication", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(brand, "pbs", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+            return true;
         }
 
         private static bool NetworkBrandFits(string channelBrand, string originBrand)

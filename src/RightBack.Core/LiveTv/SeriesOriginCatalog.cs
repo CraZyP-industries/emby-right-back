@@ -145,7 +145,8 @@ namespace RightBack.Core.LiveTv
                 "Star Trek Deep Space Nine", "Star Trek: Deep Space Nine", "DS9",
                 "G.I. Joe", "GI Joe", "G.I. Joe A Real American Hero",
                 "American Gladiators", "Baywatch", "Wheel of Fortune", "Jeopardy", "Jeopardy!",
-                "The Outer Limits", "Friday the 13th The Series", "The Centurions", "Centurions");
+                "The Outer Limits", "Friday the 13th The Series", "The Centurions", "Centurions",
+                "Lucky Luke");
             AddYears(SeriesCarriageKind.FirstRunSyndication, 1987, 1996, new[] { "syndication" }, null,
                 "Teenage Mutant Ninja Turtles", "TMNT", "Teenage Mutant Ninja Turtles 1987");
             AddYears(SeriesCarriageKind.FirstRunSyndication, 1986, 1990, new[] { "syndication" }, null,
@@ -187,7 +188,10 @@ namespace RightBack.Core.LiveTv
                 "Dexter's Laboratory", "Dexters Laboratory", "The Powerpuff Girls", "Powerpuff Girls",
                 "Johnny Bravo", "Courage the Cowardly Dog", "Ed Edd n Eddy", "Ed, Edd n Eddy",
                 "Samurai Jack", "Foster's Home for Imaginary Friends",
-                "Batman The Brave and the Bold", "Batman: The Brave and the Bold");
+                "Batman The Brave and the Bold", "Batman: The Brave and the Bold",
+                "Neon Genesis Evangelion", "Evangelion");
+            Add(SeriesCarriageKind.CableOriginal, new[] { "syfy" },
+                "Dominion Tank Police", "Dominion");
             Add(SeriesCarriageKind.CableOriginal, new[] { "mtv" },
                 "The Real World", "Real World", "Beavis and Butt-Head", "Beavis and Butthead", "TRL", "Daria");
             AddYears(SeriesCarriageKind.CableOriginal, 2011, 2017, new[] { "mtv" }, null,
@@ -209,8 +213,8 @@ namespace RightBack.Core.LiveTv
             Add(SeriesCarriageKind.StreamingOriginal, new[] { "hulu" },
                 "The Handmaid's Tale", "Handmaids Tale", "Only Murders in the Building");
 
-            // Known non-US-network titles stay catalogued so they are not treated as blank syndication.
-            Add(SeriesCarriageKind.Unknown, new[] { "bbc" },
+            // US airings of the 2002 Top Gear series were cable (Discovery, later BBC America), not local broadcast.
+            Add(SeriesCarriageKind.CableOriginal, new[] { "discovery" },
                 "Top Gear", "Top Gear 2002");
 
             MapStudio("abc", "abc", "american broadcasting company", "abc television");
@@ -230,7 +234,9 @@ namespace RightBack.Core.LiveTv
             MapStudio("hulu", "hulu");
             MapStudio("hbo", "hbo", "hbo max", "max");
             MapStudio("mtv", "mtv");
-            MapStudio("bbc", "bbc");
+            MapStudio("syfy", "syfy", "sci-fi", "sci fi", "sci-fi channel", "sci fi channel", "the sci-fi channel");
+            MapStudio("discovery", "discovery", "discovery channel");
+            MapStudio("bbc", "bbc", "bbc america");
             MapStudio("syndication", "syndication", "first-run syndication", "first run syndication");
         }
 

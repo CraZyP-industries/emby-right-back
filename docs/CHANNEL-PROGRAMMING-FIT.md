@@ -13,14 +13,17 @@ Generic channels such as `101 WBRB Classic TV` and `102 WBRB Movie Night` keep t
 1. **Network primetime** stays on the network that first aired it. *The X-Files* is FOX only. *Night Court* is NBC only. *Full House* is ABC only. *Star Trek* (1966) is NBC only. A show that originally ran on more than one network may air on each of those networks: *Leave It to Beaver* on CBS and ABC, *Family Matters* and *Step by Step* on ABC and CBS, *Alfred Hitchcock Presents* on CBS and NBC.
 2. **First-run syndication** (*Hercules*, *Xena*, *Star Trek: The Next Generation*) may air on any commercial channel: network affiliates, independents, and genre cable. It does not air on PBS.
 3. **PBS** airs only PBS-appropriate shows: titles in the public-television catalog, or items whose studio/network is PBS. Syndicated commercial shows and other networks' primetime shows are excluded.
-4. **Cable** keeps its genre filter and then applies brand fit. Kids and music brands (Disney Channel, Nickelodeon, Cartoon Network, MTV, VH1) play their own originals. Other cable channels may play fitting genre titles that are not another kids/music brand's exclusive.
-5. **Streaming originals** appear only on a channel of the owning brand. *Star Trek: Lower Decks* is a Paramount+ original and does not air on Disney Channel. Disney+ originals may air on Disney Channel.
+4. **Cable and premium originals** stay on cable. They do not air on local broadcast channels, including network affiliates and independents. *Boardwalk Empire* and *Tales from the Crypt* are HBO. *Teen Wolf* (2011) is MTV. *Star Trek: Prodigy* and *Nickelodeon Arcade* are Nickelodeon. *Batman: The Brave and the Bold* is Cartoon Network. Those titles can still run on a cable channel they fit.
+5. **Streaming originals** appear only on a channel of the owning brand. *Star Trek: Lower Decks* is a Paramount+ original and does not air on Disney Channel or on a local broadcast channel. Disney+ originals may air on Disney Channel.
+6. **Cable** keeps its genre filter and then applies brand fit. Kids and music brands (Disney Channel, Nickelodeon, Cartoon Network, MTV, VH1) play their own originals. Other cable channels may play fitting genre titles that are not another kids/music brand's exclusive.
 
 `fallbackToAllWhenEmpty` can still widen a genre miss, but programming fit then removes unfitting titles. A branded channel never borrows an unfitting show to fill time. If only a few fitting items exist, the scheduler repeats those items. `GET /RightBack/LiveTv/Channels` reports `FittingItemCount`, `ThinProgramming` (fewer than 8 fitting items), and `ProgrammingBrand`. The debug log also warns when a channel is thin.
 
 ### UPN and The WB
 
-UPN and The WB no longer exist. Their successor brand is **The CW**, which inherited both networks in 2006. A CW affiliate may air UPN originals (*Star Trek: Voyager*, *Star Trek: Enterprise*) and WB originals (*Superman: The Animated Series*). Independents do not inherit those networks. The default New York lineup lists WWOR 9 and WPIX 11 as independents and has no CW station, so those titles do not qualify on the default New York locals.
+UPN and The WB no longer exist. Their successor brand is **The CW**, which inherited both networks in 2006. A CW affiliate may air UPN originals (*Star Trek: Voyager*, *Star Trek: Enterprise*) and WB originals (*Superman: The Animated Series*).
+
+In New York, those originals also go to the stations that carried the networks: UPN originals air on **WWOR 9**, and WB originals air on **WPIX 11**. The present-day lineup still labels both stations IND, and they still carry first-run syndication. Other independents do not inherit UPN or WB.
 
 ### Year-ambiguous titles
 
@@ -61,7 +64,7 @@ Unknown titles:
 
 - **PBS:** rejected. A missing studio tag is not treated as public television.
 - **Disney Channel and other kids/music brands:** rejected, so an untagged sitcom cannot land on Disney.
-- **Network affiliates and independents:** allowed as possible syndication, unless the catalog or a studio name already identified a different origin.
+- **Network affiliates and independents:** allowed as possible syndication, unless the catalog or a studio name already identified a cable, premium, streaming, or non-US origin. A title is kept on local channels only when it had US broadcast or syndicated carriage, or when it is still unclassified.
 - **Genre cable** (TV Land, USA, and similar): allowed when the existing genre filter matches.
 
 A catalogued primetime, streaming, or PBS title stays classified even when studio metadata is missing.
