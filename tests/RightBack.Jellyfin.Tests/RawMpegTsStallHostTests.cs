@@ -40,9 +40,9 @@ public class RawMpegTsStallHostTests
         using var paused = await host.ConnectAsync();
         var pausedPump = host.PauseThenResumeAsync(paused, TimeSpan.FromSeconds(1.5), TimeSpan.FromSeconds(3));
         await Task.WhenAll(activePump, slowPump, pausedPump);
-        Assert.True(await activePump > 0, "The active reader received no data.");
-        Assert.True(await slowPump > 0, "The slow reader received no data.");
-        Assert.True(await pausedPump > 0, "The paused reader received no data.");
+        Assert.True(await activePump > 0, "The active reader received no data. Slots still held: " + LiveTvStreamLimiter.Active + ".");
+        Assert.True(await slowPump > 0, "The slow reader received no data. Slots still held: " + LiveTvStreamLimiter.Active + ".");
+        Assert.True(await pausedPump > 0, "The paused reader received no data. Slots still held: " + LiveTvStreamLimiter.Active + ".");
         Assert.Equal(3, LiveTvStreamLimiter.Active);
     }
 
@@ -278,9 +278,14 @@ public class RawMpegTsStallHostTests
             var until = DateTime.UtcNow + duration;
             while (DateTime.UtcNow < until)
             {
-                // Do not cancel NetworkStream.ReadAsync. On Windows that can abort the socket,
-                // and a slow ffmpeg start would then look like a reader that received nothing.
-                if (!client.Stream.DataAvailable)
+                // Wait until the socket is readable, then read. Cancelling ReadAsync can
+                // abort the socket on Windows. Socket.Poll is the readability check;
+                // the pump must keep draining so a ready reader is not mistaken for a stall.
+                bool ready;
+                try { ready = client.Socket.Client.Poll(0, SelectMode.SelectRead); }
+                catch (SocketException) { break; }
+                catch (ObjectDisposedException) { break; }
+                if (!ready)
                 {
                     await Task.Delay(20);
                     continue;
