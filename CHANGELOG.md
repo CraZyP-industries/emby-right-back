@@ -34,6 +34,38 @@
 - Locked **no commercial skip** rule in the user-facing docs: keep Jellyfin **Commercial skip = None**. Commercial breaks are never skippable.
 - **Opt-in on-demand live-style broadcast playback.** `EnableOnDemandBroadcast` (default `false`) plays one movie or episode as a finite live stream with era-matched filler at `WBRB Break` marks. Unscanned episodes get mid-roll fallback. Closing bumper is off by default. MPEG-TS, native HLS, and a one-item M3U are available to any logged-in user or API key. Sessions count toward `LiveTvMaxConcurrentStreams`. Pause is allowed. Commercial skip stays None.
 
+## 1.15.8 (2026-12-31)
+
+### Added
+- **Automatic channel matching** ([PR #122](https://github.com/CraZyP-industries/emby-right-back/pull/122)). Catalog, provider ids, studio names, and air dates are read together. A title with no clear home stays off branded channels and is listed as needing a channel. An owner choice wins and survives rescans.
+- **Old-branding and streaming sub-channels** ([PR #118](https://github.com/CraZyP-industries/emby-right-back/pull/118)). New York can add era and streaming channels. Extra channels use decimal numbers such as 9.1, and a saved shipped letter is rewritten once ([PR #126](https://github.com/CraZyP-industries/emby-right-back/pull/126)).
+
+### Fixed
+- **Channel schedules follow network, PBS, cable, and streaming-original fit** ([PR #116](https://github.com/CraZyP-industries/emby-right-back/pull/116)). Primetime stays on its original network. PBS is public-television only. A branded channel with nothing that fits stays in the lineup and plays a stand-by screen.
+- **Station history for the first 12 TV markets** ([PR #125](https://github.com/CraZyP-industries/emby-right-back/pull/125)). NET and MHz Worldview stay public television.
+- **Movies with no first-aired network can air on movie channels** ([PR #126](https://github.com/CraZyP-industries/emby-right-back/pull/126)). They stay off network affiliates, PBS, kids, music, and streaming channels.
+- **Empty channels stay in the lineup and play a stand-by screen** ([PR #126](https://github.com/CraZyP-industries/emby-right-back/pull/126)). Hide empty channels is off by default. The guide lists continuous Off Air entries.
+- **Fast channel changing reuses a cached client lineup** ([PR #120](https://github.com/CraZyP-industries/emby-right-back/pull/120)). Concurrent cold requests share one build. Saving a channel match or applying a station year clears both the bound and unbound lineup caches ([PR #133](https://github.com/CraZyP-industries/emby-right-back/pull/133)).
+
+### Notes
+- Commercial skip stays None.
+
+## Jellyfin host 2.2.8 (2026-12-31)
+
+### Added
+- **Automatic channel matching** ([PR #122](https://github.com/CraZyP-industries/emby-right-back/pull/122)). Catalog, provider ids, studio names, and air dates are read together. A title with no clear home stays off branded channels and is listed as needing a channel. An owner choice wins and survives rescans.
+- **Old-branding and streaming sub-channels** ([PR #118](https://github.com/CraZyP-industries/emby-right-back/pull/118)). New York can add era and streaming channels. Extra channels use decimal numbers such as 9.1, and a saved shipped letter is rewritten once ([PR #126](https://github.com/CraZyP-industries/emby-right-back/pull/126)).
+
+### Fixed
+- **Channel schedules follow network, PBS, cable, and streaming-original fit** ([PR #116](https://github.com/CraZyP-industries/emby-right-back/pull/116)). Primetime stays on its original network. PBS is public-television only. A branded channel with nothing that fits stays in the lineup and plays a stand-by screen.
+- **Station history for the first 12 TV markets** ([PR #125](https://github.com/CraZyP-industries/emby-right-back/pull/125)). NET and MHz Worldview stay public television.
+- **Movies with no first-aired network can air on movie channels** ([PR #126](https://github.com/CraZyP-industries/emby-right-back/pull/126)). They stay off network affiliates, PBS, kids, music, and streaming channels.
+- **Empty channels stay in the lineup and play a stand-by screen** ([PR #126](https://github.com/CraZyP-industries/emby-right-back/pull/126)). Hide empty channels is off by default. The guide lists continuous Off Air entries.
+- **Fast channel changing reuses a cached client lineup** ([PR #120](https://github.com/CraZyP-industries/emby-right-back/pull/120)). Concurrent cold requests share one build. Saving a channel match or applying a station year clears both the bound and unbound lineup caches ([PR #133](https://github.com/CraZyP-industries/emby-right-back/pull/133)).
+
+### Notes
+- Commercial skip stays None.
+
 ## 1.15.7 (2026-12-30)
 
 ### Added
