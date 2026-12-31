@@ -20,6 +20,30 @@
 - Locked **no commercial skip** rule in the user-facing docs: keep Jellyfin **Commercial skip = None**. Commercial breaks are never skippable.
 - **Opt-in on-demand live-style broadcast playback.** `EnableOnDemandBroadcast` (default `false`) plays one movie or episode as a finite live stream with era-matched filler at `WBRB Break` marks. Unscanned episodes get mid-roll fallback. Closing bumper is off by default. MPEG-TS, native HLS, and a one-item M3U are available to any logged-in user or API key. Sessions count toward `LiveTvMaxConcurrentStreams`. Pause is allowed. Commercial skip stays None.
 
+## 1.15.7 (2026-12-30)
+
+### Added
+- **`wbrb-original-filler` tag** ([PR #123](https://github.com/CraZyP-industries/emby-right-back/pull/123)). An item with this tag plays straight through with its own original commercials, and RightBack adds no breaks or filler.
+
+### Fixed
+- **Safety net for stalled raw live stream connections** ([PR #130](https://github.com/CraZyP-industries/emby-right-back/pull/130)). When the stall sweep closes a stalled raw live stream, the connection is aborted on Emby and Jellyfin. No test showed this was needed.
+
+### Notes
+- RightBack TV client fixes running on the maintainer's own server are not part of this release.
+- Commercial skip stays None.
+
+## Jellyfin host 2.2.7 (2026-12-30)
+
+### Added
+- **`wbrb-original-filler` tag** ([PR #123](https://github.com/CraZyP-industries/emby-right-back/pull/123)). An item with this tag plays straight through with its own original commercials, and RightBack adds no breaks or filler.
+
+### Fixed
+- **Safety net for stalled raw live stream connections** ([PR #130](https://github.com/CraZyP-industries/emby-right-back/pull/130)). When the stall sweep closes a stalled raw live stream, the connection is aborted on Emby and Jellyfin. No test showed this was needed.
+
+### Notes
+- RightBack TV client fixes running on the maintainer's own server are not part of this release.
+- Commercial skip stays None.
+
 ## 1.15.6 (2026-12-30)
 
 ### Fixed
