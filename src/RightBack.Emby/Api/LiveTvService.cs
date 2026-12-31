@@ -532,9 +532,9 @@ namespace RightBack.Emby.Api
             }
             int max = Math.Max(1, config.LiveTvMaxConcurrentStreams);
             Action release;
-            if (!LiveTvStreamLimiter.TryAcquire(max, out release, () => LiveTvHlsSessionManager.Instance.TryEvict(true, Plugin.Instance?.DebugLog)))
+            if (!LiveTvStreamLimiter.TryAcquire(max, out release, () => OnDemandSessionManager.TryFreeSlot(Plugin.Instance?.DebugLog)))
             {
-                Plugin.Instance?.DebugLog.Warn("livetv", "Live stream refused: " + LiveTvStreamLimiter.Active + " of " + max + " streams active");
+                Plugin.Instance?.DebugLog.Warn("livetv", "Live stream refused: " + LiveTvStreamLimiter.Active + " of " + max + " streams active after stalled-reader, idle HLS, and idle on-demand eviction");
                 return new StreamingHttpResult("{\"error\":\"Too many live streams.\"}", "application/json", 503);
             }
 
