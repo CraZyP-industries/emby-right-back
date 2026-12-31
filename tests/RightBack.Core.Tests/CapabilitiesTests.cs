@@ -44,6 +44,10 @@ public class CapabilitiesTests
         Assert.Equal("/RightBack/xtream/player_api.php", c.Endpoints.XtreamPlayerApi);
         Assert.Equal("/RightBack/xtream/get.php", c.Endpoints.XtreamPlaylist);
         Assert.Equal("/RightBack/xtream/xmltv.php", c.Endpoints.XtreamGuide);
+        Assert.False(c.Features.BreakMarkSharing);
+        Assert.Equal("/RightBack/BreakShare/Preview", c.Endpoints.BreakSharePreview);
+        Assert.Equal("/RightBack/BreakShare/Export", c.Endpoints.BreakShareExport);
+        Assert.Equal("/RightBack/BreakShare/Import", c.Endpoints.BreakShareImport);
     }
 
     [Theory]

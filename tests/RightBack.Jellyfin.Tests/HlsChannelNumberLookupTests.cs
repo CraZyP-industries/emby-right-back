@@ -125,7 +125,17 @@ public class HlsChannelNumberLookupTests : IDisposable
         });
         var root = Path.Combine(Path.GetTempPath(), "rb-jf-hls-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
-        var plugin = new Plugin(new Paths(root), new Xml());
+        JellyfinHost.EnterPluginGate();
+        Plugin plugin;
+        try
+        {
+            plugin = new Plugin(new Paths(root), new Xml());
+        }
+        catch
+        {
+            JellyfinHost.ExitPluginGate();
+            throw;
+        }
         var flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         typeof(MediaBrowser.Common.Plugins.BasePlugin).GetProperty("DataFolderPath", flags)!
             .SetValue(plugin, root, flags, null, null, null);
@@ -182,6 +192,7 @@ public class HlsChannelNumberLookupTests : IDisposable
         {
             try { _session.Dispose(); } catch { }
             try { Directory.Delete(Root, true); } catch { }
+            JellyfinHost.ExitPluginGate();
         }
     }
 

@@ -41,6 +41,7 @@ namespace RightBack.Jellyfin.Api
             info.Features.FillerFormatConvert = false;
             info.Endpoints.FillerAudit = null;
             info.Endpoints.FillerConvert = null;
+            info.Features.BreakMarkSharing = config.EnableBreakMarkSharing;
             return info;
         }
     }

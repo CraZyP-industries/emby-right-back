@@ -83,6 +83,30 @@ namespace RightBack.Jellyfin.Api
         }
 
         [Authorize(Policy = Policies.RequiresElevation)]
+        [HttpGet("/RightBack/BreakShare/Preview")]
+        public IActionResult BreakSharePreview()
+        {
+            var svc = new BreakMarkShareService(_libraryManager, _chapters);
+            return Write(svc.Get(new GetRightBackBreakSharePreview()), null);
+        }
+
+        [Authorize(Policy = Policies.RequiresElevation)]
+        [HttpPost("/RightBack/BreakShare/Export")]
+        public async Task<IActionResult> BreakShareExport()
+        {
+            var svc = new BreakMarkShareService(_libraryManager, _chapters);
+            return Write(svc.Post(await HostBinder.BindAsync<PostRightBackBreakShareExport>(HttpContext).ConfigureAwait(false)), null);
+        }
+
+        [Authorize(Policy = Policies.RequiresElevation)]
+        [HttpPost("/RightBack/BreakShare/Import")]
+        public async Task<IActionResult> BreakShareImport()
+        {
+            var svc = new BreakMarkShareService(_libraryManager, _chapters);
+            return Write(svc.Post(await HostBinder.BindAsync<PostRightBackBreakShareImport>(HttpContext).ConfigureAwait(false)), null);
+        }
+
+        [Authorize(Policy = Policies.RequiresElevation)]
         [HttpPost("/RightBack/Filler/Staging/Apply")]
         public async Task<IActionResult> FillerStagingApply()
         {

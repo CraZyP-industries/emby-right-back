@@ -81,8 +81,36 @@ internal sealed class JellyfinHost : IDisposable
     public IChapterManager Chapters { get; }
     public OvernightBreakScanTask Task { get; }
 
+    private static readonly SemaphoreSlim PluginGate = new SemaphoreSlim(1, 1);
+    private static readonly AsyncLocal<int> PluginGateDepth = new AsyncLocal<int>();
+    private bool _holdsPluginGate;
+
+    internal static void EnterPluginGate()
+    {
+        if (PluginGateDepth.Value > 0)
+        {
+            PluginGateDepth.Value++;
+            return;
+        }
+        PluginGate.Wait();
+        PluginGateDepth.Value = 1;
+    }
+
+    internal static void ExitPluginGate()
+    {
+        int depth = PluginGateDepth.Value - 1;
+        PluginGateDepth.Value = depth < 0 ? 0 : depth;
+        if (depth <= 0)
+        {
+            PluginGate.Release();
+        }
+    }
+
     public JellyfinHost()
     {
+        // Plugin.Instance is process-wide. Host tests must not overlap.
+        EnterPluginGate();
+        _holdsPluginGate = true;
         Root = Path.Combine(Path.GetTempPath(), "rb-jf-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Root);
         Plugin = new Plugin(new Paths(Root), new Xml());
@@ -157,6 +185,11 @@ internal sealed class JellyfinHost : IDisposable
     public void Dispose()
     {
         try { Directory.Delete(Root, true); } catch { }
+        if (_holdsPluginGate)
+        {
+            _holdsPluginGate = false;
+            ExitPluginGate();
+        }
     }
 
     private sealed class Paths : IApplicationPaths

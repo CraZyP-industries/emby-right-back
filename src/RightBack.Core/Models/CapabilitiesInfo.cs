@@ -39,6 +39,9 @@ namespace RightBack.Core.Models
         /// <summary>True when opt-in on-demand live-style broadcast playback is enabled.</summary>
         public bool OnDemandBroadcast { get; set; }
 
+        /// <summary>True when opt-in break-mark sharing with the other host is enabled.</summary>
+        public bool BreakMarkSharing { get; set; }
+
         /// <summary>True when opt-in combined-source M3U/XMLTV merge is enabled.</summary>
         public bool CombinedSourceMerge { get; set; }
 
@@ -84,6 +87,12 @@ namespace RightBack.Core.Models
         public string OnDemandHls { get; set; } = "/RightBack/OnDemand/{SessionId}/live.m3u8";
 
         public string OnDemandM3u { get; set; } = "/RightBack/OnDemand/{SessionId}/channels.m3u";
+
+        public string BreakSharePreview { get; set; } = "/RightBack/BreakShare/Preview";
+
+        public string BreakShareExport { get; set; } = "/RightBack/BreakShare/Export";
+
+        public string BreakShareImport { get; set; } = "/RightBack/BreakShare/Import";
 
         public string CombinedPreview { get; set; } = "/RightBack/LiveTv/Combined/Preview";
 
