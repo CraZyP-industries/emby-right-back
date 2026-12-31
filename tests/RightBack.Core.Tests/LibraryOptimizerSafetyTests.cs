@@ -63,14 +63,18 @@ namespace RightBack.Core.Tests
             {
                 bool watching = true;
                 var frozen = new TaskCompletionSource<bool>();
-                var options = Pause(() => Volatile.Read(ref watching));
+                var options = Pause(() => Volatile.Read(ref watching), maxSeconds: 600);
                 options.OnChange = paused => { if (paused) frozen.TrySetResult(true); };
-                // About 3 s of work. The 5 s pause must not use up the 7 s timeout.
+                // About 4 s of work once sleep overshoot is counted. The 12 s timeout
+                // leaves room for a slow runner. The 10 s pause is longer than the
+                // leftover margin, so counting paused time would push the run past
+                // the timeout. MaxPause stays well above that pause so a delayed
+                // test thread does not end the frozen process.
                 var run = LowPriorityProcess.RunAsync("/bin/sh", "-c \"i=0; while [ $i -lt 30 ]; do i=$((i+1)); echo $i >> '" + file + "'; sleep 0.1; done\"",
-                    TimeSpan.FromSeconds(7), false, CancellationToken.None, options);
+                    TimeSpan.FromSeconds(12), false, CancellationToken.None, options);
                 Assert.Same(frozen.Task, await Task.WhenAny(frozen.Task, run));
                 long frozenAt = new FileInfo(file).Length;
-                await Task.Delay(5000);
+                await Task.Delay(10000);
                 Assert.Equal(frozenAt, new FileInfo(file).Length);
                 Assert.False(run.IsCompleted);
 
