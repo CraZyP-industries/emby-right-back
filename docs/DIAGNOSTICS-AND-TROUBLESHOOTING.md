@@ -133,5 +133,6 @@ Copy only `RightBack.Emby.dll` into `plugins/`. Delete a leftover `RightBack.Cor
 | Self test 403 | `EnableDebugEndpoints` is false |
 | Breaks missing on FieldStation42 | Rebuild the FieldStation42 schedule after `fs42-sync.py --apply` |
 | Preview scan wrote nothing | `DryRunPreviewOnly` is still true |
+| Break sharing wrote nothing | `EnableBreakMarkSharing` is off, a share folder is blank, the call was a dry run, or `DryRunPreviewOnly` is still on |
 
 Jellyfin host limits (no filler converter, Library Optimizer, or baked-in bars; `ApiKey` spelling) are in [JELLYFIN-V2.md](JELLYFIN-V2.md).

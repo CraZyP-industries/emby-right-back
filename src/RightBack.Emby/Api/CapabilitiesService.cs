@@ -41,7 +41,9 @@ namespace RightBack.Emby.Api
                 && XtreamCredentials.IsValidUsername(config.XtreamUsername)
                 && XtreamCredentials.IsStoredHash(config.XtreamPasswordHash);
             var timeshift = config.GetLiveTvTimeshiftSettings();
-            return CapabilitiesBuilder.Build(version, config.EnableDebugEndpoints, count, prefix, timeshift.Enabled, timeshift.WindowMinutes, xtream, config.EnableOnDemandBroadcast);
+            var info = CapabilitiesBuilder.Build(version, config.EnableDebugEndpoints, count, prefix, timeshift.Enabled, timeshift.WindowMinutes, xtream, config.EnableOnDemandBroadcast);
+            info.Features.BreakMarkSharing = config.EnableBreakMarkSharing;
+            return info;
         }
     }
 }

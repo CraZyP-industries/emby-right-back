@@ -28,6 +28,15 @@ namespace RightBack.Jellyfin
         /// <summary>Folder for per-item snapshots. Blank means &lt;plugin data folder&gt;/snapshots.</summary>
         public string SnapshotDirectory { get; set; } = string.Empty;
 
+        /// <summary>When true, this server can export and import portable break-mark sidecars. Off by default.</summary>
+        public bool EnableBreakMarkSharing { get; set; } = false;
+
+        /// <summary>Shared folder for break-mark sidecar JSON. Blank keeps sharing inactive.</summary>
+        public string BreakMarkShareDirectory { get; set; } = string.Empty;
+
+        /// <summary>Library root used to compute relative media paths. Blank keeps sharing inactive.</summary>
+        public string BreakMarkLibraryRoot { get; set; } = string.Empty;
+
         // ---- Overnight scan ----
 
         private int _overnightScanHour = 3;

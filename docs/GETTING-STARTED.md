@@ -56,6 +56,7 @@ Useful defaults on a fresh install:
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `DryRunPreviewOnly` | `true` | Scans write a preview report and do not change chapters |
+| `EnableBreakMarkSharing` | `false` | Opt-in reuse of break marks between Emby and Jellyfin. See [Break sharing](BREAK-MARK-SHARING.md) |
 | `OvernightScanHour` | `3` | Daily scan hour, server local time, 0–23. Used when the task is first registered; later changes go in Scheduled Tasks |
 | `OvernightMaxItems` | `0` | `0` means no limit |
 | `ScanEpisodes` / `ScanMovies` | `true` / `true` | What the overnight scan looks at |

@@ -1515,6 +1515,9 @@ define(['loading'], function (loading) {
         page.querySelector('#chkFillerStagingAllowCopyFromReadOnly').checked = !!config.FillerStagingAllowCopyFromReadOnly;
         page.querySelector('#txtFillerStagingReadOnlyRoots').value = config.FillerStagingReadOnlyRoots !== undefined ? config.FillerStagingReadOnlyRoots : '/fieldstation42';
         page.querySelector('#txtSnapshotDirectory').value = config.SnapshotDirectory || '';
+        page.querySelector('#chkEnableBreakMarkSharing').checked = !!config.EnableBreakMarkSharing;
+        page.querySelector('#txtBreakMarkShareDirectory').value = config.BreakMarkShareDirectory || '';
+        page.querySelector('#txtBreakMarkLibraryRoot').value = config.BreakMarkLibraryRoot || '';
         page.querySelector('#txtCommercialCooldownMinutes').value = config.CommercialCooldownMinutes;
         page.querySelector('#txtDefaultBreakSeconds').value = config.DefaultBreakSeconds;
         page.querySelector('#txtMovieFirstActSeconds').value = config.MovieFirstActSeconds;
@@ -1916,6 +1919,9 @@ define(['loading'], function (loading) {
                 config.FillerStagingAllowCopyFromReadOnly = page.querySelector('#chkFillerStagingAllowCopyFromReadOnly').checked;
                 config.FillerStagingReadOnlyRoots = page.querySelector('#txtFillerStagingReadOnlyRoots').value;
                 config.SnapshotDirectory = page.querySelector('#txtSnapshotDirectory').value;
+                config.EnableBreakMarkSharing = page.querySelector('#chkEnableBreakMarkSharing').checked;
+                config.BreakMarkShareDirectory = page.querySelector('#txtBreakMarkShareDirectory').value;
+                config.BreakMarkLibraryRoot = page.querySelector('#txtBreakMarkLibraryRoot').value;
                 config.CommercialCooldownMinutes = Math.round(num(page, '#txtCommercialCooldownMinutes', config.CommercialCooldownMinutes));
                 config.DefaultBreakSeconds = Math.round(num(page, '#txtDefaultBreakSeconds', config.DefaultBreakSeconds));
                 config.MovieFirstActSeconds = Math.round(num(page, '#txtMovieFirstActSeconds', config.MovieFirstActSeconds));

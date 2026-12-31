@@ -226,6 +226,22 @@
                     <div class="fieldDescription">Changing this folder does not move existing snapshots. Copy them to the new folder yourself if you want Undo and Repair to keep working for items that were already written.</div>
                 </div>
 
+                <h3>Break sharing with Jellyfin</h3>
+                <div class="fieldDescription">Off by default. Both servers must see the same media files. Sidecars store a relative path, file size, content hash, duration, and provider ids. A changed file is rejected. Preview never writes. Import writes chapters only, never media files, and still follows Preview only.</div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableBreakMarkSharing" />
+                        <span>Enable break-mark sharing</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Blank folders below keep sharing inactive even when this is on.</div>
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtBreakMarkShareDirectory" label="Shared break-mark folder (blank = sharing inactive)" />
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtBreakMarkLibraryRoot" label="Library root for relative paths (blank = sharing inactive)" />
+                </div>
+
                 <div class="fieldDescription">Overnight scan time: the OvernightScanHour setting (0-23) is used only when Emby first registers the task. To change the time later, edit the trigger in Dashboard &gt; Scheduled Tasks. The reports folder keeps the newest 30 report files.</div>
 
                 <div class="inputContainer">
