@@ -735,6 +735,18 @@ namespace RightBack.Jellyfin
         /// <summary>When enabled, the combined lineup deduplicates FAST channels with matching names across sources.</summary>
         public bool EnableCombinedChannelDeduplication { get; set; }
 
+        /// <summary>
+        /// Opt-in multi-source merge: canonical channel groups, sports tags, collision-safe tvg-ids,
+        /// and safer de-duplication. Default false so blank settings keep the current combined feed.
+        /// </summary>
+        public bool EnableCombinedSourceMerge { get; set; }
+
+        /// <summary>
+        /// Comma-separated proxy source ids. Earlier ids win when combined-source merge de-duplicates
+        /// and health / EPG are equal. Blank keeps the configured source list order.
+        /// </summary>
+        public string CombinedSourcePreferenceOrder { get; set; } = string.Empty;
+
         // ---- v1.9.0: First-Run Setup Wizard, Local Weather, Rolling TV Guide, CEA-608 Captions ----
 
         /// <summary>v1.9.0: true after the First-Run Setup Wizard has been completed or dismissed.</summary>

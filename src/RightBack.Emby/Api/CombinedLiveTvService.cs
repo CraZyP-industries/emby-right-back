@@ -43,6 +43,14 @@ namespace RightBack.Emby.Api
         public int? Hours { get; set; }
     }
 
+    [Route("/RightBack/LiveTv/Combined/Preview", "GET", Summary = "Preview combined-source merge, group normalization, sports tags, and de-duplication (admin)")]
+    [Authenticated(Roles = "Admin")]
+    public class GetRightBackCombinedPreview
+    {
+        public string Sources { get; set; }
+        public bool? Dedupe { get; set; }
+    }
+
     [Route("/RightBack/Client/Lineup", "GET", Summary = "Fast JSON channel lineup with health and current/next program for native Apple TV and mobile clients")]
     [Authenticated]
     public class GetRightBackClientLineup
@@ -184,6 +192,8 @@ namespace RightBack.Emby.Api
         public bool? IsInterlaced { get; set; }
         /// <summary>Decade set on the WBRB channel, always in the form "1980s". Null when none is set and for proxy channels.</summary>
         public string Decade { get; set; }
+        /// <summary>True when combined-source merge tagged this channel as sports. False when merge is off.</summary>
+        public bool IsSports { get; set; }
         /// <summary>Detected ISO 639-1 language for a proxy channel, or "unknown". Null for WBRB virtual channels.</summary>
         public string Language { get; set; }
         public string LanguageLabel { get; set; }
@@ -289,6 +299,33 @@ namespace RightBack.Emby.Api
         public string LastRunSummary { get; set; }
         public List<ClientHealthSourceDto> Sources { get; set; } = new List<ClientHealthSourceDto>();
         public List<ClientHealthStreamDto> Streams { get; set; }
+    }
+
+    public sealed class CombinedPreviewChannelDto
+    {
+        public string Number { get; set; }
+        public string Name { get; set; }
+        public string SourceId { get; set; }
+        public string Group { get; set; }
+        public string OriginalGroup { get; set; }
+        public string TvgId { get; set; }
+        public string OriginalTvgId { get; set; }
+        public bool IsSports { get; set; }
+        public bool IsWbrbVirtual { get; set; }
+    }
+
+    public sealed class CombinedPreviewResponse
+    {
+        public bool MergeEnabled { get; set; }
+        public bool Deduplicate { get; set; }
+        public string PreferenceOrder { get; set; }
+        public int GroupsNormalized { get; set; }
+        public int SportsTagged { get; set; }
+        public int DuplicatesRemoved { get; set; }
+        public int TvgIdsRewritten { get; set; }
+        public List<CombinedSourceMergeChange> Changes { get; set; }
+        public List<string> Warnings { get; set; }
+        public List<CombinedPreviewChannelDto> Channels { get; set; }
     }
 
     /// <summary>
@@ -543,7 +580,8 @@ namespace RightBack.Emby.Api
             int? maxChannelsOverride,
             out Dictionary<string, XmltvChannelNowNext> virtualNowNext,
             out List<M3uProxySource> includedProxySources,
-            string baseUrl = null)
+            string baseUrl = null,
+            bool skipMerge = false)
         {
             var filter = ParseSourceFilter(sourcesParam);
             var activeNumbers = M3uProxyService.ActiveNumbers(config);
@@ -578,9 +616,11 @@ namespace RightBack.Emby.Api
                 includedProxySources.Add(src);
             }
 
+            bool dedupe = dedupeOverride.HasValue ? dedupeOverride.Value : config.EnableCombinedChannelDeduplication;
             var options = new CombinedLineupOptions
             {
-                Deduplicate = dedupeOverride.HasValue ? dedupeOverride.Value : config.EnableCombinedChannelDeduplication,
+                // Safer merge de-duplication runs after the lineup is built, so the name-only pass stays off.
+                Deduplicate = config.EnableCombinedSourceMerge ? false : dedupe,
                 HideOffline = hideOfflineOverride.HasValue ? hideOfflineOverride.Value : config.AutoHideOfflineStreams,
                 MaxChannels = maxChannelsOverride.HasValue && maxChannelsOverride.Value > 0 ? maxChannelsOverride.Value : 0,
                 SourceFilter = filter,
@@ -590,7 +630,17 @@ namespace RightBack.Emby.Api
                 LanguageTags = M3uProxyService.LanguageTags(config)
             };
 
-            return CombinedLineupBuilder.Build(virtualChannels, proxyInputs, tracker, options);
+            var lineup = CombinedLineupBuilder.Build(virtualChannels, proxyInputs, tracker, options);
+            if (config.EnableCombinedSourceMerge && !skipMerge)
+            {
+                CombinedSourceMerge.Apply(lineup, new CombinedSourceMergeOptions
+                {
+                    Enabled = true,
+                    Deduplicate = dedupe,
+                    PreferenceOrder = config.CombinedSourcePreferenceOrder
+                });
+            }
+            return lineup;
         }
 
         private static string FilterGuideXmlForLanguage(PluginConfiguration config, M3uProxySource src, string xml)
@@ -731,9 +781,88 @@ namespace RightBack.Emby.Api
                 }
             }
 
+            if (config.EnableCombinedSourceMerge)
+            {
+                xmlSources = RewriteGuidesForMerge(config, request.Sources, xmlSources);
+            }
+
             var merged = XmltvMerger.Merge(xmlSources);
             var mergedXml = ChannelLogoUrlAuth.AppendApiKeyToPluginLogoUrls(merged.MergedXml, IncomingApiKey(), BaseUrl());
             return new StreamingHttpResult(mergedXml, "application/xml; charset=utf-8");
+        }
+
+        public object Get(GetRightBackCombinedPreview request)
+        {
+            var config = Config;
+            Dictionary<string, XmltvChannelNowNext> virtualNowNext;
+            List<M3uProxySource> includedSources;
+            bool dedupe = request.Dedupe.HasValue ? request.Dedupe.Value : config.EnableCombinedChannelDeduplication;
+            var lineup = BuildCombinedLineup(
+                config,
+                request.Sources,
+                false,
+                null,
+                null,
+                out virtualNowNext,
+                out includedSources,
+                null,
+                skipMerge: true);
+            var report = CombinedSourceMerge.Apply(lineup, new CombinedSourceMergeOptions
+            {
+                Enabled = true,
+                Deduplicate = dedupe,
+                PreferenceOrder = config.CombinedSourcePreferenceOrder
+            });
+            var channels = new List<CombinedPreviewChannelDto>();
+            foreach (var ch in lineup.Channels)
+            {
+                if (ch == null) continue;
+                channels.Add(new CombinedPreviewChannelDto
+                {
+                    Number = ch.Number,
+                    Name = ch.Name,
+                    SourceId = ch.SourceId,
+                    Group = ch.Group,
+                    OriginalGroup = ch.OriginalGroup,
+                    TvgId = ch.TvgId,
+                    OriginalTvgId = ch.OriginalTvgId,
+                    IsSports = ch.IsSports,
+                    IsWbrbVirtual = ch.IsWbrbVirtual
+                });
+            }
+            return new CombinedPreviewResponse
+            {
+                MergeEnabled = config.EnableCombinedSourceMerge,
+                Deduplicate = dedupe,
+                PreferenceOrder = config.CombinedSourcePreferenceOrder ?? string.Empty,
+                GroupsNormalized = report.GroupsNormalized,
+                SportsTagged = report.SportsTagged,
+                DuplicatesRemoved = report.DuplicatesRemoved,
+                TvgIdsRewritten = report.TvgIdsRewritten,
+                Changes = report.Changes,
+                Warnings = report.Warnings,
+                Channels = channels
+            };
+        }
+
+        private List<XmltvSourceInput> RewriteGuidesForMerge(PluginConfiguration config, string sources, List<XmltvSourceInput> xmlSources)
+        {
+            Dictionary<string, XmltvChannelNowNext> virtualNowNext;
+            List<M3uProxySource> includedSources;
+            var lineup = BuildCombinedLineup(config, sources, null, null, null, out virtualNowNext, out includedSources);
+            var map = CombinedSourceMerge.BuildTvgIdMap(lineup);
+            var sports = CombinedSourceMerge.SportsTvgIds(lineup);
+            var rewritten = new List<XmltvSourceInput>();
+            foreach (var src in xmlSources)
+            {
+                if (src == null) continue;
+                rewritten.Add(new XmltvSourceInput
+                {
+                    SourceId = src.SourceId,
+                    XmlContent = CombinedSourceMerge.RewriteXmltv(src.XmlContent, src.SourceId, map, sports)
+                });
+            }
+            return rewritten;
         }
 
         private string IncomingApiKey()
@@ -887,6 +1016,7 @@ namespace RightBack.Emby.Api
                     MarathonBlockSize = ch.MarathonBlockSize,
                     ClockAlignMinutes = ch.ClockAlignMinutes,
                     TvgId = ch.TvgId,
+                    IsSports = ch.IsSports,
                     Health = ch.Health,
                     IsLocal = ch.IsLocal,
                     IsWbrbVirtual = ch.IsWbrbVirtual,

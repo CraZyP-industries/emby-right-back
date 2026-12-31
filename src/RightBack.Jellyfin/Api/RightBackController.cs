@@ -261,6 +261,14 @@ namespace RightBack.Jellyfin.Api
             return Write(Combined(call).Get(await HostBinder.BindAsync<GetRightBackCombinedGuide>(HttpContext).ConfigureAwait(false)), call);
         }
 
+        [Authorize(Policy = Policies.RequiresElevation)]
+        [HttpGet("/RightBack/LiveTv/Combined/Preview")]
+        public async Task<IActionResult> CombinedPreview()
+        {
+            var call = HostCall.From(HttpContext);
+            return Write(Combined(call).Get(await HostBinder.BindAsync<GetRightBackCombinedPreview>(HttpContext).ConfigureAwait(false)), call);
+        }
+
         [HttpGet("/RightBack/LiveTv/Proxy/Catalog")]
         public IActionResult ProxyCatalog()
         {
