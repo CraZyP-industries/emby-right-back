@@ -12,6 +12,7 @@ namespace RightBack.Core.LiveTv
             public DateTime StartUtc;
             public DateTime EndUtc;
             public string Text;
+            public bool OffAir;
         }
 
         private readonly Dictionary<string, List<Listing>> _channels = new Dictionary<string, List<Listing>>(StringComparer.Ordinal);
@@ -34,7 +35,14 @@ namespace RightBack.Core.LiveTv
                 var listings = new List<Listing>(list.Count);
                 foreach (var p in list)
                 {
-                    listings.Add(new Listing { StartUtc = p.StartUtc, EndUtc = p.EndUtc, Text = p.SeriesName + "\n" + p.Title + "\n" + p.EpisodeTitle });
+                    listings.Add(new Listing
+                    {
+                        StartUtc = p.StartUtc,
+                        EndUtc = p.EndUtc,
+                        Text = p.SeriesName + "\n" + p.Title + "\n" + p.EpisodeTitle,
+                        OffAir = p.ProgramItemId != null && p.ProgramItemId.StartsWith("off-air-", StringComparison.Ordinal)
+                            && p.Title == OffAirScreen.GuideTitle && string.IsNullOrEmpty(p.SeriesName) && string.IsNullOrEmpty(p.EpisodeTitle)
+                    });
                 }
                 snapshot._channels[c.Id + "\n" + c.Number + "\n" + c.Name] = listings;
             }
@@ -62,16 +70,64 @@ namespace RightBack.Core.LiveTv
 
         private static List<string> Window(List<Listing> listings, DateTime fromUtc, DateTime toUtc)
         {
-            var result = new List<string>();
+            var visible = new List<Listing>();
             foreach (var l in listings)
             {
                 if (l.EndUtc > fromUtc && l.StartUtc < toUtc)
                 {
-                    // XMLTV times have whole seconds, so finer differences are not visible in a guide.
-                    result.Add(l.StartUtc.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture) + l.EndUtc.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture) + l.Text);
+                    var item = l;
+                    if (item.OffAir)
+                    {
+                        // Generated Off Air blocks start whenever a guide is built. Compare the time
+                        // the channel is off air, not the arbitrary boundaries between those blocks.
+                        if (item.StartUtc < fromUtc) item.StartUtc = fromUtc;
+                        if (item.EndUtc > toUtc) item.EndUtc = toUtc;
+                        if (visible.Count > 0)
+                        {
+                            var previous = visible[visible.Count - 1];
+                            if (previous.OffAir && previous.EndUtc == item.StartUtc && string.Equals(previous.Text, item.Text, StringComparison.Ordinal))
+                            {
+                                previous.EndUtc = item.EndUtc;
+                                visible[visible.Count - 1] = previous;
+                                continue;
+                            }
+                        }
+                    }
+                    visible.Add(item);
                 }
             }
+            var result = new List<string>(visible.Count);
+            foreach (var l in visible)
+            {
+                // XMLTV times have whole seconds, so finer differences are not visible in a guide.
+                result.Add(l.StartUtc.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture) + l.EndUtc.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture) + l.Text);
+            }
             return result;
+        }
+
+        /// <summary>Names the channels whose listings differ, for the debug log.</summary>
+        public string Differences(GuideSnapshot other, DateTime nowUtc)
+        {
+            if (other == null) return "";
+            var names = new List<string>();
+            var until = UntilUtc < other.UntilUtc ? UntilUtc : other.UntilUtc;
+            foreach (var kv in _channels)
+            {
+                List<Listing> theirs;
+                if (!other._channels.TryGetValue(kv.Key, out theirs) || !Same(Window(kv.Value, nowUtc, until), Window(theirs, nowUtc, until)))
+                    names.Add(kv.Key.Split('\n')[0]);
+            }
+            foreach (var key in other._channels.Keys)
+            {
+                if (!_channels.ContainsKey(key)) names.Add(key.Split('\n')[0]);
+            }
+            names.Sort(StringComparer.Ordinal);
+            var unique = new List<string>();
+            foreach (var name in names)
+                if (unique.Count == 0 || unique[unique.Count - 1] != name) unique.Add(name);
+            if (unique.Count > 10)
+                return string.Join(", ", unique.GetRange(0, 10)) + " and " + (unique.Count - 10).ToString(CultureInfo.InvariantCulture) + " more";
+            return string.Join(", ", unique);
         }
 
         private static bool Same(List<string> a, List<string> b)
@@ -108,8 +164,8 @@ namespace RightBack.Core.LiveTv
     /// </summary>
     public sealed class GuideSyncPlanner
     {
-        /// <summary>Shortest time between two refreshes this planner asks for.</summary>
-        public static readonly TimeSpan MinRefreshInterval = TimeSpan.FromMinutes(10);
+        /// <summary>Shortest time between two refreshes this planner asks for, and after any refresh ends. A deferred change is checked again later.</summary>
+        public static readonly TimeSpan MinRefreshInterval = TimeSpan.FromMinutes(30);
 
         /// <summary>Shortest time between two refreshes while an overnight break scan keeps moving breaks.</summary>
         public static readonly TimeSpan ScanRefreshInterval = TimeSpan.FromHours(1);
@@ -130,6 +186,7 @@ namespace RightBack.Core.LiveTv
         private bool _importRunning;
         private bool _ownRefreshPending;
         private DateTime? _lastRefreshUtc;
+        private DateTime? _lastImportEndedUtc;
         private int _refreshesWithoutFetch;
         private DateTime? _firstRequestUtc;
 
@@ -168,6 +225,18 @@ namespace RightBack.Core.LiveTv
 
         public void ImportCompleted(bool succeeded)
         {
+            CompleteImport(succeeded);
+        }
+
+        /// <summary>Records the end of a refresh, whoever started it, so the next plugin-queued refresh waits.</summary>
+        public void ImportCompleted(bool succeeded, DateTime nowUtc)
+        {
+            _lastImportEndedUtc = nowUtc;
+            CompleteImport(succeeded);
+        }
+
+        private void CompleteImport(bool succeeded)
+        {
             _importRunning = false;
             if (_served != null && succeeded)
             {
@@ -192,17 +261,30 @@ namespace RightBack.Core.LiveTv
             {
                 return new GuideSyncDecision();
             }
+            DateTime? retry = null;
+            var wait = Wait(breakScanRunning);
             if (_lastRefreshUtc.HasValue)
             {
-                var next = _lastRefreshUtc.Value + Wait(breakScanRunning);
-                if (nowUtc < next)
-                {
-                    return new GuideSyncDecision { RetryAtUtc = next, Reason = reason };
-                }
+                var next = _lastRefreshUtc.Value + wait;
+                if (nowUtc < next) retry = next;
+            }
+            if (_lastImportEndedUtc.HasValue)
+            {
+                var next = _lastImportEndedUtc.Value + (breakScanRunning ? ScanRefreshInterval : MinRefreshInterval);
+                if (nowUtc < next && (!retry.HasValue || next > retry.Value)) retry = next;
+            }
+            if (retry.HasValue)
+            {
+                return new GuideSyncDecision { RetryAtUtc = retry, Reason = reason };
             }
             _lastRefreshUtc = nowUtc;
             _ownRefreshPending = true;
             return new GuideSyncDecision { Refresh = true, Reason = reason };
+        }
+
+        public string ChangedChannels(GuideSnapshot current, DateTime nowUtc)
+        {
+            return _imported == null ? "" : _imported.Differences(current, nowUtc);
         }
 
         private static TimeSpan HoursAheadNeeded(GuideSnapshot imported)
