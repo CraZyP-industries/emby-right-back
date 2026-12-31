@@ -126,7 +126,7 @@ namespace RightBack.Jellyfin.LiveTv
             }
 
             Action release;
-            if (!LiveTvStreamLimiter.TryAcquire(maxStreams, out release, () => TryEvict(!standbyRequest, log)))
+            if (!LiveTvStreamLimiter.TryAcquire(maxStreams, out release, () => TryEvict(!standbyRequest, log) || OnDemandSessionManager.TryEvictIdle(log)))
             {
                 log?.Warn("livetv-hls", "HLS session refused for " + channelId + ": " + LiveTvStreamLimiter.Active + " of " + maxStreams + " streams active");
                 return HlsStartStatus.TooManyStreams;
@@ -520,7 +520,7 @@ namespace RightBack.Jellyfin.LiveTv
                 foreach (var kv in _sessions)
                 {
                     live.Add(kv.Value);
-                    if (nowUtc - kv.Value.LastAccessUtc > kv.Value.IdleTimeout)
+                    if (IdleTunerCleanup.ShouldStopHlsSession(kv.Value.LastAccessUtc, kv.Value.IdleTimeout, kv.Value.IsAlive, nowUtc))
                     {
                         stale.Add(kv.Value);
                     }

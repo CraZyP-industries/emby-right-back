@@ -50,6 +50,7 @@ Any logged-in user, or the host API key, unless noted.
 | GET | `/RightBack/LiveTv/HardwareAccel` | `Refresh` |
 | GET | `/RightBack/LiveTv/Combined/channels.m3u` | `Sources`, `Dedupe`, `HideOffline`, `MaxChannels`; Emby also `IncludeToken`, `Format`, `Profile` |
 | GET | `/RightBack/LiveTv/Combined/guide.xmltv` | `Sources`, `Hours` (1–72, default 48) |
+| GET | `/RightBack/LiveTv/Combined/Preview` | Admin. `Sources`, `Dedupe`. Dry-run of combined-source merge. |
 | GET | `/RightBack/LiveTv/Proxy/hls/{sourceId}/{channelNumber}/live.m3u8` | Opt-in MPEG-TS remux playlist. 404 while `EnableMpegTsHlsRemux` is off. |
 | GET | `/RightBack/LiveTv/Proxy/hls/{sourceId}/{channelNumber}/seg_NNNNN.ts` | Remux segment |
 | GET | `/RightBack/Client/Lineup` | `Sources`, `Dedupe`, `HideOffline`, `MaxChannels` |
@@ -188,7 +189,22 @@ Both M3U playlists write a `group-title` for each virtual channel. `GET /RightBa
 7. `decade` or `maxYear` before 2000 → `Classic TV`
 8. Otherwise `We'll Be Right Back`
 
-Override with `"groupTitle": "Favorites"` in `LiveTvChannelsJson`. Proxy channels keep the group from their source playlist.
+Override with `"groupTitle": "Favorites"` in `LiveTvChannelsJson`. Proxy channels keep the group from their source playlist unless combined-source merge is on.
+
+## Opt-in combined-source merge
+
+Off by default (`EnableCombinedSourceMerge = false`). Blank `CombinedSourcePreferenceOrder` keeps the configured source list order. When merge is off, combined M3U, XMLTV, and `/RightBack/Client/Lineup` stay as they are today, including the existing `EnableCombinedChannelDeduplication` name match.
+
+When merge is on:
+
+- Several enabled M3U proxy sources and their XMLTV guides still combine into one lineup and one guide.
+- Proxy `group-title` values map to a canonical set: News, Sports, Movies, Kids, Music, Entertainment, Local, Spanish, Documentary, Comedy, Drama, Weather, Guide, Classic TV, Public, Shopping, Religious, Other. WBRB virtual channel groups stay as they are.
+- Sports channels are detected from group, name, and XMLTV categories. The combined M3U writes `tvg-type="sports"`. Matching XMLTV programmes get a `Sports` category. `/RightBack/Client/Lineup` adds `IsSports`.
+- Per-source number ranges from the M3U proxy stay intact.
+- If two kept channels share a tvg-id, the later source's id is rewritten to `{sourceId}.{tvgId}` on both the M3U and that source's XMLTV, so the guide channel id still matches.
+- De-duplication stays opt-in (`EnableCombinedChannelDeduplication` or `?Dedupe=`). Merge uses a safer match: same normalized name, and the same tvg-id when both channels have one. Health, then guide data, then `CombinedSourcePreferenceOrder` decide the winner. WBRB virtual channels are never dropped.
+
+`GET /RightBack/LiveTv/Combined/Preview` (admin) reports what would be merged, normalized, tagged, de-duplicated, and rewritten, even while the setting is still off.
 
 XMLTV writes each program's library genres as `<category>` tags, after daypart, holiday, and marathon categories, with no duplicates. Episodes also get series genres.
 
@@ -214,7 +230,7 @@ When it is on:
 
 HLS sessions use 2-second segments. A cold playlist waits until it lists at least 6 fully written segments, about 12 seconds of media, so Apple TV and other AVPlayer clients can start with the usual three-target-duration live hold-back. The safety timeout is 20 seconds; after that the host serves a shorter playlist whose listed segments are on disk, or HTTP 503 if nothing is readable yet. A second viewer joining a running session is not held for that wait. The live window stays 8 segments. Sessions count toward `LiveTvMaxConcurrentStreams`. Live playlists carry `#EXT-X-PROGRAM-DATE-TIME` in UTC. Off-air playlists keep their own media-sequence and discontinuity handling.
 
-Standby players should send `rbviewer` (1–128 characters, no spaces) and `rbrole=standby` or `active` on `live.m3u8`. Both values are copied onto segment URLs. A stand-by playlist also copies the resolved `offAirLook` onto each segment URL. `POST /RightBack/LiveTv/hls/{channelId}/role` promotes or demotes a running player. When the stream cap is full, stalled raw MPEG-TS readers are closed first, then ended HLS sessions, then idle sessions (no request for 8 seconds), then a standby-only session. A raw reader counts as stalled only while a write or flush to that reader has been pending for 90 seconds. A response whose body never starts being written is released after the same 90 seconds. Waiting on ffmpeg or the channel source is not a reader stall, so a viewer who is ready to read stays connected while the source is silent. A session with a foreground viewer is never evicted. A request with no role is treated as foreground. A raw reader that is still taking data is never closed for being on the same channel as another viewer. An orphan connection that keeps draining looks like a viewer and is left alone.
+Standby players should send `rbviewer` (1–128 characters, no spaces) and `rbrole=standby` or `active` on `live.m3u8`. Both values are copied onto segment URLs. A stand-by playlist also copies the resolved `offAirLook` onto each segment URL. `POST /RightBack/LiveTv/hls/{channelId}/role` promotes or demotes a running player. When the stream cap is full, stalled raw MPEG-TS readers are closed first, then ended HLS sessions, then idle sessions (no request for 8 seconds), then a standby-only session. A raw reader counts as stalled only while a write or flush to that reader has been pending for 90 seconds. A response whose body never starts being written is released after the same 90 seconds. Waiting on ffmpeg or the channel source is not a reader stall, so a viewer who is ready to read stays connected while the source is silent. A session with a foreground viewer is never evicted. A request with no role is treated as foreground. A raw reader that is still taking data is never closed for being on the same channel as another viewer. An orphan connection that keeps draining looks like a viewer and is left alone. A dead HLS packager is stopped on the next sweep. If the cap is still full after stalled raw readers and idle HLS sessions, the oldest idle on-demand session with no open MPEG-TS reader is closed. An on-demand reader that is still connected, including a paused viewer, is left alone.
 
 ## Schedule cache and Emby guide refresh
 

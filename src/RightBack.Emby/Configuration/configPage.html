@@ -1102,6 +1102,19 @@
 
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableCombinedSourceMerge" />
+                        <span>Merge upstream M3U and XMLTV sources with canonical groups</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. When on, proxy group names map to News, Sports, Movies, Kids, Music, Entertainment, Local, Spanish, and related groups; sports channels get a sports tag; colliding tvg-ids are rewritten so the XMLTV channel id still matches the M3U. Preview: <code>/RightBack/LiveTv/Combined/Preview</code>.</div>
+                </div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="txtCombinedSourcePreferenceOrder" label="Combined source preference order (blank = source list order)" />
+                    <div class="fieldDescription">Comma-separated proxy source ids. Used only when merge and de-duplication are both on. Earlier ids win when health and guide data are equal.</div>
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
                         <input type="checkbox" is="emby-checkbox" id="chkEnableMpegTsHlsRemux" />
                         <span>Remux proxied MPEG-TS streams to HLS</span>
                     </label>

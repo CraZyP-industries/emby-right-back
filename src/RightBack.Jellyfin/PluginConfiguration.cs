@@ -736,6 +736,18 @@ namespace RightBack.Jellyfin
         public bool EnableCombinedChannelDeduplication { get; set; }
 
         /// <summary>
+        /// Opt-in multi-source merge: canonical channel groups, sports tags, collision-safe tvg-ids,
+        /// and safer de-duplication. Default false so blank settings keep the current combined feed.
+        /// </summary>
+        public bool EnableCombinedSourceMerge { get; set; }
+
+        /// <summary>
+        /// Comma-separated proxy source ids. Earlier ids win when combined-source merge de-duplicates
+        /// and health / EPG are equal. Blank keeps the configured source list order.
+        /// </summary>
+        public string CombinedSourcePreferenceOrder { get; set; } = string.Empty;
+
+        /// <summary>
         /// Opt-in remux of proxied MPEG-TS streams into HLS with stream copy. Default false so
         /// blank settings keep upstream URLs unchanged. WBRB channels already have native HLS.
         /// </summary>
