@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
@@ -82,15 +83,28 @@ namespace RightBack.Core.LiveTv
             return ts;
         }
 
+        private static readonly DateTime UnixEpoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
         public static string BuildHlsPlaylist(string segmentUrl, DateTime utcNow)
         {
-            int sequence = (int)(utcNow.Ticks / TimeSpan.TicksPerSecond / (int)OffAirScreen.LoopSeconds);
+            DateTime utc = utcNow.Kind == DateTimeKind.Local ? utcNow.ToUniversalTime() : utcNow;
+            long elapsedTicks = utc.Ticks - UnixEpoch.Ticks;
+            long loopTicks = (long)(OffAirScreen.LoopSeconds * TimeSpan.TicksPerSecond);
+            long sequence = elapsedTicks <= 0L ? 0L : elapsedTicks / loopTicks;
+
             var sb = new StringBuilder();
-            sb.Append("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:").Append((int)OffAirScreen.LoopSeconds + 1).Append('\n');
-            sb.Append("#EXT-X-MEDIA-SEQUENCE:").Append(sequence).Append('\n');
+            sb.Append("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:").Append(((int)OffAirScreen.LoopSeconds + 1).ToString(CultureInfo.InvariantCulture)).Append('\n');
+            sb.Append("#EXT-X-MEDIA-SEQUENCE:").Append(sequence.ToString(CultureInfo.InvariantCulture)).Append('\n');
+            // Every loop resets the timestamps of the same media file. Segment 0 has no
+            // preceding discontinuity; each later segment starts a new one.
+            sb.Append("#EXT-X-DISCONTINUITY-SEQUENCE:").Append(sequence.ToString(CultureInfo.InvariantCulture)).Append('\n');
             for (int i = 0; i < 4; i++)
             {
-                sb.Append("#EXTINF:").Append(OffAirScreen.LoopSeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)).Append(",\n");
+                if (i > 0)
+                {
+                    sb.Append("#EXT-X-DISCONTINUITY\n");
+                }
+                sb.Append("#EXTINF:").Append(OffAirScreen.LoopSeconds.ToString("0.0", CultureInfo.InvariantCulture)).Append(",\n");
                 sb.Append(segmentUrl).Append('\n');
             }
             return sb.ToString();
