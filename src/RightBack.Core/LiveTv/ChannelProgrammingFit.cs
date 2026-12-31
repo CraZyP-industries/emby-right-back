@@ -154,6 +154,7 @@ namespace RightBack.Core.LiveTv
                 identity.ApplyFit = true;
                 return Remember(cacheKey, identity);
             }
+
             if (!string.IsNullOrEmpty(brand) && IsCableBrand(brand))
             {
                 identity.Kind = "cable";
@@ -227,6 +228,7 @@ namespace RightBack.Core.LiveTv
             {
                 return EraFits(era, item);
             }
+
 
             var origin = ResolveOrigin(item);
             if (identity.IsPbs)
@@ -464,6 +466,12 @@ namespace RightBack.Core.LiveTv
             {
                 return mapped;
             }
+            // Holiday and other custom channels are not call signs. Looking them up
+            // would load the station-history catalog on the first guide filter.
+            if (!LooksLikeCallSign(token))
+            {
+                return CanonicalBrand(token);
+            }
             try
             {
                 var station = StationHistoryCatalog.Default.FindStationByCallSign(token);
@@ -478,6 +486,41 @@ namespace RightBack.Core.LiveTv
             }
             return CanonicalBrand(token);
         }
+
+        private static bool LooksLikeCallSign(string token)
+        {
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                return false;
+            }
+            var s = token.Trim();
+            if (s.EndsWith("-TV", StringComparison.OrdinalIgnoreCase) || s.EndsWith("-DT", StringComparison.OrdinalIgnoreCase))
+            {
+                s = s.Substring(0, s.Length - 3);
+            }
+            else if (s.EndsWith("TV", StringComparison.OrdinalIgnoreCase) && s.Length > 4)
+            {
+                s = s.Substring(0, s.Length - 2);
+            }
+            if (s.Length < 3 || s.Length > 4)
+            {
+                return false;
+            }
+            char first = char.ToUpperInvariant(s[0]);
+            if (first != 'K' && first != 'W')
+            {
+                return false;
+            }
+            for (int i = 1; i < s.Length; i++)
+            {
+                if (!char.IsLetterOrDigit(s[i]))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
 
         private static string FirstToken(string value)
         {

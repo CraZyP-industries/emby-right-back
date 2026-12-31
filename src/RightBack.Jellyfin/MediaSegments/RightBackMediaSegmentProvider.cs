@@ -9,7 +9,9 @@ using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.MediaSegments;
 using MediaBrowser.Model;
 using MediaBrowser.Model.MediaSegments;
+using RightBack.Core.LiveTv;
 using RightBack.Core.Models;
+using RightBack.Jellyfin.LiveTv;
 
 namespace RightBack.Jellyfin.MediaSegments
 {
@@ -45,6 +47,10 @@ namespace RightBack.Jellyfin.MediaSegments
             cancellationToken.ThrowIfCancellationRequested();
             var item = _libraryManager.GetItemById(request.ItemId);
             if (item == null)
+            {
+                return Task.FromResult<IReadOnlyList<MediaSegmentDto>>(Array.Empty<MediaSegmentDto>());
+            }
+            if (OriginalFillerHost.Applies(_libraryManager, item))
             {
                 return Task.FromResult<IReadOnlyList<MediaSegmentDto>>(Array.Empty<MediaSegmentDto>());
             }

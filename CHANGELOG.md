@@ -7,18 +7,58 @@
 
 ### Fixed
 - **Channel schedules now follow network, PBS, cable, and streaming-original fit.** Local wizard channels previously played the unfiltered library, and cable presets fell back to every title when a genre list missed, so PBS could air *Hercules* and Disney Channel could air *Star Trek: Lower Decks*. Primetime stays on its original network in every market, including shows that ran on more than one network. First-run syndication may air on commercial channels. Cable, premium, and streaming originals stay off local broadcast channels and can still run on a cable channel they fit. PBS is public-television only. Year distinguishes reused titles such as *Teen Wolf* and *The Addams Family*. UPN and WB originals follow The CW, and in New York they air on 9B UPN 9 and 11A WB11. PBS breaks use station IDs, promos, or underwriting instead of regular commercials. A PBS channel with zero fitting items is hidden from client lineups until a fitting PBS title is added; the saved channel keeps its id and number. Other branded channels with zero fitting items stay listed and publish an empty guide. Thin branded channels repeat fitting titles and are reported on `GET /RightBack/LiveTv/Channels`. Rules: [docs/CHANNEL-PROGRAMMING-FIT.md](docs/CHANNEL-PROGRAMMING-FIT.md).
+- **Stalled raw live streams close the TCP connection.** When the 90 second stall sweep closes a raw MPEG-TS reader, Emby and Jellyfin abort that connection so the socket does not stay open with a full send queue after ffmpeg has exited and the slot has been released. The abort runs only for that stall close. A normal end of stream, a client disconnect, a slow or paused reader inside the window, a slow source, and non-raw responses are unchanged. If an Emby server exposes no abort route, the previous cancel-and-dispose close is kept and one log line is written.
+- **Daypart blocks keep the channel ExcludeKeywords list.** A daypart with its own genre, tag, or studio filter no longer lets excluded items back in. Year limits on the channel stay in force too. If the block then matches nothing, the channel's normal pool is still used.
+- **Stuck raw live streams no longer pin every `LiveTvMaxConcurrentStreams` slot.** A raw MPEG-TS reader is closed only while a write or flush to that reader has been pending for 90 seconds, or when the response body never starts being written. The ffmpeg child is killed and the slot is released once. Waiting on ffmpeg or the source is not a reader stall, including a slow cold start. When the cap is full, those stalled raw streams are reclaimed before a new viewer is refused. Active, slow, and recently paused readers keep their slots. A reader that is still draining is left alone, because that looks the same as a viewer. RightBack TV standby HLS protection is unchanged. On-demand broadcast pause is unchanged.
 - **Weather and TV Guide slides render on hosts without system fonts.** Minimal Emby/Jellyfin Docker images (for example TrueNAS) have no fontconfig fonts, so FFmpeg `drawtext` failed with "Cannot find a valid font for the family Sans" and produced 0-byte streams. The plugin now embeds Liberation Sans Regular (SIL Open Font License 1.1, license text embedded alongside), extracts it once to `<plugin data folder>/rightback-fonts` (or the temp directory), and passes it as `drawtext=fontfile=...` for every Weather and TV Guide text overlay on both hosts. If the font cannot be extracted, the previous behavior is kept.
 
 ### Changed
 - Themed holiday presets `xmas-alt` and `henson-xmas` use `minimumItemCount` `4` while the global recommended minimum stays `8` and the `240`-minute runtime floor stays in place. `xmas-tv` is `Mixed` so it can include broadcast-era holiday TV episodes and specials with seasonal ad-pool pairing, distinct from movie-only `xmas-movies`. `henson-xmas` title matching includes `the christmas toy`.
 
 ### Added
+- **`wbrb-original-filler` tag.** Tag an episode, movie, season, or series that already has its original commercials. Live TV and on-demand play the file as one piece with no plugin filler. The guide uses the file length. Scans and Repair skip the item and do not change chapters. See [Getting started](docs/GETTING-STARTED.md).
 - **Proxy channel language filter.** FAST/IPTV proxy channels can be limited with an English-only toggle, a custom allowed-language list, and per-channel enable/disable overrides. Language is detected from a user override, then playlist tags, then XMLTV/EPG, then script/text, then conservative name hints, otherwise Unknown. Untagged channels can be auto-detected and persisted; generated proxy M3U emits `tvg-language` and XMLTV emits DTD-valid `display-name lang` plus programme `<language>`. Unknown-language channels stay enabled by default. The setup wizard can auto-tag channels missing language metadata. Defaults leave existing lineups unchanged. Commercial skip = None.
 - **MIT-clean historical call-sign station DB.** `RightBack.Core` loads an embedded public-record catalog for the 12 built-in markets, including authored New York history (WABD → WNEW-TV → WNYW, WOR-TV → WWOR, WPIX affiliation spans). `GET /RightBack/Lineup` accepts optional `Year`. Omitting `Year` keeps present-day call signs. `POST /RightBack/Lineup/ApplyYear` (admin, dry run by default) renames decade or era local channels only when an admin applies a year.
 - **Bundled public-domain ZIP-to-market map.** Generated from the US Census 2020 ZCTA-to-county file and a project-authored county map. `ZipDmaTablePath` remains an admin override. Sources, the generator (`tools/generate-zip-market-map.py`), and licensing are in `docs/DATA-LICENSE.md`.
 - Client policy docs for Argosy / AYN Thor Max and Nostalgex: [docs/ARGOSY-AND-NOSTALGEX.md](docs/ARGOSY-AND-NOSTALGEX.md). Argosy on Thor Max is a best-effort handheld path behind Jellyfin Android TV and the stock Jellyfin app. Handheld Live TV starts with default HLS; `?profile=low-power` is documented when the default stream is too heavy. Nostalgex integration stays API-based in this repository, with stable JSON examples under `docs/examples/`.
 - Locked **no commercial skip** rule in the user-facing docs: keep Jellyfin **Commercial skip = None**. Commercial breaks are never skippable.
 - **Opt-in on-demand live-style broadcast playback.** `EnableOnDemandBroadcast` (default `false`) plays one movie or episode as a finite live stream with era-matched filler at `WBRB Break` marks. Unscanned episodes get mid-roll fallback. Closing bumper is off by default. MPEG-TS, native HLS, and a one-item M3U are available to any logged-in user or API key. Sessions count toward `LiveTvMaxConcurrentStreams`. Pause is allowed. Commercial skip stays None.
+
+## 1.15.7 (2026-12-30)
+
+### Added
+- **`wbrb-original-filler` tag** ([PR #123](https://github.com/CraZyP-industries/emby-right-back/pull/123)). An item with this tag plays straight through with its own original commercials, and RightBack adds no breaks or filler.
+
+### Fixed
+- **Safety net for stalled raw live stream connections** ([PR #130](https://github.com/CraZyP-industries/emby-right-back/pull/130)). When the stall sweep closes a stalled raw live stream, the connection is aborted on Emby and Jellyfin. No test showed this was needed.
+
+### Notes
+- RightBack TV client fixes running on the maintainer's own server are not part of this release.
+- Commercial skip stays None.
+
+## Jellyfin host 2.2.7 (2026-12-30)
+
+### Added
+- **`wbrb-original-filler` tag** ([PR #123](https://github.com/CraZyP-industries/emby-right-back/pull/123)). An item with this tag plays straight through with its own original commercials, and RightBack adds no breaks or filler.
+
+### Fixed
+- **Safety net for stalled raw live stream connections** ([PR #130](https://github.com/CraZyP-industries/emby-right-back/pull/130)). When the stall sweep closes a stalled raw live stream, the connection is aborted on Emby and Jellyfin. No test showed this was needed.
+
+### Notes
+- RightBack TV client fixes running on the maintainer's own server are not part of this release.
+- Commercial skip stays None.
+
+## 1.15.6 (2026-12-30)
+
+### Fixed
+- **Stuck live streams** ([PR #117](https://github.com/CraZyP-industries/emby-right-back/pull/117)). A live stream whose viewer stops taking video for 90 seconds is closed and its slot freed. A slow source never counts as a stalled viewer, including a slow cold start. Active, slow, and recently paused viewers keep their slots.
+- **Known limit:** a leftover connection that keeps pulling video is not fixed.
+
+## Jellyfin host 2.2.6 (2026-12-30)
+
+### Fixed
+- **Stuck live streams** ([PR #117](https://github.com/CraZyP-industries/emby-right-back/pull/117)). A live stream whose viewer stops taking video for 90 seconds is closed and its slot freed. A slow source never counts as a stalled viewer, including a slow cold start. Active, slow, and recently paused viewers keep their slots.
+- **Known limit:** a leftover connection that keeps pulling video is not fixed.
 
 ## 1.15.5 (2026-12-26)
 

@@ -50,14 +50,22 @@ namespace RightBack.Emby.LiveTv
                 IsMovie = item is Movie,
                 ProductionYear = item.ProductionYear ?? item.PremiereDate?.Year,
                 PremiereDate = item.PremiereDate?.UtcDateTime,
-                Studios = ToList(item.Studios)
+                Studios = ToList(item.Studios),
+                Tags = ToList(item.Tags)
             };
             var ep = item as Episode;
             if (ep != null)
             {
                 content.SeriesName = ep.SeriesName;
                 content.EpisodeTitle = ep.Name;
+                var series = OriginalFillerHost.SeriesOf(library, ep);
+                if (series != null)
+                {
+                    content.SeriesTags = ToList(series.Tags);
+                }
+                content.SeasonTags = ToList(OriginalFillerHost.SeasonOf(ep)?.Tags);
             }
+            OriginalFillerPolicy.Stamp(content);
             var prefix = string.IsNullOrWhiteSpace(breakLabel) ? BreakMark.DefaultLabel : breakLabel.Trim();
             try
             {
