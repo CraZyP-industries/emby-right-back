@@ -3,7 +3,7 @@
   "_comment": "Data sheet for the Emby Plugin Catalog admin form (plugins.emby.tv/admin/packages.html). Emby has no self-hosted manifest.json; see docs/EMBY-CATALOG.md. Keep version and guid in sync with RightBack.Emby.csproj and Plugin.cs (a test checks this).",
   "name": "We'll Be Right Back",
   "guid": "b7d484d4-4e2a-45b2-af81-be8376a07cee",
-  "version": "1.15.7.0",
+  "version": "1.15.8.0",
   "releaseClass": "Release",
   "targetSystem": "Server",
   "packageType": "Userinstalled",
@@ -20,7 +20,7 @@
   "testedServerVersions": [
     "4.10.3.0"
   ],
-  "changelog": "v1.15.7: Safety-net close for stalled raw live stream connections (PR #130) and the wbrb-original-filler tag (PR #123). RightBack TV client fixes running on the maintainer's own server are not part of this release. Commercial skip = None.",
+  "changelog": "v1.15.8: Channel schedules follow network and PBS fit, old-branding and streaming channels use decimal numbers, empty channels stay on air with a stand-by screen, and channel matching runs on the server. Commercial skip = None.",
   "assets": {
     "thumbnail16x9": "https://raw.githubusercontent.com/CraZyP-industries/emby-right-back/main/meta/assets/thumbnail-16x9.png",
     "previewImages": [
@@ -30,7 +30,7 @@
     "_note": "The 16:9 thumbnail and preview screenshots live in meta/assets/ and are ready to upload to plugins.emby.tv."
   },
   "download": {
-    "url": "https://github.com/CraZyP-industries/emby-right-back/releases/download/v1.15.7/RightBack.Emby.dll",
+    "url": "https://github.com/CraZyP-industries/emby-right-back/releases/download/v1.15.8/RightBack.Emby.dll",
     "_note": "Published when the v1.15.5 GitHub Release is created. The catalog hosts the uploaded DLL itself; this URL is for manual installs."
   }
 }
