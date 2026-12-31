@@ -41,6 +41,9 @@ namespace RightBack.Core.Models
 
         /// <summary>True when opt-in break-mark sharing with the other host is enabled.</summary>
         public bool BreakMarkSharing { get; set; }
+
+        /// <summary>True when opt-in combined-source M3U/XMLTV merge is enabled.</summary>
+        public bool CombinedSourceMerge { get; set; }
     }
 
     /// <summary>Endpoint paths reported by GET /RightBack/Capabilities. Paths only, never server file paths.</summary>
@@ -87,6 +90,8 @@ namespace RightBack.Core.Models
         public string BreakShareExport { get; set; } = "/RightBack/BreakShare/Export";
 
         public string BreakShareImport { get; set; } = "/RightBack/BreakShare/Import";
+
+        public string CombinedPreview { get; set; } = "/RightBack/LiveTv/Combined/Preview";
     }
 
     /// <summary>
@@ -150,6 +155,11 @@ namespace RightBack.Core.Models
 
         public static CapabilitiesInfo Build(string pluginVersion, bool debugEndpointsEnabled, int fillerClipCount, string chapterPrefix, bool liveTvTimeshift, int liveTvTimeshiftWindowMinutes, bool xtreamApiEnabled, bool onDemandBroadcast)
         {
+            return Build(pluginVersion, debugEndpointsEnabled, fillerClipCount, chapterPrefix, liveTvTimeshift, liveTvTimeshiftWindowMinutes, xtreamApiEnabled, onDemandBroadcast, false);
+        }
+
+        public static CapabilitiesInfo Build(string pluginVersion, bool debugEndpointsEnabled, int fillerClipCount, string chapterPrefix, bool liveTvTimeshift, int liveTvTimeshiftWindowMinutes, bool xtreamApiEnabled, bool onDemandBroadcast, bool combinedSourceMerge)
+        {
             int window = 0;
             if (liveTvTimeshift)
             {
@@ -165,7 +175,8 @@ namespace RightBack.Core.Models
                     LiveTvTimeshift = liveTvTimeshift,
                     LiveTvTimeshiftWindowMinutes = window,
                     XtreamApi = xtreamApiEnabled,
-                    OnDemandBroadcast = onDemandBroadcast
+                    OnDemandBroadcast = onDemandBroadcast,
+                    CombinedSourceMerge = combinedSourceMerge
                 },
                 Endpoints = new CapabilitiesEndpoints(),
                 FillerClipCount = Math.Max(0, fillerClipCount),
