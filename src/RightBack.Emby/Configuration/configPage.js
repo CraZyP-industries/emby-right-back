@@ -4,18 +4,18 @@ define(['loading'], function (loading) {
     var pluginId = 'b7d484d4-4e2a-45b2-af81-be8376a07cee';
 
     var fallbackCatalog = [
-        { Id: 'pluto', Name: 'Pluto TV', ChannelBand: '5000+', Description: 'Free ad-supported movies, news, sports, and classic TV channels.' },
-        { Id: 'plex', Name: 'Plex US', ChannelBand: '6000+', Description: 'Plex Live TV US FAST lineup.' },
-        { Id: 'xumo', Name: 'Xumo', ChannelBand: '11000+', Description: '400+ US FAST channels including local news, sports, and classic TV.' },
-        { Id: 'tubi', Name: 'Tubi', ChannelBand: '13000+', Description: 'US FAST lineup with local news, sports, and classic TV.', Caveat: 'Stream tokens refresh daily upstream.' },
-        { Id: 'tcl', Name: 'TCL TV+', ChannelBand: '15000+', Description: '300+ US FAST channels including classic TV, movies, and Reuters.' },
-        { Id: 'localnow', Name: 'Local Now', ChannelBand: '17000+', Description: '500+ channels heavy on US local news.', Caveat: 'Short few-hour upstream guide window.' },
-        { Id: 'pbs', Name: 'PBS', ChannelBand: '19000+', Description: 'Free US PBS 1080p HLS streams.', Caveat: 'Shared EPG covers a subset of stations.' },
-        { Id: 'lg', Name: 'LG Channels', ChannelBand: '21000+', Description: 'LG webOS US FAST channels.', Caveat: 'Short ~6-hour upstream guide window; shiftAll enabled.' },
-        { Id: 'vizio', Name: 'Vizio WatchFree', ChannelBand: '23000+', Description: 'Vizio WatchFree+ US FAST channels.', Caveat: 'Shared EPG covers a subset of channels.' },
-        { Id: 'stirr', Name: 'STIRR', ChannelBand: '25000+', Description: 'Free US local news and specialty FAST channels.', Caveat: 'Shared EPG covers a subset of channels.' },
-        { Id: 'firetv', Name: 'Fire TV', ChannelBand: '27000+', Description: 'Free Amazon Fire TV US FAST streams.', Caveat: 'Shared EPG covers a subset of channels.' },
-        { Id: 'airy', Name: 'AIRY', ChannelBand: '29000+', Description: 'Free US classic TV, comedy, and movie channels.' }
+        { Id: 'pluto', Name: 'Pluto TV', ChannelBand: '5000-14999', Description: 'Free ad-supported movies, news, sports, and classic TV channels.' },
+        { Id: 'plex', Name: 'Plex US', ChannelBand: '6000-15999', Description: 'Plex Live TV US FAST lineup.' },
+        { Id: 'xumo', Name: 'Xumo', ChannelBand: '11000-20999', Description: '400+ US FAST channels including local news, sports, and classic TV.' },
+        { Id: 'tubi', Name: 'Tubi', ChannelBand: '13000-22999', Description: 'US FAST lineup with local news, sports, and classic TV.', Caveat: 'Stream tokens refresh daily upstream.' },
+        { Id: 'tcl', Name: 'TCL TV+', ChannelBand: '15000-24999', Description: '300+ US FAST channels including classic TV, movies, and Reuters.' },
+        { Id: 'localnow', Name: 'Local Now', ChannelBand: '17000-26999', Description: '500+ channels heavy on US local news.', Caveat: 'Short few-hour upstream guide window.' },
+        { Id: 'pbs', Name: 'PBS', ChannelBand: '19000-28999', Description: 'Free US PBS 1080p HLS streams.', Caveat: 'Shared EPG covers a subset of stations.' },
+        { Id: 'lg', Name: 'LG Channels', ChannelBand: '21000-30999', Description: 'LG webOS US FAST channels.', Caveat: 'Short ~6-hour upstream guide window; shiftAll enabled.' },
+        { Id: 'vizio', Name: 'Vizio WatchFree', ChannelBand: '23000-32999', Description: 'Vizio WatchFree+ US FAST channels.', Caveat: 'Shared EPG covers a subset of channels.' },
+        { Id: 'stirr', Name: 'STIRR', ChannelBand: '25000-34999', Description: 'Free US local news and specialty FAST channels.', Caveat: 'Shared EPG covers a subset of channels.' },
+        { Id: 'firetv', Name: 'Fire TV', ChannelBand: '27000-36999', Description: 'Free Amazon Fire TV US FAST streams.', Caveat: 'Shared EPG covers a subset of channels.' },
+        { Id: 'airy', Name: 'AIRY', ChannelBand: '29000-38999', Description: 'Free US classic TV, comedy, and movie channels.' }
     ];
 
     function parseEnabledSet(raw) {
@@ -45,7 +45,7 @@ define(['loading'], function (loading) {
         items.forEach(function (item) {
             var id = (item.Id || item.id || '').toLowerCase();
             var name = item.Name || item.name || id;
-            var band = item.ChannelBand || item.channelBand || ((item.Offset || item.offset || 5000) + '+');
+            var band = item.ChannelBand || item.channelBand || ((item.Offset || item.offset || 5000) + '-' + ((item.Offset || item.offset || 5000) + 9999));
             var desc = item.Description || item.description || '';
             var caveat = item.Caveat || item.caveat || '';
             var hasOverride = !!(item.HasCustomOverride || item.hasCustomOverride);

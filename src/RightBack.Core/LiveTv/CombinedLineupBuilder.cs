@@ -100,8 +100,10 @@ namespace RightBack.Core.LiveTv
         public int DuplicatesRemoved { get; set; }
         public int OfflineExcluded { get; set; }
         public int LanguageExcluded { get; set; }
+        public int RangeDropped { get; set; }
         public bool TruncatedByMaxChannels { get; set; }
         public ChannelLanguageCountSummary LanguageCounts { get; set; } = new ChannelLanguageCountSummary();
+        public List<string> Warnings { get; set; } = new List<string>();
     }
 
     /// <summary>
@@ -228,6 +230,16 @@ namespace RightBack.Core.LiveTv
             int sourcePriority = 0;
             if (proxySources != null)
             {
+                var rangeSources = new List<M3uProxySource>();
+                foreach (var input in proxySources)
+                {
+                    if (input != null && input.Source != null)
+                    {
+                        rangeSources.Add(input.Source);
+                    }
+                }
+                M3uProxySource.ApplyAdjacentRangeClamps(rangeSources);
+
                 foreach (var input in proxySources)
                 {
                     sourcePriority++;
@@ -299,6 +311,8 @@ namespace RightBack.Core.LiveTv
                             SourcePriority = sourcePriority,
                             EntryOrder = entryOrder,
                             SourceOffset = input.Source.Offset,
+                            SourceRangeStart = input.Source.EffectiveRangeStart,
+                            SourceRangeEnd = input.Source.EffectiveRangeEnd,
                             NormalizedName = NormalizeChannelName(ch.Name)
                         });
                     }
@@ -353,15 +367,23 @@ namespace RightBack.Core.LiveTv
 
                 if (needsNew)
                 {
-                    int start = Math.Max(M3uProxySource.DefaultMinChannelNumber, cand.SourceOffset > 0 ? cand.SourceOffset : M3uProxySource.DefaultOffset);
-                    if (TryParseMajor(num, out major) && major >= M3uProxySource.DefaultMinChannelNumber)
+                    int rangeStart = cand.SourceRangeStart > 0 ? cand.SourceRangeStart : Math.Max(M3uProxySource.DefaultMinChannelNumber, cand.SourceOffset > 0 ? cand.SourceOffset : M3uProxySource.DefaultOffset);
+                    int rangeEnd = cand.SourceRangeEnd >= rangeStart ? cand.SourceRangeEnd : rangeStart;
+                    int start = rangeStart;
+                    if (TryParseMajor(num, out major) && major >= rangeStart && major <= rangeEnd)
                     {
                         start = major;
                     }
-                    int n = start;
-                    while (reservedMajors.Contains(n) || usedMajors.Contains(n) || usedNumbers.Contains(n.ToString(CultureInfo.InvariantCulture)))
+                    int n;
+                    if (!TryNextFreeInRange(start, rangeStart, rangeEnd, reservedMajors, usedMajors, usedNumbers, out n))
                     {
-                        n++;
+                        result.RangeDropped++;
+                        string sourceId = string.IsNullOrWhiteSpace(ch.SourceId) ? "source" : ch.SourceId;
+                        result.Warnings.Add(
+                            "Combined lineup left out '" + (ch.Name ?? sourceId) + "' from proxy source '" + sourceId
+                            + "' because number range " + rangeStart.ToString(CultureInfo.InvariantCulture) + "-"
+                            + rangeEnd.ToString(CultureInfo.InvariantCulture) + " had no free channel number.");
+                        continue;
                     }
                     num = n.ToString(CultureInfo.InvariantCulture);
                     major = n;
@@ -455,6 +477,8 @@ namespace RightBack.Core.LiveTv
             public int SourcePriority;
             public int EntryOrder;
             public int SourceOffset;
+            public int SourceRangeStart;
+            public int SourceRangeEnd;
             public string NormalizedName;
         }
 
@@ -476,6 +500,43 @@ namespace RightBack.Core.LiveTv
             if (a.Channel.HasEpg != b.Channel.HasEpg) return a.Channel.HasEpg;
             if (a.SourcePriority != b.SourcePriority) return a.SourcePriority < b.SourcePriority;
             return a.EntryOrder < b.EntryOrder;
+        }
+
+        private static bool TryNextFreeInRange(
+            int from,
+            int rangeStart,
+            int rangeEnd,
+            HashSet<int> reservedMajors,
+            HashSet<int> usedMajors,
+            HashSet<string> usedNumbers,
+            out int number)
+        {
+            number = 0;
+            if (rangeEnd < rangeStart)
+            {
+                return false;
+            }
+            int span = rangeEnd - rangeStart + 1;
+            if (span <= 0)
+            {
+                return false;
+            }
+            int start = from;
+            if (start < rangeStart || start > rangeEnd)
+            {
+                start = rangeStart;
+            }
+            for (int step = 0; step < span; step++)
+            {
+                int n = rangeStart + ((start - rangeStart + step) % span);
+                if (reservedMajors.Contains(n) || usedMajors.Contains(n) || usedNumbers.Contains(n.ToString(CultureInfo.InvariantCulture)))
+                {
+                    continue;
+                }
+                number = n;
+                return true;
+            }
+            return false;
         }
 
         private static bool TryParseMajor(string num, out int major)

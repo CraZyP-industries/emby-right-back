@@ -191,8 +191,15 @@ public class M3uProxyTests
         Assert.Equal("pluto-tv", list[0].Id);
         Assert.True(list[0].Enabled);
         Assert.Equal(5000, list[0].Offset);
+        Assert.Equal(10000, list[0].EffectiveRangeSize);
+        Assert.Equal(5000, list[0].EffectiveRangeStart);
+        Assert.Equal(14999, list[0].EffectiveRangeEnd);
         Assert.False(list[0].ShiftAll);
         Assert.Empty(M3uProxySourceStore.Parse("not json"));
+        var ranged = M3uProxySourceStore.Parse("[{\"id\":\"tcl\",\"sourceUrl\":\"https://example.com/t.m3u\",\"offset\":15000,\"rangeSize\":2000}]");
+        Assert.Single(ranged);
+        Assert.Equal(2000, ranged[0].RangeSize);
+        Assert.Equal(16999, ranged[0].EffectiveRangeEnd);
         Assert.Equal("https://example.com/p.m3u?token=***", M3uProxySourceStore.MaskUrl("https://example.com/p.m3u?token=abc"));
     }
 
@@ -216,5 +223,186 @@ public class M3uProxyTests
             Assert.Contains(lineup.Stations, s => s.CallSign == "WCBS");
             Assert.Contains(lineup.Stations, s => s.CallSign == "WNET");
         }
+    }
+
+    [Fact]
+    public void UnnumberedOverflow_WrapsInsideTheSourceRange()
+    {
+        var src = new M3uProxySource { Id = "wrap", Offset = 5000, RangeSize = 1000 };
+        var sb = new System.Text.StringBuilder("#EXTM3U\n");
+        for (int i = 1; i <= 150; i++)
+        {
+            sb.Append(Entry("tvg-id=\"u" + i + "\"", "U" + i, "http://a/" + i));
+        }
+        var r = M3uProxyRewriter.Rewrite(sb.ToString(), src, null);
+        var n = Numbers(r.RewrittenM3u);
+        Assert.Equal(150, n.Count);
+        Assert.Equal("5900", n["U1"]);
+        Assert.Equal("5999", n["U100"]);
+        Assert.Equal("5000", n["U101"]);
+        Assert.Equal("5049", n["U150"]);
+        foreach (var v in n.Values)
+        {
+            int num = int.Parse(v);
+            Assert.InRange(num, 5000, 5999);
+        }
+        Assert.Equal(0, r.RangeDroppedCount);
+        Assert.Equal(5000, r.RangeStart);
+        Assert.Equal(5999, r.RangeEnd);
+    }
+
+    [Fact]
+    public void NumberedOverflow_StaysInsideTheSourceRange()
+    {
+        var src = new M3uProxySource { Id = "shift", Offset = 5000, RangeSize = 1000, ShiftAll = true };
+        var m3u = "#EXTM3U\n"
+            + Entry("tvg-chno=\"5\"", "Low", "u1")
+            + Entry("tvg-chno=\"1500\"", "Past", "u2")
+            + Entry("tvg-chno=\"1501\"", "Past2", "u3");
+        var r = M3uProxyRewriter.Rewrite(m3u, src, null);
+        var n = Numbers(r.RewrittenM3u);
+        Assert.Equal("5005", n["Low"]);
+        Assert.InRange(int.Parse(n["Past"]), 5000, 5999);
+        Assert.InRange(int.Parse(n["Past2"]), 5000, 5999);
+        Assert.NotEqual(n["Past"], n["Past2"]);
+        Assert.NotEqual("6500", n["Past"]);
+        Assert.Equal(0, r.RangeDroppedCount);
+    }
+
+    [Fact]
+    public void WrapAndOverflow_SkipReservedAndVirtualNumbers()
+    {
+        var src = new M3uProxySource
+        {
+            Id = "reserved",
+            Offset = 5000,
+            RangeSize = 1000,
+            ReservedNumbers = new List<string> { "5000", "5001", "5900" }
+        };
+        var m3u = "#EXTM3U\n"
+            + Entry("tvg-id=\"a\"", "A", "u1")
+            + Entry("tvg-chno=\"2000\"", "B", "u2");
+        src.ShiftAll = true;
+        var r = M3uProxyRewriter.Rewrite(m3u, src, new[] { "5002" });
+        var n = Numbers(r.RewrittenM3u);
+        Assert.Equal("5901", n["A"]);
+        Assert.InRange(int.Parse(n["B"]), 5000, 5999);
+        Assert.DoesNotContain(n["B"], new[] { "5000", "5001", "5002", "5900", "5901" });
+        foreach (var v in n.Values)
+        {
+            Assert.InRange(int.Parse(v), 5000, 5999);
+        }
+    }
+
+    [Fact]
+    public void OverCapacity_DoesNotSpillAndReportsDroppedCount()
+    {
+        var first = new M3uProxySource { Id = "one", Offset = 5000, RangeSize = 5, Enabled = true };
+        var second = new M3uProxySource { Id = "two", Offset = 6000, RangeSize = 1000, Enabled = true };
+        M3uProxySource.ApplyAdjacentRangeClamps(new[] { first, second });
+        var sb = new System.Text.StringBuilder("#EXTM3U\n");
+        for (int i = 1; i <= 8; i++)
+        {
+            sb.Append(Entry("tvg-id=\"c" + i + "\"", "C" + i, "http://a/" + i));
+        }
+        var r = M3uProxyRewriter.Rewrite(sb.ToString(), first, null);
+        var n = Numbers(r.RewrittenM3u);
+        Assert.Equal(5, n.Count);
+        Assert.Equal(3, r.RangeDroppedCount);
+        Assert.NotEmpty(r.Warnings);
+        Assert.Contains("3 channel(s)", r.Warnings[0]);
+        foreach (var v in n.Values)
+        {
+            Assert.InRange(int.Parse(v), 5000, 5004);
+        }
+        Assert.DoesNotContain("C6", n.Keys);
+        Assert.DoesNotContain("C7", n.Keys);
+        Assert.DoesNotContain("C8", n.Keys);
+    }
+
+    [Fact]
+    public void AdjacentSources_NeverShareChannelNumbers()
+    {
+        var first = new M3uProxySource { Id = "pluto", Offset = 5000, Enabled = true };
+        var second = new M3uProxySource { Id = "plex", Offset = 6000, Enabled = true };
+        M3uProxySource.ApplyAdjacentRangeClamps(new[] { first, second });
+        Assert.Equal(5999, first.EffectiveRangeEnd);
+        Assert.Equal(15999, second.EffectiveRangeEnd);
+
+        var sb = new System.Text.StringBuilder("#EXTM3U\n");
+        for (int i = 1; i <= 120; i++)
+        {
+            sb.Append(Entry("tvg-id=\"p" + i + "\"", "P" + i, "http://a/" + i));
+        }
+        var a = Numbers(M3uProxyRewriter.Rewrite(sb.ToString(), first, null).RewrittenM3u);
+        var b = Numbers(M3uProxyRewriter.Rewrite(sb.ToString(), second, null).RewrittenM3u);
+        foreach (var v in a.Values) Assert.InRange(int.Parse(v), 5000, 5999);
+        foreach (var v in b.Values) Assert.InRange(int.Parse(v), 6000, 15999);
+        Assert.Empty(a.Values.Intersect(b.Values));
+    }
+
+    [Fact]
+    public void ExistingUnnumberedBand_StaysInsideDefaultRange()
+    {
+        var src = new M3uProxySource { Id = "tcl", Offset = 15000 };
+        var sb = new System.Text.StringBuilder("#EXTM3U\n");
+        for (int i = 1; i <= 366; i++)
+        {
+            sb.Append(Entry("tvg-id=\"t" + i + "\"", "T" + i, "http://a/" + i));
+        }
+        var r = M3uProxyRewriter.Rewrite(sb.ToString(), src, null);
+        var n = Numbers(r.RewrittenM3u);
+        Assert.Equal("15900", n["T1"]);
+        Assert.Equal("16265", n["T366"]);
+        Assert.Equal(0, r.RangeDroppedCount);
+        Assert.Equal(15000, r.RangeStart);
+        Assert.Equal(24999, r.RangeEnd);
+        foreach (var v in n.Values)
+        {
+            Assert.InRange(int.Parse(v), 15000, 24999);
+        }
+    }
+
+    [Fact]
+    public void PlaylistLosingChannels_KeepsEveryAssignedNumberInsideTheRange()
+    {
+        var src = new M3uProxySource { Id = "shrink", Offset = 5000, RangeSize = 1000 };
+        var full = new System.Text.StringBuilder("#EXTM3U\n");
+        for (int i = 1; i <= 150; i++)
+        {
+            full.Append(Entry("tvg-id=\"u" + i + "\"", "U" + i, "http://a/" + i));
+        }
+        var shrunk = new System.Text.StringBuilder("#EXTM3U\n");
+        for (int i = 1; i <= 80; i++)
+        {
+            shrunk.Append(Entry("tvg-id=\"u" + i + "\"", "U" + i, "http://a/" + i));
+        }
+        var before = Numbers(M3uProxyRewriter.Rewrite(full.ToString(), src, null).RewrittenM3u);
+        var after = Numbers(M3uProxyRewriter.Rewrite(shrunk.ToString(), src, null).RewrittenM3u);
+        Assert.Equal(150, before.Count);
+        Assert.Equal(80, after.Count);
+        foreach (var v in before.Values) Assert.InRange(int.Parse(v), 5000, 5999);
+        foreach (var v in after.Values) Assert.InRange(int.Parse(v), 5000, 5999);
+    }
+
+    [Fact]
+    public void CombinedLineup_ReassignmentStaysInsideTheSourceRange()
+    {
+        var src = new M3uProxySource { Id = "xumo", Name = "Xumo", SourceUrl = "https://example.com/x.m3u", Offset = 11000, RangeSize = 20, Enabled = true };
+        const string m3u = "#EXTM3U\n"
+            + "#EXTINF:-1 tvg-chno=\"11000\",A\nhttps://xumo/a.m3u8\n"
+            + "#EXTINF:-1 tvg-chno=\"11000\",B\nhttps://xumo/b.m3u8\n";
+        var result = CombinedLineupBuilder.Build(
+            Array.Empty<CombinedChannel>(),
+            new[] { new CombinedSourceInput { Source = src, RewrittenM3u = m3u } },
+            null,
+            new CombinedLineupOptions { IncludeWbrbVirtual = false });
+        Assert.Equal(2, result.Channels.Count);
+        foreach (var ch in result.Channels)
+        {
+            Assert.False(string.IsNullOrWhiteSpace(ch.Number));
+            Assert.InRange(int.Parse(ch.Number!), 11000, 11019);
+        }
+        Assert.NotEqual(result.Channels[0].Number, result.Channels[1].Number);
     }
 }

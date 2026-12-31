@@ -21,6 +21,10 @@ namespace RightBack.Core.LiveTv
         public int UnnumberedAssigned { get; set; }
         public int ReservedCount { get; set; }
         public int OfflineExcludedCount { get; set; }
+        public int RangeStart { get; set; }
+        public int RangeEnd { get; set; }
+        public int RangeDroppedCount { get; set; }
+        public List<string> Warnings { get; set; } = new List<string>();
         public List<M3uRenumberedEntry> RenumberedEntries { get; set; } = new List<M3uRenumberedEntry>();
     }
 
@@ -179,6 +183,10 @@ namespace RightBack.Core.LiveTv
             string content = m3uContent ?? string.Empty;
             int min = source.EffectiveMinChannelNumber;
             int offset = source.Offset;
+            int rangeStart = source.EffectiveRangeStart;
+            int rangeEnd = source.EffectiveRangeEnd;
+            result.RangeStart = rangeStart;
+            result.RangeEnd = rangeEnd;
 
             // Reserved major numbers.
             var reserved = new HashSet<int>();
@@ -247,6 +255,11 @@ namespace RightBack.Core.LiveTv
             }
 
             int nextUnnumbered = offset + 900;
+            if (nextUnnumbered < rangeStart || nextUnnumbered > rangeEnd)
+            {
+                nextUnnumbered = rangeStart;
+            }
+            var droppedLines = new HashSet<int>();
             foreach (var i in entries)
             {
                 if (!shift[i])
@@ -257,12 +270,18 @@ namespace RightBack.Core.LiveTv
                 string newNumber;
                 if (!p.HasNumber)
                 {
-                    int n = nextUnnumbered;
-                    while (reserved.Contains(n) || usedMajor.Contains(n) || used.Contains(n.ToString(CultureInfo.InvariantCulture)))
+                    int n;
+                    if (!TryNextFreeMajor(nextUnnumbered, rangeStart, rangeEnd, reserved, usedMajor, used, string.Empty, true, out n))
                     {
-                        n++;
+                        MarkDropped(droppedLines, lines, i);
+                        result.RangeDroppedCount++;
+                        continue;
                     }
                     nextUnnumbered = n + 1;
+                    if (nextUnnumbered > rangeEnd)
+                    {
+                        nextUnnumbered = rangeStart;
+                    }
                     newNumber = n.ToString(CultureInfo.InvariantCulture);
                     result.UnnumberedAssigned++;
                 }
@@ -273,15 +292,17 @@ namespace RightBack.Core.LiveTv
                     {
                         target = offset;
                     }
-                    int major = (int)target;
-                    string candidate = major.ToString(CultureInfo.InvariantCulture) + p.Suffix;
-                    while (reserved.Contains(major) || used.Contains(Normalize(candidate))
-                           || (p.Suffix.Length == 0 && usedMajor.Contains(major)))
+                    int preferred = (int)target;
+                    bool preferredInRange = preferred >= rangeStart && preferred <= rangeEnd;
+                    int searchFrom = preferredInRange ? preferred : rangeStart;
+                    int major;
+                    if (!TryNextFreeMajor(searchFrom, rangeStart, rangeEnd, reserved, usedMajor, used, p.Suffix, p.Suffix.Length == 0, out major))
                     {
-                        major++;
-                        candidate = major.ToString(CultureInfo.InvariantCulture) + p.Suffix;
+                        MarkDropped(droppedLines, lines, i);
+                        result.RangeDroppedCount++;
+                        continue;
                     }
-                    newNumber = candidate;
+                    newNumber = major.ToString(CultureInfo.InvariantCulture) + p.Suffix;
                     result.ShiftedChannels++;
                 }
                 used.Add(Normalize(newNumber));
@@ -302,12 +323,30 @@ namespace RightBack.Core.LiveTv
                 }
             }
 
-            HashSet<int> excludedLines = null;
+            if (result.RangeDroppedCount > 0)
+            {
+                string sourceId = string.IsNullOrWhiteSpace(source.Id) ? "source" : source.Id;
+                result.Warnings.Add(
+                    "M3U proxy source '" + sourceId + "' has more channels than its number range "
+                    + rangeStart.ToString(CultureInfo.InvariantCulture) + "-"
+                    + rangeEnd.ToString(CultureInfo.InvariantCulture) + " can hold; "
+                    + result.RangeDroppedCount.ToString(CultureInfo.InvariantCulture)
+                    + " channel(s) were left out of the rewritten playlist.");
+            }
+
+            HashSet<int> excludedLines = droppedLines.Count > 0 ? droppedLines : null;
             if (isStreamOffline != null || isEntryOffline != null)
             {
-                excludedLines = new HashSet<int>();
+                if (excludedLines == null)
+                {
+                    excludedLines = new HashSet<int>();
+                }
                 foreach (var i in entries)
                 {
+                    if (droppedLines.Contains(i))
+                    {
+                        continue;
+                    }
                     int urlIdx = FindStreamUrlIndex(lines, i);
                     if (urlIdx < 0) continue;
                     bool offline;
@@ -538,6 +577,65 @@ namespace RightBack.Core.LiveTv
                 }
             }
             return head + tail + ending;
+        }
+
+        private static void MarkDropped(HashSet<int> droppedLines, List<string> lines, int extinfIndex)
+        {
+            int urlIdx = FindStreamUrlIndex(lines, extinfIndex);
+            int last = urlIdx >= 0 ? urlIdx : extinfIndex;
+            for (int k = extinfIndex; k <= last; k++)
+            {
+                droppedLines.Add(k);
+            }
+        }
+
+        /// <summary>
+        /// Finds the next free major in [rangeStart, rangeEnd], starting at <paramref name="from"/>
+        /// and wrapping to rangeStart. Returns false when the range has no free slot.
+        /// </summary>
+        private static bool TryNextFreeMajor(
+            int from,
+            int rangeStart,
+            int rangeEnd,
+            HashSet<int> reserved,
+            HashSet<int> usedMajor,
+            HashSet<string> used,
+            string suffix,
+            bool wholeNumberUsesMajor,
+            out int major)
+        {
+            major = 0;
+            if (rangeEnd < rangeStart)
+            {
+                return false;
+            }
+            int span = rangeEnd - rangeStart + 1;
+            if (span <= 0)
+            {
+                return false;
+            }
+            int start = from;
+            if (start < rangeStart || start > rangeEnd)
+            {
+                start = rangeStart;
+            }
+            suffix = suffix ?? string.Empty;
+            for (int step = 0; step < span; step++)
+            {
+                int n = rangeStart + ((start - rangeStart + step) % span);
+                string candidate = n.ToString(CultureInfo.InvariantCulture) + suffix;
+                if (reserved.Contains(n) || used.Contains(Normalize(candidate)))
+                {
+                    continue;
+                }
+                if (wholeNumberUsesMajor && usedMajor.Contains(n))
+                {
+                    continue;
+                }
+                major = n;
+                return true;
+            }
+            return false;
         }
 
         private static string DisplayName(List<string> lines, int extinfIndex)
