@@ -47,14 +47,16 @@ namespace RightBack.Core.LiveTv
             var fromDisk = TryReadDisk(normalized);
             if (fromDisk != null)
             {
-                Memory[normalized] = fromDisk;
-                return fromDisk;
+                return Memory.GetOrAdd(normalized, fromDisk);
             }
 
             var png = ChannelLogoRenderer.RenderPng(normalized);
-            Memory[normalized] = png;
-            TryWriteDisk(normalized, png);
-            return png;
+            var stored = Memory.GetOrAdd(normalized, png);
+            if (ReferenceEquals(stored, png))
+            {
+                TryWriteDisk(normalized, png);
+            }
+            return stored;
         }
 
         public static void Clear()

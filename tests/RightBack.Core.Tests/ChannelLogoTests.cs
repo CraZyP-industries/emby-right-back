@@ -5,6 +5,7 @@ using RightBack.Core.Weather;
 
 namespace RightBack.Core.Tests;
 
+[Collection("ChannelLogoCache")]
 public class ChannelLogoTests
 {
     [Fact]

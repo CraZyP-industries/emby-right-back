@@ -602,6 +602,9 @@ namespace RightBack.Jellyfin
         /// <summary>v1.5: global holiday / seasonal rules as a JSON array (name, startMonth, startDay, endMonth, endDay, tagKeywords, programKeywords, fillerKeywords, priority, enabled). Blank = none.</summary>
         public string HolidayOverridesJson { get; set; } = string.Empty;
 
+        /// <summary>Owner channel choices for automatic matching, as a JSON array of key, channelId, and title. Blank = automatic only.</summary>
+        public string ChannelMatchOverridesJson { get; set; } = string.Empty;
+
         // ---- v1.6: FieldStation42 export / sync ----
 
         /// <summary>v1.6: full path of FieldStation42's confs folder when it is reachable from this server (a mounted share). Blank = preview and download only; Sync is refused.</summary>

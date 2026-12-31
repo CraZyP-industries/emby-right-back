@@ -230,7 +230,7 @@ public class ChannelProgrammingFitTests
     {
         var unknown = Show("Neighborhood Variety Hour");
         Assert.Equal(SeriesCarriageKind.Unknown, ChannelProgrammingFit.ResolveOrigin(unknown).Kind);
-        Assert.True(ChannelProgrammingFit.Fits(Local("wabc", "7", "WABC (ABC)", "abc"), unknown));
+        Assert.False(ChannelProgrammingFit.Fits(Local("wabc", "7", "WABC (ABC)", "abc"), unknown));
         Assert.False(ChannelProgrammingFit.Fits(Local("wnet", "13", "WNET (PBS)", "pbs"), unknown));
         Assert.False(ChannelProgrammingFit.Fits(Disney(), unknown));
     }
@@ -692,7 +692,6 @@ public class ChannelProgrammingFitTests
         {
             "Adventures of the Gummi Bears",
             "American Gladiators",
-            "Atom Man vs. Superman",
             "DuckTales (1987)",
             "G.I. Joe",
             "Hercules",

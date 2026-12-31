@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "notes": "Public launch and end years used only to reject a studio name that could not have been the origin. Do not invent dates.",
+  "networks": [
+    { "brand": "nbc", "startYear": 1939 },
+    { "brand": "cbs", "startYear": 1941 },
+    { "brand": "abc", "startYear": 1948 },
+    { "brand": "pbs", "startYear": 1970 },
+    { "brand": "hbo", "startYear": 1972 },
+    { "brand": "nickelodeon", "startYear": 1979 },
+    { "brand": "disney_channel", "startYear": 1983 },
+    { "brand": "fox", "startYear": 1986 },
+    { "brand": "cartoon_network", "startYear": 1992 },
+    { "brand": "upn", "startYear": 1995, "endYear": 2006 },
+    { "brand": "wb", "startYear": 1995, "endYear": 2006 },
+    { "brand": "abc_family", "startYear": 2001 },
+    { "brand": "youtube", "startYear": 2005 },
+    { "brand": "cw", "startYear": 2006 },
+    { "brand": "mnt", "startYear": 2006 },
+    { "brand": "netflix", "startYear": 2007 },
+    { "brand": "hulu", "startYear": 2007 },
+    { "brand": "prime_video", "startYear": 2006 },
+    { "brand": "paramount_plus", "startYear": 2014 },
+    { "brand": "apple_tv", "startYear": 2019 },
+    { "brand": "disney_plus", "startYear": 2019 },
+    { "brand": "peacock", "startYear": 2020 },
+    { "brand": "hbo_max", "startYear": 2020 }
+  ]
+}

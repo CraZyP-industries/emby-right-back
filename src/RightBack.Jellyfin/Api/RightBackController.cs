@@ -301,6 +301,29 @@ namespace RightBack.Jellyfin.Api
             return Write(svc.Post(await HostBinder.BindAsync<PostRightBackSetupWizardApply>(HttpContext).ConfigureAwait(false)), null);
         }
 
+        [HttpGet("/RightBack/LiveTv/ChannelMatches")]
+        public IActionResult ChannelMatches()
+        {
+            var svc = new ChannelMatchService(_libraryManager, _chapters);
+            return Write(svc.Get(new GetRightBackChannelMatches()), null);
+        }
+
+        [Authorize(Policy = Policies.RequiresElevation)]
+        [HttpPost("/RightBack/LiveTv/ChannelMatches/Override")]
+        public async Task<IActionResult> ChannelMatchOverride()
+        {
+            var svc = new ChannelMatchService(_libraryManager, _chapters);
+            return Write(svc.Post(await HostBinder.BindAsync<PostRightBackChannelMatchOverride>(HttpContext).ConfigureAwait(false)), null);
+        }
+
+        [Authorize(Policy = Policies.RequiresElevation)]
+        [HttpPost("/RightBack/LiveTv/ChannelMatches/Automatic")]
+        public async Task<IActionResult> ChannelMatchAutomatic()
+        {
+            var svc = new ChannelMatchService(_libraryManager, _chapters);
+            return Write(svc.Post(await HostBinder.BindAsync<PostRightBackChannelMatchAutomatic>(HttpContext).ConfigureAwait(false)), null);
+        }
+
         [HttpGet("/RightBack/LiveTv/EraChannels")]
         public IActionResult EraChannelsPreview()
         {

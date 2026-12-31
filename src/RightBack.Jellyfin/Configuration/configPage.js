@@ -477,6 +477,70 @@ define(['loading'], function (loading) {
         });
     }
 
+    function loadChannelMatches(page) {
+        var list = page.querySelector('#channelMatchList');
+        if (!(ApiClient.getJSON && ApiClient.getUrl) || !list) return;
+        loading.show();
+        ApiClient.getJSON(ApiClient.getUrl('RightBack/LiveTv/ChannelMatches')).then(function (resp) {
+            loading.hide();
+            renderChannelMatches(page, resp);
+        }).catch(function () {
+            loading.hide();
+            list.textContent = 'Could not load channel matches.';
+        });
+    }
+
+    function renderChannelMatches(page, resp) {
+        var list = page.querySelector('#channelMatchList');
+        if (!list) return;
+        list.innerHTML = '';
+        var rows = (resp && (resp.Matches || resp.matches)) || [];
+        if (!rows.length) {
+            list.textContent = 'No library titles to match.';
+            return;
+        }
+        rows.forEach(function (row) {
+            var line = document.createElement('div');
+            var title = row.Title || row.title || '';
+            var channel = row.ChannelName || row.channelName || (row.NeedsChannel || row.needsChannel ? 'Needs a channel' : '');
+            var reason = row.Reason || row.reason || '';
+            var confidence = row.Confidence || row.confidence || '';
+            line.textContent = title + ' — ' + channel + ' — ' + reason + ' (' + confidence + ') ';
+            var key = row.Key || row.key;
+            var change = document.createElement('button');
+            change.type = 'button';
+            change.textContent = 'Change';
+            change.addEventListener('click', function () {
+                var channelId = window.prompt('Channel id for ' + title, row.ChannelId || row.channelId || '');
+                if (!channelId) return;
+                ApiClient.ajax({
+                    type: 'POST',
+                    url: ApiClient.getUrl('RightBack/LiveTv/ChannelMatches/Override'),
+                    data: JSON.stringify({ Key: key, ChannelId: channelId, Title: title }),
+                    contentType: 'application/json',
+                    dataType: 'json'
+                }).then(function (next) { renderChannelMatches(page, next); });
+            });
+            line.appendChild(change);
+            if (row.OwnerChoice || row.ownerChoice) {
+                var auto = document.createElement('button');
+                auto.type = 'button';
+                auto.textContent = 'Return to automatic';
+                auto.addEventListener('click', function () {
+                    ApiClient.ajax({
+                        type: 'POST',
+                        url: ApiClient.getUrl('RightBack/LiveTv/ChannelMatches/Automatic'),
+                        data: JSON.stringify({ Key: key }),
+                        contentType: 'application/json',
+                        dataType: 'json'
+                    }).then(function (next) { renderChannelMatches(page, next); });
+                });
+                line.appendChild(auto);
+            }
+            list.appendChild(line);
+        });
+    }
+
     // ---- v1.3: bumpers / idents toggles and daypart schedule editor ----
 
     var DAYPART_DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -1517,6 +1581,9 @@ define(['loading'], function (loading) {
         });
         view.querySelector('#btnApplyEraChannels').addEventListener('click', function () {
             previewEraChannels(view, false);
+        });
+        view.querySelector('#btnLoadChannelMatches').addEventListener('click', function () {
+            loadChannelMatches(view);
         });
 
         view.querySelector('#btnHolidayPresets').addEventListener('click', function () {

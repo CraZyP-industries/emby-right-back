@@ -3,6 +3,7 @@ using RightBack.Core.LiveTv;
 
 namespace RightBack.Core.Tests;
 
+[Collection("ChannelLogoCache")]
 public class ChannelLogoImprovementsTests
 {
     [Fact]

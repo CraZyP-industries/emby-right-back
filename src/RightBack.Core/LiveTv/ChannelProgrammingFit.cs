@@ -154,7 +154,6 @@ namespace RightBack.Core.LiveTv
                 identity.ApplyFit = true;
                 return Remember(cacheKey, identity);
             }
-
             if (!string.IsNullOrEmpty(brand) && IsCableBrand(brand))
             {
                 identity.Kind = "cable";
@@ -193,23 +192,7 @@ namespace RightBack.Core.LiveTv
             {
                 return new SeriesOrigin { Kind = SeriesCarriageKind.Unknown, Source = "missing-item" };
             }
-            var catalog = SeriesOriginCatalog.FindByTitle(item.SeriesName, item.Title, item.ProductionYear);
-            if (catalog != null)
-            {
-                return catalog;
-            }
-            string brand = FirstStudioBrand(item.SeriesStudios) ?? FirstStudioBrand(item.Studios);
-            if (!string.IsNullOrEmpty(brand))
-            {
-                return new SeriesOrigin
-                {
-                    Kind = KindForBrand(brand),
-                    Brand = brand,
-                    Brands = new List<string> { brand },
-                    Source = "studio"
-                };
-            }
-            return new SeriesOrigin { Kind = SeriesCarriageKind.Unknown, Source = "unknown" };
+            return SeriesOriginResolver.Resolve(item);
         }
 
         public static bool Fits(VirtualChannelDefinition channel, LiveTvContentItem item)
@@ -223,12 +206,16 @@ namespace RightBack.Core.LiveTv
             {
                 return false;
             }
+            var owner = ChannelMatchStore.Find(item);
+            if (owner != null)
+            {
+                return string.Equals(channel.Id, owner.ChannelId, StringComparison.OrdinalIgnoreCase);
+            }
             var era = StationEraCatalog.FindForChannel(channel);
             if (era != null)
             {
                 return EraFits(era, item);
             }
-
 
             var origin = ResolveOrigin(item);
             if (identity.IsPbs)
@@ -287,23 +274,8 @@ namespace RightBack.Core.LiveTv
                 return identity.IsCommercial;
             }
 
-            // Unknown / missing network metadata.
-            if (identity.Kind == "broadcast" || identity.Kind == "independent")
-            {
-                // A known cable, premium, streaming, or non-US brand is not local broadcast fare.
-                if (HasNonLocalBrand(origin))
-                {
-                    return false;
-                }
-                // Safer for commercial locals: treat a truly unknown title as possible syndication so a
-                // missing studio tag does not empty the channel. Catalogued titles are already handled.
-                return true;
-            }
-            if (identity.Kind == "cable" && IsBrandedKidsOrMusicCable(identity.Brand))
-            {
-                return false;
-            }
-            return identity.Kind == "cable";
+            // Unknown titles stay off every branded channel until the owner picks one.
+            return false;
         }
 
         public static List<LiveTvContentItem> FilterItems(VirtualChannelDefinition channel, IList<LiveTvContentItem> items)
@@ -694,7 +666,7 @@ namespace RightBack.Core.LiveTv
                 return !year.HasValue || StationEraCatalog.YearInEra(era, year.Value);
             }
 
-            if (origin.Kind == SeriesCarriageKind.FirstRunSyndication || origin.Kind == SeriesCarriageKind.Unknown)
+            if (origin.Kind == SeriesCarriageKind.FirstRunSyndication)
             {
                 return year.HasValue && StationEraCatalog.YearInEra(era, year.Value);
             }
@@ -840,42 +812,5 @@ namespace RightBack.Core.LiveTv
             return false;
         }
 
-        private static SeriesCarriageKind KindForBrand(string brand)
-        {
-            if (string.Equals(brand, "pbs", StringComparison.OrdinalIgnoreCase))
-            {
-                return SeriesCarriageKind.PublicTelevision;
-            }
-            if (BroadcastNetworks.Contains(brand))
-            {
-                return SeriesCarriageKind.NetworkPrimetime;
-            }
-            if (string.Equals(brand, "syndication", StringComparison.OrdinalIgnoreCase))
-            {
-                return SeriesCarriageKind.FirstRunSyndication;
-            }
-            if (StreamingBrands.Contains(brand))
-            {
-                return SeriesCarriageKind.StreamingOriginal;
-            }
-            return SeriesCarriageKind.CableOriginal;
-        }
-
-        private static string FirstStudioBrand(List<string> studios)
-        {
-            if (studios == null)
-            {
-                return null;
-            }
-            foreach (var studio in studios)
-            {
-                var brand = SeriesOriginCatalog.BrandFromStudio(studio);
-                if (!string.IsNullOrEmpty(brand))
-                {
-                    return brand;
-                }
-            }
-            return null;
-        }
     }
 }

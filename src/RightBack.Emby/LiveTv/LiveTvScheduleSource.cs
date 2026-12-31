@@ -30,6 +30,7 @@ namespace RightBack.Emby.LiveTv
 
         public static List<VirtualChannelDefinition> Channels(PluginConfiguration config)
         {
+            ChannelMatchStore.LoadJson(config != null ? config.ChannelMatchOverridesJson : null);
             return VirtualChannelStore.Parse(config?.LiveTvChannelsJson, config?.LiveTvDefaultBreakSeconds ?? 90);
         }
 
@@ -733,6 +734,7 @@ namespace RightBack.Emby.LiveTv
 
         private LibrarySnapshot GetLibrarySnapshot(PluginConfiguration config)
         {
+            ChannelMatchStore.LoadJson(config != null ? config.ChannelMatchOverridesJson : null);
             var prefix = string.IsNullOrWhiteSpace(config?.BreakChapterLabel) ? BreakMark.DefaultLabel : config.BreakChapterLabel;
             LibrarySnapshotCacheStatus status;
             var snapshot = LibraryRefresh.GetSnapshot(prefix, () => HydrateSnapshot(config, new LibraryRead()), out status);
@@ -919,6 +921,7 @@ namespace RightBack.Emby.LiveTv
                 c.Genres = ToList(item.Genres);
                 c.Tags = ToList(item.Tags);
                 c.Studios = ToList(item.Studios);
+                c.ProviderIds = CopyProviderIds(item.ProviderIds);
                 var ep = item as Episode;
                 if (ep != null)
                 {
@@ -937,6 +940,7 @@ namespace RightBack.Emby.LiveTv
                         c.SeriesGenres = ToList(series.Genres);
                         c.SeriesTags = ToList(series.Tags);
                         c.SeriesStudios = ToList(series.Studios);
+                        MergeProviderIds(c.ProviderIds, series.ProviderIds);
                     }
                     c.SeasonTags = OriginalFillerHost.ToList(OriginalFillerHost.SeasonOf(ep)?.Tags);
                 }
@@ -1195,6 +1199,28 @@ namespace RightBack.Emby.LiveTv
                         c.CollectionNames.Add(s.Name);
                         c.CollectionIds.Add(s.Id);
                     }
+                }
+            }
+        }
+
+        private static Dictionary<string, string> CopyProviderIds(IDictionary<string, string> values)
+        {
+            var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            MergeProviderIds(map, values);
+            return map;
+        }
+
+        private static void MergeProviderIds(Dictionary<string, string> target, IDictionary<string, string> values)
+        {
+            if (target == null || values == null)
+            {
+                return;
+            }
+            foreach (var kv in values)
+            {
+                if (!string.IsNullOrWhiteSpace(kv.Key) && !string.IsNullOrWhiteSpace(kv.Value) && !target.ContainsKey(kv.Key))
+                {
+                    target[kv.Key] = kv.Value;
                 }
             }
         }

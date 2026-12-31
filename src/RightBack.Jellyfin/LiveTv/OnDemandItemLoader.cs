@@ -45,6 +45,7 @@ namespace RightBack.Jellyfin.LiveTv
                 ProductionYear = item.ProductionYear ?? item.PremiereDate?.Year,
                 PremiereDate = item.PremiereDate,
                 Studios = ToList(item.Studios),
+                ProviderIds = CopyProviderIds(item.ProviderIds),
                 Tags = ToList(item.Tags)
             };
             var ep = item as Episode;
@@ -80,6 +81,23 @@ namespace RightBack.Jellyfin.LiveTv
             {
             }
             return content;
+        }
+
+        private static Dictionary<string, string> CopyProviderIds(IDictionary<string, string> values)
+        {
+            var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (values == null)
+            {
+                return map;
+            }
+            foreach (var kv in values)
+            {
+                if (!string.IsNullOrWhiteSpace(kv.Key) && !string.IsNullOrWhiteSpace(kv.Value))
+                {
+                    map[kv.Key] = kv.Value;
+                }
+            }
+            return map;
         }
 
         private static List<string> ToList(IEnumerable<string> values)
