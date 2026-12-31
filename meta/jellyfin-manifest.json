@@ -8,6 +8,14 @@
     "category": "Live TV",
     "versions": [
       {
+        "version": "2.3.1.0",
+        "changelog": "Jellyfin host 2.3.1: MPEG-TS HLS remux playlist and segment URLs carry the caller's API key, and a failed remux returns a clear error instead of repeating still-starting. Off by default. Commercial skip = None.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/CraZyP-industries/emby-right-back/releases/download/jellyfin-v2.3.1/rightback-jellyfin_2.3.1.zip",
+        "checksum": "330d8eb6439e441a7e9c33ee3d3a6da3",
+        "timestamp": "2026-12-31T23:47:31Z"
+      },
+      {
         "version": "2.3.0.0",
         "changelog": "Jellyfin host 2.3.0: opt-in combined-source merge, MPEG-TS to HLS remux, and break-mark sharing, plus idle tuner cleanup. New v1.16 features are off by default. Commercial skip = None.",
         "targetAbi": "12.0.0.0",
