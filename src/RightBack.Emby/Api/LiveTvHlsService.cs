@@ -124,8 +124,8 @@ namespace RightBack.Emby.Api
             {
                 return Error("Live TV channels are disabled.", 404);
             }
-            var channelId = request.ChannelId?.Trim();
-            if (!LiveTvHls.IsValidChannelId(channelId))
+            var channel = ResolveLiveChannel(request.ChannelId);
+            if (channel == null)
             {
                 return Error("Unknown channel.", 404);
             }
@@ -136,10 +136,10 @@ namespace RightBack.Emby.Api
             }
             return new LiveTvHlsRoleResponse
             {
-                ChannelId = channelId,
+                ChannelId = channel.Id,
                 RbViewer = mark.Viewer,
                 RbRole = mark.Role,
-                SessionActive = LiveTvHlsSessionManager.Instance.SetViewerRole(channelId, LiveTvFfmpegArgs.ParseProfile(request.Profile), mark.Viewer, mark.Standby)
+                SessionActive = LiveTvHlsSessionManager.Instance.SetViewerRole(channel.Id, LiveTvFfmpegArgs.ParseProfile(request.Profile), mark.Viewer, mark.Standby)
             };
         }
 
@@ -167,11 +167,12 @@ namespace RightBack.Emby.Api
             string id = null;
             if (!string.IsNullOrWhiteSpace(channelId))
             {
-                id = channelId.Trim();
-                if (!LiveTvHls.IsValidChannelId(id))
+                var channel = ResolveLiveChannel(channelId);
+                if (channel == null)
                 {
                     return Error("Unknown channel.", 404);
                 }
+                id = channel.Id;
             }
             return new LiveTvHlsReleaseResponse
             {
@@ -179,6 +180,17 @@ namespace RightBack.Emby.Api
                 RbViewer = mark.Viewer,
                 StoppedSessions = LiveTvHlsSessionManager.Instance.ReleaseViewer(id, LiveTvFfmpegArgs.ParseProfile(profile), mark.Viewer, Plugin.Instance?.DebugLog)
             };
+        }
+
+        /// <summary>Same lookup the playlist uses: slug, channel number, or leftover lettered number.</summary>
+        private VirtualChannelDefinition ResolveLiveChannel(string channelId)
+        {
+            var id = channelId?.Trim();
+            if (!LiveTvHls.IsValidChannelId(id))
+            {
+                return null;
+            }
+            return new LiveTvScheduleSource(_libraryManager, _itemRepository).FindLiveChannel(Config, id);
         }
 
         public object Get(GetRightBackLiveTvHls request) => Serve(request, null);
@@ -192,11 +204,12 @@ namespace RightBack.Emby.Api
             {
                 return Error("Live TV channels are disabled.", 404);
             }
-            var channelId = request.ChannelId?.Trim();
-            if (!LiveTvHls.IsValidChannelId(channelId))
+            var channel = ResolveLiveChannel(request.ChannelId);
+            if (channel == null)
             {
                 return Error("Unknown channel.", 404);
             }
+            var channelId = channel.Id;
             var profile = LiveTvFfmpegArgs.ParseProfile(request.Profile);
             var mark = HlsViewerMark.Parse(request.RbViewer, request.RbRole);
             var requestedLook = request.OffAirLook;
