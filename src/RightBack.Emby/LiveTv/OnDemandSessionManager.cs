@@ -105,7 +105,7 @@ namespace RightBack.Emby.LiveTv
             session = null;
             status = 200;
             Action release;
-            if (!LiveTvStreamLimiter.TryAcquire(maxStreams, out release, () => LiveTvHlsSessionManager.Instance.TryEvict(true, log)))
+            if (!LiveTvStreamLimiter.TryAcquire(maxStreams, out release, () => TryFreeSlot(log)))
             {
                 status = OnDemandBroadcast.CapExhaustedStatus;
                 return false;
@@ -283,6 +283,59 @@ namespace RightBack.Emby.LiveTv
             session.Touch();
         }
 
+        /// <summary>HLS idle eviction, then the oldest idle on-demand session.</summary>
+        internal static bool TryFreeSlot(RollingDebugLog log)
+        {
+            if (LiveTvHlsSessionManager.Instance.TryEvict(true, log))
+            {
+                return true;
+            }
+            return TryEvictIdle(log);
+        }
+
+        /// <summary>Closes the oldest idle on-demand session so a new viewer can take the slot.</summary>
+        internal static bool TryEvictIdle(RollingDebugLog log)
+        {
+            var manager = TryGetExisting();
+            return manager != null && manager.EvictIdle(log);
+        }
+
+        private bool EvictIdle(RollingDebugLog log)
+        {
+            OnDemandHostSession victim = null;
+            lock (_sync)
+            {
+                var candidates = new List<OnDemandSessionCandidate>(_sessions.Count);
+                foreach (var pair in _sessions)
+                {
+                    var session = pair.Value;
+                    candidates.Add(new OnDemandSessionCandidate
+                    {
+                        SessionId = session.SessionId,
+                        LastAccessUtc = session.LastAccessUtc,
+                        OpenMpegTs = session.OpenMpegTs > 0,
+                        HlsAlive = session.Hls == null || session.Hls.IsAlive
+                    });
+                }
+                string id = IdleTunerCleanup.SelectIdleOnDemandVictim(candidates, DateTime.UtcNow, IdleHlsEvictionPolicy.DefaultIdleThreshold);
+                if (id != null)
+                {
+                    _sessions.TryGetValue(id, out victim);
+                    if (victim != null)
+                    {
+                        _sessions.Remove(id);
+                    }
+                }
+            }
+            if (victim == null)
+            {
+                return false;
+            }
+            log?.Info("on-demand", "Evicted idle on-demand session " + victim.SessionId + " to free a stream slot");
+            DisposeSession(victim);
+            return true;
+        }
+
         private void SweepIdle()
         {
             List<OnDemandHostSession> idle = null;
@@ -295,7 +348,8 @@ namespace RightBack.Emby.LiveTv
                     {
                         continue;
                     }
-                    if (pair.Value.LastAccessUtc < cutoff)
+                    bool deadHls = pair.Value.Hls != null && !pair.Value.Hls.IsAlive;
+                    if (deadHls || pair.Value.LastAccessUtc < cutoff)
                     {
                         if (idle == null)
                         {
