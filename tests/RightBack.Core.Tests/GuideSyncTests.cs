@@ -142,7 +142,7 @@ public class GuideSyncTests
         var again = planner.Decide(Snap(Now, Library(42)), Now.AddMinutes(2));
         Assert.False(again.Refresh);
         Assert.Equal(Now + GuideSyncPlanner.MinRefreshInterval, again.RetryAtUtc);
-        Assert.True(planner.Decide(Snap(Now, Library(42)), Now.AddMinutes(10)).Refresh);
+        Assert.True(planner.Decide(Snap(Now, Library(42)), Now + GuideSyncPlanner.MinRefreshInterval).Refresh);
     }
 
     [Fact]
