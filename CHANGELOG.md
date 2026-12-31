@@ -35,6 +35,22 @@
 - Locked **no commercial skip** rule in the user-facing docs: keep Jellyfin **Commercial skip = None**. Commercial breaks are never skippable.
 - **Opt-in on-demand live-style broadcast playback.** `EnableOnDemandBroadcast` (default `false`) plays one movie or episode as a finite live stream with era-matched filler at `WBRB Break` marks. Unscanned episodes get mid-roll fallback. Closing bumper is off by default. MPEG-TS, native HLS, and a one-item M3U are available to any logged-in user or API key. Sessions count toward `LiveTvMaxConcurrentStreams`. Pause is allowed. Commercial skip stays None.
 
+## 1.15.9 (2026-12-31)
+
+### Fixed
+- **HLS segments, role, and release accept a channel number** ([PR #136](https://github.com/CraZyP-industries/emby-right-back/pull/136)). After a playlist is opened as `/RightBack/LiveTv/hls/101/live.m3u8` or `/RightBack/LiveTv/hls/9.1/live.m3u8`, players request relative segments under that same number. Those requests now resolve to the channel slug, the same way the playlist does. An unknown id still returns 404.
+
+### Notes
+- Commercial skip stays None.
+
+## Jellyfin host 2.2.9 (2026-12-31)
+
+### Fixed
+- **HLS segments, role, and release accept a channel number** ([PR #136](https://github.com/CraZyP-industries/emby-right-back/pull/136)). After a playlist is opened as `/RightBack/LiveTv/hls/101/live.m3u8` or `/RightBack/LiveTv/hls/9.1/live.m3u8`, players request relative segments under that same number. Those requests now resolve to the channel slug, the same way the playlist does. An unknown id still returns 404.
+
+### Notes
+- Commercial skip stays None.
+
 ## 1.15.8 (2026-12-31)
 
 ### Added
