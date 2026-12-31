@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -60,6 +61,21 @@ namespace RightBack.Core.LiveTv
                 }
             }
             return true;
+        }
+
+        /// <summary>
+        /// Resolves a playlist or segment URL key to the channel's canonical slug.
+        /// Accepts the slug, the current channel number (including decimals such as 9.1),
+        /// and a leftover lettered number such as 9A. Returns null when nothing matches.
+        /// </summary>
+        public static string ResolveCanonicalChannelId(IEnumerable<VirtualChannelDefinition> channels, string idOrNumber)
+        {
+            var match = VirtualChannelNumbering.FindByIdOrNumber(channels, idOrNumber);
+            if (match == null || string.IsNullOrWhiteSpace(match.Id))
+            {
+                return null;
+            }
+            return match.Id;
         }
 
         /// <summary>

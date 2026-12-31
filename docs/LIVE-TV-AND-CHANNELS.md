@@ -44,7 +44,7 @@ Any logged-in user, or the host API key, unless noted.
 | GET | `/RightBack/LiveTv/channels.m3u` | Emby: `IncludeToken`, `Format` (`hls`, `ts`, `mpegts`), `Profile`. Jellyfin: `IncludeToken` |
 | GET | `/RightBack/LiveTv/guide.xmltv` or `/RightBack/LiveTv/guide` | — |
 | GET | `/RightBack/LiveTv/stream/{channelId}` | `Profile` |
-| GET | `/RightBack/LiveTv/hls/{channelId}/live.m3u8` | `Profile`, `RbViewer`, `RbRole` |
+| GET | `/RightBack/LiveTv/hls/{channelId}/live.m3u8` | `Profile`, `RbViewer`, `RbRole`. `{channelId}` may be the channel slug or its number, including a decimal such as `9.1`. |
 | GET | `/RightBack/LiveTv/hls/{channelId}/seg_NNNNN.ts` | same as the playlist |
 | POST | `/RightBack/LiveTv/hls/{channelId}/role` | `RbViewer`, `RbRole`, `Profile` |
 | GET | `/RightBack/LiveTv/HardwareAccel` | `Refresh` |

@@ -53,18 +53,20 @@ namespace RightBack.Jellyfin.LiveTv
             {
                 return null;
             }
-            VirtualChannelDefinition match = null;
-            foreach (var c in ChannelsWithSynthetic(config))
+            var channels = ChannelsWithSynthetic(config);
+            var canonical = LiveTvHls.ResolveCanonicalChannelId(channels, channelId);
+            if (string.IsNullOrEmpty(canonical))
             {
-                if (c != null && string.Equals(c.Id, channelId.Trim(), StringComparison.OrdinalIgnoreCase))
+                return null;
+            }
+            VirtualChannelDefinition match = null;
+            foreach (var c in channels)
+            {
+                if (c != null && string.Equals(c.Id, canonical, StringComparison.OrdinalIgnoreCase))
                 {
                     match = c;
                     break;
                 }
-            }
-            if (match == null)
-            {
-                match = VirtualChannelNumbering.FindByIdOrNumber(ChannelsWithSynthetic(config), channelId);
             }
             if (match == null)
             {
