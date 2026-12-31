@@ -31,6 +31,7 @@ namespace RightBack.Emby.LiveTv
 
         private readonly object _sync = new object();
         private readonly Dictionary<string, LiveTvHlsSession> _sessions = new Dictionary<string, LiveTvHlsSession>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, LiveTvHlsRemuxSession> _remuxSessions = new Dictionary<string, LiveTvHlsRemuxSession>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, int> _nextStartNumber = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         private readonly HlsViewerRoles _viewers = new HlsViewerRoles();
         private readonly string _baseDirectory;
@@ -78,7 +79,7 @@ namespace RightBack.Emby.LiveTv
             {
                 lock (_sync)
                 {
-                    return _sessions.Count;
+                    return _sessions.Count + _remuxSessions.Count;
                 }
             }
         }
@@ -182,6 +183,112 @@ namespace RightBack.Emby.LiveTv
             }
         }
 
+        /// <summary>Starts or reuses one MPEG-TS to HLS remux session. Counts toward the same stream cap.</summary>
+        public HlsStartStatus GetOrStartRemux(string channelId, string inputUrl, string ffmpegPath, int maxStreams, RollingDebugLog log, out LiveTvHlsRemuxSession session)
+        {
+            session = null;
+            var key = channelId;
+            LiveTvHlsRemuxSession deadExisting = null;
+            lock (_sync)
+            {
+                if (_disposed)
+                {
+                    return HlsStartStatus.Failed;
+                }
+                LiveTvHlsRemuxSession existing;
+                if (_remuxSessions.TryGetValue(key, out existing))
+                {
+                    if (existing.IsAlive)
+                    {
+                        existing.Touch();
+                        session = existing;
+                        return HlsStartStatus.Ok;
+                    }
+                    _nextStartNumber[key] = existing.HighestSegmentNumber() + 1;
+                    _remuxSessions.Remove(key);
+                    deadExisting = existing;
+                }
+            }
+            if (deadExisting != null)
+            {
+                try { deadExisting.Dispose(); } catch (Exception) { }
+            }
+
+            Action release;
+            if (!LiveTvStreamLimiter.TryAcquire(maxStreams, out release, () => TryEvict(true, log)))
+            {
+                log?.Warn("livetv-hls-remux", "HLS remux refused for " + channelId + ": " + LiveTvStreamLimiter.Active + " of " + maxStreams + " streams active");
+                return HlsStartStatus.TooManyStreams;
+            }
+
+            LiveTvHlsRemuxSession created = null;
+            try
+            {
+                lock (_sync)
+                {
+                    if (_disposed)
+                    {
+                        release();
+                        return HlsStartStatus.Failed;
+                    }
+                    LiveTvHlsRemuxSession raced;
+                    if (_remuxSessions.TryGetValue(key, out raced) && raced.IsAlive)
+                    {
+                        release();
+                        raced.Touch();
+                        session = raced;
+                        return HlsStartStatus.Ok;
+                    }
+                    int start;
+                    _nextStartNumber.TryGetValue(key, out start);
+                    var dir = Path.Combine(_baseDirectory, LiveTvHls.WorkFolderName(channelId, Guid.NewGuid().ToString("N")));
+                    created = new LiveTvHlsRemuxSession(channelId, dir, ffmpegPath, inputUrl, start, release, log);
+                    created.Start();
+                    _remuxSessions[key] = created;
+                    log?.Info("livetv-hls-remux", "HLS remux started on " + channelId + " (segment " + start + ")");
+                    session = created;
+                    return HlsStartStatus.Ok;
+                }
+            }
+            catch (Exception ex)
+            {
+                DiagnosticsHost.Record("livetv-hls-remux", ex, "/RightBack/LiveTv/Proxy/hls/{sourceId}/{channelNumber}/live.m3u8");
+                log?.Warn("livetv-hls-remux", "Could not start HLS remux on " + channelId + ": " + ex.Message);
+                if (created != null)
+                {
+                    try { created.Dispose(); } catch (Exception) { }
+                }
+                else
+                {
+                    release();
+                }
+                return HlsStartStatus.Failed;
+            }
+        }
+
+        public LiveTvHlsRemuxSession FindRemux(string channelId)
+        {
+            lock (_sync)
+            {
+                LiveTvHlsRemuxSession s;
+                if (channelId != null && _remuxSessions.TryGetValue(channelId, out s))
+                {
+                    s.Touch();
+                    return s;
+                }
+                return null;
+            }
+        }
+
+        public bool IsRemuxRunning(string channelId)
+        {
+            lock (_sync)
+            {
+                LiveTvHlsRemuxSession s;
+                return channelId != null && _remuxSessions.TryGetValue(channelId, out s) && s.IsAlive;
+            }
+        }
+
         /// <summary>True when the channel already has a live session, so a request will not start one.</summary>
         public bool IsRunning(string channelId, LiveTvStreamProfile profile)
         {
@@ -228,7 +335,47 @@ namespace RightBack.Emby.LiveTv
             {
                 victim = PopVictimLocked(DateTime.UtcNow, allowStandby, log);
             }
-            return DisposeVictim(victim);
+            if (DisposeVictim(victim))
+            {
+                return true;
+            }
+            return TryEvictRemux(log);
+        }
+
+        private bool TryEvictRemux(RollingDebugLog log)
+        {
+            LiveTvHlsRemuxSession victim = null;
+            lock (_sync)
+            {
+                DateTime oldest = DateTime.MaxValue;
+                string victimKey = null;
+                var now = DateTime.UtcNow;
+                foreach (var kv in _remuxSessions)
+                {
+                    var idle = now - kv.Value.LastAccessUtc;
+                    if (!kv.Value.IsAlive || idle >= IdleEvictionThreshold)
+                    {
+                        if (kv.Value.LastAccessUtc < oldest)
+                        {
+                            oldest = kv.Value.LastAccessUtc;
+                            victimKey = kv.Key;
+                            victim = kv.Value;
+                        }
+                    }
+                }
+                if (victimKey != null)
+                {
+                    _remuxSessions.Remove(victimKey);
+                    _nextStartNumber.Remove(victimKey);
+                    log?.Info("livetv-hls-remux", "Evicted idle HLS remux on " + victim.ChannelId + " to free a stream slot");
+                }
+            }
+            if (victim == null)
+            {
+                return false;
+            }
+            try { victim.Dispose(); } catch (Exception) { }
+            return true;
         }
 
         private static bool DisposeVictim(LiveTvHlsSession victim)
@@ -369,6 +516,7 @@ namespace RightBack.Emby.LiveTv
             _viewers.Prune(nowUtc);
             var stale = new List<LiveTvHlsSession>();
             var live = new List<LiveTvHlsSession>();
+            var staleRemux = new List<LiveTvHlsRemuxSession>();
             lock (_sync)
             {
                 foreach (var kv in _sessions)
@@ -384,6 +532,18 @@ namespace RightBack.Emby.LiveTv
                     _sessions.Remove(s.SessionKey);
                     _nextStartNumber.Remove(s.SessionKey);
                 }
+                foreach (var kv in _remuxSessions)
+                {
+                    if (nowUtc - kv.Value.LastAccessUtc > kv.Value.IdleTimeout)
+                    {
+                        staleRemux.Add(kv.Value);
+                    }
+                }
+                foreach (var s in staleRemux)
+                {
+                    _remuxSessions.Remove(s.SessionKey);
+                    _nextStartNumber.Remove(s.SessionKey);
+                }
             }
             foreach (var s in live)
             {
@@ -396,12 +556,17 @@ namespace RightBack.Emby.LiveTv
             {
                 try { s.Dispose(); } catch (Exception) { }
             }
-            return stale.Count;
+            foreach (var s in staleRemux)
+            {
+                try { s.Dispose(); } catch (Exception) { }
+            }
+            return stale.Count + staleRemux.Count;
         }
 
         public void Dispose()
         {
             List<LiveTvHlsSession> all;
+            List<LiveTvHlsRemuxSession> remux;
             lock (_sync)
             {
                 if (_disposed)
@@ -410,10 +575,16 @@ namespace RightBack.Emby.LiveTv
                 }
                 _disposed = true;
                 all = new List<LiveTvHlsSession>(_sessions.Values);
+                remux = new List<LiveTvHlsRemuxSession>(_remuxSessions.Values);
                 _sessions.Clear();
+                _remuxSessions.Clear();
             }
             try { _timer.Dispose(); } catch (Exception) { }
             foreach (var s in all)
+            {
+                try { s.Dispose(); } catch (Exception) { }
+            }
+            foreach (var s in remux)
             {
                 try { s.Dispose(); } catch (Exception) { }
             }

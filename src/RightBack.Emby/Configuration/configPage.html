@@ -1100,6 +1100,14 @@
                     <div class="fieldDescription">Opt-in: merges duplicate FAST channels across sources by picking the healthiest online stream with guide data (never drops WBRB virtual/local channels).</div>
                 </div>
 
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableMpegTsHlsRemux" />
+                        <span>Remux proxied MPEG-TS streams to HLS</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. When on, MPEG-TS proxy channels are copied into HLS segments so HLS-only clients can play them. Already-HLS upstream URLs stay unchanged. WBRB channels keep their native HLS path.</div>
+                </div>
+
                 <div class="fieldDescription" style="margin-bottom: 14px;">
                     <strong>Combined &amp; Client endpoints:</strong><br />
                     Combined M3U: <code id="lblCombinedM3u"></code> (same <code>?format=hls</code> / <code>?format=ts</code> choice; only WBRB channels change)<br />

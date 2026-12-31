@@ -786,6 +786,12 @@ namespace RightBack.Emby
         /// <summary>When enabled, the combined lineup deduplicates FAST channels with matching names across sources.</summary>
         public bool EnableCombinedChannelDeduplication { get; set; }
 
+        /// <summary>
+        /// Opt-in remux of proxied MPEG-TS streams into HLS with stream copy. Default false so
+        /// blank settings keep upstream URLs unchanged. WBRB channels already have native HLS.
+        /// </summary>
+        public bool EnableMpegTsHlsRemux { get; set; }
+
         // ---- v1.9.0: First-Run Setup Wizard, Local Weather, Rolling TV Guide, CEA-608 Captions ----
 
         /// <summary>v1.9.0: true after the First-Run Setup Wizard has been completed or dismissed.</summary>

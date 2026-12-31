@@ -273,6 +273,18 @@ namespace RightBack.Jellyfin.Api
             return Write(new M3uProxyService().Get(await HostBinder.BindAsync<GetRightBackM3uProxyM3u>(HttpContext).ConfigureAwait(false)), null);
         }
 
+        [HttpGet("/RightBack/LiveTv/Proxy/hls/{sourceId}/{channelNumber}/live.m3u8")]
+        public async Task<IActionResult> ProxyHlsPlaylist(string sourceId, string channelNumber)
+        {
+            return await ProxyHls(sourceId, channelNumber, "live.m3u8").ConfigureAwait(false);
+        }
+
+        [HttpGet("/RightBack/LiveTv/Proxy/hls/{sourceId}/{channelNumber}/{segmentFile}")]
+        public async Task<IActionResult> ProxyHlsSegment(string sourceId, string channelNumber, string segmentFile)
+        {
+            return await ProxyHls(sourceId, channelNumber, segmentFile).ConfigureAwait(false);
+        }
+
         [HttpGet("/RightBack/LiveTv/Holidays")]
         public IActionResult Holidays()
         {
@@ -527,6 +539,17 @@ namespace RightBack.Jellyfin.Api
         private CombinedLiveTvService Combined(HostCall call)
         {
             return new CombinedLiveTvService(_libraryManager, _chapters, _json) { Call = call };
+        }
+
+        private async Task<IActionResult> ProxyHls(string sourceId, string channelNumber, string segmentFile)
+        {
+            var call = HostCall.From(HttpContext);
+            var request = await HostBinder.BindAsync<GetRightBackProxyHlsRemux>(HttpContext).ConfigureAwait(false);
+            request.SourceId = sourceId;
+            request.ChannelNumber = channelNumber;
+            request.SegmentFile = segmentFile;
+            var svc = new ProxyHlsRemuxService(_mediaEncoder) { Call = call };
+            return Write(svc.Get(request), call);
         }
 
         private IActionResult Write(object result, HostCall call)

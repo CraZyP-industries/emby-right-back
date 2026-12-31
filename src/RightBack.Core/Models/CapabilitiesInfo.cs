@@ -38,6 +38,9 @@ namespace RightBack.Core.Models
 
         /// <summary>True when opt-in on-demand live-style broadcast playback is enabled.</summary>
         public bool OnDemandBroadcast { get; set; }
+
+        /// <summary>True when opt-in MPEG-TS to HLS remux of proxy streams is enabled.</summary>
+        public bool MpegTsHlsRemux { get; set; }
     }
 
     /// <summary>Endpoint paths reported by GET /RightBack/Capabilities. Paths only, never server file paths.</summary>
@@ -78,6 +81,8 @@ namespace RightBack.Core.Models
         public string OnDemandHls { get; set; } = "/RightBack/OnDemand/{SessionId}/live.m3u8";
 
         public string OnDemandM3u { get; set; } = "/RightBack/OnDemand/{SessionId}/channels.m3u";
+
+        public string ProxyHlsRemux { get; set; } = "/RightBack/LiveTv/Proxy/hls/{SourceId}/{ChannelNumber}/live.m3u8";
     }
 
     /// <summary>
@@ -141,6 +146,11 @@ namespace RightBack.Core.Models
 
         public static CapabilitiesInfo Build(string pluginVersion, bool debugEndpointsEnabled, int fillerClipCount, string chapterPrefix, bool liveTvTimeshift, int liveTvTimeshiftWindowMinutes, bool xtreamApiEnabled, bool onDemandBroadcast)
         {
+            return Build(pluginVersion, debugEndpointsEnabled, fillerClipCount, chapterPrefix, liveTvTimeshift, liveTvTimeshiftWindowMinutes, xtreamApiEnabled, onDemandBroadcast, false);
+        }
+
+        public static CapabilitiesInfo Build(string pluginVersion, bool debugEndpointsEnabled, int fillerClipCount, string chapterPrefix, bool liveTvTimeshift, int liveTvTimeshiftWindowMinutes, bool xtreamApiEnabled, bool onDemandBroadcast, bool mpegTsHlsRemux)
+        {
             int window = 0;
             if (liveTvTimeshift)
             {
@@ -156,7 +166,8 @@ namespace RightBack.Core.Models
                     LiveTvTimeshift = liveTvTimeshift,
                     LiveTvTimeshiftWindowMinutes = window,
                     XtreamApi = xtreamApiEnabled,
-                    OnDemandBroadcast = onDemandBroadcast
+                    OnDemandBroadcast = onDemandBroadcast,
+                    MpegTsHlsRemux = mpegTsHlsRemux
                 },
                 Endpoints = new CapabilitiesEndpoints(),
                 FillerClipCount = Math.Max(0, fillerClipCount),

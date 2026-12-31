@@ -500,5 +500,36 @@ namespace RightBack.Core.LiveTv
             sb.Append(' ').Append(FillerFormatAuditor.Quote(playlistPath));
             return sb.ToString();
         }
+
+        /// <summary>
+        /// Remuxes one upstream or file MPEG-TS input into HLS. Copy is the default. When
+        /// <paramref name="transcode"/> is true the codec could not be copied, so video and audio
+        /// are encoded at the source size. No scale filter is added, so the picture is never upscaled.
+        /// </summary>
+        public static string BuildHlsRemuxArguments(string input, string playlistPath, string segmentPattern, bool transcode = false, int segmentSeconds = DefaultHlsSegmentSeconds, int listSize = DefaultHlsListSize, int startNumber = 0)
+        {
+            var ci = CultureInfo.InvariantCulture;
+            var sb = new StringBuilder();
+            sb.Append("-hide_banner -nostdin -nostats -loglevel error");
+            sb.Append(" -probesize 1000000 -analyzeduration 1000000");
+            sb.Append(" -i ").Append(FillerFormatAuditor.Quote(input));
+            sb.Append(" -map 0:v:0 -map 0:a:0?");
+            if (transcode)
+            {
+                sb.Append(" -c:v libx264 -preset veryfast -c:a aac");
+            }
+            else
+            {
+                sb.Append(" -c copy");
+            }
+            sb.Append(" -f hls -hls_time ").Append(Math.Max(1, segmentSeconds).ToString(ci));
+            sb.Append(" -hls_list_size ").Append(Math.Max(3, listSize).ToString(ci));
+            sb.Append(" -hls_flags delete_segments+independent_segments+omit_endlist+program_date_time");
+            sb.Append(" -start_number ").Append(Math.Max(0, startNumber).ToString(ci));
+            sb.Append(" -hls_segment_type mpegts");
+            sb.Append(" -hls_segment_filename ").Append(FillerFormatAuditor.Quote(segmentPattern));
+            sb.Append(' ').Append(FillerFormatAuditor.Quote(playlistPath));
+            return sb.ToString();
+        }
     }
 }
