@@ -24,6 +24,8 @@ namespace RightBack.Jellyfin.LiveTv
         private long _lastAccessTicks;
         private bool _disposed;
         private bool _transcode;
+        private readonly object _errorSync = new object();
+        private string _lastPackagerError;
 
         public LiveTvHlsRemuxSession(string channelId, string workDirectory, string ffmpegPath, string input, int startNumber, Action onDisposed, RollingDebugLog log)
         {
@@ -52,6 +54,17 @@ namespace RightBack.Jellyfin.LiveTv
         public TimeSpan IdleTimeout => LiveTvHlsSessionManager.IdleTimeout;
 
         public bool UsedTranscode => _transcode;
+
+        public string LastPackagerError
+        {
+            get
+            {
+                lock (_errorSync)
+                {
+                    return _lastPackagerError;
+                }
+            }
+        }
 
         public void Touch()
         {
@@ -131,6 +144,10 @@ namespace RightBack.Jellyfin.LiveTv
         {
             Directory.CreateDirectory(WorkDirectory);
             _transcode = transcode;
+            lock (_errorSync)
+            {
+                _lastPackagerError = null;
+            }
             var pattern = Path.Combine(WorkDirectory, "seg_%05d.ts");
             var args = LiveTvFfmpegArgs.BuildHlsRemuxArguments(_input, PlaylistPath, pattern, transcode, LiveTvFfmpegArgs.DefaultHlsSegmentSeconds, LiveTvFfmpegArgs.DefaultHlsListSize, _startNumber);
             var psi = new ProcessStartInfo
@@ -145,11 +162,12 @@ namespace RightBack.Jellyfin.LiveTv
             p.Start();
             try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch (Exception) { }
             _process = p;
-            StderrDrain.Start(p.StandardError, ChannelId, text =>
+            StderrDrain.StartLines(p.StandardError, ChannelId, line =>
             {
+                NotePackagerError(line);
                 if (!_disposed)
                 {
-                    _log?.Warn("livetv-hls-remux", "HLS remux on " + ChannelId + " said: " + Trim(text, 400));
+                    _log?.Warn("livetv-hls-remux", "HLS remux on " + ChannelId + " said: " + Trim(DiagnosticsRedactor.Redact(line), 400));
                 }
             });
         }
@@ -183,6 +201,29 @@ namespace RightBack.Jellyfin.LiveTv
                 _log?.Warn("livetv-hls-remux", "Could not delete HLS remux temp folder " + WorkDirectory);
             }
             try { _onDisposed?.Invoke(); } catch (Exception) { }
+        }
+
+        private void NotePackagerError(string line)
+        {
+            if (string.IsNullOrWhiteSpace(line))
+            {
+                return;
+            }
+            lock (_errorSync)
+            {
+                if (string.IsNullOrEmpty(_lastPackagerError))
+                {
+                    _lastPackagerError = line;
+                }
+                else
+                {
+                    _lastPackagerError = _lastPackagerError + " " + line;
+                }
+                if (_lastPackagerError.Length > 800)
+                {
+                    _lastPackagerError = _lastPackagerError.Substring(_lastPackagerError.Length - 800);
+                }
+            }
         }
 
         private static string Trim(string s, int max)

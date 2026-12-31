@@ -512,6 +512,13 @@ namespace RightBack.Core.LiveTv
             var sb = new StringBuilder();
             sb.Append("-hide_banner -nostdin -nostats -loglevel error");
             sb.Append(" -probesize 1000000 -analyzeduration 1000000");
+            if (MpegTsHlsRemux.IsHttpInput(input))
+            {
+                // FAST / IPTV origins often require a User-Agent and stall without a socket timeout.
+                sb.Append(" -user_agent ").Append(FillerFormatAuditor.Quote("RightBack-HLS-Remux/1.0"));
+                sb.Append(" -timeout 15000000 -rw_timeout 15000000");
+                sb.Append(" -reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 4");
+            }
             sb.Append(" -i ").Append(FillerFormatAuditor.Quote(input));
             sb.Append(" -map 0:v:0 -map 0:a:0?");
             if (transcode)

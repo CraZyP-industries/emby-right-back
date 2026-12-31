@@ -302,7 +302,8 @@ namespace RightBack.Jellyfin.Api
         [HttpGet("/RightBack/LiveTv/Proxy/m3u")]
         public async Task<IActionResult> ProxyM3u()
         {
-            return Write(new M3uProxyService().Get(await HostBinder.BindAsync<GetRightBackM3uProxyM3u>(HttpContext).ConfigureAwait(false)), null);
+            var call = HostCall.From(HttpContext);
+            return Write(new M3uProxyService { Call = call }.Get(await HostBinder.BindAsync<GetRightBackM3uProxyM3u>(HttpContext).ConfigureAwait(false)), call);
         }
 
         [HttpGet("/RightBack/LiveTv/Proxy/hls/{sourceId}/{channelNumber}/live.m3u8")]

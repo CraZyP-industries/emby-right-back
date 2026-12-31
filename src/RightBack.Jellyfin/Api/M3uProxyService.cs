@@ -167,6 +167,8 @@ namespace RightBack.Jellyfin.Api
     /// <summary>Fetches upstream M3U playlists and XMLTV guides, serving renumbered copies that keep reserved channel numbers free.</summary>
     public class M3uProxyService 
     {
+        public HostCall Call { get; set; }
+
         private sealed class CacheEntry
         {
             public string Url;
@@ -283,7 +285,8 @@ namespace RightBack.Jellyfin.Api
             var config = Config;
             if (config.EnableMpegTsHlsRemux && source != null)
             {
-                content = MpegTsHlsRemux.RewritePlaylist(content, source.Id, string.Empty, true);
+                string token = IncomingApiKey();
+                content = MpegTsHlsRemux.RewritePlaylist(content, source.Id, BaseUrl(), true, token, !string.IsNullOrWhiteSpace(token));
             }
             return new StreamingHttpResult(content, "audio/x-mpegurl; charset=utf-8");
         }
@@ -726,6 +729,34 @@ namespace RightBack.Jellyfin.Api
                 {
                     Plugin.Instance?.DebugLog.Warn("m3u-proxy", warning);
                 }
+            }
+        }
+
+        private string BaseUrl()
+        {
+            try
+            {
+                var url = Call?.AbsoluteUri;
+                if (!string.IsNullOrEmpty(url))
+                {
+                    return PublicRequestUrl.FromAbsoluteUri(url, Call?.Headers?["X-Forwarded-Proto"], Call?.Headers?["X-Forwarded-Host"]);
+                }
+            }
+            catch (Exception)
+            {
+            }
+            return string.Empty;
+        }
+
+        private string IncomingApiKey()
+        {
+            try
+            {
+                return Call?.CallerToken() ?? Call?.QueryString?["api_key"];
+            }
+            catch (Exception)
+            {
+                return null;
             }
         }
 

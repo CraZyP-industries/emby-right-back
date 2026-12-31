@@ -221,9 +221,10 @@ Off by default (`EnableMpegTsHlsRemux = false`). When the setting is off, proxy 
 When it is on:
 
 - MPEG-TS proxy channels in the proxy M3U, combined M3U, and `/RightBack/Client/Lineup` point at `/RightBack/LiveTv/Proxy/hls/{sourceId}/{channelNumber}/live.m3u8`.
+- Proxy and combined M3U remux URLs use the request's public base URL, including Emby's `/emby` prefix. When that playlist was fetched with `api_key`, the same caller key is copied onto each remux playlist URL so Emby, Jellyfin, and other M3U tuners can open the stream. The remux playlist then copies the key onto every segment URL, matching native HLS. `/RightBack/Client/Lineup` stays token-free because that JSON is cached; clients that read it send their own login or API key. A remux request without auth is still rejected.
 - The remux looks up the upstream URL from that configured source only. A caller cannot pass a URL.
-- ffmpeg copies the streams into 2-second HLS segments. If copy cannot start, the session encodes at the source size and does not upscale.
-- The first playlist waits for 6 segments, the same cold start as native WBRB HLS.
+- ffmpeg copies the streams into 2-second HLS segments. If copy cannot start, the session encodes at the source size and does not upscale. HTTP inputs send a plugin User-Agent and a socket timeout.
+- The first playlist waits for 6 segments, the same cold start as native WBRB HLS, with the same 20-second safety timeout. A slow start still answers HTTP 503 "still starting". An upstream 403, timeout, or other packager failure answers with a clear 502 or 504 instead of repeating 503.
 - Each remux session takes one `LiveTvMaxConcurrentStreams` slot and stops after 30 seconds with no playlist or segment request.
 - Upstream URLs that are already HLS (`.m3u8`) stay unchanged.
 - WBRB virtual channels keep `/RightBack/LiveTv/stream/{channelId}` or native `/RightBack/LiveTv/hls/{channelId}/live.m3u8`.

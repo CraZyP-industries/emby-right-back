@@ -709,7 +709,8 @@ namespace RightBack.Emby.Api
                 }
                 var format = M3uStreamFormats.Resolve(request.Format, config.LiveTvM3uStreamFormat);
                 M3uStreamFormats.ApplyToCombinedChannels(lineup.Channels, BaseUrl(), format, request.Profile, token, request.IncludeToken == true);
-                MpegTsHlsRemux.ApplyToCombinedChannels(lineup.Channels, BaseUrl(), config.EnableMpegTsHlsRemux, token, request.IncludeToken == true);
+                string remuxToken = IncomingApiKey();
+                MpegTsHlsRemux.ApplyToCombinedChannels(lineup.Channels, BaseUrl(), config.EnableMpegTsHlsRemux, remuxToken, !string.IsNullOrWhiteSpace(remuxToken));
                 string m3u = CombinedLineupBuilder.BuildM3u(lineup.Channels);
                 m3u = ChannelLogoUrlAuth.AppendApiKeyToPluginLogoUrls(m3u, IncomingApiKey(), BaseUrl());
                 return new StreamingHttpResult(m3u, "audio/x-mpegurl; charset=utf-8");
