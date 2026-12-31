@@ -1539,6 +1539,8 @@ define(['loading'], function (loading) {
         page.querySelector('#txtStreamHealthFailureThreshold').value = config.StreamHealthFailureThreshold || 2;
         page.querySelector('#txtStreamHealthMaxConcurrency').value = config.StreamHealthMaxConcurrency || 4;
         page.querySelector('#chkEnableCombinedChannelDeduplication').checked = !!config.EnableCombinedChannelDeduplication;
+        page.querySelector('#chkEnableCombinedSourceMerge').checked = !!config.EnableCombinedSourceMerge;
+        page.querySelector('#txtCombinedSourcePreferenceOrder').value = config.CombinedSourcePreferenceOrder || '';
         page.querySelector('#chkProxyLanguageEnglishOnly').checked = !!config.ProxyLanguageEnglishOnly;
         page.querySelector('#txtProxyLanguageAllowedLanguages').value = config.ProxyLanguageAllowedLanguages || '';
         page.querySelector('#chkProxyLanguageIncludeUnknown').checked = config.ProxyLanguageIncludeUnknown !== false;
@@ -1834,6 +1836,8 @@ define(['loading'], function (loading) {
                 config.StreamHealthFailureThreshold = Math.max(1, Math.min(10, Math.round(num(page, '#txtStreamHealthFailureThreshold', config.StreamHealthFailureThreshold || 2))));
                 config.StreamHealthMaxConcurrency = Math.max(1, Math.min(16, Math.round(num(page, '#txtStreamHealthMaxConcurrency', config.StreamHealthMaxConcurrency || 4))));
                 config.EnableCombinedChannelDeduplication = page.querySelector('#chkEnableCombinedChannelDeduplication').checked;
+                config.EnableCombinedSourceMerge = page.querySelector('#chkEnableCombinedSourceMerge').checked;
+                config.CombinedSourcePreferenceOrder = (page.querySelector('#txtCombinedSourcePreferenceOrder').value || '').trim();
                 config.ProxyLanguageEnglishOnly = page.querySelector('#chkProxyLanguageEnglishOnly').checked;
                 config.ProxyLanguageAllowedLanguages = (page.querySelector('#txtProxyLanguageAllowedLanguages').value || '').trim();
                 config.ProxyLanguageIncludeUnknown = page.querySelector('#chkProxyLanguageIncludeUnknown').checked;

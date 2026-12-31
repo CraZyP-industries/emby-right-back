@@ -69,6 +69,18 @@ namespace RightBack.Core.LiveTv
 
         /// <summary>Detection confidence from 0 to 100.</summary>
         public int LanguageConfidence { get; set; }
+
+        /// <summary>group-title before combined-source merge normalized it. Null when merge is off.</summary>
+        public string OriginalGroup { get; set; }
+
+        /// <summary>tvg-id before a collision rewrite. Null when the id was not rewritten.</summary>
+        public string OriginalTvgId { get; set; }
+
+        /// <summary>True when combined-source merge tagged this channel as sports.</summary>
+        public bool IsSports { get; set; }
+
+        /// <summary>Optional XMLTV categories used for sports detection.</summary>
+        public List<string> XmltvCategories { get; set; }
     }
 
     public sealed class CombinedSourceInput
@@ -459,6 +471,10 @@ namespace RightBack.Core.LiveTv
                         sb.Append(" tvg-language=\"").Append(M3uEsc(language)).Append('"');
                     }
                 }
+                if (c.IsSports)
+                {
+                    sb.Append(" tvg-type=\"").Append(SportsTagDetector.M3uTypeValue).Append('"');
+                }
                 sb.Append(',').Append((VirtualChannelNumbering.M3uChannelName(c.Number, c.Name) ?? string.Empty).Replace('\r', ' ').Replace('\n', ' ')).Append('\n');
                 var streamUrl = c.StreamUrl.Trim();
                 if (c.IsWbrbVirtual)
@@ -581,7 +597,11 @@ namespace RightBack.Core.LiveTv
                 Language = c.Language,
                 LanguageLabel = c.LanguageLabel,
                 LanguageSource = c.LanguageSource,
-                LanguageConfidence = c.LanguageConfidence
+                LanguageConfidence = c.LanguageConfidence,
+                OriginalGroup = c.OriginalGroup,
+                OriginalTvgId = c.OriginalTvgId,
+                IsSports = c.IsSports,
+                XmltvCategories = c.XmltvCategories
             };
         }
 

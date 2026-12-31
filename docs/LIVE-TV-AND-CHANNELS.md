@@ -50,6 +50,7 @@ Any logged-in user, or the host API key, unless noted.
 | GET | `/RightBack/LiveTv/HardwareAccel` | `Refresh` |
 | GET | `/RightBack/LiveTv/Combined/channels.m3u` | `Sources`, `Dedupe`, `HideOffline`, `MaxChannels`; Emby also `IncludeToken`, `Format`, `Profile` |
 | GET | `/RightBack/LiveTv/Combined/guide.xmltv` | `Sources`, `Hours` (1–72, default 48) |
+| GET | `/RightBack/LiveTv/Combined/Preview` | Admin. `Sources`, `Dedupe`. Dry-run of combined-source merge. |
 | GET | `/RightBack/Client/Lineup` | `Sources`, `Dedupe`, `HideOffline`, `MaxChannels` |
 | GET | `/RightBack/Client/TopShelf` | `Limit` |
 | GET | `/RightBack/Client/Health` | `Source`, `OnlyOffline` |
@@ -186,7 +187,22 @@ Both M3U playlists write a `group-title` for each virtual channel. `GET /RightBa
 7. `decade` or `maxYear` before 2000 → `Classic TV`
 8. Otherwise `We'll Be Right Back`
 
-Override with `"groupTitle": "Favorites"` in `LiveTvChannelsJson`. Proxy channels keep the group from their source playlist.
+Override with `"groupTitle": "Favorites"` in `LiveTvChannelsJson`. Proxy channels keep the group from their source playlist unless combined-source merge is on.
+
+## Opt-in combined-source merge
+
+Off by default (`EnableCombinedSourceMerge = false`). Blank `CombinedSourcePreferenceOrder` keeps the configured source list order. When merge is off, combined M3U, XMLTV, and `/RightBack/Client/Lineup` stay as they are today, including the existing `EnableCombinedChannelDeduplication` name match.
+
+When merge is on:
+
+- Several enabled M3U proxy sources and their XMLTV guides still combine into one lineup and one guide.
+- Proxy `group-title` values map to a canonical set: News, Sports, Movies, Kids, Music, Entertainment, Local, Spanish, Documentary, Comedy, Drama, Weather, Guide, Classic TV, Public, Shopping, Religious, Other. WBRB virtual channel groups stay as they are.
+- Sports channels are detected from group, name, and XMLTV categories. The combined M3U writes `tvg-type="sports"`. Matching XMLTV programmes get a `Sports` category. `/RightBack/Client/Lineup` adds `IsSports`.
+- Per-source number ranges from the M3U proxy stay intact.
+- If two kept channels share a tvg-id, the later source's id is rewritten to `{sourceId}.{tvgId}` on both the M3U and that source's XMLTV, so the guide channel id still matches.
+- De-duplication stays opt-in (`EnableCombinedChannelDeduplication` or `?Dedupe=`). Merge uses a safer match: same normalized name, and the same tvg-id when both channels have one. Health, then guide data, then `CombinedSourcePreferenceOrder` decide the winner. WBRB virtual channels are never dropped.
+
+`GET /RightBack/LiveTv/Combined/Preview` (admin) reports what would be merged, normalized, tagged, de-duplicated, and rewritten, even while the setting is still off.
 
 XMLTV writes each program's library genres as `<category>` tags, after daypart, holiday, and marathon categories, with no duplicates. Episodes also get series genres.
 
