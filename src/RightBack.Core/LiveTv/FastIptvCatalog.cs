@@ -41,7 +41,7 @@ namespace RightBack.Core.LiveTv
         [DataMember(Name = "caveat", Order = 8, EmitDefaultValue = false)]
         public string Caveat { get; set; }
 
-        public string ChannelBand => Offset + "+";
+        public string ChannelBand => Offset + "-" + (Offset + M3uProxySource.DefaultRangeSize - 1);
 
         public M3uProxySource ToProxySource()
         {
@@ -67,8 +67,9 @@ namespace RightBack.Core.LiveTv
     }
 
     /// <summary>
-    /// Curated catalog of 12 verified free legal US FAST/IPTV sources with non-overlapping
-    /// channel bands and broadcast reservation (1-99 protected for local channels).
+    /// Curated catalog of 12 verified free legal US FAST/IPTV sources with offset bands
+    /// and broadcast reservation (1-99 protected for local channels). Adjacent enabled
+    /// sources clamp each band so assigned numbers never enter the next source's offset.
     /// </summary>
     public static class FastIptvCatalog
     {
@@ -329,6 +330,16 @@ namespace RightBack.Core.LiveTv
                     HasCustomOverride = false
                 });
             }
+
+            var sources = new List<M3uProxySource>();
+            foreach (var item in result)
+            {
+                if (item != null && item.Source != null)
+                {
+                    sources.Add(item.Source);
+                }
+            }
+            M3uProxySource.ApplyAdjacentRangeClamps(sources);
 
             return result;
         }

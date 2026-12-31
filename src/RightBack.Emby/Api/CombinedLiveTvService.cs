@@ -566,6 +566,7 @@ namespace RightBack.Emby.Api
                 if (rawM3u == null) continue;
 
                 var rewritten = M3uProxyRewriter.Rewrite(rawM3u, src, activeNumbers);
+                M3uProxyService.LogRewriteWarnings(rewritten);
                 var parsed = M3uProxyService.LoadEpgParsed(src, fetchEpg);
                 proxyInputs.Add(new CombinedSourceInput
                 {
@@ -616,6 +617,7 @@ namespace RightBack.Emby.Api
                 string rawM3u = M3uProxyService.FetchUpstreamCached(other, out cached, out error);
                 if (rawM3u == null) continue;
                 var rewritten = M3uProxyRewriter.Rewrite(rawM3u, other, activeNumbers);
+                M3uProxyService.LogRewriteWarnings(rewritten);
                 var language = M3uProxyService.ApplyLanguageFilter(rewritten.RewrittenM3u, other, config, parsed);
                 foreach (var id in language.ExcludedTvgIds)
                 {

@@ -18,6 +18,15 @@ namespace RightBack.Core.LiveTv
         public const int CableMinChannelNumber = 1000;
         public const int DefaultOffset = 5000;
 
+        /// <summary>
+        /// Default channel-number span for one source. 10000 keeps existing playlists that already
+        /// ran past a 1000-number block (unnumbered channels start at offset+900) while still
+        /// bounding assignment. Adjacent sources clamp the span to the next offset.
+        /// </summary>
+        public const int DefaultRangeSize = 10000;
+
+        public const int MaxRangeSize = 1000000;
+
         [DataMember(Name = "id", Order = 0)]
         public string Id { get; set; }
 
@@ -90,6 +99,112 @@ namespace RightBack.Core.LiveTv
         /// <summary>Optional upstream http:// or https:// XMLTV guide URL (.xml or .xml.gz).</summary>
         [DataMember(Name = "epgUrl", Order = 9, EmitDefaultValue = false)]
         public string EpgUrl { get; set; }
+
+        private int _rangeSize;
+
+        /// <summary>
+        /// Inclusive channel-number span starting at <see cref="Offset"/>. 0 = <see cref="DefaultRangeSize"/>.
+        /// Assigned numbers stay in [Offset, Offset + EffectiveRangeSize - 1], then clamp below the next source offset.
+        /// </summary>
+        [DataMember(Name = "rangeSize", Order = 10, EmitDefaultValue = false)]
+        public int RangeSize
+        {
+            get { return _rangeSize; }
+            set { _rangeSize = Math.Max(0, Math.Min(MaxRangeSize, value)); }
+        }
+
+        /// <summary>Runtime clamp from the next configured source offset. 0 = no adjacent clamp. Not stored in JSON.</summary>
+        [IgnoreDataMember]
+        public int RangeEndClamp { get; set; }
+
+        /// <summary>Configured span, or <see cref="DefaultRangeSize"/> when rangeSize is omitted or 0.</summary>
+        public int EffectiveRangeSize
+        {
+            get { return _rangeSize > 0 ? _rangeSize : DefaultRangeSize; }
+        }
+
+        /// <summary>First number in this source's range (the offset).</summary>
+        public int EffectiveRangeStart
+        {
+            get { return Offset; }
+        }
+
+        /// <summary>
+        /// Last number in this source's range after the configured span and any adjacent-source clamp.
+        /// </summary>
+        public int EffectiveRangeEnd
+        {
+            get
+            {
+                long end = (long)Offset + EffectiveRangeSize - 1;
+                if (end > int.MaxValue)
+                {
+                    end = int.MaxValue;
+                }
+                int last = (int)end;
+                if (RangeEndClamp > 0 && RangeEndClamp < last)
+                {
+                    last = RangeEndClamp;
+                }
+                if (last < Offset)
+                {
+                    last = Offset;
+                }
+                return last;
+            }
+        }
+
+        /// <summary>
+        /// Clamps each enabled source so its range ends below the next higher enabled source offset.
+        /// Disabled sources are ignored. Safe to call more than once.
+        /// </summary>
+        public static void ApplyAdjacentRangeClamps(IEnumerable<M3uProxySource> sources)
+        {
+            if (sources == null)
+            {
+                return;
+            }
+            var list = new List<M3uProxySource>();
+            foreach (var s in sources)
+            {
+                if (s != null)
+                {
+                    s.RangeEndClamp = 0;
+                    list.Add(s);
+                }
+            }
+            for (int i = 0; i < list.Count; i++)
+            {
+                var src = list[i];
+                if (!src.Enabled)
+                {
+                    continue;
+                }
+                int nextOffset = 0;
+                bool found = false;
+                for (int j = 0; j < list.Count; j++)
+                {
+                    var other = list[j];
+                    if (other == null || !other.Enabled || ReferenceEquals(other, src))
+                    {
+                        continue;
+                    }
+                    if (!string.IsNullOrEmpty(src.Id) && string.Equals(other.Id, src.Id, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+                    if (other.Offset > src.Offset && (!found || other.Offset < nextOffset))
+                    {
+                        nextOffset = other.Offset;
+                        found = true;
+                    }
+                }
+                if (found && nextOffset - 1 < src.EffectiveRangeEnd)
+                {
+                    src.RangeEndClamp = nextOffset - 1;
+                }
+            }
+        }
 
         /// <summary>True when the URL is an absolute http or https URL.</summary>
         public bool HasSafeUrl
