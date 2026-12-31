@@ -199,7 +199,7 @@ namespace RightBack.Core.Lineup
                 new LocalStation("5", "WNYW", "FOX"),
                 new LocalStation("7", "WABC", "ABC"),
                 new LocalStation("9", "WWOR", "IND"),
-                new LocalStation("11", "WPIX", "IND"),
+                new LocalStation("11", "WPIX", "CW"),
                 new LocalStation("13", "WNET", "PBS"));
             Add(d, 803,
                 new LocalStation("2", "KCBS", "CBS"),
@@ -213,14 +213,14 @@ namespace RightBack.Core.Lineup
                 new LocalStation("2", "WBBM", "CBS"),
                 new LocalStation("5", "WMAQ", "NBC"),
                 new LocalStation("7", "WLS", "ABC"),
-                new LocalStation("9", "WGN", "IND"),
+                new LocalStation("9", "WGN", "CW"),
                 new LocalStation("11", "WTTW", "PBS"),
                 new LocalStation("32", "WFLD", "FOX"));
             Add(d, 504,
                 new LocalStation("3", "KYW", "CBS"),
                 new LocalStation("6", "WPVI", "ABC"),
                 new LocalStation("10", "WCAU", "NBC"),
-                new LocalStation("17", "WPHL", "MNT"),
+                new LocalStation("17", "WPHL", "CW"),
                 new LocalStation("29", "WTXF", "FOX"),
                 new LocalStation("35", "WYBE", "PBS"));
             Add(d, 623,
@@ -231,7 +231,7 @@ namespace RightBack.Core.Lineup
                 new LocalStation("13", "KERA", "PBS"));
             Add(d, 807,
                 new LocalStation("2", "KTVU", "FOX"),
-                new LocalStation("4", "KRON", "MNT"),
+                new LocalStation("4", "KRON", "CW"),
                 new LocalStation("5", "KPIX", "CBS"),
                 new LocalStation("7", "KGO", "ABC"),
                 new LocalStation("9", "KQED", "PBS"),
@@ -255,20 +255,20 @@ namespace RightBack.Core.Lineup
                 new LocalStation("5", "WCVB", "ABC"),
                 new LocalStation("7", "WHDH", "IND"),
                 new LocalStation("25", "WFXT", "FOX"),
-                new LocalStation("38", "WSBK", "MNT"),
+                new LocalStation("38", "WSBK", "IND"),
                 new LocalStation("44", "WGBX", "PBS"));
             Add(d, 524,
                 new LocalStation("2", "WSB", "ABC"),
                 new LocalStation("5", "WAGA", "FOX"),
                 new LocalStation("8", "WGTV", "PBS"),
                 new LocalStation("11", "WXIA", "NBC"),
-                new LocalStation("17", "WPCH", "IND"),
-                new LocalStation("46", "WGCL", "CBS"));
+                new LocalStation("17", "WPCH", "CW"),
+                new LocalStation("46", "WGCL", "IND"));
             Add(d, 505,
                 new LocalStation("2", "WJBK", "FOX"),
                 new LocalStation("4", "WDIV", "NBC"),
                 new LocalStation("7", "WXYZ", "ABC"),
-                new LocalStation("20", "WMYD", "MNT"),
+                new LocalStation("20", "WMYD", "IND"),
                 new LocalStation("56", "WTVS", "PBS"),
                 new LocalStation("62", "WWJ", "CBS"));
             Add(d, 528,
@@ -276,8 +276,8 @@ namespace RightBack.Core.Lineup
                 new LocalStation("4", "WFOR", "CBS"),
                 new LocalStation("6", "WTVJ", "NBC"),
                 new LocalStation("7", "WSVN", "FOX"),
-                new LocalStation("10", "WPLG", "ABC"),
-                new LocalStation("33", "WBFS", "MNT"));
+                new LocalStation("10", "WPLG", "IND"),
+                new LocalStation("33", "WBFS", "CW"));
             return d;
         }
     }

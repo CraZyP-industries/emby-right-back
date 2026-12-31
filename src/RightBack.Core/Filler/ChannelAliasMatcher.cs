@@ -15,12 +15,12 @@ namespace RightBack.Core.Filler
         private static readonly Dictionary<string, string[]> Networks = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
         {
             { "nbc", new[] { "wnbc", "knbc", "wmaq", "wcau", "wbts", "kxas", "wrc", "wxia", "kprc", "kntv" } },
-            { "cbs", new[] { "wcbs", "kcbs", "wbbm", "kyw", "wbz", "ktvt", "wusa", "wgcl", "khou", "kpix" } },
+            { "cbs", new[] { "wcbs", "kcbs", "wbbm", "kyw", "wbz", "ktvt", "wusa", "khou", "kpix" } },
             { "abc", new[] { "wabc", "kabc", "wls", "wpvi", "wcvb", "wfaa", "wjla", "wsb", "ktrk", "kgo" } },
             { "fox", new[] { "wnyw", "wnew", "kttv", "wfld", "wtxf", "wfxt", "kdfw", "wttg", "waga", "kriv", "ktvu" } },
             { "pbs", new[] { "wnet", "wliw", "kcet", "wttw", "whyy", "wgbh", "wgbx", "kera", "weta", "kuht", "kqed", "wybe", "wgtv" } },
-            { "cw", new[] { "wpix", "ktla", "wgn", "wwor" } },
-            { "ind", new[] { "wpix", "wwor", "wor", "wgn", "kcal", "wsbk", "whdh", "wpch", "wnew" } },
+            { "cw", new[] { "wpix", "ktla", "wgn", "wwor", "wphl", "kron", "wpch", "wbfs" } },
+            { "ind", new[] { "wpix", "wwor", "wor", "wgn", "kcal", "wsbk", "whdh", "wpch", "wnew", "wplg", "wmyd", "wgcl" } },
         };
 
         // call sign aliases that refer to the same station

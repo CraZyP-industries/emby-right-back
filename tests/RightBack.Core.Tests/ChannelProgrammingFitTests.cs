@@ -418,6 +418,74 @@ public class ChannelProgrammingFitTests
     }
 
     [Fact]
+    public void Pre1970NetChannel_IsPublicTelevision()
+    {
+        var net = Local("wndt", "13", "WNDT (NET)", "net");
+        var identity = ChannelProgrammingFit.Resolve(net);
+        Assert.True(identity.IsPbs);
+        Assert.False(identity.IsCommercial);
+        Assert.Equal("pbs", identity.Kind);
+
+        Assert.True(ChannelProgrammingFit.Fits(net, Show("Sesame Street")));
+        Assert.False(ChannelProgrammingFit.Fits(net, Show("Hercules")));
+        Assert.False(ChannelProgrammingFit.Fits(net, Show("The X-Files")));
+        Assert.False(ChannelProgrammingFit.Fits(net, Show("Boardwalk Empire")));
+        Assert.False(ChannelProgrammingFit.Fits(net, Show("Star Trek: Lower Decks", year: 2020)));
+
+        var idx = new InMemoryFillerIndex();
+        idx.ReplaceAll(new[]
+        {
+            new FillerClip { ItemId = "ad1", Name = "Soda commercial", FilePath = "/f/ad1.mp4", Type = FillerClipType.Commercial, DurationSeconds = 30 },
+            new FillerClip { ItemId = "id1", Name = "WNDT station ID", FilePath = "/f/id1.mp4", Type = FillerClipType.StationId, DurationSeconds = 10, Channel = "pbs" },
+            new FillerClip { ItemId = "uw1", Name = "Viewers like you underwriting", FilePath = "/f/uw1.mp4", Type = FillerClipType.Commercial, DurationSeconds = 15, Channel = "pbs" }
+        });
+        var planner = VirtualChannelScheduler.FromPlanner(idx);
+        var netBreak = planner(net, 1, 40);
+        Assert.DoesNotContain(netBreak, c => c.ItemId == "ad1");
+    }
+
+    [Fact]
+    public void HistoricalNetworkLabels_AreRecognized()
+    {
+        var paramount = ChannelProgrammingFit.Resolve(Local("ktla", "5", "KTLA (Paramount)", "paramount"));
+        Assert.Equal("broadcast", paramount.Kind);
+        Assert.Equal("paramount", paramount.Brand);
+        Assert.True(paramount.IsCommercial);
+
+        var mhz = ChannelProgrammingFit.Resolve(Local("wybe", "35", "WYBE (MHz Worldview)", "mhz worldview"));
+        Assert.True(mhz.IsPbs);
+        Assert.False(mhz.IsCommercial);
+        Assert.False(ChannelProgrammingFit.Fits(Local("wybe", "35", "WYBE (MHz Worldview)", "mhz worldview"), Show("Hercules")));
+
+        var streaming = ChannelProgrammingFit.Resolve(Local("paramount-plus", "300", "Paramount+", "paramount_plus"));
+        Assert.Equal("streaming", streaming.Kind);
+        Assert.Equal("paramount_plus", streaming.Brand);
+    }
+
+    [Fact]
+    public void CurrentAffiliations_DriveCallSignProgrammingFit()
+    {
+        Assert.Equal("cw", ChannelProgrammingFit.Resolve(Local("wpix", "11", "WPIX", "wpix")).Brand);
+        Assert.Equal("cw", ChannelProgrammingFit.Resolve(Local("wgn", "9", "WGN", "wgn")).Brand);
+        Assert.Equal("ind", ChannelProgrammingFit.Resolve(Local("wgcl", "46", "WGCL", "wgcl")).Brand);
+        Assert.Null(ChannelAliasMatcher.NetworkOf("wgcl"));
+        Assert.Equal("ind", ChannelProgrammingFit.Resolve(Local("wplg", "10", "WPLG", "wplg")).Brand);
+
+        var wpix = Local("wpix-cw", "11", "WPIX (CW)", "cw");
+        Assert.True(ChannelProgrammingFit.Fits(wpix, Show("Superman: The Animated Series")));
+        Assert.True(ChannelProgrammingFit.Fits(wpix, Show("Star Trek: Voyager", year: 1995)));
+        Assert.True(ChannelProgrammingFit.Fits(wpix, Show("Hercules")));
+        Assert.False(ChannelProgrammingFit.Fits(wpix, Show("The X-Files")));
+        Assert.False(ChannelProgrammingFit.Fits(wpix, Show("Boardwalk Empire")));
+        Assert.False(ChannelProgrammingFit.Fits(wpix, Show("Star Trek: Lower Decks", year: 2020)));
+
+        var foxPlus = Local("wwor", "9", "Fox 5+", "fox5plus");
+        Assert.Equal("fox5plus", ChannelProgrammingFit.Resolve(foxPlus).Brand);
+        Assert.False(ChannelProgrammingFit.Fits(foxPlus, Show("The X-Files")));
+        Assert.True(ChannelProgrammingFit.Fits(foxPlus, Show("Hercules")));
+    }
+
+    [Fact]
     public void NewYorkUpnAndWbStations_CarryTheirOwnNetworkOriginals()
     {
         var wwor = Local("wwor", "9", "WWOR (IND)", "ind");
