@@ -135,6 +135,26 @@ namespace RightBack.Core.LiveTv
 
         public int BlockSize => _blockSize;
 
+        /// <summary>The first item of the next block, without advancing the sequencer. Null when the pool is empty.</summary>
+        public LiveTvContentItem PeekNextItem()
+        {
+            if (_rotation.Count == 0)
+            {
+                return null;
+            }
+            var entry = _rotation[_next % _rotation.Count];
+            if (entry.Solo != null)
+            {
+                return entry.Solo.First;
+            }
+            var series = entry.Series;
+            if (series == null || series.Units.Count == 0)
+            {
+                return null;
+            }
+            return series.Units[series.Pointer % series.Units.Count].First;
+        }
+
         /// <summary>The next block of programs, in play order. Never empty unless the pool is empty.</summary>
         public List<SequencedProgram> NextBlock()
         {

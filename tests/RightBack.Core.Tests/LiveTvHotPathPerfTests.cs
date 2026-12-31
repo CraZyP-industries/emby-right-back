@@ -94,8 +94,18 @@ public class LiveTvHotPathPerfTests
             channels.Add(HolidaySubChannelCatalog.CreateChannel(preset, "401"));
         }
 
-        var sw = Stopwatch.StartNew();
+        // The first pass pays for JIT and catalog setup. Time the warmed filter,
+        // and keep the 1 s budget so a real slowdown still fails.
         int matched = 0;
+        foreach (var channel in channels)
+        {
+            var filtered = ChannelContentFilter.Apply(library, channel);
+            matched += filtered.Items.Count;
+            ChannelMediaGate.Measure(filtered.Items);
+        }
+
+        var sw = Stopwatch.StartNew();
+        matched = 0;
         foreach (var channel in channels)
         {
             var filtered = ChannelContentFilter.Apply(library, channel);

@@ -15,8 +15,10 @@ using MediaBrowser.Model.Services;
 using RightBack.Core.Chapters;
 using RightBack.Core.Detection;
 using RightBack.Core.Diagnostics;
+using RightBack.Core.LiveTv;
 using RightBack.Core.Models;
 using RightBack.Core.Snapshots;
+using RightBack.Emby.LiveTv;
 using RightBack.Emby.Detection;
 
 namespace RightBack.Emby.Api
@@ -474,6 +476,19 @@ namespace RightBack.Emby.Api
         {
             var plugin = P;
             var config = plugin.Configuration;
+            if (OriginalFillerScanRunner.ShouldSkipScan(OriginalFillerHost.ToScanItem(_libraryManager, item)))
+            {
+                var skipped = new DebugScanItemResponse
+                {
+                    ItemId = IdOf(item),
+                    Name = item.Name,
+                    DryRun = true,
+                    DurationSeconds = DurationOf(item),
+                    Message = OriginalFillerPolicy.SkipReason
+                };
+                Log.Info("scan", skipped.Message, skipped.ItemId);
+                return skipped;
+            }
             // DryRun defaults to true. While DryRunPreviewOnly is on, DryRun=false alone stays a dry run
             // unless the caller explicitly passes ForceWrite=true.
             bool dryRun = DebugScanWritePolicy.IsDryRun(request.DryRun, request.ForceWrite, config.DryRunPreviewOnly);
@@ -669,6 +684,19 @@ namespace RightBack.Emby.Api
                 return NotFound("Item not found: " + requestedId);
             }
             var itemId = IdOf(item);
+            if (action == "repair" && OriginalFillerScanRunner.ShouldSkipRepair(OriginalFillerHost.ToScanItem(_libraryManager, item)))
+            {
+                var skippedStore = new EmbyChapterStore(_itemRepository, _libraryManager, Log);
+                var skippedChapters = skippedStore.GetChapters(itemId);
+                Log.Info("repair", OriginalFillerPolicy.SkipReason, itemId);
+                return new DebugChapterActionResponse
+                {
+                    ItemId = itemId,
+                    Status = OriginalFillerPolicy.SkipReason,
+                    ChapterCount = skippedChapters.Count,
+                    Chapters = ToDtos(skippedChapters)
+                };
+            }
             try
             {
                 var store = new EmbyChapterStore(_itemRepository, _libraryManager, Log);

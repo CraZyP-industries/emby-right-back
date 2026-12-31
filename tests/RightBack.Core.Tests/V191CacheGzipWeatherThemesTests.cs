@@ -164,6 +164,43 @@ namespace RightBack.Core.Tests
         }
 
         [Fact]
+        public async Task ClientResponseCache_SingleFlightSurvivesLateColdCallers()
+        {
+            // A caller can miss the empty cache, then arrive after the builder has
+            // stored the entry and removed the in-flight marker. That caller must
+            // read the stored entry instead of starting a second build.
+            for (int round = 0; round < 80; round++)
+            {
+                var cache = new ClientResponseCache(TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(5));
+                int buildCalls = 0;
+                var startGate = new ManualResetEventSlim(false);
+                string key = "late-cold|" + round;
+                var tasks = new Task<ClientCacheResult>[24];
+                for (int i = 0; i < tasks.Length; i++)
+                {
+                    tasks[i] = Task.Run(() =>
+                    {
+                        startGate.Wait();
+                        return cache.GetOrAdd(key, () =>
+                        {
+                            Interlocked.Increment(ref buildCalls);
+                            Thread.SpinWait(4000);
+                            return System.Text.Encoding.UTF8.GetBytes("{\"Late\":true}");
+                        });
+                    });
+                }
+
+                startGate.Set();
+                var results = await Task.WhenAll(tasks);
+                Assert.Equal(1, buildCalls);
+                foreach (var r in results)
+                {
+                    Assert.Equal("{\"Late\":true}", System.Text.Encoding.UTF8.GetString(r.UncompressedBytes));
+                }
+            }
+        }
+
+        [Fact]
         public void ClientResponseCache_GzipRoundTripExactParityAndHighCompressionRatio()
         {
             var sb = new StringBuilder(320 * 1024);
@@ -382,7 +419,7 @@ namespace RightBack.Core.Tests
 
             var plugin = File.ReadAllText(Path.Combine(root, "src", "RightBack.Emby", "Plugin.cs"));
             Assert.Contains("UpdateConfiguration", plugin);
-            Assert.Contains("ClientCache.InvalidateAll()", plugin);
+            Assert.Contains("InvalidateClientCache()", plugin);
 
             var weatherSvc = File.ReadAllText(Path.Combine(root, "src", "RightBack.Emby", "Api", "WeatherService.cs"));
             Assert.Contains("GetResolvedWeatherTheme", weatherSvc);

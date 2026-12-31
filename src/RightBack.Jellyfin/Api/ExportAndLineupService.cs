@@ -128,7 +128,8 @@ namespace RightBack.Jellyfin.Api
             {
                 MediaPath = path,
                 Title = item.Name,
-                DurationSeconds = Math.Round((item.RunTimeTicks ?? 0) / (double)ChapterEntry.TicksPerSecond, 3)
+                DurationSeconds = Math.Round((item.RunTimeTicks ?? 0) / (double)ChapterEntry.TicksPerSecond, 3),
+                OriginalFiller = LiveTv.OriginalFillerHost.Applies(_libraryManager, item)
             };
         }
 
@@ -266,7 +267,7 @@ namespace RightBack.Jellyfin.Api
             {
                 config.LiveTvChannelsJson = VirtualChannelStore.ToJson(channels);
                 plugin.SaveConfiguration();
-                CombinedLiveTvService.ClientCache.InvalidateAll();
+                CombinedLiveTvService.InvalidateClientCache();
                 RightBack.Jellyfin.LiveTv.JellyfinGuideSync.SettingsChanged();
             }
             plugin.DebugLog.Info("lineup", "ApplyYear year=" + request.Year.Value + " dma=" + lineup.DmaCode.Value + " dryRun=" + dryRun + " changes=" + result.Changes.Count);
