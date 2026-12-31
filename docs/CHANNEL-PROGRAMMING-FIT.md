@@ -23,7 +23,7 @@ Generic channels such as `101 WBRB Classic TV` and `102 WBRB Movie Night` keep t
 
 UPN and The WB no longer exist. Their successor brand is **The CW**, which inherited both networks in 2006. A CW affiliate may air UPN originals (*Star Trek: Voyager*, *Star Trek: Enterprise*) and WB originals (*Superman: The Animated Series*).
 
-In New York, those originals air on the old-branding channels for the years those stations carried the networks: UPN originals on **9B UPN 9**, and WB originals on **11A WB11**. Present-day WPIX 11 is CW, so CW originals and the CW successor titles may air there, along with first-run syndication. Regular channel 9 stays **Fox 5+**, with **9A My9**, **9B UPN 9**, and **9C WOR-TV**. Fox 5+ and other independents do not inherit UPN or WB.
+In New York, those originals air on the old-branding channels for the years those stations carried the networks: UPN originals on **9.2 UPN 9**, and WB originals on **11.1 WB11**. Present-day WPIX 11 is CW, so CW originals and the CW successor titles may air there, along with first-run syndication. Regular channel 9 stays **Fox 5+**, with **9.1 My9**, **9.2 UPN 9**, and **9.3 WOR-TV**. Fox 5+ and other independents do not inherit UPN or WB.
 
 ### Year-ambiguous titles
 
@@ -31,16 +31,16 @@ Catalog lookup uses `ProductionYear` when a title was reused. *Teen Wolf* (2011)
 
 ### Zero fitting items
 
-A branded channel never borrows an unfitting show. Non-PBS channels with zero fitting items stay listed and publish an empty guide.
+A branded channel never borrows an unfitting show. A branded channel with zero fitting items stays in the lineup and plays a stand-by screen until the library has at least one fitting title. This includes PBS in every market, including `WNET (PBS)`, `KERA (PBS)`, and a custom-market `KXYZ (PBS)`, and other branded channels such as VH1. The same rule covers era and streaming channels that are below their minimum.
 
-A **PBS** channel with zero fitting items is hidden from client surfaces until the library has at least one fitting PBS title and the lineup refreshes. This applies in every market, including `WNET (PBS)`, `KERA (PBS)`, and a custom-market `KXYZ (PBS)`. Hidden means:
+- The channel stays in the M3U, XMLTV guide, Client/Lineup, HDHomeRun lineup, and Xtream catalog.
+- The guide lists continuous `Off Air` entries, with no holes.
+- A tune plays a cached stand-by screen instead of HTTP 404. The screen includes the channel number and name, with silent audio. Which look is drawn is described in [Live TV and channels](LIVE-TV-AND-CHANNELS.md).
+- `Hide empty channels` is off by default. When it is on, those channels are left out of client lineups, and a direct tune returns HTTP 404.
+- The saved channel config is not deleted or disabled. The id, number, and other settings stay the same.
+- `GET /RightBack/LiveTv/Channels` lists the channel with `Enabled` true, `FittingItemCount` 0, and `AvailabilityReason` `no fitting PBS programming`, `no fitting programming`, or `needs more media`. The settings page lists each empty channel and that reason.
 
-- The channel is left out of the M3U, XMLTV guide, Client/Lineup, HDHomeRun lineup, and Xtream catalog, so clients do not show it or offer a dead tune.
-- A direct MPEG-TS or HLS tune fails immediately with HTTP 404 `Unknown channel.`
-- The saved channel config is not deleted or disabled. The id, number, and other settings stay the same, and that number is not given to another channel.
-- `GET /RightBack/LiveTv/Channels` still lists the channel for an admin, with `Enabled` true, `EffectivelyEnabled` false, `FittingItemCount` 0, and `AvailabilityReason` `no fitting PBS programming`. The plugin settings page keeps the channel in the saved Channels JSON.
-
-When a fitting PBS title is added and the guide or channel list rebuilds, the same channel comes back on its original number.
+When enough fitting content arrives, the same channel returns to real programming on its original number, without a restart.
 
 ## PBS breaks
 
@@ -61,7 +61,7 @@ Origin is resolved in this order:
 3. Every studio / network name together with the air year. List order is ignored. A network cannot be the origin if it did not exist at premiere.
 4. Unknown
 
-Unknown titles stay off every branded channel and appear on the needs-a-channel list. An owner choice wins and survives a rescan. See [Automatic channel matching](CHANNEL-MATCHING.md).
+An unknown series stays off every branded channel and appears on the needs-a-channel list. A theatrical movie usually has no first-aired network. That is not a mismatch. An unknown movie may air on a movie channel, and on an independent channel that carries movies, such as Fox 5+ set to Mixed. It does not fill a network affiliate, PBS, kids, music, or streaming channel for that reason. A TV movie or special with a known network still follows that network. A movie that now has a home is not listed as needing a channel. An owner choice wins and survives a rescan. See [Automatic channel matching](CHANNEL-MATCHING.md).
 
 A catalogued primetime, streaming, or PBS title stays classified even when studio metadata is missing.
 

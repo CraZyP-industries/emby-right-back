@@ -12,9 +12,10 @@ public class StationEraChannelTests
         Assert.True(VirtualChannelNumbering.TryParseMajor("9", out _));
         Assert.False(VirtualChannelNumbering.TryParseMajor("A9", out _));
 
-        var numbers = new List<string> { "10", "9B", "9", "9A", "11", "2A" };
+        var numbers = new List<string> { "10", "9.2", "9", "9.1", "9.10", "11", "2.1" };
         numbers.Sort(VirtualChannelNumbering.Compare);
-        Assert.Equal(new[] { "2A", "9", "9A", "9B", "10", "11" }, numbers);
+        Assert.Equal(new[] { "2.1", "9", "9.1", "9.2", "9.10", "10", "11" }, numbers);
+        Assert.False(VirtualChannelNumbering.SameNumber("9.10", "9.1"));
     }
 
     [Fact]
@@ -43,8 +44,8 @@ public class StationEraChannelTests
             new VirtualChannelDefinition { Id = "wabc", Number = "7", Name = "WABC (ABC)", StationAlias = "abc", Tier = "local" }
         };
         var preview = StationEraOffer.Preview(saved, 501);
-        Assert.Contains(preview.Channels, c => c.Number == "9A");
-        Assert.Contains(preview.Channels, c => c.Number == "9B");
+        Assert.Contains(preview.Channels, c => c.Number == "9.1");
+        Assert.Contains(preview.Channels, c => c.Number == "9.2");
         Assert.Contains(preview.Channels, c => c.Number == "180");
         Assert.Null(preview.RenameTo);
 
@@ -55,8 +56,8 @@ public class StationEraChannelTests
         Assert.Equal("Paul's 9", merged.Single(c => c.Id == "wwor").Name);
         Assert.Equal("Movie", merged.Single(c => c.Id == "wwor").ContentType);
         Assert.True(added >= 10);
-        Assert.Equal(8, merged.Single(c => c.Number == "9A").MinimumItemCount);
-        Assert.Equal(720, merged.Single(c => c.Number == "9A").MinimumRuntimeMinutes);
+        Assert.Equal(8, merged.Single(c => c.Number == "9.1").MinimumItemCount);
+        Assert.Equal(720, merged.Single(c => c.Number == "9.1").MinimumRuntimeMinutes);
     }
 
     [Fact]
@@ -134,10 +135,10 @@ public class StationEraChannelTests
         var rows = TvGuideChannelBuilder.BuildListings(new[]
         {
             new TvGuideListingRow { ChannelNumber = "10", ChannelName = "Ten" },
-            new TvGuideListingRow { ChannelNumber = "9A", ChannelName = "My9" },
+            new TvGuideListingRow { ChannelNumber = "9.1", ChannelName = "My9" },
             new TvGuideListingRow { ChannelNumber = "9", ChannelName = "Nine" }
         }, 10);
-        Assert.Equal(new[] { "9", "9A", "10" }, rows.Select(r => r.ChannelNumber).ToArray());
+        Assert.Equal(new[] { "9", "9.1", "10" }, rows.Select(r => r.ChannelNumber).ToArray());
     }
 
     [Fact]

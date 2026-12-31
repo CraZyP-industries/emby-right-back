@@ -167,7 +167,7 @@ namespace RightBack.Jellyfin.LiveTv
             {
                 lock (_sync)
                 {
-                    _planner.ImportCompleted(e.Result == null || e.Result.Status == TaskCompletionStatus.Completed);
+                    _planner.ImportCompleted(e.Result == null || e.Result.Status == TaskCompletionStatus.Completed, DateTime.UtcNow);
                 }
                 Request(LibraryQuiet);
             }
@@ -271,6 +271,10 @@ namespace RightBack.Jellyfin.LiveTv
             lock (_sync)
             {
                 decision = _planner.Decide(current, now, Tasks.OvernightBreakScanTask.IsRunning);
+                if (decision.Reason == "the live schedule changed")
+                {
+                    decision.Reason += " (channels: " + _planner.ChangedChannels(current, now) + ")";
+                }
                 if (decision.RetryAtUtc.HasValue && decision.RetryAtUtc.Value < _dueUtc)
                 {
                     SetDue(decision.RetryAtUtc.Value);

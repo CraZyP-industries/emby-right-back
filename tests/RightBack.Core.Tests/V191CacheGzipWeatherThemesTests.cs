@@ -430,6 +430,15 @@ namespace RightBack.Core.Tests
                 Assert.Contains("ClientCache.InvalidateAll()", eras);
             }
 
+            foreach (var host in new[] { "RightBack.Emby", "RightBack.Jellyfin" })
+            {
+                var matches = File.ReadAllText(Path.Combine(root, "src", host, "Api", "ChannelMatchService.cs"));
+                Assert.Contains("SaveConfiguration()", matches);
+                Assert.Contains("ClientCache.InvalidateAll()", matches);
+                var eras = File.ReadAllText(Path.Combine(root, "src", host, "Api", "StationEraService.cs"));
+                Assert.Contains("ClientCache.InvalidateAll()", eras);
+            }
+
             var weatherSvc = File.ReadAllText(Path.Combine(root, "src", "RightBack.Emby", "Api", "WeatherService.cs"));
             Assert.Contains("GetResolvedWeatherTheme", weatherSvc);
             Assert.Contains("WeatherTheme", weatherSvc);

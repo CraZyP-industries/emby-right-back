@@ -521,7 +521,7 @@ namespace RightBack.Core.LiveTv
                 p = new BroadcastProgram
                 {
                     ProgramItemId = item.ItemId,
-                    Title = item.Title,
+                    Title = GuideTitle.Choose(item.Title, null, item.SeriesName, item.EpisodeTitle, item.MediaPath),
                     SeriesName = item.SeriesName,
                     EpisodeTitle = item.EpisodeTitle,
                     Overview = item.Overview,
@@ -641,7 +641,7 @@ namespace RightBack.Core.LiveTv
                             StartOffsetSeconds = sliceStart,
                             DurationSeconds = len,
                             ChannelStartOffsetSeconds = offset,
-                            Title = item.Title
+                            Title = GuideTitle.Choose(item.Title, null, item.SeriesName, item.EpisodeTitle, item.MediaPath)
                         });
                     }
                     offset += len;

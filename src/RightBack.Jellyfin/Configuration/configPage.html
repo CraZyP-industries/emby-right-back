@@ -555,6 +555,31 @@
 
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkHideEmptyChannels" />
+                        <span>Hide empty channels</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. Empty channels, and channels below their minimum, stay in the lineup and play a stand-by screen. Turn this on to hide them instead.</div>
+                </div>
+
+                <div class="selectContainer">
+                    <select is="emby-select" id="selOffAirScreenStyle" label="Off-air screen style">
+                        <option value="automatic">Automatic (match the channel's age)</option>
+                        <option value="test-card">1950s-60s test card</option>
+                        <option value="stand-by-slide">1970s stand-by slide</option>
+                        <option value="color-bars">1980s color bars</option>
+                        <option value="character-generator">1990s character generator</option>
+                        <option value="digital-cable">2000s digital cable</option>
+                        <option value="present-day">Present day</option>
+                        <option value="listings-blue">listings-blue</option>
+                        <option value="cable-navy">cable-navy</option>
+                        <option value="satellite-slate">satellite-slate</option>
+                        <option value="recorder-indigo">recorder-indigo</option>
+                    </select>
+                    <div class="fieldDescription">Automatic is the default. A client may still request one look on a tune. Jellyfin apps and plain M3U clients use this setting.</div>
+                </div>
+
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
                         <input type="checkbox" is="emby-checkbox" id="chkLiveTvGuideAutoRefresh" />
                         <span>Keep Jellyfin's TV guide in step with the live schedule</span>
                     </label>
@@ -603,7 +628,7 @@
 
                 <div class="inputContainer">
                     <textarea is="emby-textarea" id="txtLiveTvChannelsJson" label="Channels JSON (blank = defaults: 101 WBRB Classic TV, 102 WBRB Movie Night)" rows="4"></textarea>
-                    <div class="fieldDescription">Optional per channel: <code>minimumItemCount</code> and <code>minimumRuntimeMinutes</code>. When either is set above 0, the channel stays hidden from the M3U, guide, Client/Lineup, and streams until matching media meets both set thresholds. Null or 0 keeps the previous enabled behavior. Manual <code>enabled: false</code> always wins. Wizard-created holiday channels use 8 items and 240 minutes. A PBS channel with no fitting PBS titles stays in this saved list, keeps its number, and is hidden from the M3U, guide, and streams until a fitting title is added. <code>GET /RightBack/LiveTv/Channels</code> still shows it as hidden with the reason <code>no fitting PBS programming</code>.</div>
+                    <div class="fieldDescription">Optional per channel: <code>minimumItemCount</code> and <code>minimumRuntimeMinutes</code>. When either is set above 0, the channel stays hidden from the M3U, guide, Client/Lineup, and streams until matching media meets both set thresholds. Null or 0 keeps the previous enabled behavior. Manual <code>enabled: false</code> always wins. Wizard-created holiday channels use 8 items and 240 minutes. A branded channel with nothing that fits stays in this saved list, keeps its number, and is hidden from the M3U, guide, and streams until a fitting title is added. <code>GET /RightBack/LiveTv/Channels</code> still shows it as hidden, with the reason <code>no fitting PBS programming</code> or <code>no fitting programming</code>.</div>
                 </div>
 
                 <div class="inputContainer">
@@ -614,13 +639,19 @@
                 <div class="inputContainer">
                     <button is="emby-button" type="button" id="btnPreviewEraChannels" class="raised button-submit">Preview old-branding and streaming channels</button>
                     <button is="emby-button" type="button" id="btnApplyEraChannels" class="raised button-submit">Add offered channels</button>
-                    <div class="fieldDescription" id="eraChannelStatus">Adds missing old-branding and streaming channels without rewriting saved channels. A hand-typed channel 9 name is left alone.</div>
+                    <div class="fieldDescription" id="eraChannelStatus">Adds missing old-branding and streaming channels. A shipped lettered number such as 9A is rewritten to 9.1 once. A number or name the owner typed is left alone. If the decimal is already used, both channels stay and the conflict is shown here.</div>
                 </div>
 
                 <div class="inputContainer">
                     <button is="emby-button" type="button" id="btnLoadChannelMatches" class="raised button-submit">Show channel matches</button>
-                    <div class="fieldDescription">Automatic matching uses the local library only. A title with no clear home stays off branded channels until you pick one.</div>
+                    <div class="fieldDescription">Automatic matching uses the local library only. A series with no clear home stays off branded channels until you pick one. A movie with no first-aired network can still air on movie channels and independent channels that carry movies.</div>
                     <div id="channelMatchList" class="fieldDescription"></div>
+                </div>
+
+                <div class="inputContainer">
+                    <button is="emby-button" type="button" id="btnLoadHiddenChannels" class="raised button-submit">Show empty channels</button>
+                    <div class="fieldDescription">Lists each empty channel and why it is empty. By default those channels stay listed and play a stand-by screen until fitting content arrives.</div>
+                    <div id="hiddenChannelList" class="fieldDescription"></div>
                 </div>
 
                 <div class="inputContainer">

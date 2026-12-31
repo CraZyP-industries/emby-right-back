@@ -73,7 +73,7 @@ Use the plain server address (`http://host:8096`) in the app. If a reverse proxy
 
 `player_api.php` with no `action` returns `user_info` and `server_info`. `get_live_categories` returns Local, Cable, and We'll Be Right Back groups that have channels. `get_live_streams` returns `stream_id`, `num`, `name`, `stream_icon`, `epg_channel_id`, and `category_id`. `get_short_epg` (default 4 programs) and `get_simple_data_table` read the cached schedules. Titles and descriptions are Base64. Movie, series, and unknown actions return `[]`. `HEAD` checks the login and does not start ffmpeg.
 
-Enabled virtual channels are listed, including TV Guide and Local Weather. FAST / IPTV proxy channels are not. `stream_id` stays the same when a channel is renamed or renumbered. Xtream numbers are whole: `4.1`, or a second channel with the same number, gets the next free number after the highest one in use.
+Enabled virtual channels are listed, including TV Guide and Local Weather. FAST / IPTV proxy channels are not. `stream_id` stays the same when a channel is renamed or renumbered. Xtream `num` stays a whole number: `9.1`, or a second channel with the same number, gets the next free number after the highest one in use. The Xtream M3U playlist writes the decimal in `tvg-chno`.
 
 Emby's request log records the full URL, including the password in query strings and stream paths. Use a password that is only for these apps.
 

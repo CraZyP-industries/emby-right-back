@@ -107,6 +107,12 @@ namespace RightBack.Core.Models
         /// Live TV ?profile= values. "default" is the normal stream. Others: crt, hd-crt, low-power.
         /// </summary>
         public string[] StreamProfiles { get; set; } = CapabilitiesBuilder.StreamProfiles;
+
+        /// <summary>Query parameter a client may send on a Live TV tune to choose a stand-by screen look.</summary>
+        public string OffAirLookQuery { get; set; } = RightBack.Core.LiveTv.OffAirLookCatalog.QueryName;
+
+        /// <summary>Stand-by screen look keys accepted by <see cref="OffAirLookQuery"/>.</summary>
+        public string[] OffAirLookKeys { get; set; } = RightBack.Core.LiveTv.OffAirLookCatalog.LookKeys;
     }
 
     /// <summary>Builds a <see cref="CapabilitiesInfo"/> from host-supplied values.</summary>
@@ -154,7 +160,9 @@ namespace RightBack.Core.Models
                 },
                 Endpoints = new CapabilitiesEndpoints(),
                 FillerClipCount = Math.Max(0, fillerClipCount),
-                StreamProfiles = StreamProfiles
+                StreamProfiles = StreamProfiles,
+                OffAirLookQuery = RightBack.Core.LiveTv.OffAirLookCatalog.QueryName,
+                OffAirLookKeys = RightBack.Core.LiveTv.OffAirLookCatalog.LookKeys
             };
         }
     }

@@ -17,6 +17,10 @@ namespace RightBack.Core.LiveTv
         [DataMember(Name = "number")]
         public string Number { get; set; }
 
+        /// <summary>Lettered number this channel shipped with, such as 9A. Used only to migrate saved lineups and keep logo keys.</summary>
+        [DataMember(Name = "shippedNumber")]
+        public string ShippedNumber { get; set; }
+
         [DataMember(Name = "name")]
         public string Name { get; set; }
 
@@ -172,7 +176,8 @@ namespace RightBack.Core.LiveTv
             foreach (var era in AllChannels())
             {
                 if (era != null
-                    && string.Equals(era.Number, channel.Number.Trim(), StringComparison.OrdinalIgnoreCase)
+                    && (string.Equals(era.Number, channel.Number.Trim(), StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(era.ShippedNumber, channel.Number.Trim(), StringComparison.OrdinalIgnoreCase))
                     && string.Equals(era.Name, channel.Name.Trim(), StringComparison.OrdinalIgnoreCase))
                 {
                     return era;
@@ -286,10 +291,58 @@ namespace RightBack.Core.LiveTv
                     var serializer = new DataContractJsonSerializer(typeof(StationEraFile));
                     using (var ms = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json)))
                     {
-                        var file = serializer.ReadObject(ms) as StationEraFile;
-                        return file ?? Empty();
+                        var file = serializer.ReadObject(ms) as StationEraFile ?? Empty();
+                        NormalizeOfferedNumbers(file);
+                        return file;
                     }
                 }
+            }
+        }
+
+        /// <summary>Any offered lettered number becomes its decimal. The lettered form is kept as ShippedNumber.</summary>
+        private static void NormalizeOfferedNumbers(StationEraFile file)
+        {
+            if (file == null)
+            {
+                return;
+            }
+            NormalizeList(file.Streaming);
+            if (file.Markets == null)
+            {
+                return;
+            }
+            foreach (var market in file.Markets)
+            {
+                if (market != null)
+                {
+                    NormalizeList(market.Channels);
+                }
+            }
+        }
+
+        private static void NormalizeList(List<StationEraChannel> channels)
+        {
+            if (channels == null)
+            {
+                return;
+            }
+            foreach (var channel in channels)
+            {
+                if (channel == null || string.IsNullOrWhiteSpace(channel.Number))
+                {
+                    continue;
+                }
+                int major;
+                char letter;
+                if (!VirtualChannelNumbering.TryParse(channel.Number, out major, out letter) || letter == '\0')
+                {
+                    continue;
+                }
+                if (string.IsNullOrWhiteSpace(channel.ShippedNumber))
+                {
+                    channel.ShippedNumber = channel.Number.Trim().ToUpperInvariant();
+                }
+                channel.Number = VirtualChannelNumbering.ToDecimal(channel.Number);
             }
         }
 
