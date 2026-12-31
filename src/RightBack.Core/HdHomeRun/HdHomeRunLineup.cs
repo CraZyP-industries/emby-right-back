@@ -19,7 +19,7 @@ namespace RightBack.Core.HdHomeRun
         /// <summary>First number given to channels that have no usable number of their own.</summary>
         public const int FirstAssignedNumber = 9001;
 
-        private static readonly Regex TunerNumber = new Regex("^[0-9]{1,6}([.-][0-9]{1,4})?$", RegexOptions.CultureInvariant);
+        private static readonly Regex TunerNumber = new Regex("^[0-9]{1,6}[A-Za-z]?([.-][0-9]{1,4})?$", RegexOptions.CultureInvariant);
 
         /// <summary>
         /// Enabled channels in their own order, each with a unique number in the form tuners use ("5" or "5.1"). Clients tell channels apart by

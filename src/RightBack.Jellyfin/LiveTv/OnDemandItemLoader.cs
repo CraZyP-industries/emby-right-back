@@ -43,6 +43,7 @@ namespace RightBack.Jellyfin.LiveTv
                 DurationSeconds = duration,
                 IsMovie = item is Movie,
                 ProductionYear = item.ProductionYear ?? item.PremiereDate?.Year,
+                PremiereDate = item.PremiereDate,
                 Studios = ToList(item.Studios),
                 Tags = ToList(item.Tags)
             };

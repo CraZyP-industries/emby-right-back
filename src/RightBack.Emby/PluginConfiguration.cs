@@ -404,7 +404,7 @@ namespace RightBack.Emby
 
         /// <summary>
         /// Optional folder of user-supplied station logos (.png preferred, also .webp / .jpg). Blank (default) uses the built-in generated badges.
-        /// Drop files named by logo slug, callsign or channel number, for example local-wnbc-4-4.png, wnbc.png or 4.png.
+        /// Drop files named by logo slug, callsign or channel number, for example local-wnbc-4-4.png, wnbc.png, 4.png, 9a.png, or local-wwor-9a.png.
         /// </summary>
         public string CustomLogoDirectory { get; set; } = string.Empty;
 

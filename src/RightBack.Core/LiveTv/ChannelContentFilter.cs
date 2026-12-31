@@ -143,7 +143,8 @@ namespace RightBack.Core.LiveTv
                 && PassesList(channel.IncludeTags, item.Tags, item.SeriesTags)
                 && PassesList(channel.IncludeStudios, item.Studios, item.SeriesStudios)
                 && MatchesKeywordRules(item, channel)
-                && !MatchesExcludeKeywords(item, channel);
+                && !MatchesExcludeKeywords(item, channel)
+                && ChannelProgrammingFit.Fits(channel, item);
         }
 
         public static ChannelContentFilterResult Apply(IEnumerable<LiveTvContentItem> items, VirtualChannelDefinition channel)

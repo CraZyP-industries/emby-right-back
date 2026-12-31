@@ -184,8 +184,7 @@ namespace RightBack.Core.LiveTv
             Add(SeriesCarriageKind.CableOriginal, new[] { "nickelodeon" },
                 "Nickelodeon Arcade", "Nick Arcade", "Rugrats", "Doug", "Doug Nick", "The Ren and Stimpy Show",
                 "Ren and Stimpy", "SpongeBob SquarePants", "Spongebob Squarepants", "Hey Arnold",
-                "The Amanda Show", "All That", "Kenan and Kel", "iCarly", "Drake and Josh",
-                "Star Trek Prodigy", "Star Trek: Prodigy");
+                "The Amanda Show", "All That", "Kenan and Kel", "iCarly", "Drake and Josh");
             Add(SeriesCarriageKind.CableOriginal, new[] { "cartoon_network" },
                 "Dexter's Laboratory", "Dexters Laboratory", "The Powerpuff Girls", "Powerpuff Girls",
                 "Johnny Bravo", "Courage the Cowardly Dog", "Ed Edd n Eddy", "Ed, Edd n Eddy",
@@ -207,6 +206,7 @@ namespace RightBack.Core.LiveTv
                 "Star Trek Picard", "Star Trek: Picard", "Star Trek Discovery", "Star Trek: Discovery",
                 "Star Trek Short Treks", "Star Trek: Short Treks", "Short Treks",
                 "Star Trek Strange New Worlds", "Star Trek: Strange New Worlds", "Strange New Worlds",
+                "Star Trek Prodigy", "Star Trek: Prodigy",
                 "Halo", "Evil");
             Add(SeriesCarriageKind.StreamingOriginal, new[] { "disney_plus" },
                 "The Mandalorian", "Mandalorian", "WandaVision", "Loki", "Andor", "The Book of Boba Fett");
@@ -235,6 +235,10 @@ namespace RightBack.Core.LiveTv
             MapStudio("netflix", "netflix");
             MapStudio("hulu", "hulu");
             MapStudio("hbo", "hbo", "hbo max", "max");
+            MapStudio("hbo_max", "hbo max", "max");
+            MapStudio("peacock", "peacock");
+            MapStudio("apple_tv", "apple tv", "apple tv+", "appletv");
+            MapStudio("prime_video", "prime video", "amazon prime video", "amazon");
             MapStudio("mtv", "mtv");
             MapStudio("syfy", "syfy", "sci-fi", "sci fi", "sci-fi channel", "sci fi channel", "the sci-fi channel");
             MapStudio("discovery", "discovery", "discovery channel");

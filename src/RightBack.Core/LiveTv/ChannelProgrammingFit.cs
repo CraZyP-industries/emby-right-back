@@ -56,7 +56,12 @@ namespace RightBack.Core.LiveTv
 
         private static readonly HashSet<string> IndependentNetworks = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "ind", "mnt", "independent"
+            "ind", "mnt", "independent", "fox5plus"
+        };
+
+        private static readonly HashSet<string> StreamingBrands = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "paramount_plus", "disney_plus", "netflix", "hulu", "peacock", "apple_tv", "prime_video", "hbo_max"
         };
 
         private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, ChannelProgrammingIdentity> IdentityCache
@@ -89,14 +94,32 @@ namespace RightBack.Core.LiveTv
                 return identity;
             }
             var cacheKey = (channel.Id ?? string.Empty) + "|" + (channel.Name ?? string.Empty) + "|" + (channel.StationAlias ?? string.Empty)
-                + "|" + (channel.Tier ?? string.Empty) + "|" + (channel.Number ?? string.Empty);
+                + "|" + (channel.Tier ?? string.Empty) + "|" + (channel.Number ?? string.Empty) + "|" + (channel.EraId ?? string.Empty);
             ChannelProgrammingIdentity cached;
             if (IdentityCache.TryGetValue(cacheKey, out cached) && cached != null)
             {
                 return cached;
             }
 
+            var era = StationEraCatalog.FindForChannel(channel);
+            if (era != null)
+            {
+                identity.Kind = era.IsStreaming ? "streaming" : (string.Equals(era.Brand, "ind", StringComparison.OrdinalIgnoreCase) || string.Equals(era.Brand, "mnt", StringComparison.OrdinalIgnoreCase) ? "independent" : "broadcast");
+                identity.Brand = era.Brand;
+                identity.ApplyFit = true;
+                return Remember(cacheKey, identity);
+            }
+
+            if (LooksLikeFoxFivePlus(channel))
+            {
+                identity.Kind = "independent";
+                identity.Brand = "fox5plus";
+                identity.ApplyFit = true;
+                return Remember(cacheKey, identity);
+            }
+
             string brand = CanonicalBrand(channel.StationAlias)
+                ?? StreamingBrand(channel.StationAlias)
                 ?? BrandFromName(channel.Name)
                 ?? BrandFromCableId(channel.Id)
                 ?? BrandFromCallSign(channel.StationAlias)
@@ -124,6 +147,14 @@ namespace RightBack.Core.LiveTv
                 identity.ApplyFit = true;
                 return Remember(cacheKey, identity);
             }
+            if (!string.IsNullOrEmpty(brand) && StreamingBrands.Contains(brand))
+            {
+                identity.Kind = "streaming";
+                identity.Brand = brand;
+                identity.ApplyFit = true;
+                return Remember(cacheKey, identity);
+            }
+
             if (!string.IsNullOrEmpty(brand) && IsCableBrand(brand))
             {
                 identity.Kind = "cable";
@@ -192,6 +223,13 @@ namespace RightBack.Core.LiveTv
             {
                 return false;
             }
+            var era = StationEraCatalog.FindForChannel(channel);
+            if (era != null)
+            {
+                return EraFits(era, item);
+            }
+
+
             var origin = ResolveOrigin(item);
             if (identity.IsPbs)
             {
@@ -221,9 +259,8 @@ namespace RightBack.Core.LiveTv
                 {
                     return true;
                 }
-                // Present-day New York lists WWOR and WPIX as independents. WWOR was the UPN station
-                // and WPIX was The WB station, so those originals still belong on those channels.
-                return HistoricalNewYorkNetworkFits(channel, origin);
+                // UPN and WB originals now live on the old-branding channels 9B and 11A.
+                return false;
             }
 
             if (origin.Kind == SeriesCarriageKind.CableOriginal)
@@ -484,6 +521,7 @@ namespace RightBack.Core.LiveTv
             return true;
         }
 
+
         private static string FirstToken(string value)
         {
             if (string.IsNullOrWhiteSpace(value))
@@ -606,8 +644,8 @@ namespace RightBack.Core.LiveTv
 
         /// <summary>
         /// UPN and The WB no longer exist. Their successor is The CW, which inherited both networks in 2006.
-        /// A CW affiliate may air UPN or WB originals. In New York, UPN originals also air on WWOR
-        /// and WB originals also air on WPIX.
+        /// A CW affiliate may air UPN or WB originals. In New York, those originals air on 9B UPN 9
+        /// and 11A WB11.
         /// </summary>
         public static string SuccessorBrand(string brand)
         {
@@ -619,18 +657,94 @@ namespace RightBack.Core.LiveTv
             return brand;
         }
 
-        private static bool HistoricalNewYorkNetworkFits(VirtualChannelDefinition channel, SeriesOrigin origin)
+        private static bool EraFits(StationEraChannel era, LiveTvContentItem item)
         {
-            var callSign = StationCallSign(channel);
-            if (callSign == null || origin == null)
+            var origin = ResolveOrigin(item);
+            if (era.IsStreaming)
+            {
+                return StreamingEraFits(era, origin);
+            }
+
+            if (origin.Kind == SeriesCarriageKind.PublicTelevision
+                || origin.Kind == SeriesCarriageKind.CableOriginal
+                || origin.Kind == SeriesCarriageKind.StreamingOriginal
+                || HasNonLocalBrand(origin))
             {
                 return false;
             }
-            if (string.Equals(callSign, "wwor", StringComparison.OrdinalIgnoreCase) && OriginHasBrand(origin, "upn"))
+
+            int? year = StationEraCatalog.AirYear(item);
+            if (item.IsMovie)
+            {
+                int endYear;
+                if (!year.HasValue || !StationEraCatalog.TryYear(era.End, out endYear))
+                {
+                    return false;
+                }
+                return year.Value <= endYear;
+            }
+
+            if (origin.Kind == SeriesCarriageKind.NetworkPrimetime)
+            {
+                if (!OriginHasBrand(origin, era.Brand) && !(string.Equals(era.Brand, "mnt", StringComparison.OrdinalIgnoreCase) && OriginHasBrand(origin, "mnt")))
+                {
+                    return false;
+                }
+                // A missing year still belongs on the matching network era. A known year must fall inside it.
+                return !year.HasValue || StationEraCatalog.YearInEra(era, year.Value);
+            }
+
+            if (origin.Kind == SeriesCarriageKind.FirstRunSyndication || origin.Kind == SeriesCarriageKind.Unknown)
+            {
+                return year.HasValue && StationEraCatalog.YearInEra(era, year.Value);
+            }
+            return false;
+        }
+
+        private static bool StreamingEraFits(StationEraChannel era, SeriesOrigin origin)
+        {
+            if (origin == null)
+            {
+                return false;
+            }
+            if (OriginHasBrand(origin, era.Brand))
             {
                 return true;
             }
-            return string.Equals(callSign, "wpix", StringComparison.OrdinalIgnoreCase) && OriginHasBrand(origin, "wb");
+            if (string.Equals(era.Brand, "paramount_plus", StringComparison.OrdinalIgnoreCase)
+                && (OriginHasBrand(origin, "paramount_plus") || string.Equals(origin.Brand, "paramount_plus", StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
+            return origin.Kind == SeriesCarriageKind.StreamingOriginal && OriginHasBrand(origin, era.Brand);
+        }
+
+        private static bool LooksLikeFoxFivePlus(VirtualChannelDefinition channel)
+        {
+            if (channel == null)
+            {
+                return false;
+            }
+            if (string.Equals(channel.StationAlias, "fox5plus", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+            var name = channel.Name ?? string.Empty;
+            return name.IndexOf("Fox 5+", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static string StreamingBrand(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return null;
+            }
+            var canonical = value.Trim().ToLowerInvariant().Replace("-", "_").Replace(" ", "_").Replace("+", "_plus");
+            if (canonical == "disney+" || canonical == "disney_plus")
+            {
+                return "disney_plus";
+            }
+            return StreamingBrands.Contains(canonical) ? canonical : null;
         }
 
         private static bool OriginHasBrand(SeriesOrigin origin, string brand)
@@ -640,41 +754,6 @@ namespace RightBack.Core.LiveTv
                 return true;
             }
             return string.Equals(origin.Brand, brand, StringComparison.OrdinalIgnoreCase);
-        }
-
-        private static string StationCallSign(VirtualChannelDefinition channel)
-        {
-            if (channel == null)
-            {
-                return null;
-            }
-            foreach (var candidate in new[] { channel.Id, FirstToken(channel.Name), channel.StationAlias })
-            {
-                var token = NormalizeCallSign(candidate);
-                if (token == "wwor" || token == "wor")
-                {
-                    return "wwor";
-                }
-                if (token == "wpix")
-                {
-                    return "wpix";
-                }
-            }
-            return null;
-        }
-
-        private static string NormalizeCallSign(string value)
-        {
-            if (string.IsNullOrWhiteSpace(value))
-            {
-                return null;
-            }
-            var token = value.Trim().ToLowerInvariant().Replace("-", string.Empty).Replace(" ", string.Empty);
-            if (token.EndsWith("tv", StringComparison.Ordinal) && token.Length > 2)
-            {
-                token = token.Substring(0, token.Length - 2);
-            }
-            return token;
         }
 
         private static bool HasNonLocalBrand(SeriesOrigin origin)
@@ -775,10 +854,7 @@ namespace RightBack.Core.LiveTv
             {
                 return SeriesCarriageKind.FirstRunSyndication;
             }
-            if (string.Equals(brand, "paramount_plus", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(brand, "disney_plus", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(brand, "netflix", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(brand, "hulu", StringComparison.OrdinalIgnoreCase))
+            if (StreamingBrands.Contains(brand))
             {
                 return SeriesCarriageKind.StreamingOriginal;
             }

@@ -94,6 +94,9 @@ namespace RightBack.Core.LiveTv
         /// <summary>v1.6: production / first-air year for the guide (XMLTV date), or null.</summary>
         public int? ProductionYear { get; set; }
 
+        /// <summary>Episode or movie premiere / air date from the host library, when the host supplied one.</summary>
+        public DateTime? PremiereDate { get; set; }
+
         /// <summary>v1.6: official content rating for the guide, e.g. "TV-PG" or "PG-13". Blank = none.</summary>
         public string OfficialRating { get; set; }
 
@@ -133,6 +136,7 @@ namespace RightBack.Core.LiveTv
                 PlaylistNames = Copy(PlaylistNames),
                 PlaylistIds = Copy(PlaylistIds),
                 ProductionYear = ProductionYear,
+                PremiereDate = PremiereDate,
                 OfficialRating = OfficialRating,
                 ImagePath = ImagePath
             };

@@ -13,7 +13,7 @@ Generic channels such as `101 WBRB Classic TV` and `102 WBRB Movie Night` keep t
 1. **Network primetime** stays on the network that first aired it. *The X-Files* is FOX only. *Night Court* is NBC only. *Full House* is ABC only. *Star Trek* (1966) is NBC only. A show that originally ran on more than one network may air on each of those networks: *Leave It to Beaver* on CBS and ABC, *Family Matters* and *Step by Step* on ABC and CBS, *Alfred Hitchcock Presents* on CBS and NBC.
 2. **First-run syndication** (*Hercules*, *Xena*, *Star Trek: The Next Generation*) may air on any commercial channel: network affiliates, independents, and genre cable. It does not air on PBS.
 3. **PBS** airs only PBS-appropriate shows: titles in the public-television catalog, or items whose studio/network is PBS. Syndicated commercial shows and other networks' primetime shows are excluded.
-4. **Cable and premium originals** stay on cable. They do not air on local broadcast channels, including network affiliates and independents. *Boardwalk Empire* and *Tales from the Crypt* are HBO. *Teen Wolf* (2011) is MTV. *Star Trek: Prodigy* and *Nickelodeon Arcade* are Nickelodeon. *Batman: The Brave and the Bold* is Cartoon Network. Those titles can still run on a cable channel they fit.
+4. **Cable and premium originals** stay on cable. They do not air on local broadcast channels, including network affiliates and independents. *Boardwalk Empire* and *Tales from the Crypt* are HBO. *Teen Wolf* (2011) is MTV. *Nickelodeon Arcade* is Nickelodeon. *Batman: The Brave and the Bold* is Cartoon Network. Those titles can still run on a cable channel they fit. *Star Trek: Prodigy* is a Paramount+ original.
 5. **Streaming originals** appear only on a channel of the owning brand. *Star Trek: Lower Decks* is a Paramount+ original and does not air on Disney Channel or on a local broadcast channel. Disney+ originals may air on Disney Channel.
 6. **Cable** keeps its genre filter and then applies brand fit. Kids and music brands (Disney Channel, Nickelodeon, Cartoon Network, MTV, VH1) play their own originals. Other cable channels may play fitting genre titles that are not another kids/music brand's exclusive.
 
@@ -23,7 +23,7 @@ Generic channels such as `101 WBRB Classic TV` and `102 WBRB Movie Night` keep t
 
 UPN and The WB no longer exist. Their successor brand is **The CW**, which inherited both networks in 2006. A CW affiliate may air UPN originals (*Star Trek: Voyager*, *Star Trek: Enterprise*) and WB originals (*Superman: The Animated Series*).
 
-In New York, those originals also go to the stations that carried the networks: UPN originals air on **WWOR 9**, and WB originals air on **WPIX 11**. The present-day lineup still labels both stations IND, and they still carry first-run syndication. Other independents do not inherit UPN or WB.
+In New York, those originals air on the old-branding channels for the years those stations carried the networks: UPN originals on **9B UPN 9**, and WB originals on **11A WB11**. Present-day WWOR 9 and WPIX 11 still carry first-run syndication. Other independents do not inherit UPN or WB.
 
 ### Year-ambiguous titles
 
