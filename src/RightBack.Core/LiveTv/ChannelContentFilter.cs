@@ -131,6 +131,12 @@ namespace RightBack.Core.LiveTv
             {
                 return true;
             }
+            return MatchesFilters(item, channel)
+                && ChannelProgrammingFit.Fits(channel, item);
+        }
+
+        private static bool MatchesFilters(LiveTvContentItem item, VirtualChannelDefinition channel)
+        {
             return MatchesSourceScope(item, channel)
                 && MatchesDateRange(item, channel)
                 && PassesList(channel.IncludeGenres, item.Genres, item.SeriesGenres)
@@ -144,16 +150,23 @@ namespace RightBack.Core.LiveTv
         public static ChannelContentFilterResult Apply(IEnumerable<LiveTvContentItem> items, VirtualChannelDefinition channel)
         {
             var all = new List<LiveTvContentItem>(items ?? new List<LiveTvContentItem>());
+            bool applyFit = ChannelProgrammingFit.AppliesTo(channel);
             var result = new ChannelContentFilterResult { FilterActive = HasFilters(channel) };
             if (!result.FilterActive)
             {
-                result.Items = ChannelProgrammingFit.FilterItems(channel, DuplicateCutSelector.Apply(all, channel != null ? channel.DuplicateCutPolicy : null));
+                // Custom and holiday channels do not use programming fit. Skip the extra
+                // origin pass so a large library stays on the previous filter path.
+                result.Items = DuplicateCutSelector.Apply(all, channel != null ? channel.DuplicateCutPolicy : null);
                 result.MatchedCount = result.Items.Count;
                 return result;
             }
             foreach (var item in all)
             {
-                if (Matches(item, channel))
+                if (item == null)
+                {
+                    continue;
+                }
+                if (channel == null || (MatchesFilters(item, channel) && (!applyFit || ChannelProgrammingFit.Fits(channel, item))))
                 {
                     result.Items.Add(item);
                 }
@@ -178,8 +191,13 @@ namespace RightBack.Core.LiveTv
                 result.MatchedCount = result.Items.Count;
                 result.Note = channel.Id + ": " + result.MatchedCount + " of " + all.Count + " items match the genre/tag/studio filter.";
             }
-            result.Items = ChannelProgrammingFit.FilterItems(channel, result.Items);
-            if (ChannelProgrammingFit.AppliesTo(channel))
+            // Matches already applied programming fit. Re-run it only when fallback
+            // put the unfiltered library back, which can include titles that do not fit.
+            if (applyFit && result.FellBack)
+            {
+                result.Items = ChannelProgrammingFit.FilterItems(channel, result.Items);
+            }
+            if (applyFit)
             {
                 result.FellBack = false;
                 var report = ChannelProgrammingFit.Measure(channel, all, result.Items);

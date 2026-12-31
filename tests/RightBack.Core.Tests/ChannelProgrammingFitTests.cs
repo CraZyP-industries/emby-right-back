@@ -71,6 +71,31 @@ public class ChannelProgrammingFitTests
         };
     }
 
+    [Fact]
+    public void HolidayChannel_DoesNotApplyProgrammingFit()
+    {
+        var christmas = HolidayChannelCatalog.CreateChannel(HolidayChannelCatalog.All()[0], "301");
+        Assert.False(ChannelProgrammingFit.AppliesTo(christmas));
+        Assert.Equal("generic", ChannelProgrammingFit.Resolve(christmas).Kind);
+    }
+
+    [Fact]
+    public void CallSignOnlyChannel_StillResolvesFromStationHistory()
+    {
+        var wnbc = new VirtualChannelDefinition
+        {
+            Id = "wnbc",
+            Number = "4",
+            Name = "WNBC",
+            Tier = "local",
+            ContentType = "Episode"
+        };
+        var identity = ChannelProgrammingFit.Resolve(wnbc);
+        Assert.True(identity.ApplyFit);
+        Assert.Equal("nbc", identity.Brand);
+    }
+
+
     [Theory]
     [InlineData("Xena Warrior Princess")]
     [InlineData("Xena: Warrior Princess")]

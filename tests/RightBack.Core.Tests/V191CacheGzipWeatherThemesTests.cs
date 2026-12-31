@@ -419,7 +419,7 @@ namespace RightBack.Core.Tests
 
             var plugin = File.ReadAllText(Path.Combine(root, "src", "RightBack.Emby", "Plugin.cs"));
             Assert.Contains("UpdateConfiguration", plugin);
-            Assert.Contains("ClientCache.InvalidateAll()", plugin);
+            Assert.Contains("InvalidateClientCache()", plugin);
 
             foreach (var host in new[] { "RightBack.Emby", "RightBack.Jellyfin" })
             {

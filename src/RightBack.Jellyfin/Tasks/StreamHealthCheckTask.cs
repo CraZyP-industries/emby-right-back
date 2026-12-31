@@ -104,8 +104,7 @@ namespace RightBack.Jellyfin.Tasks
 
                 tracker.PruneStaleRecords(TimeSpan.FromDays(14));
                 plugin?.SaveStreamHealthTracker();
-                Api.CombinedLiveTvService.ClientCache.InvalidateAll();
-                Api.CombinedLiveTvService.TriggerBackgroundWarmup();
+                Api.CombinedLiveTvService.InvalidateClientCache();
 
                 string summaryText = string.Format(
                     "Checked {0} stream(s) across {1} source(s) in {2}ms: {3} online, {4} offline ({5} newly offline, {6} recovered), {7} unknown.",

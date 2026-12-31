@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
+using System.Threading.Tasks;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Library;
@@ -9,8 +10,10 @@ using MediaBrowser.Controller.Persistence;
 using MediaBrowser.Controller.Plugins;
 using MediaBrowser.Model.Events;
 using MediaBrowser.Model.LiveTv;
+using MediaBrowser.Model.Serialization;
 using MediaBrowser.Model.Tasks;
 using RightBack.Core.LiveTv;
+using RightBack.Emby.Api;
 
 namespace RightBack.Emby.LiveTv
 {
@@ -34,6 +37,7 @@ namespace RightBack.Emby.LiveTv
         private readonly ITaskManager _taskManager;
         private readonly ILiveTvManager _liveTvManager;
         private readonly IConfigurationManager _configurationManager;
+        private readonly IJsonSerializer _jsonSerializer;
         private readonly GuideSyncPlanner _planner = new GuideSyncPlanner();
         private readonly object _sync = new object();
         private Timer _timer;
@@ -41,13 +45,14 @@ namespace RightBack.Emby.LiveTv
         private bool _checking;
         private bool _disposed;
 
-        public EmbyGuideSync(ILibraryManager libraryManager, IItemRepository itemRepository, ITaskManager taskManager, ILiveTvManager liveTvManager, IConfigurationManager configurationManager)
+        public EmbyGuideSync(ILibraryManager libraryManager, IItemRepository itemRepository, ITaskManager taskManager, ILiveTvManager liveTvManager, IConfigurationManager configurationManager, IJsonSerializer jsonSerializer)
         {
             _libraryManager = libraryManager;
             _itemRepository = itemRepository;
             _taskManager = taskManager;
             _liveTvManager = liveTvManager;
             _configurationManager = configurationManager;
+            _jsonSerializer = jsonSerializer;
         }
 
         public void Run()
@@ -64,6 +69,11 @@ namespace RightBack.Emby.LiveTv
             _libraryManager.ItemRemoved += OnLibraryChanged;
             _instance = this;
             Plugin.Instance?.DebugLog.Info("guide-sync", "Guide sync started; comparing the live schedule with Emby's imported listings after startup.");
+            Task.Run(() =>
+            {
+                try { new CombinedLiveTvService(_libraryManager, _itemRepository, _jsonSerializer).WarmClientCaches(); }
+                catch (Exception) { /* best-effort startup warmup */ }
+            });
         }
 
         public void Dispose()
@@ -95,6 +105,7 @@ namespace RightBack.Emby.LiveTv
             if (!Tasks.OvernightBreakScanTask.IsRunning)
             {
                 LiveTvScheduleSource.MarkSchedulesChanged();
+                CombinedLiveTvService.InvalidateClientCache();
                 _instance?.Request(LibraryQuiet);
             }
         }
@@ -134,6 +145,7 @@ namespace RightBack.Emby.LiveTv
             if (item is Video || item is Folder) // folders: series, collections and playlists feed the channel filters
             {
                 LiveTvScheduleSource.MarkSchedulesChanged();
+                CombinedLiveTvService.InvalidateClientCache();
                 Request(LibraryQuiet);
             }
         }

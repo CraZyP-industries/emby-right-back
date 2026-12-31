@@ -144,7 +144,7 @@ namespace RightBack.Emby.Api
                     if (!string.IsNullOrWhiteSpace(bs.WeatherThemeMode)) config.WeatherThemeMode = bs.WeatherThemeMode;
                 }
                 Plugin.Instance.SaveConfiguration();
-                CombinedLiveTvService.ClientCache.InvalidateAll();
+                CombinedLiveTvService.InvalidateClientCache();
                 RightBack.Emby.LiveTv.EmbyGuideSync.SettingsChanged();
                 Plugin.Instance.DebugLog.Info("channel-pack", "Imported channel pack (mode=" + mode + ", added=" + result.Added + ", updated=" + result.Updated + ", skipped=" + result.Skipped + ", total=" + result.ChannelsTotal + ")");
             }

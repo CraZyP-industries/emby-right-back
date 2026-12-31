@@ -10,6 +10,7 @@ using MediaBrowser.Model.LiveTv;
 using MediaBrowser.Model.Tasks;
 using Microsoft.Extensions.Hosting;
 using RightBack.Core.LiveTv;
+using RightBack.Jellyfin.Api;
 
 namespace RightBack.Jellyfin.LiveTv
 {
@@ -32,6 +33,7 @@ namespace RightBack.Jellyfin.LiveTv
         private readonly IChapterManager _chapters;
         private readonly ITaskManager _taskManager;
         private readonly IConfigurationManager _configurationManager;
+        private readonly HostJson _json;
         private readonly GuideSyncPlanner _planner = new GuideSyncPlanner();
         private readonly object _sync = new object();
         private Timer _timer;
@@ -39,12 +41,13 @@ namespace RightBack.Jellyfin.LiveTv
         private bool _checking;
         private bool _disposed;
 
-        public JellyfinGuideSync(ILibraryManager libraryManager, IChapterManager chapters, ITaskManager taskManager, IConfigurationManager configurationManager)
+        public JellyfinGuideSync(ILibraryManager libraryManager, IChapterManager chapters, ITaskManager taskManager, IConfigurationManager configurationManager, HostJson json)
         {
             _libraryManager = libraryManager;
             _chapters = chapters;
             _taskManager = taskManager;
             _configurationManager = configurationManager;
+            _json = json;
         }
 
         public Task StartAsync(CancellationToken cancellationToken)
@@ -61,6 +64,11 @@ namespace RightBack.Jellyfin.LiveTv
             _libraryManager.ItemRemoved += OnLibraryChanged;
             _instance = this;
             Plugin.Instance?.DebugLog.Info("guide-sync", "Guide sync started; comparing the live schedule with Jellyfin's imported listings after startup.");
+            Task.Run(() =>
+            {
+                try { new CombinedLiveTvService(_libraryManager, _chapters, _json).WarmClientCaches(); }
+                catch (Exception) { /* best-effort startup warmup */ }
+            });
             return Task.CompletedTask;
         }
 
@@ -98,6 +106,7 @@ namespace RightBack.Jellyfin.LiveTv
             if (!Tasks.OvernightBreakScanTask.IsRunning)
             {
                 LiveTvScheduleSource.MarkSchedulesChanged();
+                CombinedLiveTvService.InvalidateClientCache();
                 _instance?.Request(LibraryQuiet);
             }
         }
@@ -136,6 +145,7 @@ namespace RightBack.Jellyfin.LiveTv
             if (item is Video || item is Folder)
             {
                 LiveTvScheduleSource.MarkSchedulesChanged();
+                CombinedLiveTvService.InvalidateClientCache();
                 Request(LibraryQuiet);
             }
         }
