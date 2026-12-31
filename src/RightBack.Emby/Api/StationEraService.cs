@@ -66,7 +66,7 @@ namespace RightBack.Emby.Api
             var merged = StationEraOffer.Apply(existing, preview, out added, out renamed);
             config.LiveTvChannelsJson = VirtualChannelStore.ToJson(merged);
             plugin?.SaveConfiguration();
-            CombinedLiveTvService.ClientCache.InvalidateAll();
+            CombinedLiveTvService.InvalidateClientCache();
             EmbyGuideSync.SettingsChanged();
             ChannelLogoCache.Clear();
             return new StationEraApplyResultDto
