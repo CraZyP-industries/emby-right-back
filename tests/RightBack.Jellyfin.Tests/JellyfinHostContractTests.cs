@@ -44,9 +44,9 @@ public class JellyfinHostContractTests
         Assert.Contains("RightBack.Core.csproj", csproj);
         Assert.Contains("Jellyfin.Controller", csproj);
         Assert.Contains("12.0.0", csproj);
-        Assert.Contains("<Version>2.2.9</Version>", csproj);
-        Assert.Contains("<AssemblyVersion>2.2.9.0</AssemblyVersion>", csproj);
-        Assert.Contains("<FileVersion>2.2.9.0</FileVersion>", csproj);
+        Assert.Contains("<Version>2.2.10</Version>", csproj);
+        Assert.Contains("<AssemblyVersion>2.2.10.0</AssemblyVersion>", csproj);
+        Assert.Contains("<FileVersion>2.2.10.0</FileVersion>", csproj);
     }
 
     [Fact]
@@ -139,16 +139,24 @@ public class JellyfinHostContractTests
         Assert.Equal(Plugin.PluginId, plugin.GetProperty("guid").GetString());
         Assert.Equal("We'll Be Right Back", plugin.GetProperty("name").GetString());
         var versions = plugin.GetProperty("versions");
-        Assert.True(versions.GetArrayLength() >= 19);
+        Assert.True(versions.GetArrayLength() >= 20);
         var version = versions[0];
-        Assert.Equal("2.2.9.0", version.GetProperty("version").GetString());
+        Assert.Equal("2.2.10.0", version.GetProperty("version").GetString());
         Assert.Equal("12.0.0.0", version.GetProperty("targetAbi").GetString());
         Assert.False(string.IsNullOrWhiteSpace(version.GetProperty("checksum").GetString()));
         Assert.Equal(
-            "https://github.com/CraZyP-industries/emby-right-back/releases/download/jellyfin-v2.2.9/rightback-jellyfin_2.2.9.zip",
+            "https://github.com/CraZyP-industries/emby-right-back/releases/download/jellyfin-v2.2.10/rightback-jellyfin_2.2.10.zip",
             version.GetProperty("sourceUrl").GetString());
         Assert.False(string.IsNullOrWhiteSpace(version.GetProperty("timestamp").GetString()));
-        var previousJellyfin228 = versions[1];
+        var previousJellyfin229 = versions[1];
+        Assert.Equal("2.2.9.0", previousJellyfin229.GetProperty("version").GetString());
+        Assert.Equal("12.0.0.0", previousJellyfin229.GetProperty("targetAbi").GetString());
+        Assert.Equal("60a3adbed663f9fb89d9ef8767f9b3ab", previousJellyfin229.GetProperty("checksum").GetString());
+        Assert.Equal(
+            "https://github.com/CraZyP-industries/emby-right-back/releases/download/jellyfin-v2.2.9/rightback-jellyfin_2.2.9.zip",
+            previousJellyfin229.GetProperty("sourceUrl").GetString());
+        Assert.Equal("2026-12-31T14:45:00Z", previousJellyfin229.GetProperty("timestamp").GetString());
+        var previousJellyfin228 = versions[2];
         Assert.Equal("2.2.8.0", previousJellyfin228.GetProperty("version").GetString());
         Assert.Equal("12.0.0.0", previousJellyfin228.GetProperty("targetAbi").GetString());
         Assert.Equal("fd203b274f71f36bafc17ea7157f64a5", previousJellyfin228.GetProperty("checksum").GetString());
@@ -156,7 +164,7 @@ public class JellyfinHostContractTests
             "https://github.com/CraZyP-industries/emby-right-back/releases/download/jellyfin-v2.2.8/rightback-jellyfin_2.2.8.zip",
             previousJellyfin228.GetProperty("sourceUrl").GetString());
         Assert.Equal("2026-12-31T09:20:00Z", previousJellyfin228.GetProperty("timestamp").GetString());
-        var previousJellyfin227 = versions[2];
+        var previousJellyfin227 = versions[3];
         Assert.Equal("2.2.7.0", previousJellyfin227.GetProperty("version").GetString());
         Assert.Equal("12.0.0.0", previousJellyfin227.GetProperty("targetAbi").GetString());
         Assert.Equal("da9968452b021fa2ea92c859e8936b07", previousJellyfin227.GetProperty("checksum").GetString());
@@ -164,7 +172,7 @@ public class JellyfinHostContractTests
             "https://github.com/CraZyP-industries/emby-right-back/releases/download/jellyfin-v2.2.7/rightback-jellyfin_2.2.7.zip",
             previousJellyfin227.GetProperty("sourceUrl").GetString());
         Assert.Equal("2026-12-31T02:18:18Z", previousJellyfin227.GetProperty("timestamp").GetString());
-        var previousJellyfin226 = versions[3];
+        var previousJellyfin226 = versions[4];
         Assert.Equal("2.2.6.0", previousJellyfin226.GetProperty("version").GetString());
         Assert.Equal("12.0.0.0", previousJellyfin226.GetProperty("targetAbi").GetString());
         Assert.Equal("86f1d2c10d369f33ca5d0663660af2b9", previousJellyfin226.GetProperty("checksum").GetString());
@@ -172,7 +180,7 @@ public class JellyfinHostContractTests
             "https://github.com/CraZyP-industries/emby-right-back/releases/download/jellyfin-v2.2.6/rightback-jellyfin_2.2.6.zip",
             previousJellyfin226.GetProperty("sourceUrl").GetString());
         Assert.Equal("2026-12-30T20:52:01Z", previousJellyfin226.GetProperty("timestamp").GetString());
-        var previousJellyfin225 = versions[4];
+        var previousJellyfin225 = versions[5];
         Assert.Equal("2.2.5.0", previousJellyfin225.GetProperty("version").GetString());
         Assert.Equal("12.0.0.0", previousJellyfin225.GetProperty("targetAbi").GetString());
         Assert.Equal("5baa10a90330bef2b1f1d36b8f1f5cce", previousJellyfin225.GetProperty("checksum").GetString());
@@ -180,7 +188,7 @@ public class JellyfinHostContractTests
             "https://github.com/CraZyP-industries/emby-right-back/releases/download/jellyfin-v2.2.5/rightback-jellyfin_2.2.5.zip",
             previousJellyfin225.GetProperty("sourceUrl").GetString());
         Assert.Equal("2026-12-27T02:50:12Z", previousJellyfin225.GetProperty("timestamp").GetString());
-        var previousJellyfin224 = versions[5];
+        var previousJellyfin224 = versions[6];
         Assert.Equal("2.2.4.0", previousJellyfin224.GetProperty("version").GetString());
         Assert.Equal("12.0.0.0", previousJellyfin224.GetProperty("targetAbi").GetString());
         Assert.Equal("1a82ddffb9129c1f1cb68f4883ff1fae", previousJellyfin224.GetProperty("checksum").GetString());
@@ -188,7 +196,7 @@ public class JellyfinHostContractTests
             "https://github.com/CraZyP-industries/emby-right-back/releases/download/jellyfin-v2.2.4/rightback-jellyfin_2.2.4.zip",
             previousJellyfin224.GetProperty("sourceUrl").GetString());
         Assert.Equal("2026-12-26T23:57:52Z", previousJellyfin224.GetProperty("timestamp").GetString());
-        var previousJellyfin223 = versions[6];
+        var previousJellyfin223 = versions[7];
         Assert.Equal("2.2.3.0", previousJellyfin223.GetProperty("version").GetString());
         Assert.Equal("12.0.0.0", previousJellyfin223.GetProperty("targetAbi").GetString());
         Assert.Equal("3abc946742b8cb6b611e8e2187d3f612", previousJellyfin223.GetProperty("checksum").GetString());
@@ -196,7 +204,7 @@ public class JellyfinHostContractTests
             "https://github.com/CraZyP-industries/emby-right-back/releases/download/jellyfin-v2.2.3/rightback-jellyfin_2.2.3.zip",
             previousJellyfin223.GetProperty("sourceUrl").GetString());
         Assert.Equal("2026-12-26T21:53:51Z", previousJellyfin223.GetProperty("timestamp").GetString());
-        var previousJellyfin222 = versions[7];
+        var previousJellyfin222 = versions[8];
         Assert.Equal("2.2.2.0", previousJellyfin222.GetProperty("version").GetString());
         Assert.Equal("12.0.0.0", previousJellyfin222.GetProperty("targetAbi").GetString());
         Assert.Equal("058125f7680a1ae6840d9940ff9e9dc4", previousJellyfin222.GetProperty("checksum").GetString());
@@ -204,7 +212,7 @@ public class JellyfinHostContractTests
             "https://github.com/CraZyP-industries/emby-right-back/releases/download/jellyfin-v2.2.2/rightback-jellyfin_2.2.2.zip",
             previousJellyfin222.GetProperty("sourceUrl").GetString());
         Assert.Equal("2026-12-26T16:56:20Z", previousJellyfin222.GetProperty("timestamp").GetString());
-        var previousJellyfin221 = versions[8];
+        var previousJellyfin221 = versions[9];
         Assert.Equal("2.2.1.0", previousJellyfin221.GetProperty("version").GetString());
         Assert.Equal("12.0.0.0", previousJellyfin221.GetProperty("targetAbi").GetString());
         Assert.Equal("476fe39fe96966d5ceb443d3e649b98e", previousJellyfin221.GetProperty("checksum").GetString());
@@ -212,7 +220,7 @@ public class JellyfinHostContractTests
             "https://github.com/CraZyP-industries/emby-right-back/releases/download/jellyfin-v2.2.1/rightback-jellyfin_2.2.1.zip",
             previousJellyfin221.GetProperty("sourceUrl").GetString());
         Assert.Equal("2026-12-26T15:06:20Z", previousJellyfin221.GetProperty("timestamp").GetString());
-        var previous = versions[9];
+        var previous = versions[10];
         Assert.Equal("2.2.0.0", previous.GetProperty("version").GetString());
         Assert.Equal("12.0.0.0", previous.GetProperty("targetAbi").GetString());
         Assert.Equal("ee76c4a4689ab62268686932ad52aa3f", previous.GetProperty("checksum").GetString());
@@ -220,7 +228,7 @@ public class JellyfinHostContractTests
             "https://github.com/CraZyP-industries/emby-right-back/releases/download/jellyfin-v2.2.0/rightback-jellyfin_2.2.0.zip",
             previous.GetProperty("sourceUrl").GetString());
         Assert.Equal("2026-12-25T16:23:01Z", previous.GetProperty("timestamp").GetString());
-        var earlier = versions[10];
+        var earlier = versions[11];
         Assert.Equal("2.1.4.0", earlier.GetProperty("version").GetString());
         Assert.Equal("12.0.0.0", earlier.GetProperty("targetAbi").GetString());
         Assert.Equal("6e1a6c639937b510f68f685bc9953ebc", earlier.GetProperty("checksum").GetString());
@@ -228,7 +236,7 @@ public class JellyfinHostContractTests
             "https://github.com/CraZyP-industries/emby-right-back/releases/download/jellyfin-v2.1.4/rightback-jellyfin_2.1.4.zip",
             earlier.GetProperty("sourceUrl").GetString());
         Assert.Equal("2026-12-25T09:39:41Z", earlier.GetProperty("timestamp").GetString());
-        var older = versions[11];
+        var older = versions[12];
         Assert.Equal("2.1.3.0", older.GetProperty("version").GetString());
         Assert.Equal("12.0.0.0", older.GetProperty("targetAbi").GetString());
         Assert.Equal("27dac2fc692d8323b0c088f9fa4d02ce", older.GetProperty("checksum").GetString());
@@ -236,7 +244,7 @@ public class JellyfinHostContractTests
             "https://github.com/CraZyP-industries/emby-right-back/releases/download/jellyfin-v2.1.3/rightback-jellyfin_2.1.3.zip",
             older.GetProperty("sourceUrl").GetString());
         Assert.Equal("2026-12-25T07:18:47Z", older.GetProperty("timestamp").GetString());
-        var oldestJellyfin212 = versions[12];
+        var oldestJellyfin212 = versions[13];
         Assert.Equal("2.1.2.0", oldestJellyfin212.GetProperty("version").GetString());
         Assert.Equal("12.0.0.0", oldestJellyfin212.GetProperty("targetAbi").GetString());
         Assert.Equal("c6ed145071711202ca7d42982f6def75", oldestJellyfin212.GetProperty("checksum").GetString());
@@ -244,7 +252,7 @@ public class JellyfinHostContractTests
             "https://github.com/CraZyP-industries/emby-right-back/releases/download/jellyfin-v2.1.2/rightback-jellyfin_2.1.2.zip",
             oldestJellyfin212.GetProperty("sourceUrl").GetString());
         Assert.Equal("2026-12-25T05:53:40Z", oldestJellyfin212.GetProperty("timestamp").GetString());
-        var oldestJellyfin211 = versions[13];
+        var oldestJellyfin211 = versions[14];
         Assert.Equal("2.1.1.0", oldestJellyfin211.GetProperty("version").GetString());
         Assert.Equal("12.0.0.0", oldestJellyfin211.GetProperty("targetAbi").GetString());
         Assert.Equal("51f8b98bff615e1c40e0ae9775ef2342", oldestJellyfin211.GetProperty("checksum").GetString());
@@ -252,7 +260,7 @@ public class JellyfinHostContractTests
             "https://github.com/CraZyP-industries/emby-right-back/releases/download/jellyfin-v2.1.1/rightback-jellyfin_2.1.1.zip",
             oldestJellyfin211.GetProperty("sourceUrl").GetString());
         Assert.Equal("2026-12-25T04:27:37Z", oldestJellyfin211.GetProperty("timestamp").GetString());
-        var oldestJellyfin210 = versions[14];
+        var oldestJellyfin210 = versions[15];
         Assert.Equal("2.1.0.0", oldestJellyfin210.GetProperty("version").GetString());
         Assert.Equal("12.0.0.0", oldestJellyfin210.GetProperty("targetAbi").GetString());
         Assert.Equal("9d16a73844209978e9b1a1d85ad9744f", oldestJellyfin210.GetProperty("checksum").GetString());
@@ -260,7 +268,7 @@ public class JellyfinHostContractTests
             "https://github.com/CraZyP-industries/emby-right-back/releases/download/jellyfin-v2.1.0/rightback-jellyfin_2.1.0.zip",
             oldestJellyfin210.GetProperty("sourceUrl").GetString());
         Assert.Equal("2026-12-25T03:06:03Z", oldestJellyfin210.GetProperty("timestamp").GetString());
-        var oldestJellyfin203 = versions[15];
+        var oldestJellyfin203 = versions[16];
         Assert.Equal("2.0.3.0", oldestJellyfin203.GetProperty("version").GetString());
         Assert.Equal("12.0.0.0", oldestJellyfin203.GetProperty("targetAbi").GetString());
         Assert.Equal("5544cfe901f36a6a9a5249642c188159", oldestJellyfin203.GetProperty("checksum").GetString());
@@ -268,7 +276,7 @@ public class JellyfinHostContractTests
             "https://github.com/CraZyP-industries/emby-right-back/releases/download/jellyfin-v2.0.3/rightback-jellyfin_2.0.3.zip",
             oldestJellyfin203.GetProperty("sourceUrl").GetString());
         Assert.Equal("2026-12-25T01:15:55Z", oldestJellyfin203.GetProperty("timestamp").GetString());
-        var oldestJellyfin202 = versions[16];
+        var oldestJellyfin202 = versions[17];
         Assert.Equal("2.0.2.0", oldestJellyfin202.GetProperty("version").GetString());
         Assert.Equal("12.0.0.0", oldestJellyfin202.GetProperty("targetAbi").GetString());
         Assert.Equal("7070c45ce3086ee1149974a95b05bed9", oldestJellyfin202.GetProperty("checksum").GetString());
@@ -276,7 +284,7 @@ public class JellyfinHostContractTests
             "https://github.com/CraZyP-industries/emby-right-back/releases/download/jellyfin-v2.0.2/rightback-jellyfin_2.0.2.zip",
             oldestJellyfin202.GetProperty("sourceUrl").GetString());
         Assert.Equal("2026-12-24T23:54:00Z", oldestJellyfin202.GetProperty("timestamp").GetString());
-        var oldestJellyfin201 = versions[17];
+        var oldestJellyfin201 = versions[18];
         Assert.Equal("2.0.1.0", oldestJellyfin201.GetProperty("version").GetString());
         Assert.Equal("12.0.0.0", oldestJellyfin201.GetProperty("targetAbi").GetString());
         Assert.Equal("1d14e1207c550575ba6c7f5fbfa80d10", oldestJellyfin201.GetProperty("checksum").GetString());
@@ -284,7 +292,7 @@ public class JellyfinHostContractTests
             "https://github.com/CraZyP-industries/emby-right-back/releases/download/jellyfin-v2.0.1/rightback-jellyfin_2.0.1.zip",
             oldestJellyfin201.GetProperty("sourceUrl").GetString());
         Assert.Equal("2026-12-24T18:58:45Z", oldestJellyfin201.GetProperty("timestamp").GetString());
-        var original = versions[18];
+        var original = versions[19];
         Assert.Equal("2.0.0.0", original.GetProperty("version").GetString());
         Assert.Equal("12.0.0.0", original.GetProperty("targetAbi").GetString());
         Assert.Equal("8fd51b4a28e83693ca0fd13963413866", original.GetProperty("checksum").GetString());
@@ -303,7 +311,7 @@ public class JellyfinHostContractTests
         Assert.Contains("RightBack.Jellyfin.dll", yaml);
         Assert.Contains("RightBack.Core.dll", yaml);
         Assert.Contains("net10.0", yaml);
-        Assert.Contains("version: \"2.2.9\"", yaml);
+        Assert.Contains("version: \"2.2.10\"", yaml);
     }
 
     [Fact]
