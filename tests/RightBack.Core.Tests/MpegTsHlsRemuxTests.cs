@@ -30,9 +30,30 @@ public class MpegTsHlsRemuxTests
     {
         string rewritten = MpegTsHlsRemux.RewritePlaylist(Playlist, "pluto", "http://media.example.test", true);
         Assert.Contains("http://media.example.test/RightBack/LiveTv/Proxy/hls/pluto/5001/live.m3u8", rewritten);
+        Assert.DoesNotContain("api_key=", rewritten);
         Assert.Contains("https://streams.example.test/live.m3u8", rewritten);
         Assert.DoesNotContain("https://streams.example.test/news.ts", rewritten);
         Assert.Equal("https://streams.example.test/news.ts", MpegTsHlsRemux.FindUpstreamUrl(Playlist, "5001"));
+    }
+
+    [Fact]
+    public void Rewrite_WhenCallerHasApiKey_PutsTheSameKeyOnRemuxPlaylistUrls()
+    {
+        string rewritten = MpegTsHlsRemux.RewritePlaylist(Playlist, "pluto", "http://media.example.test/emby", true, "fake-tuner-key", true);
+        Assert.Contains("http://media.example.test/emby/RightBack/LiveTv/Proxy/hls/pluto/5001/live.m3u8?api_key=fake-tuner-key", rewritten);
+        Assert.DoesNotContain("https://streams.example.test/news.ts", rewritten);
+        Assert.Contains("https://streams.example.test/live.m3u8", rewritten);
+        Assert.DoesNotContain("api_key=", rewritten.Split('\n').First(l => l.Contains("live.m3u8") && l.Contains("streams.example.test")));
+    }
+
+    [Fact]
+    public void RemuxPlaylist_CopiesApiKeyOntoSegmentUrls()
+    {
+        const string playlist = "#EXTM3U\n#EXTINF:2.000,\nseg_00001.ts\n#EXTINF:2.000,\nseg_00002.ts\n";
+        string served = LiveTvHls.PreparePlaylist(playlist, "fake-tuner-key");
+        Assert.Contains("seg_00001.ts?api_key=fake-tuner-key", served);
+        Assert.Contains("seg_00002.ts?api_key=fake-tuner-key", served);
+        Assert.DoesNotContain("api_key=", LiveTvHls.PreparePlaylist(playlist, null));
     }
 
     [Fact]
@@ -50,6 +71,25 @@ public class MpegTsHlsRemuxTests
         MpegTsHlsRemux.ApplyToCombinedChannels(channels, "http://media.example.test", true);
         Assert.Equal("http://media.example.test/RightBack/LiveTv/stream/wcbs", channels[0].StreamUrl);
         Assert.Equal("http://media.example.test/RightBack/LiveTv/Proxy/hls/pluto/5001/live.m3u8", channels[1].StreamUrl);
+
+        channels[1].StreamUrl = "https://streams.example.test/news.ts";
+        MpegTsHlsRemux.ApplyToCombinedChannels(channels, "http://media.example.test/emby", true, "fake-tuner-key", true);
+        Assert.Equal("http://media.example.test/emby/RightBack/LiveTv/Proxy/hls/pluto/5001/live.m3u8?api_key=fake-tuner-key", channels[1].StreamUrl);
+    }
+
+    [Fact]
+    public void ClassifyPackagerFailure_MapsForbiddenAndTimeout_WithoutEchoingTheUrl()
+    {
+        MpegTsHlsRemux.ClassifyPackagerFailure("HTTP error 403 Forbidden https://cdn.example.test/live.ts?token=secret", out int forbiddenStatus, out string forbidden);
+        Assert.Equal(502, forbiddenStatus);
+        Assert.Contains("403", forbidden);
+        Assert.DoesNotContain("cdn.example.test", forbidden);
+        Assert.DoesNotContain("secret", forbidden);
+        Assert.DoesNotContain("api_key", forbidden);
+
+        MpegTsHlsRemux.ClassifyPackagerFailure("Connection timed out", out int timeoutStatus, out string timeout);
+        Assert.Equal(504, timeoutStatus);
+        Assert.Contains("timed out", timeout);
     }
 
     [Fact]
@@ -71,8 +111,14 @@ public class MpegTsHlsRemuxTests
     {
         string copy = LiveTvFfmpegArgs.BuildHlsRemuxArguments("https://streams.example.test/news.ts", "/tmp/live.m3u8", "/tmp/seg_%05d.ts");
         Assert.Contains("-c copy", copy);
+        Assert.Contains("-user_agent", copy);
+        Assert.Contains("-timeout 15000000", copy);
         Assert.DoesNotContain("scale=", copy);
         Assert.DoesNotContain("libx264", copy);
+
+        string fileCopy = LiveTvFfmpegArgs.BuildHlsRemuxArguments("/tmp/in.ts", "/tmp/live.m3u8", "/tmp/seg_%05d.ts");
+        Assert.DoesNotContain("-user_agent", fileCopy);
+        Assert.DoesNotContain("-timeout", fileCopy);
 
         string encode = LiveTvFfmpegArgs.BuildHlsRemuxArguments("https://streams.example.test/news.ts", "/tmp/live.m3u8", "/tmp/seg_%05d.ts", true);
         Assert.Contains("-c:v libx264", encode);

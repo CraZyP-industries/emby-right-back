@@ -683,7 +683,8 @@ namespace RightBack.Jellyfin.Api
                 out virtualNowNext,
                 out includedSources);
 
-            MpegTsHlsRemux.ApplyToCombinedChannels(lineup.Channels, BaseUrl(), config.EnableMpegTsHlsRemux);
+            string remuxToken = IncomingApiKey();
+            MpegTsHlsRemux.ApplyToCombinedChannels(lineup.Channels, BaseUrl(), config.EnableMpegTsHlsRemux, remuxToken, !string.IsNullOrWhiteSpace(remuxToken));
             string m3u = CombinedLineupBuilder.BuildM3u(lineup.Channels);
             m3u = ChannelLogoUrlAuth.AppendApiKeyToPluginLogoUrls(m3u, IncomingApiKey(), BaseUrl());
             return new StreamingHttpResult(m3u, "audio/x-mpegurl; charset=utf-8");

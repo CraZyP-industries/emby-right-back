@@ -142,6 +142,79 @@ namespace RightBack.Core.LiveTv
             }
         }
 
+        /// <summary>
+        /// Maps a dead remux packager's ffmpeg stderr to an HTTP status and a client-safe message.
+        /// Upstream URLs and tokens are never copied into the message.
+        /// </summary>
+        public static void ClassifyPackagerFailure(string stderr, out int status, out string message)
+        {
+            string text = stderr ?? string.Empty;
+            if (ContainsHttpStatus(text, 403) || ContainsIgnoreCase(text, "403 Forbidden"))
+            {
+                status = 502;
+                message = "The upstream stream refused the remux (HTTP 403).";
+                return;
+            }
+            if (ContainsHttpStatus(text, 401) || ContainsIgnoreCase(text, "401 Unauthorized"))
+            {
+                status = 502;
+                message = "The upstream stream refused the remux (HTTP 401).";
+                return;
+            }
+            if (ContainsHttpStatus(text, 404) || ContainsIgnoreCase(text, "404 Not Found"))
+            {
+                status = 502;
+                message = "The upstream stream was not found (HTTP 404).";
+                return;
+            }
+            if (ContainsIgnoreCase(text, "timed out")
+                || ContainsIgnoreCase(text, "timeout")
+                || ContainsIgnoreCase(text, "Connection timed out")
+                || ContainsIgnoreCase(text, "Immediate exit requested"))
+            {
+                status = 504;
+                message = "The upstream stream timed out.";
+                return;
+            }
+            if (ContainsIgnoreCase(text, "Connection refused")
+                || ContainsIgnoreCase(text, "Failed to resolve")
+                || ContainsIgnoreCase(text, "Name or service not known")
+                || ContainsIgnoreCase(text, "Network is unreachable"))
+            {
+                status = 502;
+                message = "The upstream stream could not be reached.";
+                return;
+            }
+            status = 502;
+            message = "The upstream stream could not be remuxed.";
+        }
+
+        /// <summary>True when the remux input is an http(s) URL that needs HTTP protocol options.</summary>
+        public static bool IsHttpInput(string input)
+        {
+            if (string.IsNullOrWhiteSpace(input))
+            {
+                return false;
+            }
+            string trimmed = input.Trim();
+            return trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                || trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool ContainsHttpStatus(string text, int status)
+        {
+            string code = status.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return ContainsIgnoreCase(text, "HTTP error " + code)
+                || ContainsIgnoreCase(text, "Server returned " + code)
+                || ContainsIgnoreCase(text, "HTTP " + code)
+                || ContainsIgnoreCase(text, " " + code + " ");
+        }
+
+        private static bool ContainsIgnoreCase(string text, string value)
+        {
+            return text.IndexOf(value, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
         /// <summary>Finds the upstream stream URL for one rewritten channel number. Returns null when missing or unsafe.</summary>
         public static string FindUpstreamUrl(string rewrittenM3u, string channelNumber)
         {

@@ -105,10 +105,10 @@ namespace RightBack.Emby.Api
             }
             if (text == null)
             {
-                return Error("The stream is still starting. Try again.", 503);
+                return PlaylistUnavailable(session);
             }
             session.Touch();
-            var apiKey = Request?.QueryString?["api_key"];
+            var apiKey = IncomingApiKey();
             var result = new StreamingHttpResult(LiveTvHls.PreparePlaylist(text, apiKey), LiveTvHls.PlaylistContentType);
             result.Headers["Cache-Control"] = "no-cache, no-store";
             return result;
@@ -122,7 +122,7 @@ namespace RightBack.Emby.Api
                 session.Touch();
                 session.EnsureRunning();
                 var text = TryReadPlaylist(session.PlaylistPath);
-                switch (HlsPlaylistReadiness.DecideServedPlaylist(text, session.WorkDirectory, DateTime.UtcNow - started, session.IsAlive || !session.UsedTranscode))
+                switch (HlsPlaylistReadiness.DecideServedPlaylist(text, session.WorkDirectory, DateTime.UtcNow - started, session.IsAlive))
                 {
                     case HlsReadinessDecision.Serve:
                         return text;
@@ -152,6 +152,35 @@ namespace RightBack.Emby.Api
                 return null;
             }
             catch (UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
+
+        private object PlaylistUnavailable(LiveTvHlsRemuxSession session)
+        {
+            if (session != null && !session.IsAlive)
+            {
+                int status;
+                string message;
+                MpegTsHlsRemux.ClassifyPackagerFailure(session.LastPackagerError, out status, out message);
+                return Error(message, status);
+            }
+            return Error("The stream is still starting. Try again.", 503);
+        }
+
+        private string IncomingApiKey()
+        {
+            try
+            {
+                var key = Request?.QueryString?["api_key"];
+                if (string.IsNullOrWhiteSpace(key))
+                {
+                    key = Request?.QueryString?["ApiKey"];
+                }
+                return key;
+            }
+            catch (Exception)
             {
                 return null;
             }

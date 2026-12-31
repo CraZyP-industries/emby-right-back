@@ -167,8 +167,10 @@ namespace RightBack.Emby.Api
     }
 
     /// <summary>Fetches upstream M3U playlists and XMLTV guides, serving renumbered copies that keep reserved channel numbers free.</summary>
-    public class M3uProxyService : IService
+    public class M3uProxyService : IService, IRequiresRequest
     {
+        public IRequest Request { get; set; }
+
         private sealed class CacheEntry
         {
             public string Url;
@@ -285,7 +287,8 @@ namespace RightBack.Emby.Api
             var config = Config;
             if (config.EnableMpegTsHlsRemux && source != null)
             {
-                content = MpegTsHlsRemux.RewritePlaylist(content, source.Id, string.Empty, true);
+                string token = IncomingApiKey();
+                content = MpegTsHlsRemux.RewritePlaylist(content, source.Id, BaseUrl(), true, token, !string.IsNullOrWhiteSpace(token));
             }
             return new StreamingHttpResult(content, "audio/x-mpegurl; charset=utf-8");
         }
@@ -728,6 +731,47 @@ namespace RightBack.Emby.Api
                 {
                     Plugin.Instance?.DebugLog.Warn("m3u-proxy", warning);
                 }
+            }
+        }
+
+        private string BaseUrl()
+        {
+            try
+            {
+                var url = Request?.AbsoluteUri;
+                if (!string.IsNullOrEmpty(url))
+                {
+                    return PublicRequestUrl.FromAbsoluteUri(url, RequestHeader("X-Forwarded-Proto"), RequestHeader("X-Forwarded-Host"));
+                }
+            }
+            catch (Exception)
+            {
+            }
+            return string.Empty;
+        }
+
+        private string IncomingApiKey()
+        {
+            try
+            {
+                return Request?.QueryString?["api_key"];
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        private string RequestHeader(string name)
+        {
+            try
+            {
+                var headers = Request?.Headers;
+                return headers == null ? null : headers[name];
+            }
+            catch (Exception)
+            {
+                return null;
             }
         }
 

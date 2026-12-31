@@ -28,5 +28,28 @@ namespace RightBack.Emby.LiveTv
             }, 256 * 1024) { IsBackground = true, Name = "wbrb-stderr-" + name };
             thread.Start();
         }
+
+        /// <summary>Reads stderr line by line so a remux session can classify an upstream failure before ffmpeg exits.</summary>
+        public static void StartLines(StreamReader stderr, string name, Action<string> onLine)
+        {
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    string line;
+                    while ((line = stderr.ReadLine()) != null)
+                    {
+                        if (onLine != null && !string.IsNullOrWhiteSpace(line))
+                        {
+                            onLine(line);
+                        }
+                    }
+                }
+                catch (Exception)
+                {
+                }
+            }, 256 * 1024) { IsBackground = true, Name = "wbrb-stderr-" + name };
+            thread.Start();
+        }
     }
 }
