@@ -333,14 +333,14 @@ namespace RightBack.Emby.Api
         }
 
         /// <summary>
-        /// Cold start: holds the first response until the playlist lists 3 segments (Apple TV AVPlayer needs that to
-        /// detect the playlist type), or until the safety timeout, then serves whatever valid playlist exists.
-        /// A warm session already has 3 or more segments and answers on the first read.
+        /// Cold start: holds the first response until the playlist lists 6 fully written segments (Apple TV AVPlayer
+        /// needs about three target durations of live hold-back), or until the safety timeout, then serves whatever
+        /// valid playlist exists whose listed segments are on disk. A warm session already has 6 or more segments
+        /// and answers on the first read.
         /// </summary>
         private static string WaitForPlaylist(LiveTvHlsSession session, HlsViewerMark mark)
         {
             var started = DateTime.UtcNow;
-            string last = null;
             while (true)
             {
                 // A cold start can be held longer than the idle threshold, so the waiting viewer must keep the session in use.
@@ -349,9 +349,8 @@ namespace RightBack.Emby.Api
                 if (text != null)
                 {
                     text = session.ReadServedPlaylist(text);
-                    last = text;
                 }
-                switch (HlsPlaylistReadiness.Decide(text, DateTime.UtcNow - started, session.IsAlive))
+                switch (HlsPlaylistReadiness.DecideServedPlaylist(text, session.WorkDirectory, DateTime.UtcNow - started, session.IsAlive))
                 {
                     case HlsReadinessDecision.Serve:
                         return text;

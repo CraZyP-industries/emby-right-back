@@ -46,10 +46,11 @@ namespace RightBack.Core.LiveTv
         public const double DefaultBurstSeconds = 4;
 
         /// <summary>
-        /// The same head start for native HLS sessions. A player needs three 2-second segments before it can start, so the
-        /// burst has to cover those plus the keyframe that closes the third one; otherwise a cold start waits on the wall clock.
+        /// The same head start for native HLS sessions. AVPlayer needs six 2-second segments before it can start
+        /// (three target durations of live hold-back), so the burst has to cover those plus the keyframe that
+        /// closes the sixth one; otherwise a cold start waits on the wall clock.
         /// </summary>
-        public const double HlsBurstSeconds = 8;
+        public const double HlsBurstSeconds = 14;
 
         /// <summary>Keyframe interval in frames (about 1 second at 30 fps).</summary>
         public const int GopFrames = 30;
@@ -59,8 +60,9 @@ namespace RightBack.Core.LiveTv
         public const int DefaultHlsSegmentSeconds = 2;
 
         /// <summary>
-        /// Segments in the live playlist. The live edge runs up to <see cref="HlsBurstSeconds"/> ahead of the player, so the window is
-        /// long enough to keep at least 8 seconds behind the clock for a player that starts late or stalls.
+        /// Segments in the live playlist. The window stays at 8 so a cold playlist of
+        /// <see cref="HlsPlaylistReadiness.DefaultMinInitialSegments"/> segments is still fully on disk when it is served,
+        /// and a player that starts late still has older segments to fetch.
         /// </summary>
         public const int DefaultHlsListSize = 8;
 

@@ -137,7 +137,8 @@ public class HlsPlaylistPolishTests
     {
         var result = LiveTvHls.PreparePlaylist(FfmpegStylePlaylist, "k");
         Assert.Equal(3, HlsPlaylistReadiness.CountSegments(result));
-        Assert.True(HlsPlaylistReadiness.HasMinimumSegments(result));
+        Assert.True(HlsPlaylistReadiness.HasMinimumSegments(result, 3));
+        Assert.False(HlsPlaylistReadiness.HasMinimumSegments(result));
     }
 
     [Fact]
