@@ -104,7 +104,8 @@ public class LiveTvTimeshiftTests
         var playlist = LiveTvTimeshift.BuildPlaylist(MakeSegments(3, 1000));
         Assert.DoesNotContain("#EXT-X-START:", playlist);
         Assert.Equal(3, HlsPlaylistReadiness.CountSegments(playlist));
-        Assert.True(HlsPlaylistReadiness.HasMinimumSegments(playlist));
+        Assert.True(HlsPlaylistReadiness.HasMinimumSegments(playlist, 3));
+        Assert.False(HlsPlaylistReadiness.HasMinimumSegments(playlist));
     }
 
     [Fact]

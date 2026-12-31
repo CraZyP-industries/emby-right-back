@@ -20,10 +20,11 @@ public class HlsPlaylistReadinessTests
     }
 
     [Fact]
-    public void DefaultMinInitialSegments_IsThree()
+    public void DefaultMinInitialSegments_IsSix()
     {
-        Assert.Equal(3, HlsPlaylistReadiness.DefaultMinInitialSegments);
-        Assert.Equal(12, HlsPlaylistReadiness.DefaultColdStartTimeoutSeconds);
+        Assert.Equal(6, HlsPlaylistReadiness.DefaultMinInitialSegments);
+        Assert.Equal(20, HlsPlaylistReadiness.DefaultColdStartTimeoutSeconds);
+        Assert.Equal(6 * LiveTvFfmpegArgs.DefaultHlsSegmentSeconds, 12);
     }
 
     [Theory]
@@ -59,9 +60,11 @@ public class HlsPlaylistReadinessTests
     [InlineData(0, false)]
     [InlineData(1, false)]
     [InlineData(2, false)]
-    [InlineData(3, true)]
-    [InlineData(5, true)]
-    public void HasMinimumSegments_DefaultsToThree(int segments, bool expected)
+    [InlineData(3, false)]
+    [InlineData(5, false)]
+    [InlineData(6, true)]
+    [InlineData(8, true)]
+    public void HasMinimumSegments_DefaultsToSix(int segments, bool expected)
     {
         Assert.Equal(expected, HlsPlaylistReadiness.HasMinimumSegments(Playlist(segments)));
     }
@@ -78,8 +81,8 @@ public class HlsPlaylistReadinessTests
     [Fact]
     public void Decide_WarmSession_ServesImmediately_WithNoExtraWait()
     {
-        Assert.Equal(HlsReadinessDecision.Serve, HlsPlaylistReadiness.Decide(Playlist(3), TimeSpan.Zero, true));
         Assert.Equal(HlsReadinessDecision.Serve, HlsPlaylistReadiness.Decide(Playlist(6), TimeSpan.Zero, true));
+        Assert.Equal(HlsReadinessDecision.Serve, HlsPlaylistReadiness.Decide(Playlist(8), TimeSpan.Zero, true));
     }
 
     [Theory]
@@ -93,26 +96,29 @@ public class HlsPlaylistReadinessTests
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
-    public void Decide_ColdSession_UnderThreeSegments_KeepsWaiting_UntilTimeout(int segments)
+    [InlineData(3)]
+    [InlineData(5)]
+    public void Decide_ColdSession_UnderSixSegments_KeepsWaiting_UntilTimeout(int segments)
     {
         Assert.Equal(HlsReadinessDecision.Wait, HlsPlaylistReadiness.Decide(Playlist(segments), TimeSpan.FromSeconds(1), true));
-        Assert.Equal(HlsReadinessDecision.Wait, HlsPlaylistReadiness.Decide(Playlist(segments), TimeSpan.FromSeconds(11.9), true));
+        Assert.Equal(HlsReadinessDecision.Wait, HlsPlaylistReadiness.Decide(Playlist(segments), TimeSpan.FromSeconds(19.9), true));
         // Safety timeout: serve whatever valid playlist exists.
-        Assert.Equal(HlsReadinessDecision.Serve, HlsPlaylistReadiness.Decide(Playlist(segments), TimeSpan.FromSeconds(12), true));
+        Assert.Equal(HlsReadinessDecision.Serve, HlsPlaylistReadiness.Decide(Playlist(segments), TimeSpan.FromSeconds(20), true));
     }
 
     [Fact]
     public void Decide_ColdSession_BecomesReady_AsSegmentsAppear()
     {
-        Assert.Equal(HlsReadinessDecision.Wait, HlsPlaylistReadiness.Decide(Playlist(2), TimeSpan.FromSeconds(2), true));
-        Assert.Equal(HlsReadinessDecision.Serve, HlsPlaylistReadiness.Decide(Playlist(3), TimeSpan.FromSeconds(3), true));
+        Assert.Equal(HlsReadinessDecision.Wait, HlsPlaylistReadiness.Decide(Playlist(3), TimeSpan.FromSeconds(3), true));
+        Assert.Equal(HlsReadinessDecision.Wait, HlsPlaylistReadiness.Decide(Playlist(5), TimeSpan.FromSeconds(5), true));
+        Assert.Equal(HlsReadinessDecision.Serve, HlsPlaylistReadiness.Decide(Playlist(6), TimeSpan.FromSeconds(6), true));
     }
 
     [Fact]
     public void Decide_TimeoutWithNothingUsable_GivesUp()
     {
-        Assert.Equal(HlsReadinessDecision.GiveUp, HlsPlaylistReadiness.Decide(null, TimeSpan.FromSeconds(12), true));
-        Assert.Equal(HlsReadinessDecision.GiveUp, HlsPlaylistReadiness.Decide(Playlist(0), TimeSpan.FromSeconds(13), true));
+        Assert.Equal(HlsReadinessDecision.GiveUp, HlsPlaylistReadiness.Decide(null, TimeSpan.FromSeconds(20), true));
+        Assert.Equal(HlsReadinessDecision.GiveUp, HlsPlaylistReadiness.Decide(Playlist(0), TimeSpan.FromSeconds(21), true));
     }
 
     [Fact]
@@ -128,6 +134,116 @@ public class HlsPlaylistReadinessTests
     {
         Assert.Equal(HlsReadinessDecision.Serve, HlsPlaylistReadiness.Decide(Playlist(2), TimeSpan.Zero, true, 2));
         Assert.Equal(HlsReadinessDecision.Serve, HlsPlaylistReadiness.Decide(Playlist(1), TimeSpan.FromSeconds(5), true, 3, 5));
+        Assert.Equal(6, HlsPlaylistReadiness.ClampMinInitialSegments(6));
+        Assert.Equal(1, HlsPlaylistReadiness.ClampMinInitialSegments(0));
+        Assert.Equal(8, HlsPlaylistReadiness.ClampMinInitialSegments(99));
+        Assert.Equal(20, HlsPlaylistReadiness.ClampColdStartTimeoutSeconds(20));
+        Assert.Equal(1, HlsPlaylistReadiness.ClampColdStartTimeoutSeconds(0));
+        Assert.Equal(60, HlsPlaylistReadiness.ClampColdStartTimeoutSeconds(90));
+    }
+
+    [Fact]
+    public void ListedSegments_MustExistOnDisk_BeforeThePlaylistIsServed()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "wbrb-hls-cold-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var playlist = Playlist(6);
+            Assert.Equal(new[] { "seg_00000.ts", "seg_00001.ts", "seg_00002.ts", "seg_00003.ts", "seg_00004.ts", "seg_00005.ts" },
+                HlsPlaylistReadiness.ListSegmentFileNames(playlist));
+            Assert.False(HlsPlaylistReadiness.ListedSegmentsAreReadable(playlist, dir));
+            Assert.Equal(HlsReadinessDecision.Wait, HlsPlaylistReadiness.DecideServedPlaylist(playlist, dir, TimeSpan.FromSeconds(1), true));
+
+            for (int i = 0; i < 6; i++)
+            {
+                File.WriteAllBytes(Path.Combine(dir, "seg_" + i.ToString("00000") + ".ts"), new byte[] { 0x47, 0x40, 0x00 });
+            }
+            Assert.True(HlsPlaylistReadiness.ListedSegmentsAreReadable(playlist, dir));
+            Assert.Equal(HlsReadinessDecision.Serve, HlsPlaylistReadiness.DecideServedPlaylist(playlist, dir, TimeSpan.Zero, true));
+
+            File.WriteAllBytes(Path.Combine(dir, "seg_00005.ts"), Array.Empty<byte>());
+            Assert.False(HlsPlaylistReadiness.ListedSegmentsAreReadable(playlist, dir));
+            Assert.Equal(HlsReadinessDecision.Wait, HlsPlaylistReadiness.DecideServedPlaylist(playlist, dir, TimeSpan.FromSeconds(2), true));
+            Assert.Equal(HlsReadinessDecision.GiveUp, HlsPlaylistReadiness.DecideServedPlaylist(playlist, dir, TimeSpan.FromSeconds(20), true));
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch (IOException) { }
+        }
+    }
+
+    [Fact]
+    public void WarmJoin_WithReadableWindow_DoesNotWait()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "wbrb-hls-warm-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var playlist = Playlist(8);
+            for (int i = 0; i < 8; i++)
+            {
+                File.WriteAllBytes(Path.Combine(dir, "seg_" + i.ToString("00000") + ".ts"), new byte[] { 0x47 });
+            }
+            var started = DateTime.UtcNow;
+            Assert.Equal(HlsReadinessDecision.Serve, HlsPlaylistReadiness.DecideServedPlaylist(playlist, dir, TimeSpan.Zero, true));
+            Assert.True((DateTime.UtcNow - started).TotalMilliseconds < 250);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch (IOException) { }
+        }
+    }
+
+    [Fact]
+    public void Timeout_ServesAShorterReadablePlaylist_AndGivesUpWhenNothingIsReadable()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "wbrb-hls-timeout-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var shortPlaylist = Playlist(3);
+            for (int i = 0; i < 3; i++)
+            {
+                File.WriteAllBytes(Path.Combine(dir, "seg_" + i.ToString("00000") + ".ts"), new byte[] { 0x47 });
+            }
+            Assert.Equal(HlsReadinessDecision.Serve, HlsPlaylistReadiness.DecideServedPlaylist(shortPlaylist, dir, TimeSpan.FromSeconds(20), true));
+            Assert.Equal(HlsReadinessDecision.GiveUp, HlsPlaylistReadiness.DecideServedPlaylist(Playlist(0), dir, TimeSpan.FromSeconds(20), true));
+            Assert.Equal(HlsReadinessDecision.GiveUp, HlsPlaylistReadiness.DecideServedPlaylist(null, dir, TimeSpan.FromSeconds(20), true));
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch (IOException) { }
+        }
+    }
+
+    [Fact]
+    public void Hosts_WaitForReadableColdStartPlaylists_AndLeaveOffAirAlone()
+    {
+        var root = TestRepo.Root;
+        foreach (var host in new[] { "RightBack.Emby", "RightBack.Jellyfin" })
+        {
+            var live = File.ReadAllText(Path.Combine(root, "src", host, "Api", "LiveTvHlsService.cs"));
+            var onDemand = File.ReadAllText(Path.Combine(root, "src", host, "Api", "OnDemandBroadcastService.cs"));
+            Assert.Contains("DecideServedPlaylist", live);
+            Assert.Contains("DecideServedPlaylist", onDemand);
+            Assert.Contains("lists 6 fully written segments", live);
+            var offAir = live.Substring(live.IndexOf("private object OffAirPlaylist", StringComparison.Ordinal));
+            Assert.DoesNotContain("DecideServedPlaylist", offAir);
+            Assert.DoesNotContain("WaitForPlaylist", offAir);
+            Assert.Contains("OffAirMediaCache.BuildHlsPlaylist", offAir);
+        }
+    }
+
+    [Fact]
+    public void OffAirPlaylist_KeepsItsOwnWindow_AndDoesNotNeedTheLiveColdStartDepth()
+    {
+        var playlist = OffAirMediaCache.BuildHlsPlaylist(OffAirScreen.HlsSegmentFileName, new DateTime(2026, 12, 30, 12, 0, 0, DateTimeKind.Utc));
+        Assert.Equal(4, HlsPlaylistReadiness.CountSegments(playlist));
+        Assert.Contains("#EXT-X-DISCONTINUITY", playlist);
+        Assert.Contains("#EXT-X-MEDIA-SEQUENCE:", playlist);
+        Assert.DoesNotContain("#EXT-X-START:", playlist);
+        Assert.False(HlsPlaylistReadiness.HasMinimumSegments(playlist));
     }
 }
 

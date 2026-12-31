@@ -85,7 +85,7 @@ Library play of the original file cannot do this. Emby and Jellyfin library play
 | Movie spacing | `MovieFirstActSeconds` (1080), `MovieBreakIntervalSeconds` (660), `MovieLateActIntervalSeconds` (540), `MovieLateActWindowSeconds` (1800), `MovieSnapWindowSeconds` (120) | Fallback when a movie has no marks, matching the scanner |
 | Filler | `BreakPlanner`, `BumperSelector`, `ChannelAliasMatcher`, `FillerEraWeight` | Same pools Live TV already uses |
 | Encode | `LiveTvFfmpegArgs`, `LiveTvMpegTsStream`, profiles `default` / `crt` / `hd-crt` / `low-power` | Same never-upscale ladder |
-| HLS | `LiveTvHls`, `HlsPlaylistReadiness` (3 segments, 12 s cold-start timeout), `LiveTvHlsSession` | Apple TV AVPlayer cold start |
+| HLS | `LiveTvHls`, `HlsPlaylistReadiness` (6 segments, 20 s cold-start timeout), `LiveTvHlsSession` | Apple TV AVPlayer cold start |
 | Tracks | `LiveTvTrackOptions`, `ClosedCaptionArgs`, `EnableClosedCaptions608` | Subtitles and CEA-608 |
 | Cap | `LiveTvStreamLimiter`, `LiveTvMaxConcurrentStreams` | One slot per session |
 | Loudness | `FillerLevelPlanner` (`MaxClipWindowSeconds` = 300) | Same join leveling as Live TV |
@@ -151,7 +151,7 @@ Verify each client against both MPEG-TS and native HLS. Record whether FF, RW, a
 | Client | How it would attach | Expected unskippable behavior | Known risk |
 | --- | --- | --- | --- |
 | Emby Web | Live TV tuner using the session M3U, or a dedicated player page that opens the HLS URL | Live TV chrome, no library scrubber | Opening the MPEG-TS URL as a file may remux to seekable HLS |
-| Apple TV / RightBack TV | Native HLS `live.m3u8` (AVPlayer). RightBack TV already uses `/RightBack/Client/Lineup` | Live window; needs 3 segments and canonical `PROGRAM-DATE-TIME` (`LiveTvHls.NormalizeProgramDateTime`) | Timeshift or a VOD playlist would restore skip |
+| Apple TV / RightBack TV | Native HLS `live.m3u8` (AVPlayer). RightBack TV already uses `/RightBack/Client/Lineup` | Live window; needs 6 segments and canonical `PROGRAM-DATE-TIME` (`LiveTvHls.NormalizeProgramDateTime`) | Timeshift or a VOD playlist would restore skip |
 | Android TV (Emby / Jellyfin app) | Live TV tuner | Direct live MPEG-TS often cannot seek | “Force conversion of mpegts” re-enables seek; document as unsupported for this route |
 | Roku | HLS live playlist | Live HLS typically hides a VOD scrubber | A client that buffers the whole EVENT/VOD list can skip |
 
@@ -193,7 +193,7 @@ Host tests:
 
 - Session create returns 404 when `EnableOnDemandBroadcast` is false.
 - Session create returns 503 when `LiveTvMaxConcurrentStreams` is exhausted.
-- HLS cold start waits for 3 segments (`HlsPlaylistReadiness`).
+- HLS cold start waits for 6 fully written segments (`HlsPlaylistReadiness`).
 - Playlist has no `#EXT-X-ENDLIST` while the queue is running, and has it after the last slice.
 - Timeshift settings do not lengthen the on-demand playlist.
 - Stop deletes `seg_*.ts` files.

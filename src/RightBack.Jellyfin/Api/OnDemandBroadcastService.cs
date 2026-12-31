@@ -333,12 +333,12 @@ namespace RightBack.Jellyfin.Api
                     text = session.ReadServedPlaylist(text);
                     last = text;
                 }
-                switch (HlsPlaylistReadiness.Decide(text, DateTime.UtcNow - started, session.IsAlive))
+                switch (HlsPlaylistReadiness.DecideServedPlaylist(text, session.WorkDirectory, DateTime.UtcNow - started, session.IsAlive))
                 {
                     case HlsReadinessDecision.Serve:
                         return text;
                     case HlsReadinessDecision.GiveUp:
-                        return last;
+                        return HlsPlaylistReadiness.ListedSegmentsAreReadable(last, session.WorkDirectory) ? last : null;
                 }
                 Thread.Sleep(HlsPlaylistReadiness.PollIntervalMilliseconds);
             }

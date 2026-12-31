@@ -104,7 +104,7 @@ Fast-forward and rewind stay unavailable on this route. Pause is allowed. Timesh
 | POST | `/RightBack/OnDemand/Sessions` | `ItemId` required. Optional `Channel`, `Decade`, `Market`, `Profile`, `BreakSeconds`. |
 | GET | `/RightBack/OnDemand/{SessionId}` | Status: item, position, current slice (`Content` / `Filler`), remaining seconds. |
 | GET | `/RightBack/OnDemand/{SessionId}/stream` | Finite MPEG-TS of the queue. |
-| GET | `/RightBack/OnDemand/{SessionId}/live.m3u8` | Native HLS playlist. Same 3-segment cold start as channel HLS. |
+| GET | `/RightBack/OnDemand/{SessionId}/live.m3u8` | Native HLS playlist. Same 6-segment cold start as channel HLS. |
 | GET | `/RightBack/OnDemand/{SessionId}/seg_NNNNN.ts` | HLS segment. |
 | GET | `/RightBack/OnDemand/{SessionId}/channels.m3u` | One-item tuner playlist. Host Live TV treats it as an infinite stream (`IsInfiniteStream`). |
 | POST | `/RightBack/OnDemand/{SessionId}/Stop` | Tear down ffmpeg and delete the work folder. |
@@ -196,7 +196,7 @@ On Emby, `LiveTvM3uStreamFormat` defaults to `ts` so existing tuners keep MPEG-T
 
 The Jellyfin 2.0 M3U endpoints currently take `IncludeToken` only. Native HLS playlists are still at `/RightBack/LiveTv/hls/{channelId}/live.m3u8`.
 
-HLS sessions use 2-second segments. A cold playlist waits until it has at least 3 segments (12-second safety timeout). Sessions count toward `LiveTvMaxConcurrentStreams`. Live playlists carry `#EXT-X-PROGRAM-DATE-TIME` in UTC.
+HLS sessions use 2-second segments. A cold playlist waits until it lists at least 6 fully written segments, about 12 seconds of media, so Apple TV and other AVPlayer clients can start with the usual three-target-duration live hold-back. The safety timeout is 20 seconds; after that the host serves a shorter playlist whose listed segments are on disk, or HTTP 503 if nothing is readable yet. A second viewer joining a running session is not held for that wait. The live window stays 8 segments. Sessions count toward `LiveTvMaxConcurrentStreams`. Live playlists carry `#EXT-X-PROGRAM-DATE-TIME` in UTC. Off-air playlists keep their own media-sequence and discontinuity handling.
 
 Standby players should send `rbviewer` (1–128 characters, no spaces) and `rbrole=standby` or `active` on `live.m3u8`. Both values are copied onto segment URLs. A stand-by playlist also copies the resolved `offAirLook` onto each segment URL. `POST /RightBack/LiveTv/hls/{channelId}/role` promotes or demotes a running player. When the stream cap is full, stalled raw MPEG-TS readers are closed first, then ended HLS sessions, then idle sessions (no request for 8 seconds), then a standby-only session. A raw reader counts as stalled only while a write or flush to that reader has been pending for 90 seconds. A response whose body never starts being written is released after the same 90 seconds. Waiting on ffmpeg or the channel source is not a reader stall, so a viewer who is ready to read stays connected while the source is silent. A session with a foreground viewer is never evicted. A request with no role is treated as foreground. A raw reader that is still taking data is never closed for being on the same channel as another viewer. An orphan connection that keeps draining looks like a viewer and is left alone.
 

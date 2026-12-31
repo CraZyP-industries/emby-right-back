@@ -11,17 +11,18 @@ public class ColdStartTests
     [Fact]
     public void HlsBurst_CoversTheSegmentsAPlayerWaitsFor_WithoutWaitingOnTheClock()
     {
-        // The third segment is only closed by the keyframe that starts the fourth, up to one second later.
+        // The sixth segment is only closed by the keyframe that starts the seventh, up to one second later.
         double needed = HlsPlaylistReadiness.DefaultMinInitialSegments * LiveTvFfmpegArgs.DefaultHlsSegmentSeconds + 1;
         Assert.True(LiveTvFfmpegArgs.HlsBurstSeconds >= needed);
         Assert.Equal(4, LiveTvFfmpegArgs.DefaultBurstSeconds); // raw MPEG-TS viewers keep the short head start
     }
 
     [Fact]
-    public void HlsWindow_KeepsAsMuchHistoryAsBeforeTheLongerBurst()
+    public void HlsWindow_KeepsTheFirstPlaylistOnDisk()
     {
-        double behind = LiveTvFfmpegArgs.DefaultHlsListSize * LiveTvFfmpegArgs.DefaultHlsSegmentSeconds - LiveTvFfmpegArgs.HlsBurstSeconds;
-        Assert.True(behind >= 6 * 2 - 4);
+        Assert.Equal(8, LiveTvFfmpegArgs.DefaultHlsListSize);
+        Assert.True(LiveTvFfmpegArgs.DefaultHlsListSize >= HlsPlaylistReadiness.DefaultMinInitialSegments);
+        Assert.True(LiveTvFfmpegArgs.DefaultHlsListSize * LiveTvFfmpegArgs.DefaultHlsSegmentSeconds >= LiveTvFfmpegArgs.HlsBurstSeconds);
     }
 
     [Fact]
