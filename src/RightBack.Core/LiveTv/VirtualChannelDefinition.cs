@@ -317,6 +317,10 @@ namespace RightBack.Core.LiveTv
         [IgnoreDataMember]
         public string AvailabilityReason { get; set; }
 
+        /// <summary>Runtime-only: true when a PBS channel has zero fitting library items and is hidden from clients.</summary>
+        [IgnoreDataMember]
+        public bool HiddenForEmptyPbs { get; set; }
+
         /// <summary>True when the channel is manually enabled and any set media thresholds are met.</summary>
         public bool IsLive => ChannelMediaGate.IsLive(this);
 

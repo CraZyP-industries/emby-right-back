@@ -183,7 +183,7 @@ public class DaypartMatcherTests
         };
     }
 
-    private static VirtualChannelDefinition Channel(string type = "Episode") => new VirtualChannelDefinition { Id = "ch", Name = "Ch", Number = "5", ContentType = type };
+    private static VirtualChannelDefinition Channel(string type = "Episode") => new VirtualChannelDefinition { Id = "ch", Name = "Ch", Number = "101", ContentType = type };
 
     [Fact]
     public void FilterPool_GenreMatch_UsesTheSupersetNotTheChannelFilter()
