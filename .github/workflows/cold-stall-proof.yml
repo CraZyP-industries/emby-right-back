@@ -1,0 +1,140 @@
+name: Cold Windows stall proof
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1"
+
+jobs:
+  cold:
+    name: Cold Jellyfin stall proof (${{ matrix.n }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install .NET SDKs
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+            11.0.x
+
+      - name: Install ffmpeg
+        run: |
+          set -euo pipefail
+          choco install ffmpeg -y --no-progress
+          echo "/c/ProgramData/chocolatey/bin" >> "${GITHUB_PATH}"
+          export PATH="/c/ProgramData/chocolatey/bin:${PATH}"
+          command -v ffmpeg
+          ffmpeg -version | head -n 1
+
+      - name: Restore
+        run: dotnet restore RightBack.sln
+
+      - name: Build Release
+        run: |
+          set -euo pipefail
+          log="${RUNNER_TEMP}/build-cold.log"
+          dotnet build RightBack.sln -c Release --no-restore | tee "$log"
+          if grep -E -q '[[:space:]]warning[[:space:]][A-Z]+[0-9]+' "$log"; then
+            echo "Release build emitted compiler or NuGet warnings:"
+            grep -E '[[:space:]]warning[[:space:]][A-Z]+[0-9]+' "$log" || true
+            exit 1
+          fi
+          if ! grep -E -q '0 Warning\(s\)' "$log"; then
+            echo "Expected the Release build summary to report 0 Warning(s)."
+            cat "$log"
+            exit 1
+          fi
+
+      - name: Test Release once
+        run: |
+          set -euo pipefail
+          mkdir -p "${RUNNER_TEMP}/cold-stall"
+          echo "runner=${RUNNER_NAME} machine=${COMPUTERNAME:-unknown} started=$(date -u +%Y-%m-%dT%H:%M:%SZ)" | tee "${RUNNER_TEMP}/cold-stall/runner.txt"
+          echo "sha=$(git rev-parse HEAD)" | tee -a "${RUNNER_TEMP}/cold-stall/runner.txt"
+          echo "command=dotnet test RightBack.sln -c Release --no-build --logger console;verbosity=minimal" | tee -a "${RUNNER_TEMP}/cold-stall/runner.txt"
+          # Same solution test command as official CI, once, with no warm-up.
+          # The trx logger records whether the stall test ran. It does not change test order.
+          set +e
+          # Prefix keeps one trx per test assembly. A shared file name is overwritten by the second project.
+          dotnet test RightBack.sln -c Release --no-build --logger "console;verbosity=minimal" --logger "trx;LogFilePrefix=cold" --results-directory "${RUNNER_TEMP}/cold-stall" | tee "${RUNNER_TEMP}/cold-stall/test-output.txt"
+          status=${PIPESTATUS[0]}
+          set -e
+          echo "test-exit=${status}" | tee -a "${RUNNER_TEMP}/cold-stall/runner.txt"
+          PYTHONUTF8=1 python3 - <<'PY'
+          import glob
+          import os
+          import sys
+          import xml.etree.ElementTree as ET
+
+          root = os.environ["RUNNER_TEMP"] + "/cold-stall"
+          files = glob.glob(root + "/**/*.trx", recursive=True)
+          if not files:
+              print("No trx file was written.")
+              sys.exit(1)
+          ns = {"t": "http://microsoft.com/schemas/VisualStudio/TeamTest/2010"}
+          rows = []
+          jellyfin = None
+          core = None
+          target = "RawMpegTsStallHostTests.ActiveSlowAndPausedReaders_SurviveTheStallWindow"
+          for path in files:
+              tree = ET.parse(path)
+              for result in tree.findall(".//t:UnitTestResult", ns):
+                  name = result.attrib.get("testName", "")
+                  start = result.attrib.get("startTime", "")
+                  state = result.attrib.get("outcome", "")
+                  rows.append((start, name, state))
+                  if name == "RightBack.Jellyfin.Tests." + target:
+                      jellyfin = state
+                  if name == "RightBack.Core.Tests." + target:
+                      core = state
+          rows.sort()
+          order_path = root + "/test-order.txt"
+          with open(order_path, "w", encoding="utf-8") as handle:
+              for index, (start, name, state) in enumerate(rows, 1):
+                  handle.write(f"{index}:{start} {state} {name}\n")
+          jellyfin_rows = [row for row in rows if row[1].startswith("RightBack.Jellyfin.Tests.")]
+          jellyfin_rows.sort()
+          print("Jellyfin tests recorded: " + str(len(jellyfin_rows)))
+          for index, (start, name, state) in enumerate(jellyfin_rows, 1):
+              print(f"jellyfin {index}:{start} {state} {name}")
+          if jellyfin is None:
+              print("Jellyfin ActiveSlowAndPausedReaders_SurviveTheStallWindow did not run.")
+              sys.exit(1)
+          if jellyfin != "Passed":
+              print("Jellyfin ActiveSlowAndPausedReaders_SurviveTheStallWindow outcome: " + jellyfin)
+              sys.exit(1)
+          if core != "Passed":
+              print("Core ActiveSlowAndPausedReaders_SurviveTheStallWindow outcome: " + str(core))
+              sys.exit(1)
+          print("ActiveSlowAndPausedReaders_SurviveTheStallWindow ran and passed in both hosts.")
+          PY
+          exit "${status}"
+
+      - name: Upload cold stall logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: cold-stall-proof-${{ matrix.n }}
+          path: ${{ runner.temp }}/cold-stall
+          if-no-files-found: warn
+          retention-days: 7
