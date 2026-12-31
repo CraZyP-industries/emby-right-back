@@ -145,6 +145,127 @@ namespace RightBack.Core.LiveTv
             }
         }
 
+        /// <summary>True when this request counts as standby, using a stored role when one exists.</summary>
+        public bool CountsAsStandby(string sessionKey, HlsViewerMark mark)
+        {
+            if (!HlsViewerMark.IsValidViewer(mark.Viewer) || string.IsNullOrEmpty(sessionKey))
+            {
+                return mark.Standby;
+            }
+            lock (_sync)
+            {
+                Dictionary<string, ViewerState> viewers;
+                ViewerState v;
+                if (_sessions.TryGetValue(sessionKey, out viewers) && viewers.TryGetValue(mark.Viewer, out v) && v.StoredStandby.HasValue)
+                {
+                    return v.StoredStandby.Value;
+                }
+            }
+            return mark.Standby;
+        }
+
+        /// <summary>Session keys this named viewer is watching as a foreground viewer.</summary>
+        public List<string> ActiveSessionKeys(string viewer)
+        {
+            var keys = new List<string>();
+            if (!HlsViewerMark.IsValidViewer(viewer))
+            {
+                return keys;
+            }
+            lock (_sync)
+            {
+                foreach (var kv in _sessions)
+                {
+                    ViewerState v;
+                    if (kv.Value.TryGetValue(viewer, out v) && IsActiveViewer(v))
+                    {
+                        keys.Add(kv.Key);
+                    }
+                }
+            }
+            return keys;
+        }
+
+        /// <summary>Session keys this named viewer is attached to, active or standby.</summary>
+        public List<string> SessionKeysForViewer(string viewer)
+        {
+            var keys = new List<string>();
+            if (!HlsViewerMark.IsValidViewer(viewer))
+            {
+                return keys;
+            }
+            lock (_sync)
+            {
+                foreach (var kv in _sessions)
+                {
+                    if (kv.Value.ContainsKey(viewer))
+                    {
+                        keys.Add(kv.Key);
+                    }
+                }
+            }
+            return keys;
+        }
+
+        /// <summary>Drops one named viewer from a session. Other viewers stay.</summary>
+        public void ForgetViewer(string sessionKey, string viewer)
+        {
+            if (string.IsNullOrEmpty(sessionKey) || !HlsViewerMark.IsValidViewer(viewer))
+            {
+                return;
+            }
+            lock (_sync)
+            {
+                Dictionary<string, ViewerState> viewers;
+                if (!_sessions.TryGetValue(sessionKey, out viewers))
+                {
+                    return;
+                }
+                viewers.Remove(viewer);
+                if (viewers.Count == 0)
+                {
+                    _sessions.Remove(sessionKey);
+                }
+            }
+        }
+
+        /// <summary>True when this named viewer is attached to the session, active or standby.</summary>
+        public bool HasViewer(string sessionKey, string viewer)
+        {
+            if (string.IsNullOrEmpty(sessionKey) || !HlsViewerMark.IsValidViewer(viewer))
+            {
+                return false;
+            }
+            lock (_sync)
+            {
+                Dictionary<string, ViewerState> viewers;
+                return _sessions.TryGetValue(sessionKey, out viewers) && viewers.ContainsKey(viewer);
+            }
+        }
+
+        /// <summary>True when any viewer, including an unmarked client, is still attached to the session.</summary>
+        public bool HasAnyViewer(string sessionKey)
+        {
+            if (string.IsNullOrEmpty(sessionKey))
+            {
+                return false;
+            }
+            lock (_sync)
+            {
+                Dictionary<string, ViewerState> viewers;
+                return _sessions.TryGetValue(sessionKey, out viewers) && viewers.Count > 0;
+            }
+        }
+
+        private static bool IsActiveViewer(ViewerState v)
+        {
+            if (v.StoredStandby == true)
+            {
+                return false;
+            }
+            return v.LastActiveUtc.HasValue;
+        }
+
         private DateTime? Latest(string sessionKey, Func<ViewerState, DateTime?> pick)
         {
             lock (_sync)

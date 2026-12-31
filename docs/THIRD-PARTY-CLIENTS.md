@@ -133,3 +133,12 @@ Off until `EnableOnDemandBroadcast` is true. After `POST /RightBack/OnDemand/Ses
 ## RightBack TV
 
 RightBack TV for Apple TV uses `GET /RightBack/Client/Lineup` and `GET /RightBack/Client/TopShelf` with `X-Emby-Token` (Emby) or the Jellyfin token. Logo URLs stay token-free; `GET /RightBack/Logos/{key}.png` does not need a token. Standby HLS players should send `rbviewer` and `rbrole`.
+
+When a player that sends `rbviewer` starts a new foreground stream, the plugin releases that same viewer's previous active stream. A stream another viewer is still watching stays up, including when two viewers share a channel. A standby stream can be closed before an active stream is refused.
+
+To free the slot as soon as playback stops, send the same login or API key used by the other Live TV endpoints:
+
+- `POST /RightBack/LiveTv/hls/{channelId}/release?RbViewer=<id>` stops that viewer's hold on one channel. Add `Profile` when the playlist used `?profile=`.
+- `POST /RightBack/LiveTv/hls/release?RbViewer=<id>` releases every channel that viewer holds.
+
+The call only drops the named viewer. If another viewer is still attached, the session keeps running. `rbviewer` is required. Clients that never send a viewer id keep the previous idle timeout and do not call release. Stop the player before or with the release call, otherwise the next playlist poll starts the channel again.
