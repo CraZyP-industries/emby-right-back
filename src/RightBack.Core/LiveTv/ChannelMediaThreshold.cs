@@ -46,6 +46,8 @@ namespace RightBack.Core.LiveTv
 
         public const string ReasonNeedsMoreMedia = "needs more media";
 
+        public const string ReasonNoFittingPbs = "no fitting PBS programming";
+
         public static bool HasThreshold(VirtualChannelDefinition channel)
         {
             return channel != null
@@ -153,6 +155,10 @@ namespace RightBack.Core.LiveTv
         public static bool IsLive(VirtualChannelDefinition channel)
         {
             if (channel == null || !channel.Enabled)
+            {
+                return false;
+            }
+            if (channel.HiddenForEmptyPbs)
             {
                 return false;
             }

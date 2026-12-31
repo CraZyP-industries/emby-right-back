@@ -37,7 +37,7 @@ namespace RightBack.Core.LiveTv
     {
         public static bool HasFilters(VirtualChannelDefinition channel)
         {
-            return channel != null && (HasValues(channel.IncludeGenres) || HasValues(channel.IncludeTags) || HasValues(channel.IncludeStudios) || HasValues(channel.IncludeKeywords) || HasValues(channel.ThemeKeywords) || HasValues(channel.TitleKeywords) || HasValues(channel.ExcludeKeywords) || DuplicateCutPolicy.Deduplicates(channel.DuplicateCutPolicy) || HasSourceScope(channel) || HasDateRange(channel));
+            return channel != null && (HasValues(channel.IncludeGenres) || HasValues(channel.IncludeTags) || HasValues(channel.IncludeStudios) || HasValues(channel.IncludeKeywords) || HasValues(channel.ThemeKeywords) || HasValues(channel.TitleKeywords) || HasValues(channel.ExcludeKeywords) || DuplicateCutPolicy.Deduplicates(channel.DuplicateCutPolicy) || HasSourceScope(channel) || HasDateRange(channel) || ChannelProgrammingFit.AppliesTo(channel));
         }
 
         /// <summary>v1.6: true when the channel is pointed at Emby Collections or Playlists (by name or id).</summary>
@@ -131,28 +131,42 @@ namespace RightBack.Core.LiveTv
             {
                 return true;
             }
+            return MatchesFilters(item, channel)
+                && ChannelProgrammingFit.Fits(channel, item);
+        }
+
+        private static bool MatchesFilters(LiveTvContentItem item, VirtualChannelDefinition channel)
+        {
             return MatchesSourceScope(item, channel)
                 && MatchesDateRange(item, channel)
                 && PassesList(channel.IncludeGenres, item.Genres, item.SeriesGenres)
                 && PassesList(channel.IncludeTags, item.Tags, item.SeriesTags)
                 && PassesList(channel.IncludeStudios, item.Studios, item.SeriesStudios)
                 && MatchesKeywordRules(item, channel)
-                && !MatchesExcludeKeywords(item, channel);
+                && !MatchesExcludeKeywords(item, channel)
+                && ChannelProgrammingFit.Fits(channel, item);
         }
 
         public static ChannelContentFilterResult Apply(IEnumerable<LiveTvContentItem> items, VirtualChannelDefinition channel)
         {
             var all = new List<LiveTvContentItem>(items ?? new List<LiveTvContentItem>());
+            bool applyFit = ChannelProgrammingFit.AppliesTo(channel);
             var result = new ChannelContentFilterResult { FilterActive = HasFilters(channel) };
             if (!result.FilterActive)
             {
+                // Custom and holiday channels do not use programming fit. Skip the extra
+                // origin pass so a large library stays on the previous filter path.
                 result.Items = DuplicateCutSelector.Apply(all, channel != null ? channel.DuplicateCutPolicy : null);
                 result.MatchedCount = result.Items.Count;
                 return result;
             }
             foreach (var item in all)
             {
-                if (Matches(item, channel))
+                if (item == null)
+                {
+                    continue;
+                }
+                if (channel == null || (MatchesFilters(item, channel) && (!applyFit || ChannelProgrammingFit.Fits(channel, item))))
                 {
                     result.Items.Add(item);
                 }
@@ -177,6 +191,29 @@ namespace RightBack.Core.LiveTv
                 result.MatchedCount = result.Items.Count;
                 result.Note = channel.Id + ": " + result.MatchedCount + " of " + all.Count + " items match the genre/tag/studio filter.";
             }
+            // Matches already applied programming fit. Re-run it only when fallback
+            // put the unfiltered library back, which can include titles that do not fit.
+            if (applyFit && result.FellBack)
+            {
+                result.Items = ChannelProgrammingFit.FilterItems(channel, result.Items);
+            }
+            if (applyFit)
+            {
+                result.FellBack = false;
+                var report = ChannelProgrammingFit.Measure(channel, all, result.Items);
+                if (result.Items.Count == 0)
+                {
+                    result.Note = channel.Id + ": 0 of " + all.Count + " items fit this channel's programming rules; repeating is impossible and unfitting shows are not borrowed.";
+                }
+                else if (report.Thin)
+                {
+                    result.Note = report.Note;
+                }
+                else if (result.Note == null)
+                {
+                    result.Note = channel.Id + ": " + result.MatchedCount + " of " + all.Count + " items fit this channel.";
+                }
+            }
             return result;
         }
 
@@ -193,7 +230,8 @@ namespace RightBack.Core.LiveTv
                 + (HasValues(channel.ExcludeKeywords) ? ";x=" + Join(channel.ExcludeKeywords) : string.Empty)
                 + (!string.IsNullOrWhiteSpace(channel.DuplicateCutPolicy) ? ";d=" + DuplicateCutPolicy.Normalize(channel.DuplicateCutPolicy) : string.Empty)
                 + (HasSourceScope(channel) ? ";c=" + Join(channel.CollectionNames) + ";p=" + Join(channel.PlaylistNames) + ";i=" + Join(channel.SourceCollectionIds) : string.Empty)
-                + (HasDateRange(channel) ? ";y=" + (channel.MinYear.HasValue ? channel.MinYear.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "") + "-" + (channel.MaxYear.HasValue ? channel.MaxYear.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "") : string.Empty);
+                + (HasDateRange(channel) ? ";y=" + (channel.MinYear.HasValue ? channel.MinYear.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "") + "-" + (channel.MaxYear.HasValue ? channel.MaxYear.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "") : string.Empty)
+                + ";" + ChannelProgrammingFit.Signature(channel);
         }
 
         private static string Join(List<string> list)

@@ -113,12 +113,19 @@ namespace RightBack.Core.LiveTv
                 var filter = new VirtualChannelDefinition
                 {
                     Id = channel?.Id,
+                    Name = channel?.Name,
+                    Number = channel?.Number,
+                    Tier = channel?.Tier,
+                    StationAlias = channel?.StationAlias,
                     IncludeGenres = rule.IncludeGenres,
                     IncludeTags = rule.IncludeTags,
                     IncludeStudios = rule.IncludeStudios,
                     CollectionNames = channel?.CollectionNames,
                     PlaylistNames = channel?.PlaylistNames,
                     SourceCollectionIds = channel?.SourceCollectionIds,
+                    ExcludeKeywords = channel?.ExcludeKeywords,
+                    MinYear = channel?.MinYear,
+                    MaxYear = channel?.MaxYear,
                     FallbackToAllWhenEmpty = false
                 };
                 picked = ChannelContentFilter.Apply(typed, filter).Items;

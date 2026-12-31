@@ -1,6 +1,6 @@
 # We'll Be Right Back documentation
 
-This folder is the documentation hub for **We'll Be Right Back**. Emby plugin **1.15.5** and Jellyfin plugin **2.2.5** share `RightBack.Core`. Feature notes that apply to only one host say so.
+This folder is the documentation hub for **We'll Be Right Back**. Emby plugin **1.15.7** and Jellyfin plugin **2.2.7** share `RightBack.Core`. Feature notes that apply to only one host say so.
 
 Start with [Getting started](GETTING-STARTED.md). The top-level [README](../README.md) is the short project overview.
 
@@ -11,6 +11,7 @@ Start with [Getting started](GETTING-STARTED.md). The top-level [README](../READ
 | [Getting started](GETTING-STARTED.md) | Install on Emby 4.8–4.10 and Jellyfin 12, first settings, Filler library layout, overnight break scan, uniform 5-minute chapters, and no-upscale encoding |
 | [Filler staging import](FILLER-STAGING.md) | `_inbox` drop folder, `MaxClipSeconds`, `_review` buckets, dry-run apply, and the read-only `/fieldstation42` policy |
 | [Live TV and channels](LIVE-TV-AND-CHANNELS.md) | Virtual channels, ZIP / DMA lineups, decade and holiday channels, Local Weather, TV Guide, M3U groups, XMLTV genres, HLS vs MPEG-TS, stream profiles, timeshift, GPU overlays, and opt-in on-demand broadcast playback |
+| [Channel programming fit](CHANNEL-PROGRAMMING-FIT.md) | Network, PBS, cable, and streaming-original rules; PBS breaks; thin-channel reporting; unknown metadata |
 | [Station history](STATION-HISTORY.md) | Historical call signs, optional lineup `Year`, and admin `ApplyYear` |
 | [Station data license](DATA-LICENSE.md) | Census / FCC sources, generator script, and public-domain licensing |
 | [Third-party clients](THIRD-PARTY-CLIENTS.md) | HDHomeRun tuner emulation, Xtream Codes API, FieldStation42 export / sync, and Nostalgex filler endpoints |
@@ -31,8 +32,8 @@ Keep Jellyfin **Commercial skip = None** on libraries this plugin scans. Commerc
 
 | Host | Plugin version | Package | Plugin id |
 | --- | --- | --- | --- |
-| Emby Server 4.8, 4.9, 4.10 | 1.15.5 | `RightBack.Emby.dll` | `b7d484d4-4e2a-45b2-af81-be8376a07cee` |
-| Jellyfin 12.x | 2.2.5 | `RightBack.Jellyfin.dll` + `RightBack.Core.dll` | `7c2e9b14-6a58-4d3f-9e71-2b8c0f4a6d15` |
+| Emby Server 4.8, 4.9, 4.10 | 1.15.7 | `RightBack.Emby.dll` | `b7d484d4-4e2a-45b2-af81-be8376a07cee` |
+| Jellyfin 12.x | 2.2.7 | `RightBack.Jellyfin.dll` + `RightBack.Core.dll` | `7c2e9b14-6a58-4d3f-9e71-2b8c0f4a6d15` |
 
 Source: [https://github.com/CraZyP-industries/emby-right-back](https://github.com/CraZyP-industries/emby-right-back)
 

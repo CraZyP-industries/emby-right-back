@@ -115,54 +115,52 @@ namespace RightBack.Core.LiveTv
             if (string.IsNullOrWhiteSpace(key)) throw new ArgumentException("Cache key is required.", nameof(key));
             if (buildUncompressedJson == null) throw new ArgumentNullException(nameof(buildUncompressedJson));
 
-            long gen = Interlocked.Read(ref _generation);
-            DateTime now = _utcNow();
-
-            CacheEntry existing;
-            if (_entries.TryGetValue(key, out existing) && existing.Generation == gen)
+            while (true)
             {
-                TimeSpan age = now - existing.CreatedUtc;
-                if (age < TimeSpan.Zero) age = TimeSpan.Zero;
-
-                if (age <= _freshTtl)
+                long gen = Interlocked.Read(ref _generation);
+                ClientCacheResult cached;
+                if (TryGetCached(key, gen, buildUncompressedJson, out cached))
                 {
-                    return new ClientCacheResult(existing.UncompressedBytes, existing.GzipBytes, existing.CreatedUtc, ClientCacheStatus.Hit);
+                    return cached;
                 }
 
-                if (age <= _staleWindow)
+                // Cold miss or expired beyond stale window: single-flight build per (key, generation).
+                string flightKey = gen.ToString(CultureInfo.InvariantCulture) + "|" + key;
+                var created = new InFlightBuild();
+                var flight = _inFlight.GetOrAdd(flightKey, created);
+
+                if (!ReferenceEquals(flight, created))
                 {
-                    TriggerBackgroundRefresh(key, gen, buildUncompressedJson);
-                    return new ClientCacheResult(existing.UncompressedBytes, existing.GzipBytes, existing.CreatedUtc, ClientCacheStatus.Stale);
+                    // Coalesce with the in-flight cold builder.
+                    ClientCacheResult joined;
+                    if (TryJoinFlight(flight, out joined))
+                    {
+                        return joined;
+                    }
+
+                    // The builder stored the entry and removed the flight before this
+                    // caller joined. Read the cache again instead of building twice.
+                    continue;
                 }
-            }
 
-            // Cold miss or expired beyond stale window: single-flight build per (key, generation).
-            string flightKey = gen.ToString(CultureInfo.InvariantCulture) + "|" + key;
-            var created = new InFlightBuild();
-            var flight = _inFlight.GetOrAdd(flightKey, created);
-
-            if (ReferenceEquals(flight, created))
-            {
                 try
                 {
+                    // Another caller can finish the build and drop the flight after this
+                    // caller missed the cache and before it became the builder.
+                    if (TryGetCached(key, gen, buildUncompressedJson, out cached))
+                    {
+                        CompleteFlight(flight, EntryFrom(cached), null);
+                        return cached;
+                    }
+
                     var built = BuildEntry(gen, buildUncompressedJson);
                     StoreEntry(key, built);
-                    lock (flight.Sync)
-                    {
-                        flight.Result = built;
-                        flight.Completed = true;
-                        Monitor.PulseAll(flight.Sync);
-                    }
+                    CompleteFlight(flight, built, null);
                     return new ClientCacheResult(built.UncompressedBytes, built.GzipBytes, built.CreatedUtc, ClientCacheStatus.Miss);
                 }
                 catch (Exception ex)
                 {
-                    lock (flight.Sync)
-                    {
-                        flight.Error = ex;
-                        flight.Completed = true;
-                        Monitor.PulseAll(flight.Sync);
-                    }
+                    CompleteFlight(flight, null, ex);
                     throw;
                 }
                 finally
@@ -171,8 +169,40 @@ namespace RightBack.Core.LiveTv
                     _inFlight.TryRemove(flightKey, out removed);
                 }
             }
+        }
 
-            // Coalesce with the in-flight cold builder.
+        private bool TryGetCached(string key, long gen, Func<byte[]> buildUncompressedJson, out ClientCacheResult cached)
+        {
+            cached = null;
+            CacheEntry existing;
+            if (!_entries.TryGetValue(key, out existing) || existing.Generation != gen)
+            {
+                return false;
+            }
+
+            DateTime now = _utcNow();
+            TimeSpan age = now - existing.CreatedUtc;
+            if (age < TimeSpan.Zero) age = TimeSpan.Zero;
+
+            if (age <= _freshTtl)
+            {
+                cached = new ClientCacheResult(existing.UncompressedBytes, existing.GzipBytes, existing.CreatedUtc, ClientCacheStatus.Hit);
+                return true;
+            }
+
+            if (age <= _staleWindow)
+            {
+                TriggerBackgroundRefresh(key, gen, buildUncompressedJson);
+                cached = new ClientCacheResult(existing.UncompressedBytes, existing.GzipBytes, existing.CreatedUtc, ClientCacheStatus.Stale);
+                return true;
+            }
+
+            return false;
+        }
+
+        private static bool TryJoinFlight(InFlightBuild flight, out ClientCacheResult joined)
+        {
+            joined = null;
             lock (flight.Sync)
             {
                 while (!flight.Completed)
@@ -183,9 +213,36 @@ namespace RightBack.Core.LiveTv
                 {
                     throw flight.Error;
                 }
+                if (flight.Result == null)
+                {
+                    return false;
+                }
                 var res = flight.Result;
-                return new ClientCacheResult(res.UncompressedBytes, res.GzipBytes, res.CreatedUtc, ClientCacheStatus.Hit);
+                joined = new ClientCacheResult(res.UncompressedBytes, res.GzipBytes, res.CreatedUtc, ClientCacheStatus.Hit);
+                return true;
             }
+        }
+
+        private static void CompleteFlight(InFlightBuild flight, CacheEntry result, Exception error)
+        {
+            lock (flight.Sync)
+            {
+                flight.Result = result;
+                flight.Error = error;
+                flight.Completed = true;
+                Monitor.PulseAll(flight.Sync);
+            }
+        }
+
+        private CacheEntry EntryFrom(ClientCacheResult cached)
+        {
+            return new CacheEntry
+            {
+                Generation = Interlocked.Read(ref _generation),
+                UncompressedBytes = cached.UncompressedBytes,
+                GzipBytes = cached.GzipBytes,
+                CreatedUtc = cached.CreatedUtc
+            };
         }
 
         /// <summary>Immediately invalidates all cached entries (called on config save, stream health update, pack import, or wizard apply).</summary>

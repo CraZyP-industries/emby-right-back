@@ -80,6 +80,86 @@ public class LibrarySnapshotCacheTests
     }
 
     [Fact]
+    public async Task BeginRefresh_EmptyCache_ReturnsWithoutWaiting_AndCoalescesLoads()
+    {
+        var work = new List<Action>();
+        var cache = new LibrarySnapshotCache<string>(runInBackground: work.Add);
+        int loads = 0;
+        var started = new ManualResetEventSlim(false);
+        var release = new ManualResetEventSlim(false);
+        string Load()
+        {
+            Interlocked.Increment(ref loads);
+            started.Set();
+            release.Wait(TimeSpan.FromSeconds(5));
+            return "snap";
+        }
+
+        var first = cache.BeginRefresh("lib", Load);
+        var second = cache.BeginRefresh("lib", Load);
+        Assert.False(first.IsCompleted);
+        Assert.Same(first, second);
+        Assert.Single(work);
+        var run = Task.Run(work[0]);
+        Assert.True(started.Wait(TimeSpan.FromSeconds(5)));
+        Assert.Equal(1, loads);
+        release.Set();
+        Assert.Equal("snap", await first);
+        await run;
+        Assert.True(cache.HasValue);
+    }
+
+    [Fact]
+    public async Task BeginRefresh_FailedLoad_CanBeRetried()
+    {
+        var work = new List<Action>();
+        var cache = new LibrarySnapshotCache<string>(runInBackground: work.Add);
+        int loads = 0;
+        string Load()
+        {
+            if (Interlocked.Increment(ref loads) == 1)
+            {
+                throw new InvalidOperationException("library unavailable");
+            }
+            return "snap";
+        }
+
+        var failed = cache.BeginRefresh("lib", Load);
+        work[0]();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => failed);
+        Assert.False(cache.HasValue);
+
+        var retry = cache.BeginRefresh("lib", Load);
+        work[1]();
+        Assert.Equal("snap", await retry);
+        Assert.Equal(2, loads);
+    }
+
+    [Fact]
+    public async Task BeginRefresh_LoadStartedBeforeInvalidate_DoesNotReplaceNewerState()
+    {
+        var work = new List<Action>();
+        var cache = new LibrarySnapshotCache<string>(runInBackground: work.Add);
+        var started = new ManualResetEventSlim(false);
+        var release = new ManualResetEventSlim(false);
+        string Load()
+        {
+            started.Set();
+            release.Wait(TimeSpan.FromSeconds(5));
+            return "old";
+        }
+
+        var pending = cache.BeginRefresh("lib", Load);
+        var run = Task.Run(work[0]);
+        Assert.True(started.Wait(TimeSpan.FromSeconds(5)));
+        cache.Invalidate();
+        release.Set();
+        Assert.Equal("old", await pending);
+        await run;
+        Assert.False(cache.HasValue);
+    }
+
+    [Fact]
     public void Hosts_ShareTheCoreSnapshotCache()
     {
         var root = FindRoot();

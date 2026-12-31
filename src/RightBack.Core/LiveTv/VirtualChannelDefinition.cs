@@ -32,6 +32,10 @@ namespace RightBack.Core.LiveTv
         [DataMember(Name = "stationAlias", Order = 4, EmitDefaultValue = false)]
         public string StationAlias { get; set; }
 
+        /// <summary>Era-table id for an old-branding or streaming sub-channel, for example "upn-9b".</summary>
+        [DataMember(Name = "eraId", Order = 45, EmitDefaultValue = false)]
+        public string EraId { get; set; }
+
         /// <summary>Optional decade, e.g. "1980" or "1980s".</summary>
         [DataMember(Name = "decade", Order = 5, EmitDefaultValue = false)]
         public string Decade { get; set; }
@@ -316,6 +320,10 @@ namespace RightBack.Core.LiveTv
         /// <summary>Runtime-only reason the channel is hidden, or null when it is live.</summary>
         [IgnoreDataMember]
         public string AvailabilityReason { get; set; }
+
+        /// <summary>Runtime-only: true when a PBS channel has zero fitting library items and is hidden from clients.</summary>
+        [IgnoreDataMember]
+        public bool HiddenForEmptyPbs { get; set; }
 
         /// <summary>True when the channel is manually enabled and any set media thresholds are met.</summary>
         public bool IsLive => ChannelMediaGate.IsLive(this);

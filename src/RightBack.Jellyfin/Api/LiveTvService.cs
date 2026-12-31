@@ -165,6 +165,15 @@ namespace RightBack.Jellyfin.Api
         public int MatchingItemCount { get; set; }
         public double MatchingRuntimeMinutes { get; set; }
 
+        /// <summary>Library items that fit this channel's programming rules.</summary>
+        public int FittingItemCount { get; set; }
+
+        /// <summary>True when a branded channel has fewer than 8 fitting items and will repeat them.</summary>
+        public bool ThinProgramming { get; set; }
+
+        /// <summary>Resolved network or cable brand used for programming fit, or null for generic channels.</summary>
+        public string ProgrammingBrand { get; set; }
+
         /// <summary>Absolute channel logo URL (custom logoUrl, or the plugin's built-in PNG).</summary>
         public string LogoUrl { get; set; }
 
@@ -318,11 +327,14 @@ namespace RightBack.Jellyfin.Api
                     HasImage = !string.IsNullOrWhiteSpace(logoUrl),
                     Enabled = c.Enabled,
                     EffectivelyEnabled = ChannelMediaGate.IsLive(c),
-                    AvailabilityReason = ChannelMediaGate.IsLive(c) ? null : (c.AvailabilityReason ?? ChannelMediaGate.ReasonNeedsMoreMedia),
+                    AvailabilityReason = ChannelMediaGate.IsLive(c) ? null : (c.AvailabilityReason ?? (c.HiddenForEmptyPbs ? ChannelMediaGate.ReasonNoFittingPbs : ChannelMediaGate.ReasonNeedsMoreMedia)),
                     MinimumItemCount = c.MinimumItemCount,
                     MinimumRuntimeMinutes = c.MinimumRuntimeMinutes,
                     MatchingItemCount = c.ObservedItemCount,
-                    MatchingRuntimeMinutes = c.ObservedRuntimeMinutes
+                    MatchingRuntimeMinutes = c.ObservedRuntimeMinutes,
+                    FittingItemCount = schedules != null ? schedules.ContentCount(c.Id) : 0,
+                    ThinProgramming = ChannelProgrammingFit.AppliesTo(c) && (schedules != null ? schedules.ContentCount(c.Id) : 0) < ChannelProgrammingFit.ThinItemThreshold,
+                    ProgrammingBrand = ChannelProgrammingFit.Resolve(c).Brand
                 };
                 try
                 {
@@ -501,7 +513,7 @@ namespace RightBack.Jellyfin.Api
                         : source.GetLivePlaybackPlan(channel, latestConfig, nextUtc, 6 * 3600);
                 };
                 var stream = new LiveTvMpegTsStream(plan, ffmpeg, token, release, Plugin.Instance?.DebugLog, profile, hwAccel, channel.Bug, config.GetHdCrtSettings(), config.GetFillerLoudnessSettings(), trackOptions, LiveTvFfmpegArgs.DefaultBurstSeconds, refillPlan);
-                return new StreamingHttpResult(stream, "video/mp2t", 200, flushEachChunk: true);
+                return new StreamingHttpResult(stream, "video/mp2t", 200, flushEachChunk: true, watchStalledReader: true);
             }
             catch (Exception ex)
             {

@@ -41,6 +41,12 @@ namespace RightBack.Core.LiveTv
         /// <summary>For episodes: tags of the series.</summary>
         public List<string> SeriesTags { get; set; } = new List<string>();
 
+        /// <summary>For episodes: tags of the season. Used by <see cref="OriginalFillerPolicy"/>.</summary>
+        public List<string> SeasonTags { get; set; } = new List<string>();
+
+        /// <summary>True when the item, its series, or its season has the wbrb-original-filler tag.</summary>
+        public bool OriginalFiller { get; set; }
+
         /// <summary>For episodes: studios / networks of the series.</summary>
         public List<string> SeriesStudios { get; set; } = new List<string>();
 
@@ -88,6 +94,9 @@ namespace RightBack.Core.LiveTv
         /// <summary>v1.6: production / first-air year for the guide (XMLTV date), or null.</summary>
         public int? ProductionYear { get; set; }
 
+        /// <summary>Episode or movie premiere / air date from the host library, when the host supplied one.</summary>
+        public DateTime? PremiereDate { get; set; }
+
         /// <summary>v1.6: official content rating for the guide, e.g. "TV-PG" or "PG-13". Blank = none.</summary>
         public string OfficialRating { get; set; }
 
@@ -111,6 +120,8 @@ namespace RightBack.Core.LiveTv
                 Studios = Copy(Studios),
                 SeriesGenres = Copy(SeriesGenres),
                 SeriesTags = Copy(SeriesTags),
+                SeasonTags = Copy(SeasonTags),
+                OriginalFiller = OriginalFiller,
                 SeriesStudios = Copy(SeriesStudios),
                 GuideSeriesGenres = Copy(GuideSeriesGenres),
                 IsMovie = IsMovie,
@@ -125,6 +136,7 @@ namespace RightBack.Core.LiveTv
                 PlaylistNames = Copy(PlaylistNames),
                 PlaylistIds = Copy(PlaylistIds),
                 ProductionYear = ProductionYear,
+                PremiereDate = PremiereDate,
                 OfficialRating = OfficialRating,
                 ImagePath = ImagePath
             };

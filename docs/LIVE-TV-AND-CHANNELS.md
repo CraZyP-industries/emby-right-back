@@ -1,8 +1,10 @@
 # Live TV and channels
 
-Virtual channels play library episodes and movies. Saved `WBRB Break` marks become commercial breaks filled from the Filler library. Default channels are `101 WBRB Classic TV` (episodes) and `102 WBRB Movie Night` (movies) when `LiveTvChannelsJson` is blank. Library play of the original file stays seekable. On Jellyfin, keep **Commercial skip = None**. Commercial Media Segments are 1 ms markers, and commercial breaks are never skippable. Handheld notes: [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md).
+Virtual channels play library episodes and movies. Saved `WBRB Break` marks become commercial breaks filled from the Filler library. A file tagged `wbrb-original-filler` already has its original commercials, so the channel plays that file as one piece. See [Getting started](GETTING-STARTED.md). Default channels are `101 WBRB Classic TV` (episodes) and `102 WBRB Movie Night` (movies) when `LiveTvChannelsJson` is blank. Library play of the original file stays seekable. On Jellyfin, keep **Commercial skip = None**. Commercial Media Segments are 1 ms markers, and commercial breaks are never skippable. Handheld notes: [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md).
 
 The schedule is deterministic: each UTC day has its own program order, seeded by channel and date, so the M3U, guide, and stream agree. A program that starts before `00:00 UTC` finishes naturally, then the next day's order begins with no gap or overlap.
+
+Branded local, PBS, and cable channels only schedule shows that fit that channel. Primetime stays on its original network, first-run syndication may air on commercial channels, cable and premium originals stay off local broadcast channels, PBS stays public-television only, and streaming originals stay on the owning brand. In New York, UPN originals air on 9B UPN 9 and WB originals air on 11A WB11. Old-branding and streaming sub-channels are offered without rewriting saved channels. See [Old-branding and streaming channels](OLD-BRANDING-CHANNELS.md). A PBS channel with no fitting titles stays saved and is hidden from client lineups until a fitting title is added. PBS breaks use station IDs, promos, or underwriting instead of regular commercials. See [Channel programming fit](CHANNEL-PROGRAMMING-FIT.md).
 
 Related: [Getting started](GETTING-STARTED.md), [Third-party clients](THIRD-PARTY-CLIENTS.md), [CRT hardware guides](CRT-HARDWARE-GUIDES.md), [Argosy, AYN Thor Max, and Nostalgex](ARGOSY-AND-NOSTALGEX.md).
 
@@ -102,6 +104,8 @@ Classic cable presets: `GET /RightBack/LiveTv/CablePresets?Zip=&Dma=&Mode=digita
 
 A channel can set `decade` (for example `1980s`) and `minYear` / `maxYear` (for example 1985–1999). Decade also steers filler: clips from the break's decade are weighted by `FillerEraWeight` (1–10, default 2).
 
+Old-branding and streaming channels: `GET /RightBack/LiveTv/EraChannels` and `POST /RightBack/LiveTv/EraChannels/Apply` (admin, dry run by default). See [Old-branding and streaming channels](OLD-BRANDING-CHANNELS.md).
+
 Holiday rules live in `HolidayOverridesJson` or per channel (`holidayOverrides`, `useHolidayOverrides`). `EnableHolidayOverrides` defaults to true; nothing changes until rules exist. `GET /RightBack/LiveTv/Holidays` lists rules, presets, and the active holiday. `POST /RightBack/LiveTv/Holidays/ApplyDefaults` (admin, optional `Overwrite`) adds Halloween, Thanksgiving, Christmas, New Year's, and Fourth of July. Year-wrapping ranges such as Dec 24 to Jan 2 work. If nothing matches, the normal library plays.
 
 The setup wizard can also add dedicated holiday channels (`christmas`, `halloween`, `thanksgiving`, `valentines-day`, `new-years`, `easter`, and optional cultural entries). `defaultSelected` is the wizard checkbox default only. Wizard-created holiday channels set `includeKeywords`, `minimumItemCount` `8`, and `minimumRuntimeMinutes` `240`.
@@ -163,7 +167,7 @@ The Jellyfin 2.0 M3U endpoints currently take `IncludeToken` only. Native HLS pl
 
 HLS sessions use 2-second segments. A cold playlist waits until it has at least 3 segments (12-second safety timeout). Sessions count toward `LiveTvMaxConcurrentStreams`. Live playlists carry `#EXT-X-PROGRAM-DATE-TIME` in UTC.
 
-Standby players should send `rbviewer` (1–128 characters, no spaces) and `rbrole=standby` or `active` on `live.m3u8`. Both values are copied onto segment URLs. `POST /RightBack/LiveTv/hls/{channelId}/role` promotes or demotes a running player. When the stream cap is full, ended sessions go first, then idle sessions (no request for 8 seconds), then a standby-only session. A session with a foreground viewer is never evicted. A request with no role is treated as foreground.
+Standby players should send `rbviewer` (1–128 characters, no spaces) and `rbrole=standby` or `active` on `live.m3u8`. Both values are copied onto segment URLs. `POST /RightBack/LiveTv/hls/{channelId}/role` promotes or demotes a running player. When the stream cap is full, stalled raw MPEG-TS readers are closed first, then ended HLS sessions, then idle sessions (no request for 8 seconds), then a standby-only session. A raw reader counts as stalled only while a write or flush to that reader has been pending for 90 seconds. A response whose body never starts being written is released after the same 90 seconds. Waiting on ffmpeg or the channel source is not a reader stall, so a viewer who is ready to read stays connected while the source is silent. A session with a foreground viewer is never evicted. A request with no role is treated as foreground. A raw reader that is still taking data is never closed for being on the same channel as another viewer. An orphan connection that keeps draining looks like a viewer and is left alone.
 
 ## Schedule cache and Emby guide refresh
 

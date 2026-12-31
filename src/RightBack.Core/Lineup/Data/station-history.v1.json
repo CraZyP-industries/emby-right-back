@@ -192,9 +192,33 @@
           "callSign": "WWOR",
           "network": "IND",
           "startYear": 1987,
+          "endYear": 1994,
+          "source": "project-authored",
+          "notes": "WWOR independent years before the UPN affiliation."
+        },
+        {
+          "callSign": "WWOR",
+          "network": "UPN",
+          "startYear": 1995,
+          "endYear": 2005,
+          "source": "project-authored",
+          "notes": "UPN affiliation. The owner's plan dates UPN 9 from 1995 to January 2006; this year table keeps 2006 with the following brand."
+        },
+        {
+          "callSign": "WWOR",
+          "network": "MNT",
+          "startYear": 2006,
+          "endYear": 2026,
+          "source": "project-authored",
+          "notes": "MyNetworkTV / My9. The owner's plan dates My9 from April 4, 2006 to September 27, 2026."
+        },
+        {
+          "callSign": "WWOR",
+          "network": "IND",
+          "startYear": 2027,
           "endYear": null,
-          "source": "fcc-lms",
-          "notes": "FCC call sign WWOR-TV from 1987; display call WWOR matches the built-in lineup."
+          "source": "project-authored",
+          "notes": "Present-day built-in lineup still lists WWOR as IND. Fox 5+ is a channel brand from September 28, 2026, not the FOX network."
         }
       ]
     },

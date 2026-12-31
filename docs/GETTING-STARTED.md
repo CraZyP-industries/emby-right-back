@@ -10,8 +10,8 @@ Related: [documentation hub](README.md), [Live TV and channels](LIVE-TV-AND-CHAN
 
 | Host | Version | Plugin |
 | --- | --- | --- |
-| Emby Server | 4.8, 4.9, or 4.10 (catalog minimum `4.8.0.0`) | Emby plugin 1.15.5, one file: `RightBack.Emby.dll` |
-| Jellyfin | 12.0 or later in the 12.x line (`targetAbi` `12.0.0.0`) | Jellyfin plugin 2.2.5: `RightBack.Jellyfin.dll` and `RightBack.Core.dll` |
+| Emby Server | 4.8, 4.9, or 4.10 (catalog minimum `4.8.0.0`) | Emby plugin 1.15.7, one file: `RightBack.Emby.dll` |
+| Jellyfin | 12.0 or later in the 12.x line (`targetAbi` `12.0.0.0`) | Jellyfin plugin 2.2.7: `RightBack.Jellyfin.dll` and `RightBack.Core.dll` |
 
 Both hosts need `ffmpeg` (and `ffprobe` for filler audit / convert on Emby). Blank `FfmpegPath` uses the server's configured ffmpeg. Blank `FfprobePath` looks next to ffmpeg, then `/bin/ffprobe`, then `ffprobe` on `PATH`.
 
@@ -33,8 +33,8 @@ After upgrading from 1.13.2, clear the plugin `logos` disk cache so holiday chan
 
 Follow [JELLYFIN-V2.md](JELLYFIN-V2.md). Short path:
 
-1. Build or download `rightback-jellyfin_2.2.5.zip` (`RightBack.Jellyfin.dll` and `RightBack.Core.dll`).
-2. Host [`meta/jellyfin-manifest.json`](../meta/jellyfin-manifest.json) after you fill in the zip MD5 and download URL, or copy both DLLs into a plugin folder such as `plugins/We'll Be Right Back_2.2.5.0/`.
+1. Build or download `rightback-jellyfin_2.2.7.zip` (`RightBack.Jellyfin.dll` and `RightBack.Core.dll`).
+2. Host [`meta/jellyfin-manifest.json`](../meta/jellyfin-manifest.json) after you fill in the zip MD5 and download URL, or copy both DLLs into a plugin folder such as `plugins/We'll Be Right Back_2.2.7.0/`.
 3. Restart Jellyfin and open **Dashboard → Plugins → We'll Be Right Back**.
 
 After upgrading from 2.0.2, clear the plugin `logos` disk cache so holiday channel badges redraw.
@@ -138,6 +138,18 @@ On Emby, admin debug routes (need `EnableDebugEndpoints = true`):
 - `POST /RightBack/Debug/Undo` / `POST /RightBack/Debug/Repair` (`ItemId`, `Force`)
 
 While `DryRunPreviewOnly` is true, `DryRun=false` alone stays a dry run unless `ForceWrite=true`.
+
+## Files that already have the original commercials
+
+Some recordings still contain the commercials that aired with the show. Tag those files so We'll Be Right Back plays them as they are.
+
+Add the tag `wbrb-original-filler` to the episode, the movie, the season, or the series. The match is the whole tag. Case and extra spaces do not matter. A longer tag such as `wbrb-original-filler-extra` does not match.
+
+A tagged file plays as one piece. Live TV and on-demand playback do not insert plugin commercials, bumpers, idents, or show promos into it. The guide length is the file length. The overnight scan, a manual scan, and Repair skip the item and leave its chapters alone. The skip is not stored in the no-breaks list, so removing the tag lets a later scan run. Undo still restores the original chapters if you ask for it.
+
+If the file already has `WBRB Break` chapters when you add the tag, those chapters stay. Playback ignores them while the tag is present. Overlays and tickers are not filler, so they keep working. Audio, aspect, and re-encode behavior stay the same.
+
+Adding or removing the tag does not need a server restart. The next tune keeps the previous channel list and refreshes it in the background. The library snapshot can stay on the old tags for up to 2 minutes, and the guide rebuilds after that. A stream that is already playing finishes the queue it already started. The new tag takes effect on the next tune after that refresh, and on a long stream when that stream asks for the next block of programs.
 
 ## Uniform 5-minute chapters
 
