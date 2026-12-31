@@ -41,6 +41,9 @@ namespace RightBack.Core.Models
 
         /// <summary>True when opt-in combined-source M3U/XMLTV merge is enabled.</summary>
         public bool CombinedSourceMerge { get; set; }
+
+        /// <summary>True when opt-in MPEG-TS to HLS remux of proxy streams is enabled.</summary>
+        public bool MpegTsHlsRemux { get; set; }
     }
 
     /// <summary>Endpoint paths reported by GET /RightBack/Capabilities. Paths only, never server file paths.</summary>
@@ -83,6 +86,8 @@ namespace RightBack.Core.Models
         public string OnDemandM3u { get; set; } = "/RightBack/OnDemand/{SessionId}/channels.m3u";
 
         public string CombinedPreview { get; set; } = "/RightBack/LiveTv/Combined/Preview";
+
+        public string ProxyHlsRemux { get; set; } = "/RightBack/LiveTv/Proxy/hls/{SourceId}/{ChannelNumber}/live.m3u8";
     }
 
     /// <summary>
@@ -146,10 +151,15 @@ namespace RightBack.Core.Models
 
         public static CapabilitiesInfo Build(string pluginVersion, bool debugEndpointsEnabled, int fillerClipCount, string chapterPrefix, bool liveTvTimeshift, int liveTvTimeshiftWindowMinutes, bool xtreamApiEnabled, bool onDemandBroadcast)
         {
-            return Build(pluginVersion, debugEndpointsEnabled, fillerClipCount, chapterPrefix, liveTvTimeshift, liveTvTimeshiftWindowMinutes, xtreamApiEnabled, onDemandBroadcast, false);
+            return Build(pluginVersion, debugEndpointsEnabled, fillerClipCount, chapterPrefix, liveTvTimeshift, liveTvTimeshiftWindowMinutes, xtreamApiEnabled, onDemandBroadcast, false, false);
         }
 
-        public static CapabilitiesInfo Build(string pluginVersion, bool debugEndpointsEnabled, int fillerClipCount, string chapterPrefix, bool liveTvTimeshift, int liveTvTimeshiftWindowMinutes, bool xtreamApiEnabled, bool onDemandBroadcast, bool combinedSourceMerge)
+        public static CapabilitiesInfo Build(string pluginVersion, bool debugEndpointsEnabled, int fillerClipCount, string chapterPrefix, bool liveTvTimeshift, int liveTvTimeshiftWindowMinutes, bool xtreamApiEnabled, bool onDemandBroadcast, bool mpegTsHlsRemux)
+        {
+            return Build(pluginVersion, debugEndpointsEnabled, fillerClipCount, chapterPrefix, liveTvTimeshift, liveTvTimeshiftWindowMinutes, xtreamApiEnabled, onDemandBroadcast, mpegTsHlsRemux, false);
+        }
+
+        public static CapabilitiesInfo Build(string pluginVersion, bool debugEndpointsEnabled, int fillerClipCount, string chapterPrefix, bool liveTvTimeshift, int liveTvTimeshiftWindowMinutes, bool xtreamApiEnabled, bool onDemandBroadcast, bool mpegTsHlsRemux, bool combinedSourceMerge)
         {
             int window = 0;
             if (liveTvTimeshift)
@@ -167,7 +177,8 @@ namespace RightBack.Core.Models
                     LiveTvTimeshiftWindowMinutes = window,
                     XtreamApi = xtreamApiEnabled,
                     OnDemandBroadcast = onDemandBroadcast,
-                    CombinedSourceMerge = combinedSourceMerge
+                    CombinedSourceMerge = combinedSourceMerge,
+                    MpegTsHlsRemux = mpegTsHlsRemux
                 },
                 Endpoints = new CapabilitiesEndpoints(),
                 FillerClipCount = Math.Max(0, fillerClipCount),

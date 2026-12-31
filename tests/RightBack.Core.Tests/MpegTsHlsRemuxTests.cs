@@ -1,0 +1,173 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using RightBack.Core.LiveTv;
+using Xunit;
+
+namespace RightBack.Core.Tests;
+
+public class MpegTsHlsRemuxTests
+{
+    private const string Playlist = """
+        #EXTM3U
+        #EXTINF:-1 tvg-id="news.one" tvg-chno="5001",News One
+        https://streams.example.test/news.ts
+        #EXTINF:-1 tvg-id="hls.one" tvg-chno="5002",Already HLS
+        https://streams.example.test/live.m3u8
+        """;
+
+    [Fact]
+    public void Rewrite_WhenDisabled_LeavesUpstreamUrlsUnchanged()
+    {
+        string rewritten = MpegTsHlsRemux.RewritePlaylist(Playlist, "pluto", "http://media.example.test", false);
+        Assert.Equal(Playlist, rewritten);
+        Assert.DoesNotContain("/RightBack/LiveTv/Proxy/hls/", rewritten);
+    }
+
+    [Fact]
+    public void Rewrite_WhenEnabled_PointsMpegTsAtRemuxAndLeavesHlsAlone()
+    {
+        string rewritten = MpegTsHlsRemux.RewritePlaylist(Playlist, "pluto", "http://media.example.test", true);
+        Assert.Contains("http://media.example.test/RightBack/LiveTv/Proxy/hls/pluto/5001/live.m3u8", rewritten);
+        Assert.Contains("https://streams.example.test/live.m3u8", rewritten);
+        Assert.DoesNotContain("https://streams.example.test/news.ts", rewritten);
+        Assert.Equal("https://streams.example.test/news.ts", MpegTsHlsRemux.FindUpstreamUrl(Playlist, "5001"));
+    }
+
+    [Fact]
+    public void ApplyToCombinedChannels_SkipsVirtualChannels_AndHonorsTheOffSwitch()
+    {
+        var channels = new List<CombinedChannel>
+        {
+            new CombinedChannel { IsWbrbVirtual = true, ChannelId = "wcbs", StreamUrl = "http://media.example.test/RightBack/LiveTv/stream/wcbs", Number = "2" },
+            new CombinedChannel { IsWbrbVirtual = false, SourceId = "pluto", Number = "5001", StreamUrl = "https://streams.example.test/news.ts" }
+        };
+
+        MpegTsHlsRemux.ApplyToCombinedChannels(channels, "http://media.example.test", false);
+        Assert.Equal("https://streams.example.test/news.ts", channels[1].StreamUrl);
+
+        MpegTsHlsRemux.ApplyToCombinedChannels(channels, "http://media.example.test", true);
+        Assert.Equal("http://media.example.test/RightBack/LiveTv/stream/wcbs", channels[0].StreamUrl);
+        Assert.Equal("http://media.example.test/RightBack/LiveTv/Proxy/hls/pluto/5001/live.m3u8", channels[1].StreamUrl);
+    }
+
+    [Fact]
+    public void FindUpstreamUrl_RejectsUnsafeSchemes_AndUnknownNumbers()
+    {
+        const string bad = """
+            #EXTM3U
+            #EXTINF:-1 tvg-chno="9",Bad
+            file:///tmp/secret.ts
+            """;
+        Assert.Null(MpegTsHlsRemux.FindUpstreamUrl(bad, "9"));
+        Assert.Null(MpegTsHlsRemux.FindUpstreamUrl(Playlist, "9999"));
+        Assert.False(MpegTsHlsRemux.NeedsRemux("file:///tmp/secret.ts"));
+        Assert.True(MpegTsHlsRemux.LooksLikeHls("https://streams.example.test/live.m3u8?token=1"));
+    }
+
+    [Fact]
+    public void RemuxArguments_CopyByDefault_AndNeverUpscaleWhenEncoding()
+    {
+        string copy = LiveTvFfmpegArgs.BuildHlsRemuxArguments("https://streams.example.test/news.ts", "/tmp/live.m3u8", "/tmp/seg_%05d.ts");
+        Assert.Contains("-c copy", copy);
+        Assert.DoesNotContain("scale=", copy);
+        Assert.DoesNotContain("libx264", copy);
+
+        string encode = LiveTvFfmpegArgs.BuildHlsRemuxArguments("https://streams.example.test/news.ts", "/tmp/live.m3u8", "/tmp/seg_%05d.ts", true);
+        Assert.Contains("-c:v libx264", encode);
+        Assert.DoesNotContain("scale=", encode);
+        Assert.DoesNotContain("-c copy", encode);
+    }
+
+    [Fact]
+    public void CopyRemux_WritesHlsSegmentsFromALocalMpegTsFile()
+    {
+        string? ffmpeg = FindFfmpeg();
+        if (ffmpeg == null)
+        {
+            return;
+        }
+
+        string dir = Path.Combine(Path.GetTempPath(), "wbrb-remux-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            string input = Path.Combine(dir, "in.ts");
+            Run(ffmpeg, "-hide_banner -loglevel error -f lavfi -i testsrc=duration=14:size=320x240:rate=25 -f lavfi -i sine=duration=14 -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest -f mpegts \"" + input + "\"");
+            Assert.True(File.Exists(input));
+
+            string playlist = Path.Combine(dir, "live.m3u8");
+            string pattern = Path.Combine(dir, "seg_%05d.ts");
+            string args = LiveTvFfmpegArgs.BuildHlsRemuxArguments(input, playlist, pattern);
+            Run(ffmpeg, args);
+
+            Assert.True(File.Exists(playlist));
+            string text = File.ReadAllText(playlist);
+            int segments = 0;
+            foreach (var line in text.Replace("\r\n", "\n").Split('\n'))
+            {
+                if (line.StartsWith("#EXTINF", StringComparison.Ordinal))
+                {
+                    segments++;
+                }
+            }
+            Assert.True(segments >= 1, "Remux playlist listed no segments.");
+            Assert.Contains("seg_", text);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch (Exception) { }
+        }
+    }
+
+    private static string? FindFfmpeg()
+    {
+        foreach (var name in new[] { "ffmpeg", "/usr/bin/ffmpeg" })
+        {
+            try
+            {
+                var psi = new ProcessStartInfo
+                {
+                    FileName = name,
+                    Arguments = "-version",
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true
+                };
+                using (var p = Process.Start(psi))
+                {
+                    if (p != null && p.WaitForExit(5000) && p.ExitCode == 0)
+                    {
+                        return name;
+                    }
+                }
+            }
+            catch (Exception)
+            {
+            }
+        }
+        return null;
+    }
+
+    private static void Run(string ffmpeg, string args)
+    {
+        var psi = new ProcessStartInfo
+        {
+            FileName = ffmpeg,
+            Arguments = args,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        using (var p = Process.Start(psi))
+        {
+            Assert.NotNull(p);
+            string err = p.StandardError.ReadToEnd();
+            Assert.True(p.WaitForExit(30000), "ffmpeg timed out");
+            Assert.True(p.ExitCode == 0, err);
+        }
+    }
+}
