@@ -44,7 +44,9 @@ namespace RightBack.Core.LiveTv
         private string _key;
         private DateTime _loadedUtc;
         private bool _changed;
+        private long _changes;
         private long _generation;
+        private long _version;
         private TaskCompletionSource<T> _running;
 
         public LibrarySnapshotCache(
@@ -67,6 +69,30 @@ namespace RightBack.Core.LiveTv
         /// <summary>How long after the TTL a snapshot may still be returned while one background refresh runs.</summary>
         public TimeSpan StaleWindow { get; set; }
 
+        /// <summary>Increments each time a new snapshot is stored. Cached channel, guide, and now data compare against this.</summary>
+        public long Version
+        {
+            get
+            {
+                lock (_sync)
+                {
+                    return _version;
+                }
+            }
+        }
+
+        /// <summary>True after <see cref="MarkChanged"/> until a later load replaces the snapshot.</summary>
+        public bool ChangePending
+        {
+            get
+            {
+                lock (_sync)
+                {
+                    return _changed;
+                }
+            }
+        }
+
         /// <summary>True when a snapshot is stored.</summary>
         public bool HasValue
         {
@@ -77,6 +103,74 @@ namespace RightBack.Core.LiveTv
                     return _value != null;
                 }
             }
+        }
+
+        /// <summary>
+        /// Starts a snapshot load when one is needed and returns without waiting.
+        /// Concurrent callers share one in-flight load. A failed load leaves the previous snapshot,
+        /// or an empty cache, so a later call can retry. A load that began before <see cref="Invalidate"/>
+        /// does not replace the newer state.
+        /// </summary>
+        public Task<T> BeginRefresh(string key, Func<T> loader)
+        {
+            if (loader == null)
+            {
+                throw new ArgumentNullException(nameof(loader));
+            }
+
+            key = key ?? string.Empty;
+            TaskCompletionSource<T> mine = null;
+            Task<T> running = null;
+            T ready = null;
+            lock (_sync)
+            {
+                if (Usable(key))
+                {
+                    var age = Age();
+                    bool fresh = age < Ttl && !(_changed && age >= _changeDelay);
+                    if (fresh)
+                    {
+                        return Task.FromResult(_value);
+                    }
+                    if (age < Ttl + StaleWindow)
+                    {
+                        ready = _value;
+                        if (_running == null)
+                        {
+                            mine = StartLoad();
+                        }
+                        else
+                        {
+                            running = _running.Task;
+                        }
+                    }
+                }
+
+                if (ready == null && mine == null && running == null)
+                {
+                    if (_running != null)
+                    {
+                        running = _running.Task;
+                    }
+                    else
+                    {
+                        mine = StartLoad();
+                    }
+                }
+
+                if (mine != null)
+                {
+                    running = mine.Task;
+                }
+            }
+
+            if (mine != null)
+            {
+                var started = mine;
+                _runInBackground(() => Run(started, key, loader));
+            }
+
+            return running ?? Task.FromResult(ready);
         }
 
         /// <summary>
@@ -197,6 +291,7 @@ namespace RightBack.Core.LiveTv
                 _value = null;
                 _key = null;
                 _changed = false;
+                _changes++;
             }
         }
 
@@ -205,6 +300,7 @@ namespace RightBack.Core.LiveTv
         {
             lock (_sync)
             {
+                _changes++;
                 _changed = true;
             }
         }
@@ -220,9 +316,11 @@ namespace RightBack.Core.LiveTv
             T built = null;
             Exception error = null;
             long generation;
+            long changes;
             lock (_sync)
             {
                 generation = _generation;
+                changes = _changes;
             }
             try
             {
@@ -240,7 +338,8 @@ namespace RightBack.Core.LiveTv
                     _value = built;
                     _key = key;
                     _loadedUtc = _clock();
-                    _changed = false;
+                    _version++;
+                    _changed = _changes != changes;
                 }
                 if (ReferenceEquals(_running, running))
                 {

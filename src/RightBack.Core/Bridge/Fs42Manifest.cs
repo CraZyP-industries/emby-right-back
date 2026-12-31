@@ -58,6 +58,9 @@ namespace RightBack.Core.Bridge
         public string Title { get; set; }
 
         public double DurationSeconds { get; set; }
+
+        /// <summary>True when the item, its series, or its season is tagged wbrb-original-filler.</summary>
+        public bool OriginalFiller { get; set; }
     }
 
     /// <summary>Replaces a path prefix, e.g. "/media/" -> "/mnt/Data/Media/".</summary>
