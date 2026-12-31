@@ -41,6 +41,12 @@ namespace RightBack.Core.LiveTv
         /// <summary>For episodes: tags of the series.</summary>
         public List<string> SeriesTags { get; set; } = new List<string>();
 
+        /// <summary>For episodes: tags of the season. Used by <see cref="OriginalFillerPolicy"/>.</summary>
+        public List<string> SeasonTags { get; set; } = new List<string>();
+
+        /// <summary>True when the item, its series, or its season has the wbrb-original-filler tag.</summary>
+        public bool OriginalFiller { get; set; }
+
         /// <summary>For episodes: studios / networks of the series.</summary>
         public List<string> SeriesStudios { get; set; } = new List<string>();
 
@@ -111,6 +117,8 @@ namespace RightBack.Core.LiveTv
                 Studios = Copy(Studios),
                 SeriesGenres = Copy(SeriesGenres),
                 SeriesTags = Copy(SeriesTags),
+                SeasonTags = Copy(SeasonTags),
+                OriginalFiller = OriginalFiller,
                 SeriesStudios = Copy(SeriesStudios),
                 GuideSeriesGenres = Copy(GuideSeriesGenres),
                 IsMovie = IsMovie,
