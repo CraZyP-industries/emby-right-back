@@ -210,6 +210,16 @@ Standby players should send `rbviewer` (1–128 characters, no spaces) and `rbro
 
 The 12 built-in FAST/IPTV catalog entries (`pluto`, `plex`, `xumo`, `tubi`, `tcl`, `localnow`, `pbs`, `lg`, `vizio`, `stirr`, `firetv`, `airy`) are optional and off by default (`EnabledCatalogSourceIds` is empty on a fresh install). They point to third-party community playlists. You can ignore them, or supply your own URLs with `M3uProxySourcesJson`. Enable catalog sources with `EnabledCatalogSourceIds`. Custom `M3uProxySourcesJson` entries win for the same id.
 
+Each proxy source owns a channel-number range `[offset, offset + rangeSize - 1]`. `offset` defaults to 5000. `rangeSize` defaults to 10000 when the JSON omits it, which keeps older playlists that already numbered unnumbered channels past a 1000-wide block. When another enabled source has a higher offset, the range is clamped to that next offset minus 1, so catalog offsets 1000 apart (5000 and 6000) cannot share numbers. Channels the proxy assigns a number to stay inside that range:
+
+- Unnumbered channels start at `offset + 900`. If that count reaches the range end, assignment wraps to the lowest free numbers from `offset` upward.
+- Numbered channels that must move use `major + offset`. If that mapped number is past the range end, or collides, the proxy picks a free number inside the range.
+- Reserved numbers, the broadcast or cable floor, and active WBRB virtual channel numbers are skipped.
+- Numbered channels that already sit at or above the source minimum and do not collide keep their upstream numbers.
+- If the playlist has more channels than the range can hold, the extras are left out of the rewritten playlist. The proxy preview reports `RangeDroppedCount` and a warning with that count. Raise `rangeSize`, or move the next source's offset, to keep those channels.
+
+Example: a source at offset 15000 with 366 unnumbered channels still numbers them 15900-16265. Those numbers sit inside the default range 15000-24999, and inside 15000-16999 when the next enabled source starts at 17000.
+
 - `GET /RightBack/LiveTv/Proxy/Catalog` — catalog with enabled / override status
 - `GET /RightBack/LiveTv/Proxy/Sources` — effective proxy sources
 - `GET /RightBack/LiveTv/Proxy/Channels` — proxy channels with detected language, detection source, and language-filter counts (admin)

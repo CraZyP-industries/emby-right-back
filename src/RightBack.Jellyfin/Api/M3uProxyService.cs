@@ -68,6 +68,9 @@ namespace RightBack.Jellyfin.Api
         public string ReservePreset { get; set; }
         public int MinChannelNumber { get; set; }
         public int Offset { get; set; }
+        public int RangeSize { get; set; }
+        public int RangeStart { get; set; }
+        public int RangeEnd { get; set; }
         public bool ShiftAll { get; set; }
         public List<string> ReservedNumbers { get; set; }
         public bool Enabled { get; set; }
@@ -115,6 +118,10 @@ namespace RightBack.Jellyfin.Api
         public int UnnumberedAssigned { get; set; }
         public int ReservedCount { get; set; }
         public int OfflineExcludedCount { get; set; }
+        public int RangeStart { get; set; }
+        public int RangeEnd { get; set; }
+        public int RangeDroppedCount { get; set; }
+        public List<string> Warnings { get; set; } = new List<string>();
         public bool ServedFromCache { get; set; }
         public List<M3uRenumberedEntry> Mappings { get; set; } = new List<M3uRenumberedEntry>();
         public int LanguageExcludedCount { get; set; }
@@ -218,7 +225,7 @@ namespace RightBack.Jellyfin.Api
                     Caveat = entry.Caveat,
                     ReservePreset = entry.ReservePreset,
                     Offset = hasCustom ? custom.Offset : entry.Offset,
-                    ChannelBand = (hasCustom ? custom.Offset : entry.Offset) + "+",
+                    ChannelBand = (hasCustom ? custom.Offset : entry.Offset) + "-" + ((hasCustom ? custom.Offset : entry.Offset) + (hasCustom ? custom.EffectiveRangeSize : M3uProxySource.DefaultRangeSize) - 1),
                     ShiftAll = hasCustom ? custom.ShiftAll : entry.ShiftAll,
                     SourceUrl = M3uProxySourceStore.MaskUrl(hasCustom ? custom.SourceUrl : entry.SourceUrl),
                     EpgUrl = M3uProxySourceStore.MaskUrl(hasCustom && !string.IsNullOrWhiteSpace(custom.EpgUrl) ? custom.EpgUrl : entry.EpgUrl),
@@ -248,6 +255,9 @@ namespace RightBack.Jellyfin.Api
                     ReservePreset = string.IsNullOrWhiteSpace(s.ReservePreset) ? "broadcast" : s.ReservePreset,
                     MinChannelNumber = s.EffectiveMinChannelNumber,
                     Offset = s.Offset,
+                    RangeSize = s.EffectiveRangeSize,
+                    RangeStart = s.EffectiveRangeStart,
+                    RangeEnd = s.EffectiveRangeEnd,
                     ShiftAll = s.ShiftAll,
                     ReservedNumbers = s.ReservedNumbers,
                     Enabled = s.Enabled,
@@ -429,6 +439,7 @@ namespace RightBack.Jellyfin.Api
                     continue;
                 }
                 var rewritten = M3uProxyRewriter.Rewrite(raw, src, ActiveNumbers(config));
+                LogRewriteWarnings(rewritten);
                 var entries = M3uProxyRewriter.ParseEntries(rewritten.RewrittenM3u);
                 var parsed = LoadEpgParsed(src, true);
                 var tagged = ChannelLanguageTags.DetectAndTag(
@@ -473,6 +484,7 @@ namespace RightBack.Jellyfin.Api
                     continue;
                 }
                 var rewritten = M3uProxyRewriter.Rewrite(raw, src, ActiveNumbers(config));
+                LogRewriteWarnings(rewritten);
                 var filtered = ApplyLanguageFilter(rewritten.RewrittenM3u, src, config, true);
                 inspected.AddRange(filtered.Channels);
                 foreach (var ch in filtered.Channels)
@@ -552,6 +564,7 @@ namespace RightBack.Jellyfin.Api
             }
 
             var result = M3uProxyRewriter.Rewrite(upstream, source, active, offlineFilter);
+            LogRewriteWarnings(result);
             var language = ApplyLanguageFilter(result.RewrittenM3u, source, config, true);
             rewritten = language.FilteredM3u;
             if (preview != null)
@@ -561,6 +574,10 @@ namespace RightBack.Jellyfin.Api
                 preview.UnnumberedAssigned = result.UnnumberedAssigned;
                 preview.ReservedCount = result.ReservedCount;
                 preview.OfflineExcludedCount = result.OfflineExcludedCount;
+                preview.RangeStart = result.RangeStart;
+                preview.RangeEnd = result.RangeEnd;
+                preview.RangeDroppedCount = result.RangeDroppedCount;
+                preview.Warnings = result.Warnings ?? new List<string>();
                 preview.LanguageExcludedCount = language.ExcludedCount;
                 preview.LanguageCounts = language.Summary;
                 preview.ServedFromCache = cached;
@@ -668,6 +685,21 @@ namespace RightBack.Jellyfin.Api
             {
                 CacheEntry entry;
                 return XmltvCache.TryGetValue(epgUrl.Trim(), out entry) ? entry.Content : null;
+            }
+        }
+
+        internal static void LogRewriteWarnings(M3uProxyRewriteResult result)
+        {
+            if (result == null || result.Warnings == null)
+            {
+                return;
+            }
+            foreach (var warning in result.Warnings)
+            {
+                if (!string.IsNullOrWhiteSpace(warning))
+                {
+                    Plugin.Instance?.DebugLog.Warn("m3u-proxy", warning);
+                }
             }
         }
 

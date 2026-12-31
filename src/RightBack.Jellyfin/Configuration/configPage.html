@@ -702,7 +702,7 @@
 
                 <div class="inputContainer">
                     <textarea is="emby-textarea" id="txtM3uProxySourcesJson" label="M3U proxy sources JSON (blank = none)" rows="4"></textarea>
-                    <div class="fieldDescription">Each source: {"id":"pluto","name":"Pluto TV","sourceUrl":"https://...","reservePreset":"broadcast","offset":5000}. Use the proxy URL /RightBack/LiveTv/Proxy/m3u?source=pluto as the Jellyfin tuner URL so low IPTV channel numbers move out of the reserved range.</div>
+                    <div class="fieldDescription">Each source: {"id":"pluto","name":"Pluto TV","sourceUrl":"https://...","reservePreset":"broadcast","offset":5000,"rangeSize":10000}. Assigned channel numbers stay inside [offset, offset+rangeSize-1]. rangeSize defaults to 10000 when omitted. If another source starts sooner, the range stops at the next offset minus 1. Unnumbered channels start at offset+900 and wrap to the lowest free numbers in that range. Use the proxy URL /RightBack/LiveTv/Proxy/m3u?source=pluto as the Jellyfin tuner URL so low IPTV channel numbers move out of the reserved range.</div>
                 </div>
 
                 <div class="fieldDescription">Jellyfin Live TV setup: add an M3U tuner with playlist URL <span id="lblLiveTvM3u"></span> and an XMLTV guide with URL <span id="lblLiveTvGuide"></span>. Add your Jellyfin API key as ?ApiKey=YOUR_KEY if the tuner cannot send login headers.</div>
