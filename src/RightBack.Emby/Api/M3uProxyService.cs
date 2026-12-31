@@ -282,7 +282,33 @@ namespace RightBack.Emby.Api
             {
                 return new StreamingHttpResult("{\"error\":\"" + error + "\"}", "application/json", status);
             }
+            var config = Config;
+            if (config.EnableMpegTsHlsRemux && source != null)
+            {
+                content = MpegTsHlsRemux.RewritePlaylist(content, source.Id, string.Empty, true);
+            }
             return new StreamingHttpResult(content, "audio/x-mpegurl; charset=utf-8");
+        }
+
+        /// <summary>Looks up one rewritten proxy channel's upstream URL. The caller never supplies the URL.</summary>
+        internal static bool TryResolveChannelStream(string sourceId, string channelNumber, out string streamUrl, out string error, out int status)
+        {
+            streamUrl = null;
+            M3uProxySource source;
+            string content;
+            bool cached;
+            if (!TryGetRewritten(sourceId, null, out source, out content, out cached, out error, out status))
+            {
+                return false;
+            }
+            streamUrl = MpegTsHlsRemux.FindUpstreamUrl(content, channelNumber);
+            if (string.IsNullOrWhiteSpace(streamUrl))
+            {
+                error = "Unknown proxy channel.";
+                status = 404;
+                return false;
+            }
+            return true;
         }
 
         public object Get(GetRightBackM3uProxyPreview request)

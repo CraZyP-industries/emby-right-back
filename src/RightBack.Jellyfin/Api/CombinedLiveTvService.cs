@@ -683,6 +683,7 @@ namespace RightBack.Jellyfin.Api
                 out virtualNowNext,
                 out includedSources);
 
+            MpegTsHlsRemux.ApplyToCombinedChannels(lineup.Channels, BaseUrl(), config.EnableMpegTsHlsRemux);
             string m3u = CombinedLineupBuilder.BuildM3u(lineup.Channels);
             m3u = ChannelLogoUrlAuth.AppendApiKeyToPluginLogoUrls(m3u, IncomingApiKey(), BaseUrl());
             return new StreamingHttpResult(m3u, "audio/x-mpegurl; charset=utf-8");
@@ -919,6 +920,7 @@ namespace RightBack.Jellyfin.Api
                 out virtualNowNext,
                 out includedSources,
                 lineupBaseUrl);
+            MpegTsHlsRemux.ApplyToCombinedChannels(lineup.Channels, lineupBaseUrl, config.EnableMpegTsHlsRemux);
 
             // Attach cached Now/Next EPG without blocking on uncached EPG downloads.
             var epgNowNext = new Dictionary<string, XmltvChannelNowNext>(virtualNowNext, StringComparer.OrdinalIgnoreCase);

@@ -1129,6 +1129,14 @@
                     <div class="fieldDescription">Comma-separated proxy source ids. Used only when merge and de-duplication are both on. Earlier ids win when health and guide data are equal.</div>
                 </div>
 
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input type="checkbox" is="emby-checkbox" id="chkEnableMpegTsHlsRemux" />
+                        <span>Remux proxied MPEG-TS streams to HLS</span>
+                    </label>
+                    <div class="fieldDescription">Off by default. When on, MPEG-TS proxy channels are copied into HLS segments so HLS-only clients can play them. Already-HLS upstream URLs stay unchanged. WBRB channels keep their native HLS path.</div>
+                </div>
+
                 <div class="fieldDescription" style="margin-bottom: 14px;">
                     <strong>Combined &amp; Client endpoints:</strong><br />
                     Combined M3U: <code id="lblCombinedM3u"></code> (same <code>?format=hls</code> / <code>?format=ts</code> choice; only WBRB channels change)<br />

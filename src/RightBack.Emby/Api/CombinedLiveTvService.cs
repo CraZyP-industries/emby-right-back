@@ -709,6 +709,7 @@ namespace RightBack.Emby.Api
                 }
                 var format = M3uStreamFormats.Resolve(request.Format, config.LiveTvM3uStreamFormat);
                 M3uStreamFormats.ApplyToCombinedChannels(lineup.Channels, BaseUrl(), format, request.Profile, token, request.IncludeToken == true);
+                MpegTsHlsRemux.ApplyToCombinedChannels(lineup.Channels, BaseUrl(), config.EnableMpegTsHlsRemux, token, request.IncludeToken == true);
                 string m3u = CombinedLineupBuilder.BuildM3u(lineup.Channels);
                 m3u = ChannelLogoUrlAuth.AppendApiKeyToPluginLogoUrls(m3u, IncomingApiKey(), BaseUrl());
                 return new StreamingHttpResult(m3u, "audio/x-mpegurl; charset=utf-8");
@@ -952,6 +953,7 @@ namespace RightBack.Emby.Api
                 out virtualNowNext,
                 out includedSources,
                 lineupBaseUrl);
+            MpegTsHlsRemux.ApplyToCombinedChannels(lineup.Channels, lineupBaseUrl, config.EnableMpegTsHlsRemux);
 
             // Attach cached Now/Next EPG without blocking on uncached EPG downloads.
             var epgNowNext = new Dictionary<string, XmltvChannelNowNext>(virtualNowNext, StringComparer.OrdinalIgnoreCase);

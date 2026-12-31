@@ -51,6 +51,8 @@ Any logged-in user, or the host API key, unless noted.
 | GET | `/RightBack/LiveTv/Combined/channels.m3u` | `Sources`, `Dedupe`, `HideOffline`, `MaxChannels`; Emby also `IncludeToken`, `Format`, `Profile` |
 | GET | `/RightBack/LiveTv/Combined/guide.xmltv` | `Sources`, `Hours` (1–72, default 48) |
 | GET | `/RightBack/LiveTv/Combined/Preview` | Admin. `Sources`, `Dedupe`. Dry-run of combined-source merge. |
+| GET | `/RightBack/LiveTv/Proxy/hls/{sourceId}/{channelNumber}/live.m3u8` | Opt-in MPEG-TS remux playlist. 404 while `EnableMpegTsHlsRemux` is off. |
+| GET | `/RightBack/LiveTv/Proxy/hls/{sourceId}/{channelNumber}/seg_NNNNN.ts` | Remux segment |
 | GET | `/RightBack/Client/Lineup` | `Sources`, `Dedupe`, `HideOffline`, `MaxChannels` |
 | GET | `/RightBack/Client/TopShelf` | `Limit` |
 | GET | `/RightBack/Client/Health` | `Source`, `OnlyOffline` |
@@ -211,6 +213,20 @@ XMLTV writes each program's library genres as `<category>` tags, after daypart, 
 On Emby, `LiveTvM3uStreamFormat` defaults to `ts` so existing tuners keep MPEG-TS URLs (`/RightBack/LiveTv/stream/{channelId}`). Set it to `hls`, or pass `?format=hls` on `/RightBack/LiveTv/channels.m3u` or `/RightBack/LiveTv/Combined/channels.m3u`, to point WBRB channels at `/RightBack/LiveTv/hls/{channelId}/live.m3u8`. `?format=ts` or `?format=mpegts` forces MPEG-TS. Combined playlists leave upstream FAST / IPTV URLs unchanged. `profile` and, when `IncludeToken=true`, the API key are copied onto those URLs.
 
 The Jellyfin 2.0 M3U endpoints currently take `IncludeToken` only. Native HLS playlists are still at `/RightBack/LiveTv/hls/{channelId}/live.m3u8`.
+
+## Opt-in MPEG-TS to HLS remux
+
+Off by default (`EnableMpegTsHlsRemux = false`). When the setting is off, proxy and combined playlists keep the upstream stream URLs.
+
+When it is on:
+
+- MPEG-TS proxy channels in the proxy M3U, combined M3U, and `/RightBack/Client/Lineup` point at `/RightBack/LiveTv/Proxy/hls/{sourceId}/{channelNumber}/live.m3u8`.
+- The remux looks up the upstream URL from that configured source only. A caller cannot pass a URL.
+- ffmpeg copies the streams into 2-second HLS segments. If copy cannot start, the session encodes at the source size and does not upscale.
+- The first playlist waits for 6 segments, the same cold start as native WBRB HLS.
+- Each remux session takes one `LiveTvMaxConcurrentStreams` slot and stops after 30 seconds with no playlist or segment request.
+- Upstream URLs that are already HLS (`.m3u8`) stay unchanged.
+- WBRB virtual channels keep `/RightBack/LiveTv/stream/{channelId}` or native `/RightBack/LiveTv/hls/{channelId}/live.m3u8`.
 
 HLS sessions use 2-second segments. A cold playlist waits until it lists at least 6 fully written segments, about 12 seconds of media, so Apple TV and other AVPlayer clients can start with the usual three-target-duration live hold-back. The safety timeout is 20 seconds; after that the host serves a shorter playlist whose listed segments are on disk, or HTTP 503 if nothing is readable yet. A second viewer joining a running session is not held for that wait. The live window stays 8 segments. Sessions count toward `LiveTvMaxConcurrentStreams`. Live playlists carry `#EXT-X-PROGRAM-DATE-TIME` in UTC. Off-air playlists keep their own media-sequence and discontinuity handling.
 
