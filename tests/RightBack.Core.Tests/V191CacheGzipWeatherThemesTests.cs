@@ -388,9 +388,11 @@ namespace RightBack.Core.Tests
             {
                 var matches = File.ReadAllText(Path.Combine(root, "src", host, "Api", "ChannelMatchService.cs"));
                 Assert.Contains("SaveConfiguration()", matches);
-                Assert.Contains("ClientCache.InvalidateAll()", matches);
+                Assert.Contains("CombinedLiveTvService.InvalidateClientCache()", matches);
+                Assert.DoesNotContain("ClientCache.InvalidateAll()", matches);
                 var eras = File.ReadAllText(Path.Combine(root, "src", host, "Api", "StationEraService.cs"));
-                Assert.Contains("ClientCache.InvalidateAll()", eras);
+                Assert.Contains("CombinedLiveTvService.InvalidateClientCache()", eras);
+                Assert.DoesNotContain("ClientCache.InvalidateAll()", eras);
             }
 
             var weatherSvc = File.ReadAllText(Path.Combine(root, "src", "RightBack.Emby", "Api", "WeatherService.cs"));

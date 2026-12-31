@@ -59,7 +59,7 @@ namespace RightBack.Jellyfin.Api
             var merged = StationEraOffer.Apply(existing, preview, out added, out renamed);
             config.LiveTvChannelsJson = VirtualChannelStore.ToJson(merged);
             plugin?.SaveConfiguration();
-            CombinedLiveTvService.ClientCache.InvalidateAll();
+            CombinedLiveTvService.InvalidateClientCache();
             JellyfinGuideSync.SettingsChanged();
             ChannelLogoCache.Clear();
             return new StationEraApplyResultDto
