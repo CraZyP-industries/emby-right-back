@@ -130,7 +130,8 @@ namespace RightBack.Emby.Api
             {
                 MediaPath = path,
                 Title = item.Name,
-                DurationSeconds = Math.Round((item.RunTimeTicks ?? 0) / (double)ChapterEntry.TicksPerSecond, 3)
+                DurationSeconds = Math.Round((item.RunTimeTicks ?? 0) / (double)ChapterEntry.TicksPerSecond, 3),
+                OriginalFiller = LiveTv.OriginalFillerHost.Applies(_libraryManager, item)
             };
         }
 
