@@ -89,7 +89,7 @@ namespace RightBack.Jellyfin.Api
             var merged = HolidayPresetSetupPlanner.Apply(existing, preview, out added);
             config.LiveTvChannelsJson = VirtualChannelStore.ToJson(merged);
             plugin?.SaveConfiguration();
-            CombinedLiveTvService.ClientCache.InvalidateAll();
+            CombinedLiveTvService.InvalidateClientCache();
             JellyfinGuideSync.SettingsChanged();
             ChannelLogoCache.Clear();
             Plugin.Instance?.DebugLog.Info("wizard", "Holiday presets applied: added=" + added + ", total=" + merged.Count);

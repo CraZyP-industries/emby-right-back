@@ -267,7 +267,7 @@ namespace RightBack.Jellyfin.Api
             {
                 config.LiveTvChannelsJson = VirtualChannelStore.ToJson(channels);
                 plugin.SaveConfiguration();
-                CombinedLiveTvService.ClientCache.InvalidateAll();
+                CombinedLiveTvService.InvalidateClientCache();
                 RightBack.Jellyfin.LiveTv.JellyfinGuideSync.SettingsChanged();
             }
             plugin.DebugLog.Info("lineup", "ApplyYear year=" + request.Year.Value + " dma=" + lineup.DmaCode.Value + " dryRun=" + dryRun + " changes=" + result.Changes.Count);

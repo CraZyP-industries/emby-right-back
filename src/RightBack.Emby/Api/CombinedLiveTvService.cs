@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Threading.Tasks;
@@ -295,8 +296,13 @@ namespace RightBack.Emby.Api
         /// <summary>v1.9.1: shared single-flight + stale-while-revalidate + gzip cache for /RightBack/Client/Lineup and /RightBack/Client/TopShelf.</summary>
         public static readonly ClientResponseCache ClientCache = new ClientResponseCache();
 
+        /// <summary>Host-free cache of the expensive combined lineup JSON. URLs are bound per request.</summary>
+        public static readonly ClientResponseCache UnboundLineupCache = new ClientResponseCache();
+
         private static volatile string _lastBaseUrl = string.Empty;
         private static volatile Action<string> _warmAction;
+        private static int _warmupRunning;
+        private static int _warmupAgain;
 
         private readonly ILibraryManager _libraryManager;
         private readonly IItemRepository _itemRepository;
@@ -318,10 +324,31 @@ namespace RightBack.Emby.Api
             var warm = _warmAction;
             if (warm == null) return;
             string targetBase = string.IsNullOrWhiteSpace(baseUrl) ? _lastBaseUrl : baseUrl.Trim();
+            System.Threading.Interlocked.Exchange(ref _warmupAgain, 1);
+            if (System.Threading.Interlocked.CompareExchange(ref _warmupRunning, 1, 0) != 0)
+            {
+                return;
+            }
             Task.Run(() =>
             {
-                try { warm(targetBase); }
+                try
+                {
+                    do
+                    {
+                        System.Threading.Interlocked.Exchange(ref _warmupAgain, 0);
+                        warm(targetBase);
+                    }
+                    while (System.Threading.Interlocked.Exchange(ref _warmupAgain, 0) == 1);
+                }
                 catch (Exception) { /* best-effort background warmup */ }
+                finally
+                {
+                    System.Threading.Interlocked.Exchange(ref _warmupRunning, 0);
+                    if (System.Threading.Volatile.Read(ref _warmupAgain) == 1)
+                    {
+                        TriggerBackgroundWarmup(targetBase);
+                    }
+                }
             });
         }
 
@@ -330,10 +357,31 @@ namespace RightBack.Emby.Api
         {
             var config = Config;
             string effectiveBase = baseUrl ?? string.Empty;
-            string lineupKey = ClientResponseCache.BuildLineupCacheKey(effectiveBase, null, true, false, null);
-            ClientCache.GetOrAdd(lineupKey, () => SerializeJsonBytes(BuildClientLineupResponse(config, effectiveBase, null, true, false, null)));
+            WarmUnboundLineup(config, null, null, null, null);
+            WarmUnboundLineup(config, null, true, null, null);
+            if (!string.IsNullOrEmpty(effectiveBase))
+            {
+                string lineupKey = ClientResponseCache.BuildLineupCacheKey(effectiveBase, null, null, null, null);
+                ClientCache.GetOrAdd(lineupKey, () => SerializeJsonBytes(BindLineup(DeserializeLineup(UnboundLineupCache.GetOrAdd(
+                    ClientResponseCache.BuildLineupQueryKey(null, null, null, null),
+                    () => SerializeJsonBytes(BuildClientLineupResponse(config, string.Empty, null, null, null, null))).UncompressedBytes), effectiveBase)));
+            }
             string topShelfKey = ClientResponseCache.BuildTopShelfCacheKey(effectiveBase, 12);
             ClientCache.GetOrAdd(topShelfKey, () => SerializeJsonBytes(BuildClientTopShelfResponse(config, effectiveBase, 12)));
+        }
+
+        /// <summary>Drops cached Client JSON and rebuilds the default lineup in the background.</summary>
+        public static void InvalidateClientCache()
+        {
+            ClientCache.InvalidateAll();
+            UnboundLineupCache.InvalidateAll();
+            TriggerBackgroundWarmup();
+        }
+
+        private void WarmUnboundLineup(PluginConfiguration config, string sources, bool? dedupe, bool? hideOffline, int? maxChannels)
+        {
+            string queryKey = ClientResponseCache.BuildLineupQueryKey(sources, dedupe, hideOffline, maxChannels);
+            UnboundLineupCache.GetOrAdd(queryKey, () => SerializeJsonBytes(BuildClientLineupResponse(config, string.Empty, sources, dedupe, hideOffline, maxChannels)));
         }
 
         private static PluginConfiguration Config => Plugin.Instance?.Configuration ?? new PluginConfiguration();
@@ -366,7 +414,7 @@ namespace RightBack.Emby.Api
             return set.Count > 0 ? set : null;
         }
 
-        private List<CombinedChannel> BuildVirtualChannels(PluginConfiguration config, out Dictionary<string, XmltvChannelNowNext> virtualNowNext)
+        private List<CombinedChannel> BuildVirtualChannels(PluginConfiguration config, string baseUrl, out Dictionary<string, XmltvChannelNowNext> virtualNowNext)
         {
             virtualNowNext = new Dictionary<string, XmltvChannelNowNext>(StringComparer.OrdinalIgnoreCase);
             var list = new List<CombinedChannel>();
@@ -375,7 +423,7 @@ namespace RightBack.Emby.Api
                 return list;
             }
 
-            string baseUrl = BaseUrl();
+            if (baseUrl == null) baseUrl = BaseUrl();
             var guideOptions = new XmltvGuideOptions { BaseUrl = baseUrl };
             var scheduleSource = new LiveTvScheduleSource(_libraryManager, _itemRepository);
             var scheduler = scheduleSource.CreateScheduler();
@@ -403,7 +451,7 @@ namespace RightBack.Emby.Api
                     Health = StreamHealthStatus.Online.ToString(),
                     IsWbrbVirtual = true,
                     HasEpg = true,
-                    LogoUrl = guideOptions.ResolveUrl(ChannelLogoResolver.EffectiveLogoUrl(c)),
+                    LogoUrl = ClientPublicUrl.ResolveOrKeepRelative(baseUrl, ChannelLogoResolver.EffectiveLogoUrl(c)),
                     ChannelId = c.Id,
                     Tier = c.EffectiveTier,
                     IsLocal = c.EffectiveTier == "local",
@@ -475,7 +523,7 @@ namespace RightBack.Emby.Api
                 Description = p.Overview,
                 StartUtc = p.StartUtc,
                 EndUtc = p.EndUtc,
-                IconUrl = guideOptions?.ResolveUrl(p.ImagePath),
+                IconUrl = ClientPublicUrl.ResolveOrKeepRelative(guideOptions?.BaseUrl, p.ImagePath),
                 ProgressPercent = Math.Round(progress, 1),
                 MarathonLabel = p.MarathonLabel,
                 MultiPartLabel = p.MultiPartLabel,
@@ -490,12 +538,13 @@ namespace RightBack.Emby.Api
             bool? hideOfflineOverride,
             int? maxChannelsOverride,
             out Dictionary<string, XmltvChannelNowNext> virtualNowNext,
-            out List<M3uProxySource> includedProxySources)
+            out List<M3uProxySource> includedProxySources,
+            string baseUrl = null)
         {
             var filter = ParseSourceFilter(sourcesParam);
             var activeNumbers = M3uProxyService.ActiveNumbers(config);
             var tracker = Plugin.Instance?.GetStreamHealthTracker();
-            var virtualChannels = BuildVirtualChannels(config, out virtualNowNext);
+            var virtualChannels = BuildVirtualChannels(config, baseUrl, out virtualNowNext);
 
             var proxyInputs = new List<CombinedSourceInput>();
             includedProxySources = new List<M3uProxySource>();
@@ -695,10 +744,16 @@ namespace RightBack.Emby.Api
 
         public object Get(GetRightBackClientLineup request)
         {
+            var timer = Stopwatch.StartNew();
             var config = Config;
             string lineupBaseUrl = BaseUrl();
             if (!string.IsNullOrEmpty(lineupBaseUrl)) _lastBaseUrl = lineupBaseUrl;
 
+            string queryKey = ClientResponseCache.BuildLineupQueryKey(
+                request.Sources,
+                request.Dedupe,
+                request.HideOffline,
+                request.MaxChannels);
             string cacheKey = ClientResponseCache.BuildLineupCacheKey(
                 lineupBaseUrl,
                 request.Sources,
@@ -706,15 +761,25 @@ namespace RightBack.Emby.Api
                 request.HideOffline,
                 request.MaxChannels);
 
+            ClientCacheStatus unboundStatus = ClientCacheStatus.Miss;
             var cached = ClientCache.GetOrAdd(cacheKey, () =>
-                SerializeJsonBytes(BuildClientLineupResponse(
-                    config,
-                    lineupBaseUrl,
-                    request.Sources,
-                    request.Dedupe,
-                    request.HideOffline,
-                    request.MaxChannels)));
+            {
+                var unbound = UnboundLineupCache.GetOrAdd(queryKey, () =>
+                    SerializeJsonBytes(BuildClientLineupResponse(
+                        config,
+                        string.Empty,
+                        request.Sources,
+                        request.Dedupe,
+                        request.HideOffline,
+                        request.MaxChannels)));
+                unboundStatus = unbound.Status;
+                return SerializeJsonBytes(BindLineup(DeserializeLineup(unbound.UncompressedBytes), lineupBaseUrl));
+            });
 
+            var status = cached.Status == ClientCacheStatus.Miss && unboundStatus != ClientCacheStatus.Miss
+                ? unboundStatus
+                : cached.Status;
+            Plugin.Instance?.DebugLog.Info("client-lineup", "Client/Lineup " + timer.ElapsedMilliseconds + " ms cache=" + ClientCacheResult.HeaderValueOf(status));
             return BuildCachedJsonResult(cached);
         }
 
@@ -750,7 +815,8 @@ namespace RightBack.Emby.Api
                 hideOffline,
                 maxChannels,
                 out virtualNowNext,
-                out includedSources);
+                out includedSources,
+                lineupBaseUrl);
 
             // Attach cached Now/Next EPG without blocking on uncached EPG downloads.
             var epgNowNext = new Dictionary<string, XmltvChannelNowNext>(virtualNowNext, StringComparer.OrdinalIgnoreCase);
@@ -914,6 +980,46 @@ namespace RightBack.Emby.Api
                 }
             }
             return System.Text.Encoding.UTF8.GetBytes("{}");
+        }
+
+        private ClientLineupResponse DeserializeLineup(byte[] bytes)
+        {
+            if (_jsonSerializer == null || bytes == null || bytes.Length == 0)
+            {
+                return new ClientLineupResponse();
+            }
+            using (var ms = new MemoryStream(bytes, writable: false))
+            {
+                return _jsonSerializer.DeserializeFromStream<ClientLineupResponse>(ms) ?? new ClientLineupResponse();
+            }
+        }
+
+        private static ClientLineupResponse BindLineup(ClientLineupResponse response, string baseUrl)
+        {
+            if (response?.Channels == null)
+            {
+                return response ?? new ClientLineupResponse();
+            }
+            foreach (var ch in response.Channels)
+            {
+                if (ch == null) continue;
+                ch.LogoUrl = ClientPublicUrl.Bind(baseUrl, ch.LogoUrl);
+                ch.StreamUrl = ClientPublicUrl.Bind(baseUrl, ch.StreamUrl);
+                ch.HlsUrl = ClientPublicUrl.Bind(baseUrl, string.IsNullOrEmpty(ch.HlsUrl) ? ch.HlsPath : ch.HlsUrl);
+                ch.CrtStreamUrl = ClientPublicUrl.Bind(baseUrl, string.IsNullOrEmpty(ch.CrtStreamUrl) ? ch.CrtStreamPath : ch.CrtStreamUrl);
+                ch.LowPowerStreamUrl = ClientPublicUrl.Bind(baseUrl, string.IsNullOrEmpty(ch.LowPowerStreamUrl) ? ch.LowPowerStreamPath : ch.LowPowerStreamUrl);
+                BindProgram(ch.CurrentProgram, baseUrl);
+                BindProgram(ch.NextProgram, baseUrl);
+            }
+            return response;
+        }
+
+        private static void BindProgram(ClientProgramDto program, string baseUrl)
+        {
+            if (program != null)
+            {
+                program.IconUrl = ClientPublicUrl.Bind(baseUrl, program.IconUrl);
+            }
         }
 
         private StreamingHttpResult BuildCachedJsonResult(ClientCacheResult cached)

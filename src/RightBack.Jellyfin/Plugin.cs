@@ -31,7 +31,7 @@ namespace RightBack.Jellyfin
         public override void UpdateConfiguration(BasePluginConfiguration configuration)
         {
             base.UpdateConfiguration(configuration);
-            Api.CombinedLiveTvService.ClientCache.InvalidateAll();
+            Api.CombinedLiveTvService.InvalidateClientCache();
             LiveTv.JellyfinGuideSync.SettingsChanged();
         }
 

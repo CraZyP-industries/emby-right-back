@@ -410,6 +410,20 @@ namespace RightBack.Core.LiveTv
             return string.Concat(
                 "lineup|",
                 (baseUrl ?? string.Empty).Trim().ToLowerInvariant(), "|",
+                BuildLineupQueryKey(sources, dedupe, hideOffline, maxChannels));
+        }
+
+        /// <summary>
+        /// Host-free lineup key. The expensive combined lineup is cached here, then URLs are bound to the
+        /// request base. A normal request with no query string uses nulls, matching plugin defaults.
+        /// </summary>
+        public static string BuildLineupQueryKey(
+            string sources,
+            bool? dedupe,
+            bool? hideOffline,
+            int? maxChannels)
+        {
+            return string.Concat(
                 (sources ?? string.Empty).Trim().ToLowerInvariant(), "|",
                 dedupe.HasValue ? (dedupe.Value ? "1" : "0") : "n", "|",
                 hideOffline.HasValue ? (hideOffline.Value ? "1" : "0") : "n", "|",
