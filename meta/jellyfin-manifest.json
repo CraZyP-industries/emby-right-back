@@ -8,6 +8,14 @@
     "category": "Live TV",
     "versions": [
       {
+        "version": "2.2.7.0",
+        "changelog": "Jellyfin host 2.2.7: Original-commercials tag wbrb-original-filler plays a file straight through with its own commercials and adds nothing; time-of-day blocks keep a channel's excluded words and year limits (PR #123). PR #130 is a safety net that force-closes a stalled raw connection; no test showed it was needed. Commercial skip = None.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/CraZyP-industries/emby-right-back/releases/download/jellyfin-v2.2.7/rightback-jellyfin_2.2.7.zip",
+        "checksum": "00000000000000000000000000000000",
+        "timestamp": "2026-12-31T02:21:40Z"
+      },
+      {
         "version": "2.2.6.0",
         "changelog": "Jellyfin host 2.2.6: Stuck live stream fix (PR #117). A live stream whose viewer stops taking video for 90 seconds is closed and its slot freed. A slow source never counts as a stalled viewer. Known limit: a leftover connection that keeps pulling video is not fixed. Commercial skip = None.",
         "targetAbi": "12.0.0.0",

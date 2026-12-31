@@ -20,6 +20,26 @@
 - Locked **no commercial skip** rule in the user-facing docs: keep Jellyfin **Commercial skip = None**. Commercial breaks are never skippable.
 - **Opt-in on-demand live-style broadcast playback.** `EnableOnDemandBroadcast` (default `false`) plays one movie or episode as a finite live stream with era-matched filler at `WBRB Break` marks. Unscanned episodes get mid-roll fallback. Closing bumper is off by default. MPEG-TS, native HLS, and a one-item M3U are available to any logged-in user or API key. Sessions count toward `LiveTvMaxConcurrentStreams`. Pause is allowed. Commercial skip stays None.
 
+## 1.15.7 (2026-12-30)
+
+### Added
+- **`wbrb-original-filler` tag** ([PR #123](https://github.com/CraZyP-industries/emby-right-back/pull/123)). A tagged file plays straight through with its own commercials and adds nothing. Time-of-day blocks keep a channel's excluded words and year limits.
+
+### Changed
+- **Stalled raw connection safety net** ([PR #130](https://github.com/CraZyP-industries/emby-right-back/pull/130)). Force-closes a stalled raw connection; no test showed it was needed.
+
+Commercial skip = None.
+
+## Jellyfin host 2.2.7 (2026-12-30)
+
+### Added
+- **`wbrb-original-filler` tag** ([PR #123](https://github.com/CraZyP-industries/emby-right-back/pull/123)). A tagged file plays straight through with its own commercials and adds nothing. Time-of-day blocks keep a channel's excluded words and year limits.
+
+### Changed
+- **Stalled raw connection safety net** ([PR #130](https://github.com/CraZyP-industries/emby-right-back/pull/130)). Force-closes a stalled raw connection; no test showed it was needed.
+
+Commercial skip = None.
+
 ## 1.15.6 (2026-12-30)
 
 ### Fixed
