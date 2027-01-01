@@ -10,7 +10,7 @@ Related: [documentation hub](README.md), [Live TV and channels](LIVE-TV-AND-CHAN
 
 | Host | Version | Plugin |
 | --- | --- | --- |
-| Emby Server | 4.8, 4.9, or 4.10 (catalog minimum `4.8.0.0`) | Emby plugin 1.16.1, one file: `RightBack.Emby.dll` |
+| Emby Server | 4.8, 4.9, or 4.10 (catalog minimum `4.8.0.0`) | Emby plugin 1.16.2, one file: `RightBack.Emby.dll` |
 | Jellyfin | 12.0 or later in the 12.x line (`targetAbi` `12.0.0.0`) | Jellyfin plugin 2.3.1: `RightBack.Jellyfin.dll` and `RightBack.Core.dll` |
 
 Both hosts need `ffmpeg` (and `ffprobe` for filler audit / convert on Emby). Blank `FfmpegPath` uses the server's configured ffmpeg. Blank `FfprobePath` looks next to ffmpeg, then `/bin/ffprobe`, then `ffprobe` on `PATH`.
