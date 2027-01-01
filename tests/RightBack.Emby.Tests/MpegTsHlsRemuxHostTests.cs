@@ -9,6 +9,7 @@ public class MpegTsHlsRemuxHostTests
     public void MpegTsHlsRemux_IsOffByDefault()
     {
         Assert.False(new PluginConfiguration().EnableMpegTsHlsRemux);
+        Assert.True(new PluginConfiguration().AdvertiseRemuxDirectHls);
     }
 
     [Fact]
@@ -23,6 +24,11 @@ public class MpegTsHlsRemuxHostTests
         var combined = Read("src", "RightBack.Emby", "Api", "CombinedLiveTvService.cs");
         Assert.Contains("ApplyToCombinedChannels(lineup.Channels, BaseUrl(), config.EnableMpegTsHlsRemux, remuxToken, !string.IsNullOrWhiteSpace(remuxToken))", combined);
         Assert.Contains("ApplyToCombinedChannels(lineup.Channels, lineupBaseUrl, config.EnableMpegTsHlsRemux);", combined);
+        Assert.Contains("ApplyDirectHlsToClientChannels(lineup.Channels, config.EnableMpegTsHlsRemux, config.AdvertiseRemuxDirectHls);", combined);
+        var m3u = combined.Split("public object Get(GetRightBackCombinedM3u request)")[1].Split("public object Get(GetRightBackCombinedGuide request)")[0];
+        Assert.DoesNotContain("ApplyDirectHlsToClientChannels", m3u);
+        Assert.Contains("chkAdvertiseRemuxDirectHls", Read("src", "RightBack.Emby", "Configuration", "configPage.html"));
+        Assert.Contains("AdvertiseRemuxDirectHls", Read("src", "RightBack.Emby", "Configuration", "configPage.js"));
     }
 
     [Fact]
@@ -32,6 +38,10 @@ public class MpegTsHlsRemuxHostTests
         Assert.Contains("[Authenticated]", remux);
         Assert.Contains("LiveTvHls.PreparePlaylist(text, apiKey)", remux);
         Assert.Contains("IncomingApiKey()", remux);
+        var native = Read("src", "RightBack.Emby", "Api", "LiveTvHlsService.cs");
+        Assert.Contains("[Authenticated]", native);
+        Assert.Contains("Request?.QueryString?[\"api_key\"]", native);
+        Assert.Contains("Request?.QueryString?[\"api_key\"]", remux);
         Assert.Contains("DecideServedPlaylist(text, session.WorkDirectory, DateTime.UtcNow - started, session.IsAlive)", remux);
         Assert.DoesNotContain("session.IsAlive || !session.UsedTranscode", remux);
         Assert.Contains("ClassifyPackagerFailure", remux);

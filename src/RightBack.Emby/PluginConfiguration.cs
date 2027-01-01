@@ -813,6 +813,13 @@ namespace RightBack.Emby
         /// </summary>
         public bool EnableMpegTsHlsRemux { get; set; }
 
+        /// <summary>
+        /// When MPEG-TS HLS remux is on, advertise remuxed proxy channels on /RightBack/Client/Lineup
+        /// with HlsPath and HlsUrl so a native client can open the remux playlist directly.
+        /// Default true. Turn off to keep remux M3U URLs without enabling client standby prewarming.
+        /// </summary>
+        public bool AdvertiseRemuxDirectHls { get; set; } = true;
+
         // ---- v1.9.0: First-Run Setup Wizard, Local Weather, Rolling TV Guide, CEA-608 Captions ----
 
         /// <summary>v1.9.0: true after the First-Run Setup Wizard has been completed or dismissed.</summary>

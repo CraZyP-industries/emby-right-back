@@ -78,6 +78,92 @@ public class MpegTsHlsRemuxTests
     }
 
     [Fact]
+    public void ApplyDirectHlsToClientChannels_SetsHlsPathMatchingRemuxStreamUrl()
+    {
+        var channels = ClientChannels();
+        MpegTsHlsRemux.ApplyToCombinedChannels(channels, "http://media.example.test/emby", true);
+        MpegTsHlsRemux.ApplyDirectHlsToClientChannels(channels, true, true);
+
+        var remuxed = channels.Single(c => c.Name == "Plex One");
+        Assert.Equal("/RightBack/LiveTv/Proxy/hls/plex/11001/live.m3u8", remuxed.HlsPath);
+        Assert.EndsWith(remuxed.HlsPath, remuxed.StreamUrl);
+        Assert.DoesNotContain("api_key", remuxed.HlsPath);
+        Assert.DoesNotContain("api_key", remuxed.StreamUrl);
+
+        var pluto = channels.Single(c => c.Name == "Pluto HLS");
+        Assert.Equal("https://streams.example.test/live.m3u8", pluto.StreamUrl);
+        Assert.Null(pluto.HlsPath);
+
+        var wbrb = channels.Single(c => c.IsWbrbVirtual);
+        Assert.Equal("/RightBack/LiveTv/hls/wcbs/live.m3u8", wbrb.HlsPath);
+        Assert.Equal("http://media.example.test/RightBack/LiveTv/stream/wcbs", wbrb.StreamUrl);
+    }
+
+    [Fact]
+    public void ApplyDirectHlsToClientChannels_LeavesHlsFieldsEmptyWhenRemuxOrAdvertiseIsOff()
+    {
+        var remuxOff = ClientChannels();
+        MpegTsHlsRemux.ApplyToCombinedChannels(remuxOff, "http://media.example.test", false);
+        MpegTsHlsRemux.ApplyDirectHlsToClientChannels(remuxOff, false, true);
+        Assert.All(remuxOff.Where(c => !c.IsWbrbVirtual), c => Assert.Null(c.HlsPath));
+        Assert.Equal("https://streams.example.test/plex.ts", remuxOff.Single(c => c.Name == "Plex One").StreamUrl);
+
+        var advertiseOff = ClientChannels();
+        MpegTsHlsRemux.ApplyToCombinedChannels(advertiseOff, "http://media.example.test", true);
+        MpegTsHlsRemux.ApplyDirectHlsToClientChannels(advertiseOff, true, false);
+        var remuxed = advertiseOff.Single(c => c.Name == "Plex One");
+        Assert.Equal("http://media.example.test/RightBack/LiveTv/Proxy/hls/plex/11001/live.m3u8", remuxed.StreamUrl);
+        Assert.Null(remuxed.HlsPath);
+        Assert.Equal("/RightBack/LiveTv/hls/wcbs/live.m3u8", advertiseOff.Single(c => c.IsWbrbVirtual).HlsPath);
+    }
+
+    [Fact]
+    public void ApplyDirectHlsToClientChannels_SkipsInvalidIds_AndKeepsCachedFieldsTokenFree()
+    {
+        var channels = new List<CombinedChannel>
+        {
+            new CombinedChannel { IsWbrbVirtual = false, SourceId = "bad id", Number = "11001", StreamUrl = "http://media.example.test/RightBack/LiveTv/Proxy/hls/bad%20id/11001/live.m3u8" },
+            new CombinedChannel { IsWbrbVirtual = false, SourceId = "plex", Number = "11 001", StreamUrl = "http://media.example.test/RightBack/LiveTv/Proxy/hls/plex/11%20001/live.m3u8" },
+            new CombinedChannel { IsWbrbVirtual = false, SourceId = "plex", Number = "11001", StreamUrl = "http://media.example.test/RightBack/LiveTv/Proxy/hls/plex/11001/live.m3u8?api_key=fake-tuner-key" }
+        };
+
+        MpegTsHlsRemux.ApplyDirectHlsToClientChannels(channels, true, true);
+
+        Assert.Null(channels[0].HlsPath);
+        Assert.Null(channels[1].HlsPath);
+        Assert.Equal("/RightBack/LiveTv/Proxy/hls/plex/11001/live.m3u8", channels[2].HlsPath);
+        Assert.DoesNotContain("api_key", channels[2].HlsPath);
+        Assert.DoesNotContain("fake-tuner-key", channels[2].HlsPath);
+    }
+
+    [Fact]
+    public void ApplyDirectHlsToClientChannels_UsesTheSameRenumberedAndEscapedPathAsStreamUrl()
+    {
+        var channels = new List<CombinedChannel>
+        {
+            new CombinedChannel { IsWbrbVirtual = false, SourceId = "plex-tv", Number = "9.1", StreamUrl = "https://streams.example.test/news.ts" }
+        };
+
+        MpegTsHlsRemux.ApplyToCombinedChannels(channels, "http://media.example.test/emby", true);
+        MpegTsHlsRemux.ApplyDirectHlsToClientChannels(channels, true, true);
+
+        Assert.Equal("http://media.example.test/emby/RightBack/LiveTv/Proxy/hls/plex-tv/9.1/live.m3u8", channels[0].StreamUrl);
+        Assert.Equal("/RightBack/LiveTv/Proxy/hls/plex-tv/9.1/live.m3u8", channels[0].HlsPath);
+        Assert.Equal(MpegTsHlsRemux.BuildPlaylistPath("plex-tv", "9.1"), channels[0].HlsPath);
+        Assert.EndsWith(channels[0].HlsPath, channels[0].StreamUrl);
+    }
+
+    private static List<CombinedChannel> ClientChannels()
+    {
+        return new List<CombinedChannel>
+        {
+            new CombinedChannel { IsWbrbVirtual = true, ChannelId = "wcbs", SourceId = "wbrb", Name = "WCBS 2", StreamUrl = "http://media.example.test/RightBack/LiveTv/stream/wcbs", Number = "2", HlsPath = "/RightBack/LiveTv/hls/wcbs/live.m3u8" },
+            new CombinedChannel { IsWbrbVirtual = false, SourceId = "plex", Number = "11001", Name = "Plex One", StreamUrl = "https://streams.example.test/plex.ts" },
+            new CombinedChannel { IsWbrbVirtual = false, SourceId = "pluto", Number = "5002", Name = "Pluto HLS", StreamUrl = "https://streams.example.test/live.m3u8" }
+        };
+    }
+
+    [Fact]
     public void ClassifyPackagerFailure_MapsForbiddenAndTimeout_WithoutEchoingTheUrl()
     {
         MpegTsHlsRemux.ClassifyPackagerFailure("HTTP error 403 Forbidden https://cdn.example.test/live.ts?token=secret", out int forbiddenStatus, out string forbidden);

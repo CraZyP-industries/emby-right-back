@@ -140,7 +140,7 @@ namespace RightBack.Emby.Api
         public string SourceName { get; set; }
         public string LogoUrl { get; set; }
         public string StreamUrl { get; set; }
-        /// <summary>Native HLS playlist path of a WBRB virtual channel (for AVPlayer). Null for other channels.</summary>
+        /// <summary>Native HLS playlist path of a WBRB virtual channel, or of a remuxed proxy channel when direct HLS is advertised (for AVPlayer). Null for other channels.</summary>
         public string HlsPath { get; set; }
         /// <summary>Absolute URL of the same playlist, without any api_key.</summary>
         public string HlsUrl { get; set; }
@@ -955,6 +955,7 @@ namespace RightBack.Emby.Api
                 out includedSources,
                 lineupBaseUrl);
             MpegTsHlsRemux.ApplyToCombinedChannels(lineup.Channels, lineupBaseUrl, config.EnableMpegTsHlsRemux);
+            MpegTsHlsRemux.ApplyDirectHlsToClientChannels(lineup.Channels, config.EnableMpegTsHlsRemux, config.AdvertiseRemuxDirectHls);
 
             // Attach cached Now/Next EPG without blocking on uncached EPG downloads.
             var epgNowNext = new Dictionary<string, XmltvChannelNowNext>(virtualNowNext, StringComparer.OrdinalIgnoreCase);

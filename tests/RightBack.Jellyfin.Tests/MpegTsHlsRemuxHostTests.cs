@@ -27,6 +27,8 @@ public class MpegTsHlsRemuxHostTests
         var combined = Read("src", "RightBack.Jellyfin", "Api", "CombinedLiveTvService.cs");
         Assert.Contains("ApplyToCombinedChannels(lineup.Channels, BaseUrl(), config.EnableMpegTsHlsRemux, remuxToken, !string.IsNullOrWhiteSpace(remuxToken))", combined);
         Assert.Contains("ApplyToCombinedChannels(lineup.Channels, lineupBaseUrl, config.EnableMpegTsHlsRemux);", combined);
+        Assert.DoesNotContain("ApplyDirectHlsToClientChannels", combined);
+        Assert.DoesNotContain("AdvertiseRemuxDirectHls", combined);
     }
 
     [Fact]
