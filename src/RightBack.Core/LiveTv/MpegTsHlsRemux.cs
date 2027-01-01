@@ -143,6 +143,65 @@ namespace RightBack.Core.LiveTv
         }
 
         /// <summary>
+        /// True when <paramref name="url"/> is a plugin MPEG-TS remux playlist, with or without a public base URL.
+        /// Query strings such as api_key are ignored.
+        /// </summary>
+        public static bool IsRemuxPlaylistUrl(string url)
+        {
+            if (string.IsNullOrWhiteSpace(url))
+            {
+                return false;
+            }
+            string path = url.Trim();
+            int q = path.IndexOf('?');
+            if (q >= 0)
+            {
+                path = path.Substring(0, q);
+            }
+            int idx = path.IndexOf(PathPrefix, StringComparison.OrdinalIgnoreCase);
+            if (idx < 0)
+            {
+                return false;
+            }
+            return path.EndsWith("/" + LiveTvHls.PlaylistFileName, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// After <see cref="ApplyToCombinedChannels"/>, copies the remux playlist path onto client HLS fields.
+        /// Credentials stay out of <see cref="CombinedChannel.HlsPath"/> so a cached client lineup can stay token-free.
+        /// WBRB virtual channels, upstream HLS, and invalid ids are left unchanged. When remux or advertising is off,
+        /// this method does nothing.
+        /// </summary>
+        public static void ApplyDirectHlsToClientChannels(IEnumerable<CombinedChannel> channels, bool remuxEnabled, bool advertiseDirectHls)
+        {
+            if (!remuxEnabled || !advertiseDirectHls || channels == null)
+            {
+                return;
+            }
+            foreach (var ch in channels)
+            {
+                if (ch == null || ch.IsWbrbVirtual || string.IsNullOrWhiteSpace(ch.SourceId) || string.IsNullOrWhiteSpace(ch.Number))
+                {
+                    continue;
+                }
+                if (!IsValidSourceId(ch.SourceId) || !IsValidChannelNumber(ch.Number))
+                {
+                    continue;
+                }
+                if (!IsRemuxPlaylistUrl(ch.StreamUrl))
+                {
+                    continue;
+                }
+                string path = BuildPlaylistPath(ch.SourceId, ch.Number);
+                if (ch.StreamUrl.IndexOf(path, StringComparison.OrdinalIgnoreCase) < 0)
+                {
+                    continue;
+                }
+                ch.HlsPath = path;
+            }
+        }
+
+        /// <summary>
         /// Maps a dead remux packager's ffmpeg stderr to an HTTP status and a client-safe message.
         /// Upstream URLs and tokens are never copied into the message.
         /// </summary>

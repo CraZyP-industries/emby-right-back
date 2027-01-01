@@ -1654,6 +1654,7 @@ define(['loading'], function (loading) {
         page.querySelector('#chkEnableCombinedSourceMerge').checked = !!config.EnableCombinedSourceMerge;
         page.querySelector('#txtCombinedSourcePreferenceOrder').value = config.CombinedSourcePreferenceOrder || '';
         page.querySelector('#chkEnableMpegTsHlsRemux').checked = !!config.EnableMpegTsHlsRemux;
+        page.querySelector('#chkAdvertiseRemuxDirectHls').checked = config.AdvertiseRemuxDirectHls !== false;
         page.querySelector('#chkProxyLanguageEnglishOnly').checked = !!config.ProxyLanguageEnglishOnly;
         page.querySelector('#txtProxyLanguageAllowedLanguages').value = config.ProxyLanguageAllowedLanguages || '';
         page.querySelector('#chkProxyLanguageIncludeUnknown').checked = config.ProxyLanguageIncludeUnknown !== false;
@@ -2054,6 +2055,7 @@ define(['loading'], function (loading) {
                 config.EnableCombinedSourceMerge = page.querySelector('#chkEnableCombinedSourceMerge').checked;
                 config.CombinedSourcePreferenceOrder = (page.querySelector('#txtCombinedSourcePreferenceOrder').value || '').trim();
                 config.EnableMpegTsHlsRemux = page.querySelector('#chkEnableMpegTsHlsRemux').checked;
+                config.AdvertiseRemuxDirectHls = page.querySelector('#chkAdvertiseRemuxDirectHls').checked;
                 config.ProxyLanguageEnglishOnly = page.querySelector('#chkProxyLanguageEnglishOnly').checked;
                 config.ProxyLanguageAllowedLanguages = (page.querySelector('#txtProxyLanguageAllowedLanguages').value || '').trim();
                 config.ProxyLanguageIncludeUnknown = page.querySelector('#chkProxyLanguageIncludeUnknown').checked;

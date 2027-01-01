@@ -25,7 +25,9 @@ namespace RightBack.Core.LiveTv
         /// <summary>WBRB virtual channel id (for example "wcbs"). Blank for proxy channels.</summary>
         public string ChannelId { get; set; }
 
-        /// <summary>Relative path of the native WBRB HLS playlist. Set only for WBRB virtual channels.</summary>
+        /// <summary>
+        /// Relative path of a native WBRB HLS playlist, or of a remuxed proxy playlist when the client lineup advertises it.
+        /// </summary>
         public string HlsPath { get; set; }
 
         /// <summary>Relative path of the CRT / analog NTSC stream (?profile=crt). Set only for WBRB virtual channels.</summary>
