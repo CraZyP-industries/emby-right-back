@@ -468,6 +468,9 @@ namespace RightBack.Core.LiveTv
             }
         }
 
+        /// <summary>Recently unlisted segments kept on disk before delete_segments removes them (ffmpeg default is 1).</summary>
+        public const int HlsDeleteThreshold = 16;
+
         /// <summary>
         /// Arguments for the lightweight HLS packager: reads the continuous MPEG-TS from stdin and copies
         /// it into 2-second rolling segments. No re-encoding.
@@ -493,6 +496,12 @@ namespace RightBack.Core.LiveTv
             if (discontinuityAtStart)
             {
                 sb.Append("+discont_start");
+            }
+            if (!retainSegments)
+            {
+                // Keep recently unlisted segments on disk, so a player running a few seconds behind the
+                // live edge can still fetch them instead of getting a 404 (ffmpeg's default is 1).
+                sb.Append(" -hls_delete_threshold ").Append(HlsDeleteThreshold.ToString(ci));
             }
             sb.Append(" -start_number ").Append(Math.Max(0, startNumber).ToString(ci));
             sb.Append(" -hls_segment_type mpegts");

@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Globalization;
+using System.IO;
 using System.Text.RegularExpressions;
 
 namespace RightBack.Core.LiveTv
@@ -262,6 +264,50 @@ namespace RightBack.Core.LiveTv
                 }
             }
             return sb.ToString();
+        }
+
+        /// <summary>
+        /// Describes the segment files on disk in a session folder, for example "seg_00010.ts..seg_00033.ts (24 files)".
+        /// Returns "none" when the folder is missing or holds no segments. Never throws.
+        /// </summary>
+        public static string DescribeSegmentWindow(string directory)
+        {
+            int first = int.MaxValue;
+            int last = -1;
+            int count = 0;
+            try
+            {
+                if (string.IsNullOrEmpty(directory) || !Directory.Exists(directory))
+                {
+                    return "none";
+                }
+                foreach (var f in Directory.GetFiles(directory, "seg_*.ts"))
+                {
+                    int n;
+                    if (!LiveTvTimeshift.TryParseSegmentNumber(Path.GetFileName(f), out n))
+                    {
+                        continue;
+                    }
+                    count++;
+                    if (n < first) { first = n; }
+                    if (n > last) { last = n; }
+                }
+            }
+            catch (Exception)
+            {
+                return "unknown";
+            }
+            if (count == 0)
+            {
+                return "none";
+            }
+            return LiveTvTimeshift.SegmentFileName(first) + ".." + LiveTvTimeshift.SegmentFileName(last) + " (" + count.ToString(CultureInfo.InvariantCulture) + " files)";
+        }
+
+        /// <summary>Log line for a segment request that returned 404.</summary>
+        public static string SegmentMissMessage(string channelId, string requestedFile, string window, string reason)
+        {
+            return "HLS segment 404 on " + channelId + ": requested " + requestedFile + ", on disk " + (window ?? "none") + (string.IsNullOrEmpty(reason) ? string.Empty : " (" + reason + ")");
         }
     }
 }
