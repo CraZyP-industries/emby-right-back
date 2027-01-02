@@ -35,6 +35,14 @@
 - Locked **no commercial skip** rule in the user-facing docs: keep Jellyfin **Commercial skip = None**. Commercial breaks are never skippable.
 - **Opt-in on-demand live-style broadcast playback.** `EnableOnDemandBroadcast` (default `false`) plays one movie or episode as a finite live stream with era-matched filler at `WBRB Break` marks. Unscanned episodes get mid-roll fallback. Closing bumper is off by default. MPEG-TS, native HLS, and a one-item M3U are available to any logged-in user or API key. Sessions count toward `LiveTvMaxConcurrentStreams`. Pause is allowed. Commercial skip stays None.
 
+## 1.16.3 (2027-01-01)
+
+### Fixed
+- **Live HLS keeps recently unlisted segments longer** ([PR #154](https://github.com/CraZyP-industries/emby-right-back/pull/154)). The live HLS muxer now passes `-hls_delete_threshold 16`, so segments stay on disk for a while after they leave the 8-entry playlist. A player running a few seconds behind the live edge is less likely to request a segment that was already deleted and get a 404. On ffmpeg 7.1 the on-disk window grows from about 9 segments (about 18 seconds) to about 17 segments (about 34 seconds). Timeshift sessions that keep segments are unchanged. The idle sweep and a role-change handoff now log at INFO when they stop an HLS session, and a segment request that returns 404 logs the channel, the requested segment, and the first and last segment on disk. Commercial skip stays None. Includes v1.16.2.
+
+### Notes
+- Commercial skip stays None.
+
 ## 1.16.2 (2026-12-31)
 
 ### Fixed
@@ -47,6 +55,14 @@
 
 ### Fixed
 - **MPEG-TS HLS remux URLs carry the caller's API key** ([PR #149](https://github.com/CraZyP-industries/emby-right-back/pull/149)). With `EnableMpegTsHlsRemux` on, the proxy M3U and combined M3U rewrite MPEG-TS channels to `/RightBack/LiveTv/Proxy/hls/{sourceId}/{channelNumber}/live.m3u8`. Those URLs now use the same public base URL (including Emby's `/emby` prefix) and, when the playlist request included `api_key`, the same caller key as the proxy M3U and XMLTV guide. The remux playlist copies that key onto every segment URL. A request without auth is still rejected. Remux cold start still waits for 6 readable segments with the 20-second safety timeout. When the upstream stream returns 403, times out, or otherwise fails, the remux answers with a clear error instead of repeating HTTP 503 "still starting". Off by default. Keys are not written to logs. Commercial skip stays None.
+
+### Notes
+- Commercial skip stays None.
+
+## Jellyfin host 2.3.2 (2027-01-01)
+
+### Fixed
+- **Live HLS keeps recently unlisted segments longer** ([PR #154](https://github.com/CraZyP-industries/emby-right-back/pull/154)). The live HLS muxer now passes `-hls_delete_threshold 16`, so segments stay on disk for a while after they leave the 8-entry playlist. A player running a few seconds behind the live edge is less likely to request a segment that was already deleted and get a 404. On ffmpeg 7.1 the on-disk window grows from about 9 segments (about 18 seconds) to about 17 segments (about 34 seconds). Timeshift sessions that keep segments are unchanged. The idle sweep and a role-change handoff now log at INFO when they stop an HLS session, and a segment request that returns 404 logs the channel, the requested segment, and the first and last segment on disk. Commercial skip stays None.
 
 ### Notes
 - Commercial skip stays None.
