@@ -417,6 +417,7 @@ namespace RightBack.Emby.Api
             var session = LiveTvHlsSessionManager.Instance.Find(channelId, profile, mark);
             if (session == null)
             {
+                Plugin.Instance?.DebugLog.Info("livetv-hls", LiveTvHls.SegmentMissMessage(channelId, file, "none", "no active session"));
                 return Error("No active stream on this channel. Request live.m3u8 first.", 404);
             }
             var path = Path.Combine(session.WorkDirectory, file);
@@ -424,6 +425,7 @@ namespace RightBack.Emby.Api
             {
                 if (!File.Exists(path))
                 {
+                    LogSegmentMiss(channelId, file, session.WorkDirectory, "missing");
                     return Error("Segment not found.", 404);
                 }
                 var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
@@ -431,8 +433,14 @@ namespace RightBack.Emby.Api
             }
             catch (IOException)
             {
+                LogSegmentMiss(channelId, file, session.WorkDirectory, "read failed");
                 return Error("Segment not found.", 404);
             }
+        }
+
+        private static void LogSegmentMiss(string channelId, string file, string workDirectory, string reason)
+        {
+            Plugin.Instance?.DebugLog.Info("livetv-hls", LiveTvHls.SegmentMissMessage(channelId, file, LiveTvHls.DescribeSegmentWindow(workDirectory), reason));
         }
 
         private object OffAirSegment(string channelId, LiveTvStreamProfile profile, string requestedLook)

@@ -423,12 +423,12 @@ namespace RightBack.Emby.LiveTv
         /// <summary>
         /// Records an explicit promote / demote for one player. Returns true when the channel's session is still running.
         /// </summary>
-        public bool SetViewerRole(string channelId, LiveTvStreamProfile profile, string viewer, bool standby)
+        public bool SetViewerRole(string channelId, LiveTvStreamProfile profile, string viewer, bool standby, RollingDebugLog log = null)
         {
             var key = SessionKey(channelId, profile);
             if (!standby)
             {
-                StopSessions(HlsViewerHandoff.ReplacePreviousActive(_viewers, viewer, key), null, "replaced");
+                StopSessions(HlsViewerHandoff.ReplacePreviousActive(_viewers, viewer, key), log ?? Plugin.Instance?.DebugLog, "replaced");
             }
             lock (_sync)
             {
@@ -513,6 +513,11 @@ namespace RightBack.Emby.LiveTv
 
         public int SweepIdle(DateTime nowUtc)
         {
+            return SweepIdle(nowUtc, Plugin.Instance?.DebugLog);
+        }
+
+        public int SweepIdle(DateTime nowUtc, RollingDebugLog log)
+        {
             _viewers.Prune(nowUtc);
             var stale = new List<LiveTvHlsSession>();
             var live = new List<LiveTvHlsSession>();
@@ -554,6 +559,8 @@ namespace RightBack.Emby.LiveTv
             }
             foreach (var s in stale)
             {
+                var idle = nowUtc - s.LastAccessUtc;
+                log?.Info("livetv-hls", "Stopped HLS session on " + s.ChannelId + " (idle sweep, " + (s.IsAlive ? "idle" : "ended") + ", last request " + (int)Math.Max(0, idle.TotalSeconds) + "s ago)");
                 try { s.Dispose(); } catch (Exception) { }
             }
             foreach (var s in staleRemux)
