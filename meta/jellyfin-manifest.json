@@ -12,7 +12,7 @@
         "changelog": "Jellyfin host 2.3.2: live HLS keeps recently unlisted segments longer (-hls_delete_threshold 16), and idle-sweep stops, role-change handoff stops, and segment 404s are logged at INFO. Commercial skip = None.",
         "targetAbi": "12.0.0.0",
         "sourceUrl": "https://github.com/CraZyP-industries/emby-right-back/releases/download/jellyfin-v2.3.2/rightback-jellyfin_2.3.2.zip",
-        "checksum": "00000000000000000000000000000000",
+        "checksum": "ac414f9a78a43537e681d867134074c9",
         "timestamp": "2027-01-02T03:16:23Z"
       },
       {
